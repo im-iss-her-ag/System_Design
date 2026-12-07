@@ -1,0 +1,295 @@
+<section class="topic" id="t-7-10">
+  <header class="t-head">
+    <p class="t-num">7.10</p>
+    <h3>Case: News feed và hệ thống thông báo</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: thiết kế được news feed với fan-out lai (hybrid) và một pipeline thông báo đa kênh có ưu tiên, chống trùng, retry và theo dõi chuyển phát, cho mạng xã hội cỡ 5 triệu người dùng mỗi ngày.</p>
+    <p class="t-meta"><span class="pill">80 phút</span><span class="pill case">Thực chiến</span></p>
+  </header>
+
+  <p class="why">Đây là hai bài toán kinh điển nằm cạnh nhau: feed là bài toán đọc nhiều với cái giá nằm ở "ai nhận bài viết", còn thông báo là bài toán gửi tin đáng tin cậy qua các bên thứ ba hay chậm và hay lỗi. Cả hai đều ép bạn dùng queue, cache, retry, và đều có một ca khó (người nổi tiếng, giờ cao điểm) quyết định thiết kế. Quy trình theo <a href="#t-7-1">7.1 Quy trình thiết kế hệ thống 5 bước</a>.</p>
+
+  <h4>Bước 1. Làm rõ yêu cầu</h4>
+  <p><b>Chức năng, feed:</b> người dùng đăng bài; theo dõi (follow) người khác; mở app thấy feed gồm bài mới của những người mình theo dõi, kéo xuống để tải thêm. <b>Chức năng, thông báo:</b> khi có sự kiện (thích, bình luận, có người theo dõi, giao dịch), gửi thông báo qua push, in-app, email, hoặc SMS theo tùy chọn của người dùng. Ngoài phạm vi: quảng cáo, tìm kiếm, nhắn tin riêng.</p>
+  <p><b>Phi chức năng:</b></p>
+  <ul>
+    <li>Mở feed p99 dưới 300 ms; bài mới xuất hiện ở follower trong vài giây (nhất quán cuối cùng, eventual consistency, chấp nhận được).</li>
+    <li>Thông báo quan trọng (mã OTP, cảnh báo giao dịch) đến trong vài giây; thông báo xã hội chấp nhận trễ lâu hơn.</li>
+    <li>Không gửi trùng; tôn trọng tùy chọn và giờ yên tĩnh; khả dụng 99,95% (xem <a href="#t-5-1">5.1</a>).</li>
+    <li>Quy mô: 5 triệu người dùng hoạt động mỗi ngày (DAU); phân bố follower lệch mạnh (đa số vài chục, một ít tài khoản có hàng triệu).</li>
+  </ul>
+
+  <h4>Bước 2. Ước lượng</h4>
+  <p>Các giả định ghi rõ để người đọc thay số của riêng mình (xem <a href="#t-1-3">1.3 Ước lượng nhanh bằng con số</a>):</p>
+  <ul>
+    <li><b>Đọc feed:</b> mỗi người mở feed khoảng 10 lần mỗi ngày. 5 triệu × 10 = 50 triệu lần/ngày, trung bình 50.000.000 / 86.400 ≈ 580 RPS. Đỉnh (tối, giờ nghỉ trưa) gấp khoảng 4 lần: khoảng 2.300 RPS.</li>
+    <li><b>Đăng bài:</b> 10% người dùng đăng 1 bài mỗi ngày: 500.000 bài/ngày, khoảng 6 bài/giây. Ít hơn đọc khoảng 100 lần.</li>
+    <li><b>Fan-out on write:</b> trung bình 200 follower mỗi tác giả: 500.000 × 200 = 100 triệu lần ghi vào feed mỗi ngày, trung bình khoảng 1.160 lần ghi/giây, đỉnh khoảng 4.600/giây. Một tài khoản 5 triệu follower đăng một bài: 5 triệu lần ghi chỉ cho một bài.</li>
+    <li><b>Bộ nhớ feed:</b> giữ 500 id bài mới nhất cho mỗi người, mỗi phần tử trong sorted set của Redis khoảng 50 byte (ước tính gồm overhead): 500 × 50 = 25 KB mỗi người. 5 triệu người dùng hoạt động: 125 GB, nhân đôi với replica là 250 GB. Cần một cụm Redis vài node, không phải một máy.</li>
+    <li><b>Thông báo:</b> trung bình 5 thông báo mỗi người mỗi ngày: 25 triệu/ngày, khoảng 290/giây trung bình, đỉnh khoảng 1.500/giây. Rất vừa phải; khó ở độ tin cậy và ở đỉnh đột biến, không phải ở số lượng trung bình.</li>
+  </ul>
+
+  <h4>Bước 3. Thiết kế tổng thể</h4>
+  <p>Đường ghi: Post API lưu bài vào Post store (nguồn sự thật), phát sự kiện <code>post.created</code> vào Kafka (xem <a href="#t-3-3">3.3 Message queue và event streaming</a>). Fan-out worker nhận sự kiện, tra danh sách follower, rồi thêm id bài vào feed của từng follower trong Redis. Đường đọc: Feed API lấy danh sách id từ Redis, lấy nội dung bài từ cache/Post store (hydrate), xếp hạng nhẹ, trả về.</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 310" role="img" aria-label="Kiến trúc feed: đường ghi qua Kafka và fan-out worker vào feed Redis của từng follower; đường đọc từ Feed API lấy id bài từ Redis rồi lấy nội dung từ Post store">
+      <text class="tick" x="10" y="36">Đường ghi: bài mới đến feed của follower</text>
+      <g class="n" transform="translate(10,50)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Post API</text>
+      </g>
+      <g class="n" transform="translate(175,50)">
+        <rect width="110" height="52" rx="10"/>
+        <use href="#i-log" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Kafka</text>
+      </g>
+      <g class="n" transform="translate(320,50)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Fan-out worker</text>
+      </g>
+      <g class="n hl" transform="translate(525,50)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-cache" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Redis feeds</text>
+        <text class="sub" x="44" y="42">feed:{user_id}</text>
+      </g>
+      <g class="n" transform="translate(10,140)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Post store</text>
+        <text class="sub" x="44" y="42">bài viết</text>
+      </g>
+      <text class="tick" x="10" y="226">Đường đọc: mở app, lấy feed</text>
+      <g class="n" transform="translate(10,240)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-mobile" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Client</text>
+      </g>
+      <g class="n" transform="translate(200,240)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Feed API</text>
+        <text class="sub" x="44" y="42">merge + rank</text>
+      </g>
+      <path class="e" d="M140 76 H175" marker-end="url(#ah)"/>
+      <path class="e dash" d="M285 76 H320" marker-end="url(#ah)"/>
+      <path class="e hl" d="M490 76 H525" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M75 102 V140" marker-end="url(#ah)"/>
+      <path class="e" d="M140 266 H200" marker-end="url(#ah)"/>
+      <path class="e" d="M225 240 L110 192" marker-end="url(#ah)"/>
+      <path class="e hl" d="M350 258 L600 102" marker-end="url(#ah-hl)"/>
+      <text class="el" x="505" y="200">id bài viết</text>
+    </svg>
+    </div>
+    <figcaption>Feed được tính sẵn ở đường ghi và đọc nhanh từ Redis ở đường đọc; Kafka giúp tách việc đăng bài khỏi việc phân phát cho hàng triệu follower.</figcaption>
+  </figure>
+  <p>Mô hình dữ liệu tối thiểu: <code>posts(post_id, author_id, content, created_at)</code>, <code>follows(follower_id, followee_id)</code>. Dùng id có thứ tự thời gian (kiểu snowflake) để sắp xếp được chỉ bằng id.</p>
+
+  <h4>Bước 4. Đi sâu</h4>
+  <p><b>4a. Fan-out on write, on read hay hybrid?</b></p>
+  <div class="scroll"><table>
+    <thead><tr><th>Cách</th><th>Cách làm</th><th>Ưu</th><th>Nhược</th></tr></thead>
+    <tbody>
+      <tr><td>Fan-out on write (push)</td><td>Khi đăng, ghi id bài vào feed của mọi follower</td><td>Đọc cực nhanh (một lần đọc Redis)</td><td>Ghi khuếch đại; tài khoản nhiều follower tốn nặng; ghi cho cả người không bao giờ vào</td></tr>
+      <tr><td>Fan-out on read (pull)</td><td>Khi đọc, lấy bài mới của tất cả người mình theo dõi rồi gộp</td><td>Ghi rẻ, không lãng phí</td><td>Đọc chậm: phải truy vấn nhiều tác giả (ví dụ 200) mỗi lần mở feed</td></tr>
+      <tr><td>Hybrid</td><td>Người thường: push; tài khoản rất nhiều follower: không push, kéo khi đọc rồi gộp</td><td>Cân bằng chi phí đọc và ghi</td><td>Phức tạp hơn: hai đường, ngưỡng cần tinh chỉnh</td></tr>
+    </tbody>
+  </table></div>
+  <p>Chọn hybrid. Với tài khoản có hơn khoảng 10.000 follower (ngưỡng điều chỉnh theo số đo), bài không được fan-out. Khi đọc, Feed API lấy feed đã tính sẵn, cộng bài mới của vài chục celebrity mà người đó theo dõi (truy vấn theo tác giả, có cache), rồi gộp theo thời gian. Thêm một tối ưu: chỉ fan-out cho người dùng hoạt động trong 30 ngày gần đây; người không hoạt động sẽ dựng lại feed khi họ quay lại (bằng đường pull).</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 280" role="img" aria-label="Fan-out lai: bài của người thường được fan-out khi ghi vào Redis, bài của celebrity chỉ lưu một lần và được kéo khi đọc, Feed API gộp hai nguồn">
+      <rect class="zone" x="10" y="20" width="560" height="110" rx="14"/>
+      <text class="zl" x="26" y="44">Người thường: fan-out on write</text>
+      <rect class="zone" x="10" y="150" width="560" height="110" rx="14"/>
+      <text class="zl" x="26" y="174">Celebrity: kéo khi đọc (on read)</text>
+      <g class="n" transform="translate(30,60)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Post thường</text>
+      </g>
+      <g class="n" transform="translate(210,60)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Fan-out worker</text>
+      </g>
+      <g class="n" transform="translate(410,60)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-cache" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Feed Redis</text>
+      </g>
+      <g class="n" transform="translate(30,190)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Post celeb</text>
+      </g>
+      <g class="n" transform="translate(410,190)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Post store</text>
+        <text class="sub" x="44" y="42">index theo tác giả</text>
+      </g>
+      <g class="n hl" transform="translate(590,120)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Feed API</text>
+        <text class="sub" x="44" y="42">merge + rank</text>
+      </g>
+      <path class="e" d="M170 86 H210" marker-end="url(#ah)"/>
+      <path class="e" d="M380 86 H410" marker-end="url(#ah)"/>
+      <path class="e" d="M170 216 H410" marker-end="url(#ah)"/>
+      <text class="el" x="290" y="208" text-anchor="middle">ghi một lần</text>
+      <path class="e hl" d="M560 86 L590 134" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M560 216 L590 158" marker-end="url(#ah-hl)"/>
+    </svg>
+    </div>
+    <figcaption>Hybrid: người thường được đẩy sẵn vào feed, celebrity chỉ ghi một lần và được kéo khi đọc rồi gộp với feed đã tính sẵn.</figcaption>
+  </figure>
+  <p><b>4b. Feed trong Redis và phân trang bằng cursor.</b> Mỗi người một sorted set <code>feed:{user_id}</code>, score là id bài (tăng theo thời gian). Giữ 500 phần tử mới nhất. Phân trang bằng cursor chứ không bằng offset, vì bài mới liên tục chen vào đầu feed làm offset bị lệch (người dùng thấy bài lặp hoặc bỏ sót). Cursor là id của bài cuối cùng đã trả về.</p>
+<pre><code># fan-out: thêm bài vào feed của một follower
+ZADD feed:1001 9001 9001
+ZREMRANGEBYRANK feed:1001 0 -501      # giữ 500 bài mới nhất
+
+# trang đầu: 20 bài mới nhất
+ZREVRANGE feed:1001 0 19
+
+# trang kế: cursor = id bài cuối đã trả (8123), dấu ( là loại trừ
+ZREVRANGEBYSCORE feed:1001 (8123 -inf LIMIT 0 20</code></pre>
+  <p>Khi người dùng cuộn quá 500 bài, chuyển sang đường pull từ DB. Nếu mất Redis, dựng lại feed từ bảng follows và posts: chậm hơn nhưng không mất dữ liệu, vì Redis chỉ là bản tính sẵn.</p>
+  <p><b>4c. Xếp hạng cơ bản.</b> Feed theo thứ tự thời gian là đơn giản nhất. Khi cần xếp hạng: lấy ứng viên (500 bài trong feed cộng bài celebrity), tính điểm bằng công thức nhẹ, ví dụ điểm = mức tương tác dự đoán × độ thân thiết với tác giả × hệ số giảm theo tuổi bài, rồi sắp xếp và áp quy tắc đa dạng (không để một tác giả chiếm cả trang). Bước đầu dùng quy tắc, sau đó mới tới mô hình học máy; xếp hạng nằm trong Feed API, tách khỏi lưu trữ. Bài đã xóa, người bị chặn hoặc bị ẩn phải được lọc lúc đọc (hydrate), vì không thể sửa mọi feed đã tính sẵn.</p>
+
+  <p><b>4d. Pipeline thông báo.</b> Dịch vụ phát sự kiện (thích, bình luận, giao dịch) vào event bus. Notification service xử lý lần lượt: kiểm tra tùy chọn (loại thông báo nào, kênh nào, giờ yên tĩnh), chống trùng, dựng nội dung từ template (có hỗ trợ ngôn ngữ), chọn kênh, rồi đẩy vào hàng đợi theo kênh và mức ưu tiên. Worker của từng kênh gọi provider (FCM, APNs cho push; nhà cung cấp email; nhà cung cấp SMS) và ghi trạng thái.</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 310" role="img" aria-label="Pipeline thông báo: sự kiện qua event bus vào Notification service, đến các worker push, email, SMS, trạng thái chuyển phát quay về Delivery log">
+      <rect class="zone" x="515" y="20" width="195" height="242" rx="14"/>
+      <text class="zl" x="531" y="44">Kênh gửi + provider</text>
+      <g class="n" transform="translate(10,134)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-service" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Dịch vụ</text>
+        <text class="sub" x="44" y="42">like, giao dịch</text>
+      </g>
+      <g class="n" transform="translate(150,134)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-event" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Event bus</text>
+        <text class="sub" x="44" y="42">P0 đến P3</text>
+      </g>
+      <g class="n hl" transform="translate(310,134)">
+        <rect width="176" height="52" rx="10"/>
+        <use href="#i-bell" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Notification svc</text>
+        <text class="sub" x="44" y="42">tùy chọn, dedup</text>
+      </g>
+      <g class="n" transform="translate(530,74)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-mobile" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Push worker</text>
+        <text class="sub" x="44" y="42">FCM, APNs</text>
+      </g>
+      <g class="n" transform="translate(530,134)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-mail" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Email worker</text>
+        <text class="sub" x="44" y="42">2 provider</text>
+      </g>
+      <g class="n" transform="translate(530,194)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-mail" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">SMS worker</text>
+        <text class="sub" x="44" y="42">chỉ việc quan trọng</text>
+      </g>
+      <g class="n alt" transform="translate(310,206)">
+        <rect width="176" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Delivery log</text>
+        <text class="sub" x="44" y="42">sent, delivered, failed</text>
+      </g>
+      <path class="e" d="M130 160 H150" marker-end="url(#ah)"/>
+      <path class="e" d="M280 160 H310" marker-end="url(#ah)"/>
+      <path class="e hl" d="M486 146 L530 100" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M486 160 H530" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M486 174 L530 220" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M398 186 V206" marker-end="url(#ah)"/>
+      <path class="e dash" d="M615 262 V284 H398 V258" marker-end="url(#ah)"/>
+      <text class="el" x="506" y="300" text-anchor="middle">callback trạng thái</text>
+    </svg>
+    </div>
+    <figcaption>Thông báo đi qua một service trung tâm quyết định gửi gì, cho ai, qua kênh nào; mọi worker ghi trạng thái chuyển phát về một nơi.</figcaption>
+  </figure>
+  <ul>
+    <li><b>Kênh và chi phí:</b> thứ tự thường là push, rồi in-app (lưu trong DB, hiển thị khi mở app), email làm dự phòng hoặc bản tóm tắt; SMS đắt và chỉ dành cho việc quan trọng như OTP, cảnh báo giao dịch.</li>
+    <li><b>Ưu tiên:</b> chia hàng đợi theo mức: P0 (OTP, bảo mật), P1 (giao dịch), P2 (thông báo xã hội), P3 (marketing). Worker ưu tiên P0 và P1; đỉnh tải thì P3 chờ hoặc bị bỏ, P0 không bị chặn sau hàng nghìn tin marketing.</li>
+    <li><b>Chống trùng:</b> khóa idempotency gồm người nhận, loại thông báo, đối tượng; kiểm tra bằng Redis SET NX có TTL. Retry và sự kiện được giao lặp (at-least-once) sẽ không gửi hai lần. Xem <a href="#t-2-4">2.4 Thời gian, thứ tự và idempotency</a>.</li>
+    <li><b>Rate limit:</b> giới hạn số push mỗi người mỗi giờ (chống spam và chống bị tắt thông báo), và giới hạn tốc độ gọi tới từng provider. Xem <a href="#t-3-7">3.7</a>.</li>
+    <li><b>Retry và failover:</b> lỗi tạm thời thì retry với exponential backoff và jitter, quá số lần thì đưa vào dead-letter queue. Nhà cung cấp lỗi liên tục thì circuit breaker mở và chuyển sang provider dự phòng (cần hai nhà cung cấp email và SMS). Xem <a href="#t-5-2">5.2 Mẫu chịu lỗi</a>.</li>
+    <li><b>Theo dõi chuyển phát:</b> mỗi thông báo có trạng thái queued, sent, delivered, opened hoặc failed, cập nhật bằng callback của provider. Token thiết bị bị báo không hợp lệ thì xóa. Đo tỷ lệ chuyển phát và độ trễ theo kênh.</li>
+  </ul>
+
+  <h4>Bước 5. Đánh đổi, điểm nghẽn, mở rộng 10 lần</h4>
+  <ul>
+    <li><b>Bộ nhớ Redis:</b> 125 GB lên khoảng 1,25 TB ở 10 lần. Chia cụm theo <code>user_id</code>, giảm số phần tử mỗi feed (ví dụ 300), chỉ giữ feed cho người hoạt động, đẩy phần cũ xuống DB.</li>
+    <li><b>Fan-out lag:</b> theo dõi độ trễ hàng đợi fan-out như một SLO. Ở 10 lần, đỉnh khoảng 46.000 lần ghi/giây: tăng số partition và worker; ngưỡng celebrity có thể hạ xuống.</li>
+    <li><b>Hot key:</b> một bài viral bị hàng triệu người đọc cùng lúc: cache nội dung bài nhiều lớp (xem <a href="#t-3-2">3.2 Caching toàn tập</a>).</li>
+    <li><b>Đánh đổi nhất quán:</b> chấp nhận feed trễ vài giây, bài xóa vẫn có thể hiện vài giây; đổi lại đọc nhanh và hệ thống đơn giản hơn.</li>
+    <li><b>Thông báo đột biến:</b> sự kiện lớn (flash sale 12/12, trận bóng) tạo đỉnh gấp nhiều lần; queue hấp thụ, hạ ưu tiên hoặc bỏ P3, quan sát giới hạn tốc độ của provider.</li>
+    <li><b>Vận hành:</b> giám sát độ trễ p99 của feed, lag hàng đợi, tỷ lệ chuyển phát, số DLQ. Runbook cho trường hợp provider chết.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Biến thể: (1) gộp thông báo kiểu "An và 20 người khác đã thích bài viết của bạn" thay vì gửi 21 thông báo; (2) giờ yên tĩnh từ 22:00 đến 07:00 không gửi push cho thông báo xã hội. Thiết kế thay đổi.</p>
+    <ol class="steps">
+      <li><b>Khóa gộp:</b> (người nhận, loại = like, post_id). Mỗi lượt thích ghi vào Redis (ZSET theo thời gian, hoặc SET kèm đếm) dưới khóa này, không gửi ngay.</li>
+      <li><b>Cửa sổ gộp:</b> lượt thích đầu tiên đặt một hẹn giờ (hàng đợi trễ, delayed queue) khoảng 5 phút. Khi hết hạn, worker đọc số lượng N và người thích gần nhất, dựng nội dung "A và N-1 người khác đã thích bài viết của bạn". Nếu muốn nhanh hơn: gửi ngay lượt đầu, và các lượt sau gộp trong cửa sổ.</li>
+      <li><b>Cập nhật thay vì tạo mới:</b> in-app dùng một bản ghi cho mỗi (post, loại) và cập nhật số đếm. Push dùng collapse key (FCM) hoặc collapse id (APNs) để thông báo mới thay thế thông báo cũ trên máy.</li>
+      <li><b>Giờ yên tĩnh:</b> lưu múi giờ và khung giờ của người dùng. Lúc gửi, nếu đang trong giờ yên tĩnh và thông báo là P2 hoặc P3: bỏ qua push, vẫn lưu in-app (không phát tiếng), và hẹn gửi một push tóm tắt lúc 07:00. P0 và P1 (OTP, cảnh báo giao dịch) luôn bỏ qua giờ yên tĩnh.</li>
+      <li><b>Tránh đỉnh 07:00:</b> nếu 10% trong 5 triệu người có thông báo bị hoãn, đó là 500.000 push. Phát trong một giây là quá tải provider và hạ tầng; rải ngẫu nhiên (jitter) trong 15 phút: 500.000 / 900 ≈ 560 push/giây. Hoãn xong cũng gộp lại thành một tóm tắt ("Bạn có 12 thông báo mới") thay vì 12 push.</li>
+      <li><b>Đánh đổi:</b> cửa sổ gộp dài giảm số thông báo nhưng làm thông báo kém "thời gian thực"; trạng thái gộp nằm trong Redis nên cần đảm bảo không mất khi worker chết (thời hạn hẹn giờ được lưu bền, worker xử lý idempotent).</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> gộp thông báo giảm lượng gửi và giảm sự khó chịu của người dùng, với chi phí là độ trễ vài phút và thêm trạng thái cần quản lý. Giờ yên tĩnh biến thành một quyết định ở lúc gửi, kèm hoãn có jitter để không tạo đỉnh tải mới.</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Fan-out on write cho mọi người, kể cả celebrity: một bài của tài khoản 5 triệu follower làm nghẽn cả hàng đợi.</li>
+      <li>Phân trang feed bằng offset: bài mới chen vào làm trang lặp hoặc sót.</li>
+      <li>Gửi thông báo trong cùng transaction với thao tác chính, hoặc không có idempotency: retry gây gửi trùng.</li>
+      <li>Một hàng đợi chung cho mọi thông báo: tin marketing chặn OTP.</li>
+      <li>Coi "provider đã nhận" là "người dùng đã nhận"; không theo dõi delivery và token hết hạn.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Ứng dụng nhỏ (vài chục nghìn người dùng): một truy vấn JOIN trên follows và posts (fan-out on read) kèm index tốt là đủ, chưa cần Redis feed và Kafka.</li>
+      <li>Nếu feed chỉ cần theo thời gian và ít follow, đừng thêm tầng xếp hạng.</li>
+      <li>Đừng tự xây hạ tầng gửi push/email nếu dịch vụ có sẵn đáp ứng nhu cầu; xem <a href="#t-7-4">7.4 Kỹ năng của architect</a> về build vs buy.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Feed là bài toán đọc nhiều: tính sẵn ở lúc ghi (fan-out on write), nhưng celebrity phải kéo lúc đọc; hybrid là lời giải thực tế.</li>
+      <li>Redis sorted set cho feed; phân trang bằng cursor, không bằng offset.</li>
+      <li>Thông báo cần: tùy chọn người dùng, chống trùng, ưu tiên, rate limit, retry, failover provider, theo dõi chuyển phát.</li>
+      <li>Tách hàng đợi theo mức ưu tiên để việc quan trọng không bị việc rác chặn.</li>
+      <li>Ước lượng cho thấy khó khăn nằm ở đỉnh và ở người dùng cực đoan, không ở mức trung bình.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Một tài khoản có 4 triệu follower đăng bài. Fan-out on write cần bao nhiêu lần ghi và vì sao hybrid giải quyết?</p><details class="ans"><summary>Xem đáp án</summary><p>4 triệu lần ghi cho một bài, tạo đỉnh lớn trên hàng đợi và Redis. Hybrid không fan-out bài này; ghi một lần vào Post store và kéo khi follower mở feed, rồi gộp với feed tính sẵn.</p></details></li>
+      <li><p>Vì sao feed dùng cursor thay vì offset?</p><details class="ans"><summary>Xem đáp án</summary><p>Bài mới liên tục thêm vào đầu feed nên vị trí theo offset dịch chuyển giữa các lần tải, gây trùng hoặc sót. Cursor trỏ vào một bài cụ thể (id) nên ổn định.</p></details></li>
+      <li><p>Làm thế nào để một sự kiện giao lặp hai lần không gửi hai push?</p><details class="ans"><summary>Xem đáp án</summary><p>Tạo khóa idempotency từ (người nhận, loại, đối tượng) và dùng SET NX với TTL trước khi gửi; lần thứ hai thấy khóa đã tồn tại thì bỏ qua.</p></details></li>
+      <li><p>Phỏng vấn: nhà cung cấp SMS chính chết đúng lúc đỉnh OTP. Bạn xử lý thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Circuit breaker nhận ra lỗi và mở, chuyển tin P0 sang nhà cung cấp SMS dự phòng, giữ OTP ở hàng đợi ưu tiên cao; retry có backoff cho tin chưa gửi được; cảnh báo cho đội vận hành; cân nhắc kênh thay thế (push, gọi thoại) nếu có. Sau sự cố, kiểm tra delivery log để phát hiện tin bị bỏ lỡ.</p></details></li>
+    </ol>
+  </details>
+</section>

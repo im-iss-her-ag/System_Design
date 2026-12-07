@@ -1,0 +1,125 @@
+<section class="topic" id="t-1-3">
+  <header class="t-head">
+    <p class="t-num">1.3</p>
+    <h3>Ước lượng nhanh bằng con số</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: đổi từ số người dùng sang QPS, dung lượng, băng thông và kích thước cache chỉ bằng vài phép nhẩm, và biết con số nào quyết định thiết kế.</p>
+    <p class="t-meta"><span class="pill">45 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Trước khi vẽ sơ đồ, hãy biết hệ thống cần xử lý bao nhiêu. Một phép ước lượng 5 phút cho biết một PostgreSQL đủ dùng hay cần sharding, cần cache hay không, và tránh việc thiết kế quá tay hoặc quá thiếu.</p>
+
+  <h4>Con số về độ trễ nên thuộc lòng</h4>
+  <p>Bảng dưới là bản rút gọn của "latency numbers every programmer should know", phổ biến qua Jeff Dean và Peter Norvig. Phần cứng thay đổi theo năm tháng, vì vậy hãy xem chúng là bậc độ lớn (order of magnitude), không phải số đo chính xác. Điều quan trọng là tỷ lệ giữa các mức.</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Biểu đồ thang logarit: độ trễ từ truy cập cache L1 khoảng 1 nanogiây đến round trip xuyên lục địa khoảng 150 mili giây">
+      <line class="axis" x1="180" y1="10" x2="180" y2="250"/>
+      <text x="170" y="32" text-anchor="end">L1 cache</text>
+      <rect class="bar" x="180" y="16" width="50" height="24"/>
+      <text class="tick" x="238" y="33">~1 ns</text>
+
+      <text x="170" y="70" text-anchor="end">RAM</text>
+      <rect class="bar" x="180" y="54" width="150" height="24"/>
+      <text class="tick" x="338" y="71">~100 ns</text>
+
+      <text x="170" y="108" text-anchor="end">SSD đọc ngẫu nhiên</text>
+      <rect class="bar" x="180" y="92" width="300" height="24"/>
+      <text class="tick" x="488" y="109">~100 µs</text>
+
+      <text x="170" y="146" text-anchor="end">RTT trong datacenter</text>
+      <rect class="bar" x="180" y="130" width="335" height="24"/>
+      <text class="tick" x="523" y="147">~0,5 ms</text>
+
+      <text x="170" y="184" text-anchor="end">Disk seek (HDD)</text>
+      <rect class="bar" x="180" y="168" width="400" height="24"/>
+      <text class="tick" x="588" y="185">~10 ms</text>
+
+      <text x="170" y="222" text-anchor="end">RTT xuyên lục địa</text>
+      <rect class="bar hl" x="180" y="206" width="459" height="24"/>
+      <text class="tick" x="647" y="223">~150 ms</text>
+      <text class="tick" x="180" y="264">Thang logarit: mỗi 50 px là một bậc 10 lần.</text>
+    </svg>
+    </div>
+    <figcaption>Thang logarit cho thấy từ RAM tới RTT xuyên lục địa cách nhau khoảng 6 bậc, tức một triệu lần.</figcaption>
+  </figure>
+  <p>Hệ quả cho thiết kế: RAM nhanh hơn SSD khoảng 1.000 lần, SSD nhanh hơn HDD khoảng 100 lần, và mọi lượt đi qua mạng liên lục địa chậm hơn đọc RAM cỡ một triệu lần. Một lời gọi trong datacenter (0,5 ms) tương đương hàng nghìn lần truy cập RAM. Vì thế gọi service qua mạng 50 lần trong một request là rất đắt (xem <a href="#t-1-2">1.2 Mạng máy tính</a>).</p>
+
+  <h4>Đơn vị và lũy thừa của 2</h4>
+  <p>2<sup>10</sup> = 1.024 ≈ 1 nghìn (KB). 2<sup>20</sup> ≈ 1 triệu (MB). 2<sup>30</sup> ≈ 1 tỷ (GB). 2<sup>40</sup> ≈ 1 nghìn tỷ (TB). Khi ước lượng, coi 1 KB = 1.000 byte, sai số khoảng 2,4% là không quan trọng. Một ký tự ASCII là 1 byte. Chữ tiếng Việt có dấu trong UTF-8 thường 2 đến 3 byte mỗi ký tự có dấu, nên một đoạn văn bản tiếng Việt lớn hơn một chút so với tiếng Anh cùng độ dài.</p>
+
+  <h4>Công thức chuyển từ người dùng sang tải</h4>
+  <dl class="terms">
+    <dt>Số giây một ngày</dt><dd>86.400, làm tròn thành 10<sup>5</sup> để nhẩm. Một tháng khoảng 2,5 triệu giây, một năm khoảng 3 x 10<sup>7</sup> giây.</dd>
+    <dt>QPS trung bình</dt><dd>(DAU x số request mỗi người mỗi ngày) / 10<sup>5</sup>. DAU là số người dùng hoạt động hằng ngày.</dd>
+    <dt>QPS đỉnh</dt><dd>QPS trung bình x hệ số đỉnh (peak factor). Thường chọn 2 đến 5 với lưu lượng thông thường, và 10 lần trở lên với sự kiện như flash sale 12/12. Với ứng dụng bán lẻ hoặc giao đồ ăn, tải thường dồn vào giờ nghỉ trưa 11h-13h và buổi tối, nên hãy ước lượng hệ số đỉnh theo giờ chứ không theo cả ngày.</dd>
+    <dt>Dung lượng</dt><dd>Số bản ghi mới mỗi ngày x kích thước một bản ghi x 365 x số năm, rồi nhân hệ số bản sao (replication factor, thường 3) và hệ số index/overhead (khoảng 1,5 đến 2).</dd>
+    <dt>Băng thông</dt><dd>QPS x kích thước phản hồi. Nhớ đổi byte sang bit: 1 MB/s = 8 Mbps.</dd>
+    <dt>Tỷ lệ đọc/ghi</dt><dd>Quyết định cache, replica và kiểu database. Nhiều ứng dụng đọc nhiều hơn ghi từ 10 đến 100 lần; hệ thống log, IoT thì ngược lại.</dd>
+  </dl>
+
+  <h4>Một máy làm được cỡ bao nhiêu</h4>
+  <p>Đây là cỡ để gợi ý quy mô, kèm cảnh báo rõ: số thực phụ thuộc vào cấu hình phần cứng, độ phức tạp truy vấn, kích thước dữ liệu, payload và cách tinh chỉnh. Luôn đo bằng benchmark của chính hệ thống trước khi quyết định.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Thành phần</th><th>Cỡ thường gặp trên một node</th><th>Điều kiện</th></tr></thead>
+    <tbody>
+      <tr><td>Web server (nginx) phục vụ file tĩnh</td><td>hàng chục nghìn request/giây</td><td>file nhỏ, có cache, giới hạn bởi băng thông và CPU</td></tr>
+      <tr><td>App server có logic nghiệp vụ</td><td>vài trăm đến vài nghìn request/giây</td><td>tùy framework và số lần gọi DB mỗi request</td></tr>
+      <tr><td>Redis</td><td>khoảng 100.000 thao tác/giây</td><td>lệnh đơn giản, payload nhỏ, một instance</td></tr>
+      <tr><td>PostgreSQL / MySQL</td><td>vài nghìn đến vài chục nghìn truy vấn đơn giản/giây</td><td>truy vấn có index, dữ liệu phần lớn nằm trong RAM; ghi thấp hơn đọc</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Một mạng xã hội cộng đồng có 1 triệu DAU. Giả định: mỗi người mở feed 20 lần mỗi ngày, đăng 0,2 bài mỗi ngày (200.000 bài), thả like hoặc bình luận 3 lần mỗi ngày. 20% bài có kèm một ảnh trung bình 300 KB. Ước lượng QPS, dung lượng 5 năm, băng thông và kích thước cache.</p>
+    <ol class="steps">
+      <li><b>Làm rõ yêu cầu:</b> các giả định trên do ta tự đặt, cần ghi rõ và xác nhận với đội sản phẩm. Số liệu càng sát thực tế thì kết quả càng đáng tin.</li>
+      <li><b>QPS đọc:</b> 1M x 20 = 20M lượt/ngày. Chia 10<sup>5</sup> ra khoảng 200 QPS trung bình. Hệ số đỉnh 5 (giờ trưa, tối) cho khoảng 1.000 QPS đỉnh.</li>
+      <li><b>QPS ghi:</b> bài đăng 200.000/ngày = khoảng 2 QPS. Like và bình luận 3M/ngày = khoảng 30 QPS. Tổng khoảng 32 QPS trung bình, đỉnh khoảng 160 QPS. Tỷ lệ đọc/ghi khoảng 6 : 1 theo số request.</li>
+      <li><b>Dung lượng 5 năm:</b> bài đăng 200.000 x 1 KB = 200 MB/ngày, x 365 x 5 = khoảng 365 GB. Like và bình luận 3M x 100 byte = 300 MB/ngày, x 365 x 5 = khoảng 550 GB. Tổng metadata khoảng 0,9 TB. Cộng index và overhead (x 1,5 đến 2) là khoảng 1,5 TB: vừa trên một ổ SSD hiện đại. Ảnh: 40.000 ảnh/ngày x 300 KB = 12 GB/ngày, x 365 x 5 = khoảng 22 TB. Ảnh không nằm trong database mà trong object storage (xem <a href="#t-3-4">3.4 Lưu trữ file</a>); nhân 3 bản sao nếu tự quản lý thì khoảng 66 TB.</li>
+      <li><b>Băng thông đỉnh:</b> mỗi lượt feed trả JSON khoảng 20 KB: 1.000 x 20 KB = 20 MB/s = khoảng 160 Mbps. Nếu mỗi lượt feed tải thêm 5 thumbnail 100 KB thì 1.000 x 500 KB = 500 MB/s = khoảng 4 Gbps: con số này chỉ khả thi khi có CDN, không đi qua server của bạn (xem <a href="#t-3-1">3.1</a>).</li>
+      <li><b>Cache (quy tắc 80/20):</b> khoảng 80% lượt đọc rơi vào 20% dữ liệu. Giả sử mỗi ngày có khoảng 1M profile x 2 KB = 2 GB và 600.000 bài x 1 KB = 0,6 GB được truy cập. Cache 20% khoảng 0,5 GB đã bắt phần lớn lượt đọc. Một Redis 4 GB là dư (xem <a href="#t-3-2">3.2 Caching</a>). Với hit ratio 80%, DB chỉ còn khoảng 200 QPS đọc đỉnh.</li>
+      <li><b>Đánh đổi:</b> mọi con số phụ thuộc giả định. Hệ số đỉnh và độ lệch (một bài viral kéo cả triệu lượt vào một key) có thể làm sai lệch gấp nhiều lần; cần theo dõi số thực sau khi ra mắt.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> với 1M DAU, 1.000 QPS đỉnh và dưới 2 TB dữ liệu, một PostgreSQL chính kèm một replica và một Redis đã dư sức. Không cần sharding. Phần đắt nhất là ảnh và băng thông, giải bằng object storage và CDN.</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Dùng QPS trung bình để thiết kế, quên hệ số đỉnh. Hệ thống chết ở đỉnh, không chết ở trung bình.</li>
+      <li>Nhầm byte và bit khi tính băng thông, sai 8 lần.</li>
+      <li>Quên nhân hệ số bản sao, index và overhead khi tính dung lượng.</li>
+      <li>Lấy số "một máy làm được" từ bài blog rồi coi là sự thật cho hệ thống của mình.</li>
+      <li>Ước lượng quá chính xác (3 chữ số thập phân). Chỉ cần đúng bậc độ lớn.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên ước lượng kỹ</p>
+    <ul>
+      <li>Khi kết quả không đổi quyết định. Nếu QPS là 10 hay 100 đều chạy trên một máy thì dừng lại.</li>
+      <li>Khi chưa có người dùng thật và giả định quá mơ hồ: đặt biên rộng (x10) rồi chọn kiến trúc dễ nâng cấp.</li>
+      <li>Khi đã có số đo thật từ production: dùng số đo, bỏ ước lượng.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Thuộc thứ tự: L1 khoảng 1 ns, RAM khoảng 100 ns, SSD khoảng 100 µs, datacenter RTT khoảng 0,5 ms, HDD seek khoảng 10 ms, xuyên lục địa khoảng 150 ms.</li>
+      <li>QPS trung bình = số request mỗi ngày / 10<sup>5</sup>; QPS đỉnh = trung bình x 2 đến 5 (hoặc cao hơn với sự kiện).</li>
+      <li>Dung lượng = bản ghi mỗi ngày x kích thước x 365 x năm x bản sao x overhead.</li>
+      <li>Ước lượng để chọn bậc kiến trúc, không phải để ra con số đẹp.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Ứng dụng có 5 triệu DAU, mỗi người gọi 40 request mỗi ngày. QPS trung bình và đỉnh (hệ số 4)?</p><details class="ans"><summary>Xem đáp án</summary><p>5M x 40 = 200M request/ngày. Chia 10<sup>5</sup> là 2.000 QPS trung bình. Đỉnh khoảng 2.000 x 4 = 8.000 QPS.</p></details></li>
+      <li><p>Mỗi ngày có 2 triệu đơn hàng, mỗi đơn 2 KB. Dữ liệu cho 3 năm với bản sao x3 và overhead x1,5 là bao nhiêu?</p><details class="ans"><summary>Xem đáp án</summary><p>2M x 2 KB = 4 GB/ngày. x 365 x 3 = khoảng 4,4 TB. x 3 x 1,5 = khoảng 20 TB.</p></details></li>
+      <li><p>Một API trả 50 KB ở 400 QPS đỉnh. Băng thông ra tối thiểu là bao nhiêu?</p><details class="ans"><summary>Xem đáp án</summary><p>400 x 50 KB = 20 MB/s = 160 Mbps. Một đường truyền 100 Mbps không đủ, cần ít nhất 1 Gbps hoặc đưa phần nội dung ra CDN.</p></details></li>
+      <li><p>Phỏng vấn: "Thiết kế hệ thống cho 10 triệu người dùng." Bạn hỏi gì để ước lượng?</p><details class="ans"><summary>Xem đáp án</summary><p>10 triệu là tổng đăng ký hay DAU? Mỗi người làm bao nhiêu thao tác đọc và ghi mỗi ngày? Kích thước mỗi bản ghi, thời gian lưu trữ, tỷ lệ đọc/ghi, giờ cao điểm lệch bao nhiêu so với trung bình, yêu cầu độ trễ. Sau đó tính QPS trung bình, đỉnh, dung lượng, băng thông và chọn kiến trúc dựa trên các con số đó.</p></details></li>
+    </ol>
+  </details>
+</section>

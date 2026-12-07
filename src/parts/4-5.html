@@ -1,0 +1,173 @@
+<section class="topic" id="t-4-5">
+  <header class="t-head">
+    <p class="t-num">4.5</p>
+    <h3>Cloud-native: container, Kubernetes, serverless</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: hiểu container và các khái niệm Kubernetes cốt lõi, biết khi nào Kubernetes là thừa, so sánh serverless với server chạy liên tục, và chọn hạ tầng hợp với quy mô đội.</p>
+    <p class="t-meta"><span class="pill">50 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Chọn nơi chạy ứng dụng ảnh hưởng đến chi phí, tốc độ deploy và số người cần để vận hành. Sai lầm phổ biến là chọn hạ tầng của công ty 500 người cho đội 3 người, hoặc ngược lại ở lại một con VM khi đã có 10 đội cùng deploy.</p>
+
+  <h4>VM và container</h4>
+  <p><b>Máy ảo (VM)</b> giả lập cả phần cứng; mỗi VM chạy một hệ điều hành đầy đủ trên hypervisor. Cô lập mạnh nhưng nặng: ảnh vài GB, khởi động tính bằng phút. <b>Container</b> là tiến trình được cô lập (bằng namespace và cgroup của nhân Linux) nhưng dùng chung nhân với máy chủ. Ảnh chỉ vài chục đến vài trăm MB, khởi động trong giây, một máy chạy được nhiều container. Đổi lại cô lập yếu hơn VM (chung nhân) nên các tải nhạy cảm đa khách hàng cần thêm biện pháp.</p>
+  <p>Lợi ích lớn nhất của container là <b>image bất biến</b>: bạn build một lần, thứ chạy ở máy dev, CI và production là cùng một artifact với cùng thư viện, nên hết "máy tôi chạy được". Image gồm các lớp (layer) cache được; viết Dockerfile để các lớp ít đổi (cài thư viện) nằm trước các lớp hay đổi (copy code).</p>
+
+  <h4>Kubernetes: khái niệm cốt lõi</h4>
+  <p>Kubernetes (K8s) là hệ thống điều phối container: bạn khai báo trạng thái mong muốn ("chạy 3 bản của image này"), nó liên tục làm cho thực tế khớp với khai báo (tự khởi động lại bản chết, dời sang node khác).</p>
+  <dl class="terms">
+    <dt>Pod</dt><dd>Đơn vị nhỏ nhất: một hoặc vài container chạy chung, chia sẻ mạng và lưu trữ. Pod là tạm thời, chết thì được thay bằng pod mới có địa chỉ IP khác.</dd>
+    <dt>Deployment</dt><dd>Quản lý một tập pod giống nhau (số bản sao, image). Hỗ trợ rolling update (thay dần từng pod) và rollback.</dd>
+    <dt>Service</dt><dd>Địa chỉ ổn định (IP ảo và tên DNS) đứng trước một tập pod, cân bằng tải giữa các pod khỏe. Vì pod đến rồi đi nên client luôn gọi Service.</dd>
+    <dt>Ingress</dt><dd>Quy tắc định tuyến HTTP từ ngoài vào các Service (theo host và đường dẫn, kèm TLS); cần một ingress controller (Nginx, Envoy...) thực thi. Về bản chất là load balancer L7, xem <a href="#t-3-1">3.1 Load balancer, reverse proxy, API gateway</a>.</dd>
+    <dt>HPA (Horizontal Pod Autoscaler)</dt><dd>Tự tăng giảm số pod theo chỉ số (thường CPU hoặc chỉ số tùy chỉnh). Công thức: số pod mong muốn = ceil(số pod hiện tại x chỉ số hiện tại / chỉ số mục tiêu).</dd>
+    <dt>ConfigMap và Secret</dt><dd>Tách cấu hình khỏi image. ConfigMap cho cấu hình thường; Secret cho thông tin nhạy cảm (mật khẩu, token). Lưu ý Secret mặc định chỉ được mã hóa base64 (không phải mã hóa thật), nên cần bật mã hóa lúc lưu trữ hoặc dùng bộ quản lý secret ngoài; xem <a href="#t-6-2">6.2 Kiến trúc bảo mật và threat modeling</a>.</dd>
+  </dl>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 320" role="img" aria-label="Request đi qua Ingress, Service rồi tới các pod của một Deployment; HPA điều chỉnh số pod, ConfigMap và Secret cấp cấu hình">
+      <rect class="zone" x="496" y="8" width="208" height="236" rx="14"/>
+      <text class="zl" x="510" y="28">Deployment: 3 bản sao</text>
+
+      <g class="n" transform="translate(16,110)">
+        <rect width="110" height="52" rx="10"/>
+        <use href="#i-client" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Client</text>
+      </g>
+      <g class="n" transform="translate(166,110)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-gateway" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Ingress</text>
+      </g>
+      <g class="n hl" transform="translate(336,110)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-lb" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Service</text>
+      </g>
+      <g class="n" transform="translate(520,40)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-service" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Pod 1</text>
+      </g>
+      <g class="n" transform="translate(520,110)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-service" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Pod 2</text>
+      </g>
+      <g class="n" transform="translate(520,180)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-service" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Pod 3</text>
+      </g>
+      <g class="n alt" transform="translate(496,262)">
+        <rect width="208" height="52" rx="10"/>
+        <use href="#i-chart" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">HPA</text>
+        <text class="sub" x="44" y="42">đổi số pod theo CPU</text>
+      </g>
+      <g class="n alt" transform="translate(256,262)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-key" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">ConfigMap</text>
+        <text class="sub" x="44" y="42">và Secret</text>
+      </g>
+
+      <path class="e hl" d="M126 136 H166" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M296 136 H336" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M466 136 L520 66" marker-end="url(#ah)"/>
+      <path class="e" d="M466 136 H520" marker-end="url(#ah)"/>
+      <path class="e" d="M466 136 L520 206" marker-end="url(#ah)"/>
+      <path class="e dash" d="M600 262 V244" marker-end="url(#ah)"/>
+      <path class="e dash" d="M456 276 L520 220" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Client chỉ biết Ingress và Service; pod được tạo, xóa, thay thế mà địa chỉ Service không đổi.</figcaption>
+  </figure>
+  <p>Hai thứ đừng quên khi chạy thật: <b>readiness probe</b> (pod chỉ nhận lưu lượng khi báo sẵn sàng) và <b>liveness probe</b> (pod treo thì bị khởi động lại); cùng <b>resource requests/limits</b> để bộ lập lịch biết mỗi pod cần bao nhiêu CPU và RAM. Thiếu chúng thì HPA, rolling update và việc xếp pod đều làm việc mù. Quy trình deploy an toàn xem <a href="#t-5-4">5.4 Triển khai an toàn</a>.</p>
+
+  <h4>Khi nào Kubernetes là thừa</h4>
+  <p>K8s mạnh nhưng không rẻ: bạn phải học và vận hành mạng của cụm, ingress, nâng cấp phiên bản, bảo mật, giám sát, quản lý lưu trữ. Ngay cả khi dùng bản managed (nhà cung cấp lo control plane) thì đội vẫn phải lo mọi thứ trong cụm. Với ít service và ít người, các lựa chọn đơn giản hơn thường tốt hơn:</p>
+  <ul>
+    <li><b>PaaS (Platform as a Service):</b> đẩy code hoặc container, nền tảng lo chạy, TLS, scale, log. Ví dụ loại này có các dịch vụ kiểu Heroku, và dịch vụ chạy container managed của các cloud lớn. Nhanh để bắt đầu, ít việc vận hành; đổi lại ít tùy biến và có thể đắt hơn ở quy mô lớn.</li>
+    <li><b>Một vài VM kèm Docker Compose và load balancer:</b> vẫn hoàn toàn hợp lệ cho đội nhỏ, nếu có script deploy tự động và backup.</li>
+  </ul>
+
+  <h4>Serverless / FaaS</h4>
+  <p>Function as a Service: bạn chỉ đưa lên hàm, nền tảng chạy nó khi có sự kiện (HTTP, tin nhắn, lịch), tự scale từ 0 đến nhiều bản, và tính tiền theo số lần gọi và thời gian chạy. Không có server để vá hoặc scale.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Khía cạnh</th><th>Serverless (FaaS)</th><th>Server chạy liên tục (VM, container)</th></tr></thead>
+    <tbody>
+      <tr><td>Vận hành</td><td>Rất ít: không quản lý server</td><td>Phải quản lý, vá, scale</td></tr>
+      <tr><td>Scale</td><td>Tự động, kể cả về 0</td><td>Cần cấu hình; ít nhất một bản luôn chạy</td></tr>
+      <tr><td>Độ trễ khởi động</td><td>Cold start: lần gọi đầu hoặc sau khi không dùng phải khởi tạo môi trường, vài chục mili giây tới vài giây tùy runtime và kích thước</td><td>Không có sau khi đã chạy</td></tr>
+      <tr><td>Giới hạn</td><td>Thời gian chạy tối đa (ví dụ AWS Lambda tối đa 15 phút), bộ nhớ, kích thước gói, số lần chạy đồng thời</td><td>Gần như không</td></tr>
+      <tr><td>Kết nối trạng thái</td><td>Khó giữ kết nối DB và WebSocket; cần connection proxy</td><td>Giữ pool kết nối dễ dàng</td></tr>
+      <tr><td>Chi phí</td><td>Rẻ khi tải thấp hoặc đột biến; đắt dần khi tải cao đều</td><td>Cố định, rẻ hơn khi tải cao đều</td></tr>
+    </tbody>
+  </table></div>
+  <p><b>Đường cong chi phí:</b> serverless tính theo mức dùng, server tính theo thời gian thuê. Hai đường cắt nhau tại một mức tải. Ví dụ với giá <i>giả định</i>: nếu một triệu lần gọi tốn 5 USD (gộp phí gọi và phí tính toán) và một server luôn chạy tốn 60 USD một tháng, thì hòa vốn ở 12 triệu lần gọi mỗi tháng, tức trung bình khoảng 4,6 request mỗi giây (12.000.000 chia 2.592.000 giây của 30 ngày). Dưới mức đó serverless rẻ hơn; trên mức đó, tải đều thì server luôn chạy rẻ hơn. Đây chỉ là phép tính minh họa, hãy dùng bảng giá thật của nhà cung cấp. Xem chi phí rộng hơn ở <a href="#t-6-3">6.3 Chi phí và FinOps</a>.</p>
+  <p>Serverless hợp với: webhook, xử lý sự kiện (thumbnail sau khi upload, xem <a href="#t-3-4">3.4 Lưu trữ file và object storage</a>), job theo lịch, API tải thấp hoặc rất không đều. Không hợp với: tác vụ chạy lâu, độ trễ cực thấp ổn định, kết nối dài, tải cao đều.</p>
+
+  <h4>12-factor app: những điểm cốt lõi</h4>
+  <ul>
+    <li><b>Cấu hình qua biến môi trường,</b> không đóng vào image; cùng một image chạy ở dev, staging, prod.</li>
+    <li><b>Tiến trình không giữ trạng thái:</b> trạng thái nằm ở dịch vụ bên ngoài (DB, Redis, object storage), nên scale ngang và thay thế pod tự do.</li>
+    <li><b>Backing service là tài nguyên gắn ngoài,</b> đổi bằng cấu hình.</li>
+    <li><b>Log ra stdout</b> dưới dạng luồng sự kiện; nền tảng thu gom, ứng dụng không tự quản file log (<a href="#t-5-3">5.3 Observability</a>).</li>
+    <li><b>Disposable:</b> khởi động nhanh, tắt êm (xử lý tín hiệu SIGTERM, hoàn thành request đang chạy rồi thoát).</li>
+    <li><b>Dev và prod giống nhau,</b> build, release, run tách bạch.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Hai tình huống: (A) startup 3 developer làm một ứng dụng đặt lịch, khoảng 50 request mỗi giây ở giờ cao điểm. (B) công ty thương mại điện tử 50 developer, 6 đội, khoảng 25 service, deploy nhiều lần mỗi ngày. Chọn hạ tầng cho từng bên.</p>
+    <ol class="steps">
+      <li><b>Làm rõ yêu cầu:</b> A cần ra sản phẩm nhanh, không có ai chuyên vận hành, ngân sách thấp. B cần các đội deploy độc lập, scale từng service, môi trường thống nhất, tuân thủ bảo mật.</li>
+      <li><b>Ước lượng:</b> A: 50 RPS, hai container nhỏ sau load balancer là dư sức; thời gian đội dành cho vận hành nên dưới khoảng 10% thời gian của cả đội. B: 25 service x trung bình 3 pod là 75 pod và nhiều môi trường; nhu cầu có một nhóm nền tảng (platform team) khoảng 2 đến 3 người, tức khoảng 5% số kỹ sư, để chăm cụm và công cụ cho 6 đội.</li>
+      <li><b>Thiết kế:</b> A: PaaS hoặc dịch vụ chạy container managed cộng database managed; CI đẩy image rồi deploy tự động; không dùng Kubernetes. B: Kubernetes managed (một cụm cho mỗi môi trường hoặc theo vùng), Ingress, HPA cho các service đột biến, GitOps cho deploy, namespace theo đội, hạn mức tài nguyên. Hàm serverless cho tác vụ sự kiện nhỏ ở cả hai bên.</li>
+      <li><b>Đánh đổi:</b> A chấp nhận ít tùy biến và một chút khóa chặt vào nhà cung cấp, đổi lại hầu như không phải vận hành; có thể chuyển sang K8s sau nếu image đã chuẩn hóa. B trả chi phí học và nhân sự nền tảng để đổi lấy tính nhất quán và độc lập giữa các đội.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> chọn hạ tầng theo số người vận hành được, không theo xu hướng. Đội 3 người dùng PaaS hoặc container managed; công ty 50 dev có platform team thì Kubernetes managed mới đáng giá. Cả hai cùng theo nguyên tắc 12-factor và image bất biến, nên chuyển đổi sau này không đau.</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Chạy Kubernetes cho 2 đến 3 service với 3 người: tốn thời gian vận hành hơn thời gian làm sản phẩm.</li>
+      <li>Không đặt resource requests/limits: một pod ngốn hết RAM của node, các pod khác bị giết (OOM).</li>
+      <li>Coi pod như máy chủ sống lâu: ghi file vào đĩa của container rồi mất khi pod bị thay.</li>
+      <li>Nhầm Secret của Kubernetes với mã hóa; để credentials trong image hoặc repo.</li>
+      <li>Serverless với kết nối DB trực tiếp: hàng nghìn bản chạy đồng thời mở hàng nghìn kết nối, DB quá tải.</li>
+      <li>Chọn serverless cho tải cao đều rồi bất ngờ vì hóa đơn.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Kubernetes: đội nhỏ, ít service, không có ai chịu trách nhiệm vận hành cụm.</li>
+      <li>Serverless: tác vụ chạy lâu, WebSocket, độ trễ ổn định cực thấp, tải cao đều 24/7.</li>
+      <li>Container: phần mềm cần cô lập ở mức VM giữa các khách hàng không tin nhau, hoặc ứng dụng cũ phụ thuộc vào cấu hình máy.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Container đóng gói bất biến, nhẹ hơn VM vì dùng chung nhân.</li>
+      <li>Kubernetes là hệ thống khai báo: Deployment giữ số pod, Service cho địa chỉ ổn định, Ingress định tuyến HTTP, HPA tự scale.</li>
+      <li>Kubernetes giải quyết vấn đề của nhiều đội và nhiều service; với đội nhỏ, PaaS thường tốt hơn.</li>
+      <li>Serverless rẻ khi tải thấp hoặc đột biến, đắt hơn khi tải cao đều; chú ý cold start và giới hạn.</li>
+      <li>12-factor: cấu hình qua môi trường, tiến trình stateless, log ra stdout, tắt êm.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao client nên gọi Service chứ không gọi trực tiếp IP của pod?</p><details class="ans"><summary>Xem đáp án</summary><p>Pod là tạm thời, bị thay thế thì IP đổi. Service cung cấp IP ảo và DNS ổn định, cân bằng tải giữa các pod đang sẵn sàng.</p></details></li>
+      <li><p>HPA đang có 4 pod, CPU trung bình 90%, mục tiêu 60%. Số pod mong muốn?</p><details class="ans"><summary>Xem đáp án</summary><p>ceil(4 x 90 / 60) = ceil(6) = 6 pod.</p></details></li>
+      <li><p>Phỏng vấn: Đội 4 người, một API và một worker, nên chọn Kubernetes hay không?</p><details class="ans"><summary>Xem đáp án</summary><p>Thường không. Dùng PaaS hoặc dịch vụ chạy container managed kèm database managed để giảm vận hành; đóng gói bằng container và tuân thủ 12-factor để giữ khả năng chuyển sang Kubernetes sau này khi số đội và số service tăng.</p></details></li>
+      <li><p>Nêu hai lý do serverless không phù hợp với một API có tải cao đều suốt ngày.</p><details class="ans"><summary>Xem đáp án</summary><p>Chi phí theo lần gọi vượt chi phí thuê server cố định ở mức tải đều cao; ngoài ra cold start và giới hạn kết nối DB khó kiểm soát độ trễ ổn định.</p></details></li>
+    </ol>
+  </details>
+</section>

@@ -1,0 +1,197 @@
+<section class="topic" id="t-3-7">
+  <header class="t-head">
+    <p class="t-num">3.7</p>
+    <h3>Thiết kế API và rate limiting</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: chọn kiểu API phù hợp, thiết kế phân trang, versioning, idempotency và định dạng lỗi, và cài rate limit phân tán bằng Redis.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">API là hợp đồng với người dùng của bạn. Một quyết định sai (đường dẫn, phân trang, cách báo lỗi) sẽ bị đóng đinh khi đã có hàng trăm client phụ thuộc. Còn rate limit là thứ giữ cho một client hỗn loạn không kéo cả hệ thống xuống.</p>
+
+  <h4>REST, gRPC hay GraphQL</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Tiêu chí</th><th>REST (JSON/HTTP)</th><th>gRPC</th><th>GraphQL</th></tr></thead>
+    <tbody>
+      <tr><td>Mô hình</td><td>Tài nguyên và động từ HTTP</td><td>Gọi hàm từ xa, schema Protobuf</td><td>Một endpoint, client mô tả dữ liệu cần</td></tr>
+      <tr><td>Định dạng</td><td>JSON văn bản, dễ đọc</td><td>Protobuf nhị phân, gọn, chạy trên HTTP/2, có streaming</td><td>JSON</td></tr>
+      <tr><td>Ưu</td><td>Phổ biến, dễ debug, cache HTTP, hợp API công khai</td><td>Nhanh, kiểu chặt, sinh code client tự động</td><td>Client lấy đúng dữ liệu cần, một lần gọi cho nhiều tài nguyên</td></tr>
+      <tr><td>Nhược</td><td>Over-fetch hoặc under-fetch, nhiều round trip</td><td>Trình duyệt dùng trực tiếp khó, khó debug bằng mắt</td><td>Cache khó, dễ truy vấn nặng, cần giới hạn độ sâu và chi phí</td></tr>
+      <tr><td>Dùng khi</td><td>API công khai, đối tác, CRUD</td><td>Giao tiếp nội bộ giữa service, độ trễ thấp</td><td>Nhiều loại client cần hình dạng dữ liệu khác nhau (web, mobile)</td></tr>
+    </tbody>
+  </table></div>
+  <p>Lựa chọn thực dụng: REST cho API ra ngoài, gRPC cho gọi nội bộ giữa các service khi cần hiệu năng, GraphQL (thường đặt ở BFF, xem <a href="#t-3-1">3.1 Load balancer, reverse proxy, API gateway</a>) khi nhiều giao diện cần dữ liệu khác nhau.</p>
+
+  <h4>Đặt tên tài nguyên</h4>
+  <ul>
+    <li>Danh từ số nhiều, không động từ trong đường dẫn: <code>GET /orders</code>, <code>GET /orders/42</code>, <code>POST /orders</code>. Không dùng <code>/getOrders</code>.</li>
+    <li>Quan hệ lồng nhau tối đa hai tầng: <code>/orders/42/items</code>. Sâu hơn thì tách ra tài nguyên riêng.</li>
+    <li>Hành động không thuộc CRUD thì mô hình hóa như tài nguyên con: <code>POST /orders/42/cancel</code>.</li>
+    <li>Dùng đúng phương thức và mã trạng thái: <code>201 Created</code> cho tạo mới, <code>204</code> cho xóa, <code>400/422</code> dữ liệu sai, <code>401</code> chưa xác thực, <code>403</code> không có quyền, <code>404</code>, <code>409</code> xung đột, <code>429</code> vượt giới hạn.</li>
+    <li>GET, PUT, DELETE phải idempotent (gọi nhiều lần cho kết quả như một lần); POST thì không, nên cần cơ chế bên dưới.</li>
+  </ul>
+
+  <h4>Phân trang: offset và cursor</h4>
+  <p>Offset đơn giản nhưng có hai lỗi. Thứ nhất chậm khi sâu: <code>OFFSET 100000</code> buộc database đọc rồi vứt 100.000 dòng. Thứ hai không ổn định: nếu có bản ghi mới chèn vào giữa lúc người dùng lật trang, họ thấy trùng hoặc sót dòng. Cursor (keyset pagination) dùng giá trị của dòng cuối trang trước làm điểm bắt đầu.</p>
+<pre><code>-- Offset: cham khi trang sau
+SELECT id, created_at, total
+FROM orders
+WHERE customer_id = 7
+ORDER BY created_at DESC, id DESC
+LIMIT 20 OFFSET 100000;
+
+-- Cursor (keyset): dung index (customer_id, created_at DESC, id DESC)
+SELECT id, created_at, total
+FROM orders
+WHERE customer_id = 7
+  AND (created_at, id) &lt; (:last_created_at, :last_id)
+ORDER BY created_at DESC, id DESC
+LIMIT 20;</code></pre>
+  <p>Cursor luôn cần thứ tự xác định (thêm <code>id</code> để phá hòa) và index phù hợp, nên truy vấn chỉ đọc đúng 20 dòng bất kể ở trang nào. Trả cursor dưới dạng chuỗi mờ (base64 của giá trị cuối) trong <code>next_cursor</code>. Đổi lại cursor không nhảy tới "trang 57" được. Dùng cursor cho feed, danh sách lớn, API công khai; offset chấp nhận được cho trang quản trị dữ liệu nhỏ. Nền tảng index xem ở <a href="#t-1-4">1.4 Bên trong database</a>.</p>
+
+  <h4>Versioning</h4>
+  <p>Ưu tiên tiến hóa tương thích: thêm trường mới, không đổi nghĩa hoặc xóa trường cũ, và client phải bỏ qua trường lạ. Khi buộc phải phá vỡ tương thích thì tạo phiên bản mới. Cách phổ biến nhất và dễ thấy nhất là trong đường dẫn: <code>/v1/orders</code>. Cách khác là header hoặc media type. Hãy công bố lịch ngừng hỗ trợ (deprecation) và dùng header <code>Sunset</code> để báo trước. Cải tạo hệ thống cũ xem <a href="#t-7-3">7.3 Cải tạo hệ thống cũ</a>.</p>
+
+  <h4>Idempotency key cho POST</h4>
+  <p>Client gọi <code>POST /payments</code>, mạng timeout, client không biết đã trừ tiền chưa và thử lại. Không có biện pháp thì khách bị trừ hai lần. Giải pháp: client sinh một <code>Idempotency-Key</code> (UUID) cho mỗi ý định, gửi trong header. Server lưu khóa cùng hash của request và kết quả; lần gọi lại cùng khóa trả về đúng kết quả cũ mà không thực hiện lại. Cùng khóa nhưng nội dung khác thì trả <code>422</code>; đang xử lý dở thì trả <code>409</code>. Khóa giữ khoảng 24 giờ. Cơ chế cài đặt (ràng buộc unique trong cùng giao dịch với tác dụng phụ) xem <a href="#t-2-4">2.4 Thời gian, thứ tự và idempotency</a>.</p>
+
+  <h4>Định dạng lỗi</h4>
+  <p>Mọi lỗi nên có cùng một hình dạng để client xử lý tập trung. Chuẩn RFC 9457 (Problem Details, kế nhiệm RFC 7807) dùng kiểu <code>application/problem+json</code>:</p>
+<pre><code>{
+  "type": "https://api.example.vn/errors/rate-limited",
+  "title": "Vượt giới hạn truy cập",
+  "status": 429,
+  "detail": "Key partner_17 đã dùng hết 100 request trong phút này.",
+  "instance": "/v1/orders",
+  "retry_after_seconds": 12
+}</code></pre>
+  <p>Đừng lộ stack trace hay thông tin nội bộ; thêm mã lỗi ổn định cho máy đọc và <code>trace_id</code> để hỗ trợ tra log (<a href="#t-5-3">5.3 Observability</a>).</p>
+
+  <h4>Rate limiting: các thuật toán</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Thuật toán</th><th>Cách hoạt động</th><th>Ưu</th><th>Nhược</th><th>Bộ nhớ mỗi key</th></tr></thead>
+    <tbody>
+      <tr><td>Fixed window</td><td>Đếm request trong cửa sổ cố định (mỗi phút), reset khi sang cửa sổ mới</td><td>Rất đơn giản, một bộ đếm</td><td>Dồn cuối cửa sổ này và đầu cửa sổ sau cho phép gần gấp đôi giới hạn trong thời gian ngắn</td><td>1 số</td></tr>
+      <tr><td>Sliding window log</td><td>Lưu timestamp từng request, đếm số timestamp trong 60 giây gần nhất</td><td>Chính xác tuyệt đối</td><td>Tốn bộ nhớ theo số request</td><td>Tối đa N timestamp</td></tr>
+      <tr><td>Sliding window counter</td><td>Kết hợp bộ đếm cửa sổ trước và hiện tại theo tỷ lệ thời gian trôi qua</td><td>Xấp xỉ tốt, rất nhẹ</td><td>Không chính xác tuyệt đối</td><td>2 số</td></tr>
+      <tr><td>Token bucket</td><td>Xô chứa tối đa B token, nạp r token mỗi giây; mỗi request lấy 1 token</td><td>Cho phép bùng nổ ngắn (burst) trong giới hạn B, trung bình r</td><td>Hai tham số phải chọn cho đúng</td><td>2 số (token, thời điểm)</td></tr>
+      <tr><td>Leaky bucket</td><td>Request vào hàng đợi, rò ra với tốc độ cố định</td><td>Đầu ra đều, bảo vệ backend nhạy với burst</td><td>Burst bị xếp hàng làm tăng độ trễ; hàng đầy thì bỏ</td><td>Kích thước hàng đợi</td></tr>
+    </tbody>
+  </table></div>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 250" role="img" aria-label="Token bucket: token được nạp đều vào xô, mỗi request lấy một token; hết token thì trả 429 kèm Retry-After">
+      <g class="n alt" transform="translate(250,12)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-clock" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Nạp token</text>
+        <text class="sub" x="44" y="42">+100 token mỗi phút</text>
+      </g>
+      <g class="n" transform="translate(20,110)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-client" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Request</text>
+      </g>
+      <g class="n hl" transform="translate(250,110)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-key" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Token bucket</text>
+        <text class="sub" x="44" y="42">tối đa 100 token</text>
+      </g>
+      <g class="n" transform="translate(510,50)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-check" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Cho qua</text>
+        <text class="sub" x="44" y="42">còn token, trừ 1</text>
+      </g>
+      <g class="n bad" transform="translate(510,170)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-x" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">429 Too Many</text>
+        <text class="sub" x="44" y="42">kèm Retry-After</text>
+      </g>
+
+      <path class="e dash" d="M350 64 V110" marker-end="url(#ah)"/>
+      <path class="e hl" d="M150 136 H250" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M450 126 L510 80" marker-end="url(#ah-hl)"/>
+      <path class="e bad" d="M450 146 L510 192" marker-end="url(#ah-bad)"/>
+    </svg>
+    </div>
+    <figcaption>Token bucket: tốc độ trung bình bị chặn bởi tốc độ nạp, còn dung lượng xô quyết định mức bùng nổ cho phép.</figcaption>
+  </figure>
+
+  <h4>Rate limit phân tán bằng Redis</h4>
+  <p>Có nhiều server API, bộ đếm trong RAM từng server cho kết quả sai (mỗi server cho phép 100, tổng thành 400). Cần một kho chung: Redis. Vấn đề: đọc-tính-ghi gồm nhiều lệnh sẽ gặp race condition khi hai request đến cùng lúc. Có hai cách an toàn: lệnh nguyên tử đơn giản (<code>INCR</code> kèm <code>EXPIRE</code> cho fixed window) hoặc <b>Lua script</b>, chạy nguyên khối trong Redis (Redis xử lý lệnh tuần tự trên một luồng nên script không bị xen vào). Ví dụ token bucket:</p>
+<pre><code>-- KEYS[1]=khoa, ARGV[1]=suc chua, ARGV[2]=token nap moi giay
+local cap  = tonumber(ARGV[1])
+local rate = tonumber(ARGV[2])
+local t    = redis.call('TIME')
+local now  = t[1] * 1000 + math.floor(t[2] / 1000)   -- ms
+
+local d      = redis.call('HMGET', KEYS[1], 'tokens', 'ts')
+local tokens = tonumber(d[1]) or cap
+local ts     = tonumber(d[2]) or now
+
+tokens = math.min(cap, tokens + (now - ts) * rate / 1000)
+local ok = 0
+if tokens &gt;= 1 then tokens = tokens - 1; ok = 1 end
+
+redis.call('HSET', KEYS[1], 'tokens', tokens, 'ts', now)
+redis.call('PEXPIRE', KEYS[1], math.ceil(cap / rate * 1000) * 2)
+return ok</code></pre>
+  <p>Khi vượt giới hạn trả <code>429 Too Many Requests</code> kèm header <code>Retry-After</code> (số giây, hoặc ngày giờ HTTP) để client biết bao lâu nên thử lại, và thường thêm các header cho biết hạn mức còn lại (<code>X-RateLimit-Limit</code>, <code>X-RateLimit-Remaining</code> là quy ước phổ biến; <code>RateLimit-*</code> là bản nháp chuẩn IETF). Chọn khóa giới hạn theo API key hoặc user id cho người dùng đã xác thực; theo IP cho người ẩn danh (nhớ rằng nhiều người dùng chung một IP NAT). Đặt rate limit ở API gateway hoặc lớp trước dịch vụ; xem <a href="#t-3-1">3.1</a>. Nếu Redis chết thì chọn <i>fail-open</i> (cho qua, mất bảo vệ) hoặc <i>fail-closed</i> (chặn hết); với API thông thường thường chọn fail-open kèm cảnh báo, với API nhạy cảm thì cân nhắc kỹ.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Công ty mở API đặt hàng cho đối tác (khoảng 500 đối tác). Mỗi API key được giới hạn 100 request mỗi phút. Vài đối tác viết vòng lặp lỗi gửi hàng nghìn request, ảnh hưởng người khác. Thiết kế giới hạn và hợp đồng API.</p>
+    <ol class="steps">
+      <li><b>Làm rõ yêu cầu:</b> giới hạn theo key chứ không theo IP; vượt thì báo rõ và không ảnh hưởng key khác; chịu được nhiều server API; độ trễ thêm vào mỗi request rất nhỏ.</li>
+      <li><b>Ước lượng:</b> tối đa 500 key x 100 request/phút = 50.000 request/phút, tức khoảng 833 request/giây qua Redis, trong tầm của một node. Bộ nhớ: 500 key x khoảng 100 byte ở token bucket, chỉ vài chục KB. Tốc độ nạp r = 100 / 60, khoảng 1,67 token/giây, dung lượng B = 100 nghĩa là một đối tác có thể gửi 100 request ngay lập tức rồi bị hạn chế về 1,67/giây; nếu muốn tránh burst thì giảm B xuống 20.</li>
+      <li><b>Thiết kế:</b> gateway xác thực key rồi gọi Lua script token bucket theo <code>rl:{key}</code>. Vượt giới hạn: <code>429</code> với Retry-After. Thời gian chờ để có lại 1 token là (1 - tokens) / r giây, ví dụ hết sạch token thì chờ 0,6 giây. Hợp đồng: <code>/v1</code>, phân trang cursor, <code>Idempotency-Key</code> cho POST, lỗi theo problem+json, tài liệu OpenAPI.</li>
+      <li><b>Đánh đổi:</b> thêm một lần gọi Redis cho mỗi request (khoảng một đến vài ms trong cùng vùng mạng); Redis là phụ thuộc mới, cần quyết định fail-open hay fail-closed. Giới hạn thêm theo nhiều tầng (mỗi giây và mỗi ngày) nếu cần.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> token bucket trong Redis bằng Lua theo API key, 429 kèm Retry-After, kết hợp idempotency key và phân trang cursor để đối tác thử lại an toàn.</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Offset pagination trên bảng hàng chục triệu dòng; trang sâu làm DB nghẽn.</li>
+      <li>Đọc bộ đếm rồi ghi lại bằng hai lệnh Redis tách rời: race condition làm giới hạn sai.</li>
+      <li>Rate limit theo IP khi nhiều người dùng chung một IP, hoặc tin header <code>X-Forwarded-For</code> do client tự gửi.</li>
+      <li>Đổi nghĩa hoặc xóa trường trong cùng một phiên bản API đang có người dùng.</li>
+      <li>POST thanh toán không có idempotency key, nên client retry sẽ tạo giao dịch trùng.</li>
+      <li>Trả 200 kèm nội dung lỗi, hoặc mỗi endpoint một định dạng lỗi riêng.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>GraphQL cho API đơn giản với một loại client: REST đủ và dễ cache hơn.</li>
+      <li>gRPC cho API công khai ra trình duyệt: cần lớp chuyển đổi, REST thân thiện hơn.</li>
+      <li>Rate limit phân tán chính xác tuyệt đối khi không cần: xấp xỉ (sliding window counter hoặc giới hạn cục bộ chia đều) rẻ và đủ tốt.</li>
+      <li>Đừng dùng rate limit thay cho kiểm soát công suất; nó bảo vệ khỏi client xấu, không thay thế việc scale.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>REST cho API công khai, gRPC cho nội bộ, GraphQL khi client cần linh hoạt hình dạng dữ liệu.</li>
+      <li>Cursor pagination ổn định và nhanh ở mọi trang; offset chỉ cho dữ liệu nhỏ.</li>
+      <li>POST cần Idempotency-Key để client retry an toàn; lỗi dùng một định dạng thống nhất.</li>
+      <li>Token bucket cho phép burst có kiểm soát; fixed window có lỗ hổng ở ranh giới cửa sổ.</li>
+      <li>Rate limit phân tán: Redis cộng Lua cho nguyên tử, trả 429 với Retry-After.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao <code>OFFSET 100000</code> chậm còn cursor thì không?</p><details class="ans"><summary>Xem đáp án</summary><p>Offset buộc DB duyệt rồi bỏ 100.000 dòng đầu trước khi lấy dòng cần. Cursor dùng điều kiện <code>(created_at, id) &lt; (...)</code> trên index nên nhảy thẳng tới điểm bắt đầu và chỉ đọc đúng số dòng cần.</p></details></li>
+      <li><p>Nêu điểm yếu của fixed window và cách khắc phục.</p><details class="ans"><summary>Xem đáp án</summary><p>Một client gửi 100 request ở cuối phút này và 100 request ở đầu phút sau, tức 200 trong vài giây mà không vi phạm. Khắc phục bằng sliding window (log hoặc counter) hoặc token bucket.</p></details></li>
+      <li><p>Phỏng vấn: Thiết kế rate limit 100 request mỗi phút cho mỗi API key trên 10 server API.</p><details class="ans"><summary>Xem đáp án</summary><p>Dùng kho chung là Redis; thực hiện token bucket hoặc sliding window bằng Lua script để thao tác nguyên tử; khóa theo API key; trả 429 với Retry-After; đặt ở gateway; nêu rõ chọn fail-open hay fail-closed khi Redis lỗi, và giám sát tỷ lệ 429.</p></details></li>
+      <li><p>Server nhận hai POST cùng Idempotency-Key nhưng nội dung khác nhau. Xử lý thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Đó là sự dùng sai khóa. Trả lỗi 422 (không thực hiện lại, không trả kết quả cũ), vì cùng khóa phải đại diện cho cùng một ý định. Nếu nội dung giống nhau thì trả lại đúng kết quả đã lưu.</p></details></li>
+    </ol>
+  </details>
+</section>

@@ -1,0 +1,124 @@
+<section class="topic" id="t-2-2">
+  <header class="t-head">
+    <p class="t-num">2.2</p>
+    <h3>CAP, PACELC và các mô hình nhất quán</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: phát biểu đúng định lý CAP, dùng PACELC để nói về đánh đổi khi hệ thống chạy bình thường, và chọn mức nhất quán đúng cho từng tính năng.</p>
+    <p class="t-meta"><span class="pill">50 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">"Nhất quán" không phải bật hoặc tắt. Mỗi mức mạnh hơn đều tốn thêm độ trễ và giảm tính sẵn sàng. Kiến trúc sư giỏi biết tính năng nào thực sự cần mức mạnh, và không trả giá đó cho phần còn lại.</p>
+
+  <h4>CAP, phát biểu cho đúng</h4>
+  <p>Định lý CAP (Brewer đưa ra, Gilbert và Lynch chứng minh) nói về ba thuộc tính của một hệ thống lưu trữ phân tán:</p>
+  <dl class="terms">
+    <dt>Consistency (C)</dt><dd>Trong CAP, nghĩa là linearizability (nhất quán tuyến tính): hệ thống hành xử như thể chỉ có một bản dữ liệu và mọi thao tác xảy ra tức thì ở một thời điểm nào đó. Không giống chữ C trong ACID.</dd>
+    <dt>Availability (A)</dt><dd>Mọi request tới một node còn sống đều nhận được phản hồi không lỗi (không bắt buộc là dữ liệu mới nhất).</dd>
+    <dt>Partition tolerance (P)</dt><dd>Hệ thống tiếp tục hoạt động dù mạng bị chia cắt, tức một số node không liên lạc được với nhau.</dd>
+  </dl>
+  <p>Cách nói "chọn 2 trong 3" gây hiểu nhầm. Mạng thật sự có thể bị chia cắt, nên với hệ phân tán thì P không phải thứ bạn được chọn bỏ. Câu đúng là: <b>khi có network partition, hệ thống phải chọn giữa C và A</b>. Chọn C (hệ CP): từ chối hoặc chặn một số request để không trả dữ liệu sai, tức hy sinh availability. Chọn A (hệ AP): vẫn trả lời ở cả hai phía, chấp nhận hai phía có thể thấy dữ liệu khác nhau và phải hòa giải sau. Khi không có partition, hệ thống có thể vừa C vừa A. CAP chỉ nói về lúc có sự cố.</p>
+
+  <h4>PACELC: phần còn thiếu khi mọi thứ bình thường</h4>
+  <p>Hầu hết thời gian không có partition, nhưng đánh đổi vẫn còn. PACELC (Abadi) phát biểu: nếu có Partition (P) thì chọn Availability hoặc Consistency (A/C); Else (E), khi chạy bình thường, chọn Latency hoặc Consistency (L/C). Lý do: để đảm bảo nhất quán, thao tác ghi phải chờ các bản sao xác nhận, tốn ít nhất một lượt mạng (xem <a href="#t-1-6">1.6 Replication</a>). Bản sao ở region khác nghĩa là thêm hàng chục đến hàng trăm mili giây mỗi ghi.</p>
+  <p>Ví dụ cách xếp loại thường gặp (nhiều hệ thống có thể cấu hình, nên đây chỉ là mặc định thường nói tới): Cassandra và DynamoDB (chế độ mặc định) thiên về PA/EL, ưu tiên sẵn sàng và độ trễ thấp; etcd và ZooKeeper thiên về PC/EC, ưu tiên nhất quán. Luôn đọc tài liệu của sản phẩm cho cấu hình cụ thể.</p>
+
+  <h4>Bậc thang các mô hình nhất quán</h4>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 400" role="img" aria-label="Bậc thang nhất quán từ mạnh nhất là linearizable đến yếu nhất là eventual, đi xuống thì nhanh và sẵn sàng hơn">
+      <text class="tick" x="20" y="18">Trên: mạnh hơn, dễ lập trình hơn, nhưng chậm và kém sẵn sàng hơn</text>
+      <g class="n hl" transform="translate(20,30)"><rect width="220" height="52" rx="10"/><text x="110" y="31" text-anchor="middle">Linearizable</text></g>
+      <g class="n" transform="translate(20,100)"><rect width="220" height="52" rx="10"/><text x="110" y="31" text-anchor="middle">Sequential</text></g>
+      <g class="n" transform="translate(20,170)"><rect width="220" height="52" rx="10"/><text x="110" y="31" text-anchor="middle">Causal</text></g>
+      <g class="n" transform="translate(20,240)"><rect width="220" height="52" rx="10"/><text x="110" y="31" text-anchor="middle">Read-your-writes</text></g>
+      <g class="n" transform="translate(20,310)"><rect width="220" height="52" rx="10"/><text x="110" y="31" text-anchor="middle">Eventual</text></g>
+      <path class="e" d="M130 82 V100" marker-end="url(#ah)"/>
+      <path class="e" d="M130 152 V170" marker-end="url(#ah)"/>
+      <path class="e" d="M130 222 V240" marker-end="url(#ah)"/>
+      <path class="e" d="M130 292 V310" marker-end="url(#ah)"/>
+
+      <text x="270" y="52">Như chỉ có một bản dữ liệu; đọc luôn thấy ghi mới nhất.</text>
+      <text class="sub" x="270" y="70">Cần đồng thuận giữa các node: chậm, mất availability khi partition.</text>
+      <text x="270" y="122">Mọi người thấy cùng một thứ tự thao tác,</text>
+      <text class="sub" x="270" y="140">nhưng thứ tự đó không nhất thiết khớp với thời gian thực.</text>
+      <text x="270" y="192">Nếu A gây ra B thì mọi người thấy A trước B.</text>
+      <text class="sub" x="270" y="210">Thao tác không liên quan có thể thấy khác thứ tự.</text>
+      <text x="270" y="262">Bảo đảm theo phiên: thấy ghi của chính mình,</text>
+      <text class="sub" x="270" y="280">và không thấy dữ liệu lùi lại (monotonic reads).</text>
+      <text x="270" y="332">Ngừng ghi thì các bản sao rồi sẽ hội tụ.</text>
+      <text class="sub" x="270" y="350">Không hứa gì về thời gian hay thứ tự trong lúc chờ.</text>
+      <text class="tick" x="20" y="388">Dưới: yếu hơn, nhưng nhanh hơn, rẻ hơn, sẵn sàng hơn</text>
+    </svg>
+    </div>
+    <figcaption>Càng đi xuống bậc thang, hệ thống càng nhanh và sẵn sàng nhưng người dùng càng dễ gặp bất thường về dữ liệu.</figcaption>
+  </figure>
+  <dl class="terms">
+    <dt>Linearizable</dt><dd>Mạnh nhất. Khi một ghi hoàn tất thì mọi đọc sau đó (theo thời gian thực) đều thấy nó hoặc bản mới hơn. Cần cho khóa, bầu leader, số dư, định danh duy nhất.</dd>
+    <dt>Sequential</dt><dd>Có một thứ tự toàn cục duy nhất mà mọi người cùng thấy, thứ tự mỗi client được giữ, nhưng không buộc phải khớp thời gian thực.</dd>
+    <dt>Causal</dt><dd>Chỉ giữ thứ tự của các sự kiện có quan hệ nhân quả (trả lời một bình luận phải đứng sau bình luận đó). Không cần phối hợp toàn cục, nên vẫn có thể sẵn sàng khi partition. Xem thêm <a href="#t-2-4">2.4 Thời gian, thứ tự và idempotency</a>.</dd>
+    <dt>Read-your-writes và monotonic reads</dt><dd>Các bảo đảm theo phiên của một người dùng. Rẻ và hay là đủ cho trải nghiệm.</dd>
+    <dt>Eventual</dt><dd>Yếu nhất, rẻ nhất. Phù hợp khi dữ liệu cũ vài giây không gây hại.</dd>
+  </dl>
+
+  <h4>Tính năng nào cần mức nào</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Tính năng</th><th>Mức cần</th><th>Lý do</th></tr></thead>
+    <tbody>
+      <tr><td>Số dư ví, tồn kho flash sale khi trừ</td><td>Mạnh (linearizable hoặc serializable trên một bản ghi)</td><td>Sai là mất tiền hoặc bán lố hàng</td></tr>
+      <tr><td>Đặt chỗ, khóa job, bầu leader</td><td>Mạnh</td><td>Chỉ một bên được thắng</td></tr>
+      <tr><td>Hồ sơ cá nhân sau khi sửa</td><td>Read-your-writes</td><td>Người sửa phải thấy thay đổi, người khác thấy trễ vài giây cũng được</td></tr>
+      <tr><td>Tin nhắn trong một cuộc trò chuyện</td><td>Causal hoặc thứ tự theo từng cuộc trò chuyện</td><td>Câu trả lời không được đứng trước câu hỏi</td></tr>
+      <tr><td>Số lượt thích, lượt xem</td><td>Eventual</td><td>Lệch vài đơn vị trong vài giây không ai để ý</td></tr>
+      <tr><td>Giỏ hàng</td><td>Eventual kèm gộp (merge)</td><td>Thà thêm thừa món hơn là từ chối khách khi mạng chập chờn</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Ứng dụng có ví điện tử, bài đăng có lượt thích, và giỏ hàng. Dữ liệu đặt ở hai datacenter (Hà Nội và TP.HCM) và đường truyền giữa hai nơi bị đứt trong 10 phút. Mỗi tính năng nên hành xử thế nào?</p>
+    <ol class="steps">
+      <li><b>Số dư ví (CP):</b> hai datacenter cùng nhận lệnh chuyển tiền từ cùng một ví sẽ gây tiêu hai lần. Do đó mỗi ví phải có đúng một nơi quyết định (leader duy nhất cho ví đó, hoặc quorum đa số). Phía không liên lạc được với leader trả lỗi "hệ thống bận, thử lại". Trong 10 phút, một số người dùng không chuyển được tiền: chấp nhận, vì thà từ chối còn hơn sai số dư. Bình thường, mỗi giao dịch tốn thêm một lượt mạng tới leader hoặc quorum: đó là phần EC của PACELC.</li>
+      <li><b>Lượt thích (AP):</b> mỗi datacenter vẫn nhận lượt thích và đếm cục bộ. Khi mạng nối lại thì gộp: dùng bộ đếm CRDT (mỗi node giữ tổng riêng, tổng toàn cục là tổng các phần) hoặc đồng bộ lại bằng cách cộng dồn. Người dùng có thể thấy 1.203 ở Hà Nội và 1.198 ở TP.HCM trong 10 phút. Không ai bị thiệt hại.</li>
+      <li><b>Giỏ hàng (AP với gộp):</b> mỗi bên vẫn cho thêm món. Sau khi nối lại, gộp theo phép hợp của hai tập món. Cái giá: món khách đã xóa ở bên này có thể xuất hiện lại do bên kia chưa biết (lỗi kinh điển của giỏ hàng kiểu Dynamo); dùng cấu trúc tập có thể ghi nhận việc xóa (OR-set) hoặc chấp nhận hiện tượng này vì nó rẻ hơn việc từ chối khách. Bước thanh toán thì cần mạnh: kiểm tra tồn kho và trừ tiền là CP.</li>
+      <li><b>Đánh đổi:</b> hệ thống một lúc dùng nhiều mức khác nhau. Không cần ép toàn bộ hệ thống về mức mạnh nhất, vì sẽ trả giá độ trễ và availability cho cả những tính năng không cần.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> chọn mức nhất quán theo thiệt hại của dữ liệu sai, không theo sở thích công nghệ. Tiền và quyền sở hữu: mạnh. Số liệu hiển thị và đồ chưa chốt: yếu.</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Nói "hệ thống chúng tôi là CA". Với hệ phân tán qua mạng không có lựa chọn đó; hoặc đó là hệ thống một node.</li>
+      <li>Nhầm C trong CAP (linearizability) với C trong ACID (ràng buộc dữ liệu hợp lệ).</li>
+      <li>Chỉ nghĩ đến lúc có partition mà quên chi phí độ trễ hằng ngày (PACELC).</li>
+      <li>Coi eventual consistency là "sẽ ổn thôi" mà không thiết kế chuyện xung đột và dữ liệu cũ hiển thị cho người dùng.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng nhất quán mạnh</p>
+    <ul>
+      <li>Dữ liệu hiển thị, thống kê, lượt xem, gợi ý: nhất quán yếu rẻ hơn nhiều và không gây hại.</li>
+      <li>Khi hệ thống trải nhiều region và độ trễ ghi là ưu tiên: ép mọi ghi qua đồng thuận liên vùng tốn hàng chục đến hàng trăm mili giây.</li>
+      <li>Khi một node hoặc một database đã đủ: bạn đang có nhất quán mạnh miễn phí, đừng phân tán sớm.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>CAP: khi có partition, chọn C (từ chối bớt request) hoặc A (trả lời nhưng có thể sai khác); không phải "chọn 2 trong 3" tùy ý.</li>
+      <li>PACELC: khi bình thường, nhất quán mạnh tốn độ trễ, vì phải chờ bản sao xác nhận.</li>
+      <li>Có cả một bậc thang: linearizable, sequential, causal, read-your-writes/monotonic, eventual.</li>
+      <li>Mỗi tính năng chọn mức riêng theo thiệt hại khi dữ liệu sai hoặc cũ.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao nói "CAP: chọn 2 trong 3" là cách hiểu chưa đúng?</p><details class="ans"><summary>Xem đáp án</summary><p>Partition là sự kiện của mạng, không phải thứ bạn tắt đi được. Nên khi hệ phân tán bị partition, lựa chọn thực sự chỉ giữa C và A. Khi không có partition, bạn có thể có cả hai.</p></details></li>
+      <li><p>PACELC thêm điều gì so với CAP?</p><details class="ans"><summary>Xem đáp án</summary><p>Mô tả đánh đổi lúc hệ thống bình thường (Else): giữa độ trễ (Latency) và nhất quán (Consistency), vì nhất quán mạnh cần chờ các bản sao.</p></details></li>
+      <li><p>Mạng giữa hai datacenter đứt. Hệ thống đếm lượt xem và hệ thống tồn kho nên chọn C hay A?</p><details class="ans"><summary>Xem đáp án</summary><p>Lượt xem chọn A: vẫn đếm và gộp lại sau. Tồn kho (đặc biệt khi trừ ở flash sale) chọn C: từ chối hoặc chỉ cho một bên quyết định, để không bán lố.</p></details></li>
+      <li><p>Phỏng vấn: "Thiết kế bộ đếm lượt thích cho một bài viral. Bạn chọn nhất quán mức nào và vì sao?"</p><details class="ans"><summary>Xem đáp án</summary><p>Eventual là đủ. Ghi gộp theo lô hoặc dùng bộ đếm phân mảnh (mỗi shard một phần, cộng khi đọc) để tránh hot key, hiển thị số xấp xỉ. Vẫn cần chặn một người thích hai lần bằng ràng buộc (user, post) duy nhất ở nơi lưu thật, và có thể đếm lại định kỳ để sửa sai lệch.</p></details></li>
+    </ol>
+  </details>
+</section>

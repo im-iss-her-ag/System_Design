@@ -1,0 +1,175 @@
+<section class="topic" id="t-3-6">
+  <header class="t-head">
+    <p class="t-num">3.6</p>
+    <h3>Thời gian thực: polling, SSE, WebSocket</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: chọn đúng giữa polling, SSE và WebSocket, thiết kế fan-out qua nhiều server, và xử lý mất kết nối mà không mất thông báo.</p>
+    <p class="t-meta"><span class="pill">50 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">HTTP truyền thống là hỏi rồi đáp: server không thể tự nói với client. Trạng thái đơn hàng, tin nhắn, giá cổ phiếu, vị trí tài xế đều cần server đẩy dữ liệu xuống khi có thay đổi, và làm đúng ở quy mô hàng trăm nghìn kết nối là một bài toán kiến trúc riêng.</p>
+
+  <h4>Bốn cách để dữ liệu mới tới client</h4>
+  <dl class="terms">
+    <dt>Short polling</dt><dd>Client gọi API định kỳ (ví dụ 5 giây một lần). Đơn giản nhất, nhưng lãng phí: phần lớn lần gọi trả về "không có gì mới", và độ trễ trung bình bằng nửa chu kỳ.</dd>
+    <dt>Long polling</dt><dd>Client gọi, server giữ request mở cho tới khi có dữ liệu mới hoặc hết thời gian (khoảng 20 đến 30 giây), rồi client gọi lại ngay. Gần realtime, chạy trên HTTP thường, nhưng mỗi tin là một vòng request mới và dễ mất tin giữa hai lần gọi nếu không có cursor.</dd>
+    <dt>SSE (Server-Sent Events)</dt><dd>Một kết nối HTTP dài một chiều: server đẩy dòng văn bản <code>text/event-stream</code> xuống. Trình duyệt có sẵn <code>EventSource</code> tự động kết nối lại và gửi header <code>Last-Event-ID</code>.</dd>
+    <dt>WebSocket</dt><dd>Bắt đầu bằng một HTTP request nâng cấp (<code>Upgrade</code>), sau đó là kết nối hai chiều, độ trễ thấp, dạng khung (frame) văn bản hoặc nhị phân. Kết nối lại và nhận lại tin phải tự làm.</dd>
+  </dl>
+
+  <div class="scroll"><table>
+    <thead><tr><th>Tiêu chí</th><th>Short polling</th><th>Long polling</th><th>SSE</th><th>WebSocket</th></tr></thead>
+    <tbody>
+      <tr><td>Hướng dữ liệu</td><td>Client hỏi</td><td>Client hỏi, server giữ</td><td>Server tới client</td><td>Hai chiều</td></tr>
+      <tr><td>Độ trễ</td><td>Tới một chu kỳ</td><td>Thấp</td><td>Thấp</td><td>Thấp nhất</td></tr>
+      <tr><td>Chi phí server</td><td>Nhiều request rỗng</td><td>Request treo, nhiều vòng lặp</td><td>Một kết nối mở mỗi client</td><td>Một kết nối mở mỗi client</td></tr>
+      <tr><td>Tự kết nối lại</td><td>Không cần</td><td>Tự viết</td><td>Có sẵn, kèm Last-Event-ID</td><td>Tự viết</td></tr>
+      <tr><td>Qua proxy, tường lửa</td><td>Dễ nhất</td><td>Dễ</td><td>Dễ (là HTTP thường)</td><td>Đôi khi bị chặn hoặc cắt do idle</td></tr>
+      <tr><td>Dùng khi</td><td>Ít người, ít thay đổi, cần đơn giản</td><td>Môi trường không hỗ trợ SSE/WS</td><td>Thông báo, trạng thái, feed một chiều</td><td>Chat, game, cộng tác, điều khiển hai chiều</td></tr>
+    </tbody>
+  </table></div>
+  <p>Nguyên tắc: chọn cơ chế nhẹ nhất đủ dùng. Cập nhật trạng thái đơn hàng chỉ đi một chiều từ server xuống nên SSE là hợp lý; WebSocket đáng giá khi client cũng gửi dữ liệu liên tục (chat, xem <a href="#t-7-7">7.7 Case: Chat thời gian thực</a>). Lưu ý với HTTP/1.1, trình duyệt giới hạn khoảng 6 kết nối mỗi tên miền nên nhiều tab dùng SSE có thể cạn kết nối; HTTP/2 giải quyết bằng cách dồn nhiều luồng vào một kết nối.</p>
+
+  <h4>Mở rộng số lượng kết nối</h4>
+  <p>Kết nối dài đổi cách tính tải: thay vì "request mỗi giây" bạn phải lo "số kết nối đồng thời". Mỗi kết nối tốn một file descriptor, bộ đệm trong nhân và bộ nhớ trong tiến trình, thường cỡ vài chục KB tùy ngôn ngữ và thư viện. Server dùng I/O không chặn (epoll) như Node.js, Go, Netty chịu được hàng chục nghìn kết nối mỗi máy; hãy đo trên máy thật rồi lấy 50 đến 70% làm mức vận hành. Phải tăng giới hạn file descriptor của hệ điều hành. Đừng chạy xử lý nặng trong cùng tiến trình giữ kết nối; hãy tách tầng gateway chỉ làm việc giữ kết nối và đẩy dữ liệu.</p>
+  <p>Vấn đề mới: người dùng A kết nối vào server 1, nhưng sự kiện "đơn của A đã giao" được sinh ra ở service khác. Làm sao biết đẩy tới server nào? Đây là bài toán fan-out qua nhiều server.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 310" role="img" aria-label="Order service publish sự kiện vào pub/sub; mỗi WebSocket server đăng ký và đẩy xuống client đang kết nối vào nó">
+      <rect class="zone" x="395" y="4" width="170" height="302" rx="14"/>
+      <text class="zl" x="409" y="22">Realtime gateway</text>
+
+      <g class="n" transform="translate(20,134)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-service" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Order service</text>
+        <text class="sub" x="44" y="42">đổi trạng thái đơn</text>
+      </g>
+      <g class="n hl" transform="translate(215,134)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-event" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Pub/Sub</text>
+        <text class="sub" x="44" y="42">Redis / Kafka</text>
+      </g>
+      <g class="n" transform="translate(410,40)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">GW 1</text>
+      </g>
+      <g class="n" transform="translate(410,134)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">GW 2</text>
+      </g>
+      <g class="n" transform="translate(410,228)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">GW 3</text>
+      </g>
+      <g class="n" transform="translate(600,40)">
+        <rect width="100" height="52" rx="10"/>
+        <use href="#i-mobile" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">An</text>
+      </g>
+      <g class="n" transform="translate(600,134)">
+        <rect width="100" height="52" rx="10"/>
+        <use href="#i-mobile" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Bình</text>
+      </g>
+      <g class="n" transform="translate(600,228)">
+        <rect width="100" height="52" rx="10"/>
+        <use href="#i-client" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Chi</text>
+      </g>
+
+      <path class="e hl" d="M180 160 H215" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M365 160 L410 66" marker-end="url(#ah)"/>
+      <path class="e" d="M365 160 H410" marker-end="url(#ah)"/>
+      <path class="e" d="M365 160 L410 254" marker-end="url(#ah)"/>
+      <path class="e" d="M550 66 H600" marker-end="url(#ah)" marker-start="url(#ah-s)"/>
+      <path class="e" d="M550 160 H600" marker-end="url(#ah)" marker-start="url(#ah-s)"/>
+      <path class="e" d="M550 254 H600" marker-end="url(#ah)" marker-start="url(#ah-s)"/>
+
+      <g class="badge" transform="translate(198,130)"><circle r="11"/><text y="4">1</text></g>
+      <g class="badge" transform="translate(388,112)"><circle r="11"/><text y="4">2</text></g>
+      <g class="badge" transform="translate(575,48)"><circle r="11"/><text y="4">3</text></g>
+    </svg>
+    </div>
+    <figcaption>Fan-out: sự kiện được publish một lần, mọi gateway nhận, và chỉ gateway đang giữ kết nối của người dùng đó mới đẩy xuống.</figcaption>
+  </figure>
+
+  <p>Cách làm: mỗi gateway khi nhận kết nối của người dùng U sẽ đăng ký (subscribe) kênh <code>user:U</code> (hoặc kênh theo đơn hàng, theo phòng). Service nghiệp vụ publish một lần vào kênh đó; chỉ gateway có đăng ký nhận được và đẩy xuống socket. Hai biến thể: kênh theo từng người dùng (nhiều kênh, mỗi kênh ít người đăng ký), hoặc mỗi gateway đăng ký một kênh riêng của mình cộng một bảng ánh xạ "người dùng nào đang ở gateway nào" (session registry, lưu trong Redis). Redis Pub/Sub nhanh và đơn giản nhưng "bắn rồi quên": ai đang không nghe thì mất tin. Vì vậy tin quan trọng cần nguồn bền vững (Redis Streams, Kafka, hoặc đọc lại từ DB); xem <a href="#t-3-3">3.3 Message queue và event streaming</a>.</p>
+
+  <h4>Presence (trạng thái trực tuyến)</h4>
+  <p>"Đang online" nên được suy ra từ heartbeat, không phải từ sự kiện đóng kết nối, vì kết nối rớt đột ngột (mất sóng, tắt máy) thường không báo gì. Client hoặc server gửi ping định kỳ (ví dụ 25 giây); gateway ghi khóa <code>presence:U</code> vào Redis với TTL 60 giây và gia hạn mỗi lần nhận ping. Khóa hết hạn nghĩa là offline. Chấp nhận trạng thái hơi trễ; đừng cố chính xác từng giây vì rất tốn kém.</p>
+
+  <h4>Mất kết nối và tin bị lỡ</h4>
+  <p>Kết nối di động rớt liên tục. Hệ thống đúng phải coi việc đó là bình thường:</p>
+  <ul>
+    <li>Gán mỗi sự kiện một <b>số thứ tự tăng dần</b> (sequence number) theo từng luồng (từng đơn hàng hoặc từng người dùng). Với SSE, đó là trường <code>id:</code> và trình duyệt tự gửi lại bằng <code>Last-Event-ID</code>.</li>
+    <li>Khi kết nối lại, client gửi <code>lastSeq</code> đã nhận; server phát lại các sự kiện có seq lớn hơn từ kho bền vững (DB hoặc log), rồi mới chuyển sang chế độ trực tiếp. Client loại bỏ tin trùng bằng seq. Nếu khoảng trống quá lớn, bảo client tải lại toàn bộ trạng thái qua REST.</li>
+    <li>Kết nối lại dùng <b>exponential backoff cộng jitter</b> (thử lại sau 1, 2, 4, 8 giây cộng ngẫu nhiên). Nếu không, khi một gateway chết, mọi client reconnect cùng lúc tạo ra đợt bão kết nối (thundering herd) đè sập các server còn lại. Cơ chế retry chung xem <a href="#t-5-2">5.2 Mẫu chịu lỗi</a>.</li>
+    <li>Ứng dụng di động ở nền thường bị hệ điều hành cắt kết nối, nên tin quan trọng cần thêm push notification (FCM, APNs), xem <a href="#t-7-10">7.10 Case: News feed và hệ thống thông báo</a>.</li>
+  </ul>
+
+  <h4>Load balancer và kết nối dài</h4>
+  <ul>
+    <li>Phải hỗ trợ nâng cấp WebSocket. Với Nginx cần <code>proxy_http_version 1.1</code> cùng header <code>Upgrade</code> và <code>Connection</code>, và tăng <code>proxy_read_timeout</code>.</li>
+    <li><b>Idle timeout:</b> nhiều load balancer cắt kết nối im lặng sau 60 giây (mặc định của một số loại). Gửi ping mỗi 25 đến 30 giây để giữ sống.</li>
+    <li>Cân bằng bằng <i>least connections</i> thay vì round robin, vì kết nối sống lâu; xem <a href="#t-3-1">3.1 Load balancer, reverse proxy, API gateway</a>. Không cần sticky session nếu có pub/sub, vì bất kỳ gateway nào cũng nhận được sự kiện cho client của nó.</li>
+    <li><b>Deploy:</b> khi tắt một gateway, hãy drain: ngừng nhận kết nối mới, rồi bảo client kết nối lại dần theo jitter, đừng đóng cả hàng chục nghìn kết nối một lúc.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Ứng dụng đặt hàng cần hiển thị trạng thái đơn (đã xác nhận, đang chuẩn bị, đang giao, đã giao) cập nhật ngay, cho khoảng 200.000 người dùng đang mở app cùng lúc. Trung bình mỗi người nhận một thay đổi trạng thái mỗi 2 phút.</p>
+    <ol class="steps">
+      <li><b>Làm rõ yêu cầu:</b> chỉ đi một chiều server tới client; chấp nhận trễ dưới 2 giây; không được lỡ trạng thái cuối (đã giao) kể cả khi mất mạng; app đóng nền thì dùng push.</li>
+      <li><b>Ước lượng:</b> tin đẩy ra: 200.000 / 120 giây, khoảng 1.700 tin mỗi giây. Heartbeat 30 giây một lần: 200.000 / 30, khoảng 6.700 ping mỗi giây. Nếu mỗi gateway chịu an toàn 20.000 kết nối (con số giả định, phải đo) thì cần 200.000 / 20.000 = 10 gateway, thêm dự phòng nên chạy 12. Nếu một gateway chết, 20.000 client reconnect; với jitter trải trong 30 giây là khoảng 670 kết nối mới mỗi giây, ổn.</li>
+      <li><b>Thiết kế:</b> dùng SSE (hoặc WebSocket nếu đã có hạ tầng). Mỗi sự kiện có <code>orderId</code> và <code>seq</code>. Order service ghi trạng thái vào DB và phát sự kiện (qua outbox) lên Kafka; gateway đăng ký theo người dùng đang kết nối và đẩy xuống. Khi kết nối lại, client gửi <code>Last-Event-ID</code>, server đọc lại từ DB các thay đổi sau seq đó. Cân bằng bằng least connections; ping 25 giây; session registry trong Redis.</li>
+      <li><b>Đánh đổi:</b> thêm tầng gateway cần giám sát số kết nối, bộ nhớ, file descriptor. Đổi lại giảm tải so với polling: polling 5 giây cho 200.000 người là 40.000 request mỗi giây, đa số trả về "không có gì mới".</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> khoảng 12 gateway giữ kết nối, đẩy qua pub/sub, đánh số sự kiện để tiếp tục sau khi rớt mạng, và reconnect có jitter. Tin quan trọng luôn đọc lại được từ nguồn bền vững.</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Dựa vào Redis Pub/Sub làm kho tin: ai không nghe đúng lúc thì mất tin.</li>
+      <li>Không có seq hoặc cursor: sau khi rớt mạng người dùng thấy trạng thái cũ mà không biết.</li>
+      <li>Reconnect không có backoff và jitter, gây bão kết nối khi có sự cố.</li>
+      <li>Quên idle timeout của proxy: kết nối âm thầm bị cắt sau 60 giây.</li>
+      <li>Gateway vừa giữ kết nối vừa xử lý nghiệp vụ nặng, nên một request chậm làm đứng cả chục nghìn kết nối.</li>
+      <li>Xác thực chỉ lúc mở kết nối, không kiểm tra lại khi token hết hạn hoặc người dùng bị thu quyền.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Dữ liệu đổi vài phút một lần và ít người dùng: polling 10 đến 30 giây là đủ và dễ vận hành nhất.</li>
+      <li>Không dùng WebSocket cho luồng chỉ cần một chiều: SSE đơn giản hơn và tự kết nối lại.</li>
+      <li>Không cần "thật sự realtime" cho báo cáo hoặc dashboard cập nhật theo phút.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Chọn cơ chế nhẹ nhất đủ dùng: polling, long polling, SSE, rồi mới tới WebSocket.</li>
+      <li>Kết nối dài đổi bài toán thành số kết nối đồng thời; tách tầng gateway chỉ giữ kết nối.</li>
+      <li>Fan-out qua pub/sub; kho tin phải bền vững, pub/sub chỉ là đường truyền.</li>
+      <li>Đánh số sự kiện để client tiếp tục từ chỗ đã nhận; reconnect phải có backoff và jitter.</li>
+      <li>Chú ý idle timeout, heartbeat và drain khi deploy.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Khi nào chọn SSE thay vì WebSocket?</p><details class="ans"><summary>Xem đáp án</summary><p>Khi dữ liệu chỉ đi từ server xuống client (trạng thái đơn, thông báo, feed). SSE chạy trên HTTP thường, trình duyệt tự kết nối lại và gửi Last-Event-ID, nên ít phải tự viết hơn.</p></details></li>
+      <li><p>Người dùng A kết nối vào gateway 1 nhưng sự kiện sinh ra ở service khác. Làm sao đẩy đúng?</p><details class="ans"><summary>Xem đáp án</summary><p>Gateway đăng ký kênh pub/sub theo người dùng (hoặc theo gateway kèm bảng session registry). Service publish một lần; chỉ gateway có đăng ký mới đẩy xuống socket.</p></details></li>
+      <li><p>Phỏng vấn: Mạng của người dùng rớt 10 giây rồi có lại. Làm sao không mất cập nhật?</p><details class="ans"><summary>Xem đáp án</summary><p>Mỗi sự kiện có số thứ tự. Client lưu seq cuối nhận được và khi kết nối lại gửi nó lên (Last-Event-ID); server đọc từ kho bền vững các sự kiện sau seq đó và gửi bù, rồi mới tiếp tục luồng trực tiếp. Nếu khoảng trống quá lớn thì tải lại toàn bộ trạng thái.</p></details></li>
+      <li><p>Vì sao cần heartbeat dù TCP đã có kết nối?</p><details class="ans"><summary>Xem đáp án</summary><p>Kết nối có thể chết mà hai bên không biết (mất sóng, NAT hết hạn) và proxy cắt kết nối im lặng. Ping định kỳ giữ kết nối sống qua idle timeout và cho phép phát hiện đầu bên kia đã mất để dọn tài nguyên.</p></details></li>
+    </ol>
+  </details>
+</section>

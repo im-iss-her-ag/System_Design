@@ -1,0 +1,134 @@
+<section class="topic" id="t-5-2">
+  <header class="t-head">
+    <p class="t-num">5.2</p>
+    <h3>Mẫu chịu lỗi: timeout, retry, circuit breaker, bulkhead</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: giải thích vì sao một dependency chậm làm sập cả hệ thống, và chọn đúng bộ mẫu timeout, retry, circuit breaker, bulkhead, load shedding để chặn lỗi lan.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Trong hệ phân tán, một dịch vụ chậm nguy hiểm hơn một dịch vụ chết. Dịch vụ chết trả lỗi ngay; dịch vụ chậm giữ chặt thread, kết nối và bộ nhớ của người gọi cho đến khi người gọi cũng chết. Các mẫu trong mục này là cách giữ lỗi ở đúng chỗ nó xảy ra.</p>
+
+  <h4>Cascading failure: lỗi lan truyền thế nào</h4>
+  <p>Cascading failure (lỗi dây chuyền) bắt đầu từ một thành phần suy giảm, rồi tải dồn sang các thành phần còn lại và chúng cũng suy giảm theo. Cơ chế phổ biến nhất: dependency chậm, request của bạn chờ lâu, số request đang xử lý đồng thời tăng, hết thread pool hoặc connection pool, và toàn bộ API (kể cả những endpoint không liên quan đến dependency đó) ngừng phản hồi. Sau đó client retry, tải tăng thêm, dịch vụ khó hồi phục.</p>
+  <p>Con số minh họa theo Little's Law (số request đồng thời = tốc độ đến × thời gian xử lý): thread pool 200 thread, mỗi request gọi cổng thanh toán mất 30 giây thì năng lực chỉ còn 200 / 30 ≈ 6,7 request mỗi giây. Nếu có 100 request/giây đến, pool cạn trong khoảng 2 giây.</p>
+
+  <h4>Timeout ở mọi nơi và deadline propagation</h4>
+  <p>Mọi lời gọi qua mạng phải có timeout: HTTP client, DB, Redis, queue. Thư viện mặc định thường là "không giới hạn" hoặc rất dài. Đặt timeout dựa trên phân vị thực đo được (ví dụ p99 của dependency là 800 ms thì timeout 2 giây, không phải 30 giây). Tách timeout kết nối (connect) khỏi timeout đọc.</p>
+  <p>Deadline propagation: người dùng chỉ chờ tổng cộng, ví dụ, 3 giây. Request mang theo "hạn chót" tuyệt đối (gRPC có sẵn deadline; HTTP có thể dùng header tự định nghĩa). Mỗi tầng tính thời gian còn lại, và bỏ việc nếu hết hạn rồi. Nếu không, A gọi B với timeout 5 giây, B gọi C với timeout 5 giây, thì C vẫn làm việc cho một request mà người dùng đã bỏ đi từ lâu.</p>
+
+  <h4>Retry, backoff và jitter</h4>
+  <p>Retry (thử lại) chỉ hợp lý với lỗi tạm thời: timeout, 503, mất kết nối. Không retry lỗi 4xx do client. Công thức phổ biến, gọi là full jitter:</p>
+<pre><code>delay = random(0, min(cap, base * 2 ^ attempt))
+// base = 100ms, cap = 10s, tối đa 3 lần thử</code></pre>
+  <p>Exponential backoff giãn khoảng cách giữa các lần thử. Jitter (nhiễu ngẫu nhiên) ngăn hàng nghìn client cùng retry tại cùng một thời điểm, tạo ra "đàn voi" đồng bộ.</p>
+  <p><b>Retry storm</b> (bão retry) là khi retry khuếch đại tải. Nếu 3 tầng gọi nhau và mỗi tầng thử tối đa 3 lần, dependency ở đáy có thể nhận tới 3³ = 27 lần số request gốc. Cách chặn: retry ở một tầng duy nhất (thường là tầng ngoài cùng), và dùng <b>retry budget</b>: số retry không vượt quá khoảng 10% số request bình thường trong một cửa sổ. Hết budget thì không retry nữa.</p>
+  <p>Retry chỉ an toàn khi thao tác idempotent (làm hai lần cho kết quả như một lần). Với thanh toán, gửi kèm idempotency key; chi tiết ở <a href="#t-2-4">2.4 Thời gian, thứ tự và idempotency</a>.</p>
+
+  <h4>Circuit breaker</h4>
+  <p>Circuit breaker (cầu dao) theo dõi tỷ lệ lỗi của một dependency. Khi quá ngưỡng, nó "ngắt" và từ chối ngay các lời gọi tiếp theo (fail fast) thay vì để chúng chờ timeout. Dependency được nghỉ để hồi phục, người gọi giữ được thread.</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 290" role="img" aria-label="Máy trạng thái circuit breaker: Closed chuyển Open khi lỗi vượt ngưỡng, Open chuyển Half-open sau thời gian chờ, Half-open về Closed nếu thăm dò thành công hoặc về Open nếu thất bại">
+      <g class="n hl" transform="translate(40,60)">
+        <rect width="160" height="52" rx="10"/>
+        <text x="80" y="27" text-anchor="middle">Closed</text>
+        <text class="sub" x="80" y="42" text-anchor="middle">cho request đi qua</text>
+      </g>
+      <g class="n bad" transform="translate(520,60)">
+        <rect width="160" height="52" rx="10"/>
+        <text x="80" y="27" text-anchor="middle">Open</text>
+        <text class="sub" x="80" y="42" text-anchor="middle">từ chối ngay</text>
+      </g>
+      <g class="n" transform="translate(280,200)">
+        <rect width="160" height="52" rx="10"/>
+        <text x="80" y="27" text-anchor="middle">Half-open</text>
+        <text class="sub" x="80" y="42" text-anchor="middle">cho vài request thử</text>
+      </g>
+
+      <path class="e bad" d="M200 86 H520" marker-end="url(#ah-bad)"/>
+      <text class="el" x="360" y="76" text-anchor="middle">tỷ lệ lỗi vượt ngưỡng</text>
+      <path class="e" d="M600 112 L440 220" marker-end="url(#ah)"/>
+      <text class="el" x="525" y="185">sau 30 giây</text>
+      <path class="e hl" d="M280 220 L120 112" marker-end="url(#ah-hl)"/>
+      <text class="el" x="210" y="205" text-anchor="end">thăm dò OK</text>
+      <path class="e bad" d="M440 240 H660 V112" marker-end="url(#ah-bad)"/>
+      <text class="el" x="550" y="232">thăm dò lỗi</text>
+    </svg>
+    </div>
+    <figcaption>Ba trạng thái của circuit breaker: ngắt khi lỗi nhiều, thăm dò sau một khoảng nghỉ, đóng lại chỉ khi thăm dò thành công.</figcaption>
+  </figure>
+  <p>Ngưỡng ví dụ: mở khi có ít nhất 20 request trong 10 giây và hơn 50% lỗi hoặc chậm quá timeout. Cần số request tối thiểu để một lỗi lẻ lúc ít traffic không làm cầu dao nhảy. Khi mở, trả fallback hoặc lỗi rõ ràng, không im lặng.</p>
+
+  <h4>Bulkhead, load shedding, backpressure</h4>
+  <ul>
+    <li><b>Bulkhead (vách ngăn):</b> chia tài nguyên theo dependency, như khoang tàu. Cổng thanh toán có pool riêng 20 thread, tìm kiếm pool riêng 50. Thanh toán chậm chỉ làm cạn pool của nó. Có thể bulkhead bằng thread pool, semaphore, hoặc tách hẳn thành service/instance khác.</li>
+    <li><b>Load shedding (bỏ bớt tải):</b> khi quá tải, chủ động từ chối một phần request (trả 503 hoặc 429) để phần còn lại vẫn nhanh. Ưu tiên theo mức quan trọng: giữ thanh toán, bỏ gợi ý sản phẩm. Rate limiting thì giới hạn theo từng client; xem <a href="#t-3-7">3.7 Thiết kế API và rate limiting</a>.</li>
+    <li><b>Backpressure (áp lực ngược):</b> bên nhận báo cho bên gửi chậm lại, thay vì để hàng đợi phình vô hạn. Dùng queue có giới hạn, từ chối khi đầy, hoặc cơ chế pull của consumer.</li>
+    <li><b>Graceful degradation (suy giảm nhẹ nhàng):</b> cung cấp phiên bản kém hơn nhưng còn dùng được: ẩn mục "sản phẩm tương tự" khi service gợi ý chết, dùng dữ liệu cache cũ, cho đặt đơn rồi thanh toán sau.</li>
+  </ul>
+
+  <div class="scroll"><table>
+    <thead><tr><th>Mẫu</th><th>Chặn được</th><th>Cái giá</th><th>Dùng khi</th></tr></thead>
+    <tbody>
+      <tr><td>Timeout</td><td>Chờ vô hạn, cạn thread</td><td>Có thể cắt nhầm request chậm hợp lệ</td><td>Mọi lời gọi mạng</td></tr>
+      <tr><td>Retry + jitter</td><td>Lỗi tạm thời</td><td>Khuếch đại tải, cần idempotency</td><td>Thao tác idempotent, lỗi thoáng qua</td></tr>
+      <tr><td>Circuit breaker</td><td>Gọi liên tục vào dependency hỏng</td><td>Cần tinh chỉnh ngưỡng; có thể từ chối nhầm</td><td>Dependency ngoài, hay chậm</td></tr>
+      <tr><td>Bulkhead</td><td>Một dependency chiếm hết tài nguyên</td><td>Tài nguyên bị chia nhỏ, kém hiệu quả</td><td>Nhiều dependency chất lượng khác nhau</td></tr>
+      <tr><td>Load shedding</td><td>Sụp đổ do quá tải</td><td>Một số người dùng bị từ chối</td><td>Tải vượt năng lực</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Lúc 12h trưa, cổng thanh toán bên thứ ba bắt đầu trả lời chậm 30 giây. Cả trang checkout sập, kể cả xem giỏ hàng. API checkout có 200 thread, traffic 100 request/giây. Hãy thiết kế lại.</p>
+    <ol class="steps">
+      <li><b>Chẩn đoán:</b> không có timeout riêng, mỗi request giữ thread 30 giây. Năng lực 200 / 30 ≈ 6,7 request/giây, pool cạn sau khoảng 2 giây, mọi endpoint dùng chung pool nên cùng chết.</li>
+      <li><b>Timeout và deadline:</b> p99 bình thường của cổng là 1,5 giây, đặt timeout 3 giây, deadline cả request checkout 5 giây.</li>
+      <li><b>Bulkhead:</b> pool riêng 40 thread cho lời gọi thanh toán. Khi cạn, các endpoint khác (giỏ hàng, danh mục) vẫn chạy bình thường.</li>
+      <li><b>Circuit breaker:</b> mở khi hơn 50% lỗi trong 10 giây. Khi mở, không gọi cổng nữa, trả ngay trạng thái "chờ thanh toán".</li>
+      <li><b>Degradation:</b> tạo đơn ở trạng thái PENDING_PAYMENT, đẩy việc thu tiền vào hàng đợi, worker retry với backoff + jitter và idempotency key; thông báo cho khách qua email khi xong. Có thể đề xuất phương thức khác (chuyển khoản, COD) khi breaker mở.</li>
+      <li><b>Retry budget:</b> retry tối đa 3 lần, tổng không quá 10% lưu lượng bình thường để không dìm cổng đang hồi phục.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> thanh toán chậm chỉ làm chậm thanh toán. Trang vẫn duyệt và thêm giỏ hàng bình thường, đơn không mất, và khi cổng sống lại thì đơn chờ được xử lý dần.</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Retry ở nhiều tầng cùng lúc, gây nhân tải theo cấp số mũ.</li>
+      <li>Retry không có jitter, mọi client đồng bộ nhau và đập vào dependency đang hồi phục.</li>
+      <li>Timeout của tầng trong lớn hơn timeout của tầng ngoài: tầng ngoài đã bỏ, tầng trong vẫn làm.</li>
+      <li>Retry thao tác ghi không idempotent, gây trừ tiền hai lần.</li>
+      <li>Fallback chưa từng được test; nó lỗi đúng lúc cần dùng.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không cần circuit breaker cho lời gọi nội bộ nhanh, ổn định trong cùng process.</li>
+      <li>Không retry khi lỗi mang tính xác định (dữ liệu sai, 400, 403): thử bao nhiêu lần cũng vậy.</li>
+      <li>Không dùng fallback "trả dữ liệu cũ" cho số dư tài khoản hay tồn kho tức thời, nơi sai lệch gây thiệt hại.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Dịch vụ chậm nguy hiểm hơn dịch vụ chết vì nó giữ tài nguyên của người gọi.</li>
+      <li>Mọi lời gọi mạng cần timeout, và deadline phải được truyền xuống các tầng.</li>
+      <li>Retry cần backoff, jitter, giới hạn số lần, retry budget và idempotency.</li>
+      <li>Circuit breaker và bulkhead giữ lỗi trong phạm vi nhỏ; load shedding giữ phần còn lại nhanh.</li>
+      <li>Thiết kế sẵn phiên bản suy giảm của tính năng, và diễn tập nó.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao jitter quan trọng khi retry?</p><details class="ans"><summary>Xem đáp án</summary><p>Không có jitter, các client lỗi cùng lúc sẽ retry cùng thời điểm theo cùng lịch backoff, tạo đợt tải đồng bộ làm dependency khó hồi phục. Jitter rải ngẫu nhiên các lần thử theo thời gian.</p></details></li>
+      <li><p>Ba tầng service, mỗi tầng retry tối đa 3 lần (tổng 3 lần thử). Tầng đáy nhận tối đa bao nhiêu request cho một request gốc?</p><details class="ans"><summary>Xem đáp án</summary><p>3 × 3 × 3 = 27 lần trong trường hợp xấu nhất. Vì vậy chỉ retry ở một tầng và dùng retry budget.</p></details></li>
+      <li><p>Circuit breaker ở trạng thái half-open làm gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Cho một lượng nhỏ request đi qua để thăm dò. Nếu thành công, quay về Closed; nếu lỗi, quay lại Open và chờ thêm một khoảng nữa.</p></details></li>
+      <li><p>Phỏng vấn: dịch vụ A gọi B, B đột nhiên chậm. Mô tả chuỗi sự kiện dẫn đến sập A và các biện pháp chặn.</p><details class="ans"><summary>Xem đáp án</summary><p>Request tới B kéo dài, thread/connection của A bị giữ, pool cạn, mọi endpoint của A treo, client retry làm tăng tải. Biện pháp: timeout ngắn, bulkhead riêng cho B, circuit breaker, load shedding, fallback hoặc xử lý bất đồng bộ.</p></details></li>
+    </ol>
+  </details>
+</section>

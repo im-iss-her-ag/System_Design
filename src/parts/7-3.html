@@ -1,0 +1,158 @@
+<section class="topic" id="t-7-3">
+  <header class="t-head">
+    <p class="t-num">7.3</p>
+    <h3>Cải tạo hệ thống cũ: Strangler Fig và Anti-corruption Layer</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: thay dần một hệ thống legacy đang chạy production mà không phải dừng nó, và kiểm chứng phần mới bằng traffic thật trước khi chuyển hẳn.</p>
+    <p class="t-meta"><span class="pill">50 phút</span><span class="pill adv">Nâng cao</span></p>
+  </header>
+
+  <p class="why">Phần lớn công việc của architect là làm việc với hệ thống đã có, không phải hệ thống mới tinh. Hệ thống cũ đang kiếm tiền, chứa mười năm quy tắc nghiệp vụ không ai ghi lại, và không thể tắt để viết lại.</p>
+
+  <h4>Vì sao viết lại toàn bộ (big-bang rewrite) thường thất bại</h4>
+  <ul>
+    <li><b>Quy tắc ẩn:</b> hệ thống cũ chứa vô số quy tắc nhỏ (làm tròn, trường hợp ngoại lệ cho một đối tác) mà không tài liệu nào mô tả. Bản viết lại sẽ bỏ sót chúng, và chỉ phát hiện khi khách phàn nàn.</li>
+    <li><b>Mục tiêu di động:</b> trong lúc viết lại, hệ thống cũ vẫn phải sửa và thêm tính năng; bản mới luôn đuổi theo.</li>
+    <li><b>Không có giá trị cho đến cuối:</b> vài năm đầu tư, không có gì ra production để học hỏi.</li>
+    <li><b>Rủi ro dồn vào ngày chuyển:</b> một lần cắt chuyển duy nhất, khó quay lại.</li>
+    <li><b>Hiệu ứng "second system":</b> thêm quá nhiều ý tưởng tốt vào bản mới, phình phạm vi.</li>
+  </ul>
+
+  <h4>Strangler Fig: thay dần từng phần</h4>
+  <p>Tên lấy từ cây đa bóp nghẹt: mọc quanh cây chủ rồi dần thay thế nó. Cách làm (Martin Fowler phổ biến): đặt một lớp định tuyến ở rìa (gateway, reverse proxy) đứng trước hệ thống cũ. Ban đầu mọi request vào hệ thống cũ. Rồi từng "lát" chức năng được viết lại thành dịch vụ mới, và định tuyến chuyển lát đó sang dịch vụ mới. Lát nào cũng ra production, đo được, quay lại được bằng cách đổi định tuyến. Khi không còn gì chạy trên hệ thống cũ, gỡ nó. Xem <a href="#t-3-1">3.1 Load balancer, reverse proxy, API gateway</a>.</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 470" role="img" aria-label="Ba pha Strangler Fig: ban đầu toàn bộ traffic vào legacy, giữa chừng router chuyển một lát sang dịch vụ mới, cuối cùng legacy được gỡ">
+      <rect class="zone" x="10" y="10" width="700" height="140" rx="14"/>
+      <text class="zl" x="26" y="86">Pha 1: ban đầu</text>
+      <g class="n" transform="translate(250,54)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-gateway" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Edge router</text>
+      </g>
+      <g class="n alt" transform="translate(500,24)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">PHP monolith</text>
+        <text class="sub" x="44" y="42">mọi chức năng</text>
+      </g>
+      <path class="e hl" d="M400 72 L500 50" marker-end="url(#ah-hl)"/>
+      <text class="el" x="430" y="50">100%</text>
+
+      <rect class="zone" x="10" y="160" width="700" height="140" rx="14"/>
+      <text class="zl" x="26" y="236">Pha 2: tách dần</text>
+      <g class="n" transform="translate(250,204)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-gateway" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Edge router</text>
+      </g>
+      <g class="n alt" transform="translate(500,174)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">PHP monolith</text>
+        <text class="sub" x="44" y="42">phần còn lại</text>
+      </g>
+      <g class="n hl" transform="translate(500,234)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-service" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Pricing mới</text>
+        <text class="sub" x="44" y="42">có ACL</text>
+      </g>
+      <path class="e" d="M400 222 L500 200" marker-end="url(#ah)"/>
+      <path class="e hl" d="M400 238 L500 260" marker-end="url(#ah-hl)"/>
+      <text class="el" x="410" y="278">/pricing</text>
+
+      <rect class="zone" x="10" y="310" width="700" height="140" rx="14"/>
+      <text class="zl" x="26" y="386">Pha 3: thay xong</text>
+      <g class="n" transform="translate(250,354)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-gateway" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Edge router</text>
+      </g>
+      <g class="n alt" transform="translate(500,324)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">PHP monolith</text>
+        <text class="sub" x="44" y="42">đã gỡ</text>
+      </g>
+      <g class="n hl" transform="translate(500,384)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-service" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Các service mới</text>
+        <text class="sub" x="44" y="42">100% traffic</text>
+      </g>
+      <path class="e hl" d="M400 388 L500 410" marker-end="url(#ah-hl)"/>
+      <text class="el" x="410" y="428">100%</text>
+    </svg>
+    </div>
+    <figcaption>Strangler Fig: router ở rìa chuyển từng lát chức năng sang phần mới; mỗi pha đều chạy production và quay lại được bằng cách đổi định tuyến.</figcaption>
+  </figure>
+
+  <h4>Anti-corruption Layer</h4>
+  <p>Anti-corruption Layer (ACL, lớp chống tha hóa; khái niệm từ DDD, xem <a href="#t-4-4">4.4 Domain-Driven Design</a>) là lớp dịch giữa mô hình của hệ thống mới và mô hình của hệ thống cũ. Nó ngăn khái niệm méo mó của legacy (bảng 80 cột, mã trạng thái số ma thuật, tên trường kỳ lạ) rò vào thiết kế mới. Dịch vụ mới nói ngôn ngữ sạch của mình; ACL chuyển đổi hai chiều. Khi legacy bị gỡ, chỉ cần bỏ ACL.</p>
+
+  <h4>Branch by abstraction và parallel run</h4>
+  <p>Branch by abstraction là cách thay thế ngay trong cùng codebase: (1) tạo một interface trước chức năng cần thay, (2) cho code hiện tại gọi qua interface đó, (3) viết cài đặt mới sau interface, (4) chuyển bằng feature flag (xem <a href="#t-5-4">5.4 Triển khai an toàn</a>), (5) xóa cài đặt cũ. Thay đổi lớn thành chuỗi commit nhỏ, luôn merge được.</p>
+  <p>Parallel run / shadow traffic: gửi một bản sao request thật đến hệ thống mới, vẫn dùng kết quả của hệ thống cũ, rồi so sánh. Sai khác được ghi lại và phân loại: lỗi hệ thống mới, quy tắc ẩn chưa biết, hay sai số chấp nhận được. Shadow chỉ an toàn nếu hệ thống mới không gây tác dụng phụ (không gửi email, không trừ tiền, không ghi vào DB dùng chung).</p>
+
+  <h4>Di chuyển dữ liệu</h4>
+  <p>Dual-write (ứng dụng ghi vào cả DB cũ và mới) nghe đơn giản nhưng không có giao dịch xuyên hai kho: một bên ghi được, bên kia lỗi thì lệch dữ liệu, và thứ tự ghi đồng thời cũng có thể khác nhau. Cách tốt hơn: CDC (change data capture, bắt thay đổi từ log của DB cũ) đẩy sang DB mới theo thứ tự; tại mỗi thời điểm chỉ có một bên là chủ sở hữu dữ liệu. Xem <a href="#t-2-5">2.5 Giao dịch phân tán: 2PC, Saga, Outbox, CDC</a>. Ban đầu dịch vụ mới có thể đọc dữ liệu cũ qua ACL, rồi chuyển quyền sở hữu khi đã tin tưởng.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Một hệ thống thương mại điện tử PHP 10 năm tuổi đang chạy production. Module tính giá (khuyến mãi, bảng giá theo nhóm khách, làm tròn) rối rắm, cần thay bằng một dịch vụ mới. Không được dừng hệ thống.</p>
+    <ol class="steps">
+      <li><b>Tìm đường biên (seam):</b> giỏ hàng và checkout gọi một hàm tính giá. Hàm này đọc các bảng quy tắc. Đây là điểm cắt hợp lý, vì đầu vào (giỏ hàng, khách) và đầu ra (giá từng dòng, tổng) rõ ràng.</li>
+      <li><b>Tạo bộ kiểm thử đặc tả (characterization tests):</b> ghi lại ví dụ 100.000 cặp (đầu vào, kết quả) từ production. Chúng là "tài liệu sống" của hành vi hiện tại, kể cả hành vi kỳ quặc, cho tới khi quyết định giữ hay bỏ từng hành vi.</li>
+      <li><b>Dựng dịch vụ Pricing mới</b> với mô hình sạch, cùng ACL dịch giỏ hàng và quy tắc cũ sang mô hình mới.</li>
+      <li><b>Branch by abstraction trong PHP:</b> interface <code>PriceCalculator</code>, cài đặt <code>LegacyPriceCalculator</code> và <code>RemotePriceCalculator</code>, chọn bằng flag.</li>
+      <li><b>Shadow:</b> gọi cả hai, trả kết quả của legacy, ghi chênh lệch. Giả sử 2 triệu lần tính mỗi ngày, mục tiêu lệch dưới 0,01% tức dưới 200 trường hợp mỗi ngày để phân loại. Mỗi loại lệch xử lý: sửa dịch vụ mới, ghi nhận quy tắc ẩn, hoặc chấp nhận (ví dụ lệch làm tròn được nghiệp vụ duyệt).</li>
+      <li><b>Canary theo flag:</b> 1%, 5%, 25%, 100% request dùng kết quả mới, theo dõi tỷ lệ chuyển đổi, lỗi, p99 (<a href="#t-5-3">5.3</a>). Quay lại tức thì bằng cách tắt flag.</li>
+      <li><b>Dữ liệu:</b> bảng quy tắc ban đầu vẫn nằm ở DB cũ, dịch vụ mới nhận qua CDC hoặc đọc qua ACL. Sau khi ổn định, chuyển quyền sở hữu sang kho của dịch vụ mới, tắt đường cũ.</li>
+      <li><b>Gỡ bỏ:</b> xóa <code>LegacyPriceCalculator</code>, bảng và code không còn dùng, flag.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> mỗi bước nhỏ, có thể quay lại, và chứng minh bằng dữ liệu thật; không có "ngày chuyển" đáng sợ. Giá trị nhận được từng phần thay vì chờ cuối dự án.</p>
+  </div>
+
+  <h4>Khi nào viết lại là hợp lý</h4>
+  <p>Hiếm, nhưng có: nền tảng hết hỗ trợ và không thể nâng cấp (hoặc không thể tuyển người), codebase rất nhỏ nên viết lại rẻ hơn tìm hiểu, yêu cầu đã đổi hoàn toàn so với thiết kế gốc, hoặc lỗ hổng bảo mật gốc rễ không sửa được. Ngay cả khi đó, nên viết lại theo từng phần như trên thay vì một lần.</p>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Strangler "mãi mãi": hai hệ thống cùng tồn tại nhiều năm vì không ai gỡ phần cũ; đặt mốc và ngày gỡ.</li>
+      <li>Shadow có tác dụng phụ (gửi email hai lần, trừ kho hai lần).</li>
+      <li>Dual-write không kiểm soát, dẫn đến dữ liệu hai nơi lệch nhau không ai biết.</li>
+      <li>Bỏ qua ACL, để mô hình cũ rò vào dịch vụ mới, "sao chép lỗi thiết kế" sang hệ thống mới.</li>
+      <li>Không có tiêu chí thành công đo được cho mỗi lát.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Hệ thống cũ chạy ổn, ít thay đổi, chi phí bảo trì thấp: để yên.</li>
+      <li>Không có seam rõ (mọi thứ gọi chằng chịt qua cùng một bảng), cần refactor làm rõ ranh giới trước, ví dụ tách thành modular monolith (<a href="#t-4-1">4.1</a>).</li>
+      <li>Không tách "cho đẹp" thành microservices nếu lý do chính chỉ là "kiến trúc hiện đại".</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Big-bang rewrite thất bại vì quy tắc ẩn, mục tiêu di động, không có giá trị sớm và rủi ro dồn vào một ngày.</li>
+      <li>Strangler Fig: router ở rìa, chuyển từng lát, quay lại được, rồi gỡ phần cũ.</li>
+      <li>ACL giữ mô hình mới sạch; branch by abstraction thay thế trong cùng codebase.</li>
+      <li>Shadow traffic so sánh kết quả với dữ liệu thật trước khi chuyển; không được có tác dụng phụ.</li>
+      <li>Di chuyển dữ liệu bằng CDC và một chủ sở hữu tại mỗi thời điểm, tránh dual-write tùy tiện.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Ưu điểm lớn nhất của Strangler Fig so với big-bang rewrite?</p><details class="ans"><summary>Xem đáp án</summary><p>Rủi ro được chia nhỏ: mỗi lát chạy production, đo được, quay lại được bằng đổi định tuyến; giá trị đến sớm thay vì cuối dự án.</p></details></li>
+      <li><p>Vì sao dual-write nguy hiểm?</p><details class="ans"><summary>Xem đáp án</summary><p>Không có giao dịch nguyên tử giữa hai kho. Một bên thành công, bên kia lỗi sẽ gây lệch; hai luồng ghi đồng thời có thể áp dụng thứ tự khác nhau. CDC có thứ tự và một nguồn sự thật rõ ràng.</p></details></li>
+      <li><p>Điều kiện để chạy shadow traffic an toàn?</p><details class="ans"><summary>Xem đáp án</summary><p>Hệ thống mới không gây tác dụng phụ ra ngoài (không email, không thanh toán, không ghi vào kho dùng chung), và request nhân bản không làm chậm đường chính (gửi bất đồng bộ).</p></details></li>
+      <li><p>Phỏng vấn: sếp muốn viết lại toàn bộ hệ thống cũ trong 12 tháng. Bạn phản hồi thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Nêu rủi ro (quy tắc ẩn, mục tiêu di động, không giá trị sớm), đề xuất Strangler Fig theo từng lát có giá trị, bắt đầu bằng lát nhiều đau nhất và dễ tách nhất, kèm tiêu chí đo thành công và kế hoạch gỡ phần cũ.</p></details></li>
+    </ol>
+  </details>
+</section>

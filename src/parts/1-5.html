@@ -1,0 +1,148 @@
+<section class="topic" id="t-1-5">
+  <header class="t-head">
+    <p class="t-num">1.5</p>
+    <h3>Chọn database và mô hình hóa dữ liệu</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: chọn loại database dựa trên cách truy cập dữ liệu, biết khi nào nên chuẩn hóa hay phi chuẩn hóa, và hiểu vì sao "PostgreSQL trước" thường là mặc định đúng.</p>
+    <p class="t-meta"><span class="pill">50 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Chọn database là một trong những quyết định khó đảo ngược nhất. Chọn theo xu hướng thay vì theo cách dữ liệu được đọc và ghi sẽ dẫn đến việc phải viết lại sau một hai năm, khi dữ liệu đã lớn.</p>
+
+  <h4>Thiết kế từ access pattern, không từ thực thể</h4>
+  <p>Người mới thường bắt đầu từ "có những bảng nào". Kiến trúc sư bắt đầu từ câu hỏi: hệ thống truy cập dữ liệu theo những cách nào (access pattern)? Mỗi pattern cần được trả lời với độ trễ bao nhiêu, tần suất bao nhiêu, cần nhất quán đến mức nào? Liệt kê ra: truy vấn theo khóa nào, đọc hay ghi nhiều, cần join, cần tìm kiếm văn bản, cần quét theo khoảng thời gian, cần giao dịch nhiều dòng không. Câu trả lời quyết định mô hình dữ liệu và loại database.</p>
+
+  <h4>Các mô hình dữ liệu chính</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Mô hình</th><th>Điểm mạnh</th><th>Điểm yếu</th><th>Ví dụ</th><th>Dùng khi</th></tr></thead>
+    <tbody>
+      <tr><td>Relational (quan hệ)</td><td>ACID, join, ràng buộc, SQL linh hoạt cho truy vấn chưa biết trước</td><td>Mở rộng ghi ra nhiều máy khó hơn, schema cần migration</td><td>PostgreSQL, MySQL</td><td>Đơn hàng, thanh toán, người dùng, hầu hết dữ liệu nghiệp vụ</td></tr>
+      <tr><td>Document</td><td>Lưu cả đối tượng lồng nhau, schema linh hoạt, dễ chia dữ liệu theo document</td><td>Join và quan hệ nhiều-nhiều yếu, dữ liệu lặp lại, giao dịch nhiều document hạn chế hơn (tùy sản phẩm)</td><td>MongoDB, Firestore</td><td>Dữ liệu dạng hồ sơ, cấu hình, cấu trúc thay đổi nhiều</td></tr>
+      <tr><td>Key-value</td><td>Đọc ghi theo khóa rất nhanh, đơn giản</td><td>Chỉ truy vấn theo khóa (hoặc cấu trúc đơn giản), không join</td><td>Redis, DynamoDB</td><td>Cache, session, bộ đếm, giỏ hàng, vị trí mới nhất</td></tr>
+      <tr><td>Wide-column</td><td>Ghi lượng rất lớn, mở rộng ngang, truy vấn theo partition key</td><td>Phải thiết kế bảng theo từng truy vấn, truy vấn ad-hoc nghèo</td><td>Cassandra, HBase, ScyllaDB</td><td>Log sự kiện, dữ liệu theo thời gian, lượng ghi lớn khó dồn vào một máy</td></tr>
+      <tr><td>Graph</td><td>Duyệt quan hệ nhiều tầng nhanh (bạn của bạn)</td><td>Ít phổ biến, khó mở rộng ngang, đội phải học thêm</td><td>Neo4j</td><td>Mạng xã hội, phát hiện gian lận qua quan hệ, gợi ý</td></tr>
+      <tr><td>Time-series</td><td>Ghi theo thời gian nhanh, nén tốt, hàm tổng hợp theo cửa sổ thời gian, xóa theo tuổi dữ liệu</td><td>Không dành cho dữ liệu nghiệp vụ có cập nhật tùy ý</td><td>TimescaleDB, InfluxDB, Prometheus</td><td>Metrics, IoT, lịch sử vị trí, giá chứng khoán</td></tr>
+      <tr><td>Search engine</td><td>Tìm toàn văn, xếp hạng, lọc nhiều chiều, gợi ý</td><td>Không phải nguồn sự thật, nhất quán cuối cùng, tốn tài nguyên</td><td>Elasticsearch, OpenSearch</td><td>Tìm sản phẩm, tìm quán, log. Xem <a href="#t-3-5">3.5 Tìm kiếm và dữ liệu địa lý</a></td></tr>
+    </tbody>
+  </table></div>
+  <p>Ngoài ra còn kho dữ liệu cột (columnar) như ClickHouse, BigQuery, cho phân tích trên lượng dữ liệu lớn; xem <a href="#t-4-6">4.6 Xử lý dữ liệu: batch, stream, OLTP và OLAP</a>.</p>
+
+  <h4>Chuẩn hóa và phi chuẩn hóa</h4>
+  <p>Chuẩn hóa (normalization) là lưu mỗi sự thật đúng một chỗ: tên quán nằm ở bảng <code>merchants</code>, đơn hàng chỉ giữ <code>merchant_id</code>. Ưu: không mâu thuẫn dữ liệu, sửa một chỗ. Nhược: đọc cần join. Phi chuẩn hóa (denormalization) là chủ động lặp lại dữ liệu để đọc nhanh hơn: đơn hàng lưu thêm <code>merchant_name</code> và đơn giá tại thời điểm mua. Có trường hợp việc lặp là bắt buộc đúng nghiệp vụ: giá tại thời điểm mua không được đổi theo bảng giá hiện tại. Cái giá của phi chuẩn hóa vì hiệu năng là phải giữ các bản sao đồng bộ.</p>
+  <p>Quy tắc thực dụng: chuẩn hóa mặc định; phi chuẩn hóa có chủ đích ở chỗ đọc nặng, và chỉ sau khi đo thấy join là vấn đề.</p>
+
+  <h4>Polyglot persistence và cái giá</h4>
+  <p>Polyglot persistence (dùng nhiều loại database cho nhiều loại dữ liệu) cho phép mỗi phần dùng công cụ phù hợp nhất. Nhưng mỗi store mới là: một thứ để vận hành, giám sát, sao lưu, nâng cấp, bảo mật; một đội cần am hiểu; một bài toán đồng bộ dữ liệu giữa các store; và thêm cách để hỏng. Dữ liệu nằm ở hai nơi sẽ lệch nhau (xem <a href="#t-2-5">2.5 Giao dịch phân tán</a> về cách đồng bộ an toàn). Chỉ thêm store khi PostgreSQL thực sự không đáp ứng được một yêu cầu đo được.</p>
+
+  <h4>Vì sao "PostgreSQL trước" là mặc định tốt</h4>
+  <ul>
+    <li>Giao dịch ACID và ràng buộc giúp dữ liệu nghiệp vụ đúng ngay từ đầu.</li>
+    <li>JSONB cho phần dữ liệu linh hoạt, có thể đánh index; full-text search có sẵn cho nhu cầu tìm kiếm ban đầu; PostGIS cho dữ liệu địa lý; extension như TimescaleDB cho dữ liệu chuỗi thời gian.</li>
+    <li>Một máy được cấu hình tốt phục vụ được lượng tải lớn hơn nhiều so với những gì đa số sản phẩm đạt (xem <a href="#t-1-3">1.3 Ước lượng nhanh</a>); thêm replica cho đọc.</li>
+    <li>Hệ sinh thái, công cụ, nhân sự phổ biến; ít bất ngờ.</li>
+    <li>Dễ di chuyển một phần dữ liệu sang store chuyên dụng sau này khi có số đo chứng minh, vì dữ liệu nghiệp vụ đã sạch và có cấu trúc.</li>
+  </ul>
+  <p>Đây là mặc định, không phải tín điều: tải ghi vượt xa một máy, cần độ trễ dưới mili giây theo khóa, cần tìm kiếm xếp hạng phức tạp hay quan hệ nhiều tầng là những tín hiệu để chọn công cụ khác.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 330" role="img" aria-label="App giao đồ ăn: PostgreSQL là nguồn sự thật, Redis giữ vị trí tài xế, object storage giữ ảnh, search và kho phân tích nhận dữ liệu từ PostgreSQL">
+      <g class="n" transform="translate(10,139)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Order API</text>
+      </g>
+      <g class="n" transform="translate(210,30)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-cache" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Redis</text>
+        <text class="sub" x="44" y="42">vị trí tài xế (GEO)</text>
+      </g>
+      <g class="n hl" transform="translate(210,139)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">PostgreSQL</text>
+        <text class="sub" x="44" y="42">orders, menu, user</text>
+      </g>
+      <g class="n" transform="translate(210,248)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-storage" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Object storage</text>
+        <text class="sub" x="44" y="42">ảnh món, hóa đơn</text>
+      </g>
+      <g class="n alt" transform="translate(500,85)">
+        <rect width="210" height="52" rx="10"/>
+        <use href="#i-search" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">OpenSearch</text>
+        <text class="sub" x="44" y="42">tìm quán, tìm món</text>
+      </g>
+      <g class="n alt" transform="translate(500,193)">
+        <rect width="210" height="52" rx="10"/>
+        <use href="#i-chart" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Kho phân tích</text>
+        <text class="sub" x="44" y="42">ClickHouse / BigQuery</text>
+      </g>
+      <path class="e" d="M130 160 L210 62" marker-end="url(#ah)"/>
+      <path class="e hl" d="M130 165 H210" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M130 170 L210 268" marker-end="url(#ah)"/>
+      <path class="e dash" d="M400 160 L500 111" marker-end="url(#ah)"/>
+      <path class="e dash" d="M400 170 L500 219" marker-end="url(#ah)"/>
+      <text class="el" x="420" y="124">CDC</text>
+      <text class="el" x="404" y="232">CDC / batch</text>
+    </svg>
+    </div>
+    <figcaption>PostgreSQL là nguồn sự thật; các store chuyên dụng chỉ thêm vào khi có một yêu cầu đo được mà PostgreSQL không đáp ứng.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">App giao đồ ăn cho một thành phố: khoảng 50.000 đơn mỗi ngày, 20.000 quán với khoảng 500.000 món, 5.000 tài xế online giờ cao điểm, mỗi tài xế gửi vị trí mỗi 5 giây. Cần lưu orders, menu, vị trí tài xế, tìm kiếm quán và món, báo cáo phân tích. Chọn store cho từng loại.</p>
+    <ol class="steps">
+      <li><b>Làm rõ access pattern và ước lượng:</b> đơn hàng: giả sử 40% đơn rơi vào 11h-13h, tức 20.000 đơn trong 7.200 giây, khoảng 3 đơn/giây. Ghi nhỏ, nhưng cần ACID (trạng thái đơn, thanh toán). Vị trí tài xế: 5.000 / 5 = 1.000 ghi/giây, chỉ cần giá trị mới nhất, mất vài giây dữ liệu cũng chấp nhận được. Tìm kiếm: gõ chữ, sai chính tả, lọc theo khoảng cách, xếp hạng. Phân tích: quét nhiều đơn, tổng hợp theo ngày và quán.</li>
+      <li><b>Orders và menu:</b> PostgreSQL. 3 đơn/giây là rất nhẹ, cần giao dịch và ràng buộc. Menu có phần tùy chọn (size, topping) lưu bằng JSONB; có thể cache đọc nhiều (xem <a href="#t-3-2">3.2 Caching</a>).</li>
+      <li><b>Vị trí tài xế:</b> Redis (key-value, có lệnh GEO) cho vị trí mới nhất, kèm TTL để tài xế mất kết nối tự biến mất. Lịch sử cần lưu thì ghi theo lô vào bảng time-series (TimescaleDB hoặc kho cột). Xem <a href="#t-7-9">7.9 Theo dõi vị trí xe giao hàng</a>.</li>
+      <li><b>Tìm kiếm:</b> 500.000 món là nhỏ. Bắt đầu bằng full-text search của PostgreSQL. Khi cần xếp hạng, sửa lỗi chính tả, lọc nhiều chiều và hàng chục QPS tìm kiếm, thêm OpenSearch và đồng bộ từ PostgreSQL bằng CDC. Chấp nhận trễ vài giây giữa sửa menu và kết quả tìm kiếm.</li>
+      <li><b>Phân tích:</b> không chạy truy vấn nặng trên DB giao dịch. Đẩy sang kho cột (ClickHouse, BigQuery) hoặc ít nhất một replica riêng khi quy mô còn nhỏ.</li>
+      <li><b>Đánh đổi:</b> mỗi store thêm là thêm vận hành và độ trễ đồng bộ. Ở quy mô này, chỉ PostgreSQL và Redis là bắt buộc; search và kho phân tích là bước nâng cấp khi có nhu cầu.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> PostgreSQL giữ orders và menu là nguồn sự thật; Redis giữ vị trí tài xế; OpenSearch và kho phân tích là dẫn xuất, dựng lại được từ PostgreSQL, thêm khi có số đo thúc ép.</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Chọn MongoDB hoặc DynamoDB vì "NoSQL scale tốt" rồi phải tự cài đặt join và giao dịch trong code ứng dụng khi nghiệp vụ trở nên có quan hệ.</li>
+      <li>Coi Elasticsearch hoặc Redis là nguồn sự thật duy nhất của dữ liệu quan trọng.</li>
+      <li>Ghi dữ liệu vào hai store trong cùng một request mà không có cơ chế đảm bảo (dual write), dẫn đến lệch dữ liệu.</li>
+      <li>Phi chuẩn hóa sớm khi chưa đo, rồi phải giữ đồng bộ nhiều bản sao.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên thêm một database mới</p>
+    <ul>
+      <li>Khi vấn đề có thể giải bằng index, truy vấn tốt hơn, cache hoặc replica.</li>
+      <li>Khi đội chưa có người biết vận hành nó trong production.</li>
+      <li>Khi chỉ vì muốn thử công nghệ mới mà chưa có yêu cầu đo được.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Bắt đầu từ access pattern, độ trễ, khối lượng, mức nhất quán; không bắt đầu từ tên công nghệ.</li>
+      <li>Mỗi mô hình mạnh ở một loại truy vấn và yếu ở loại khác; không có database "tốt nhất".</li>
+      <li>Chuẩn hóa mặc định; phi chuẩn hóa có chủ đích và có đo.</li>
+      <li>Mỗi store thêm vào là thêm gánh nặng vận hành và bài toán đồng bộ.</li>
+      <li>PostgreSQL trước, thêm store chuyên dụng khi có bằng chứng.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao đơn hàng nên lưu đơn giá tại thời điểm mua dù đã có bảng giá sản phẩm?</p><details class="ans"><summary>Xem đáp án</summary><p>Vì giá có thể đổi sau đó nhưng đơn đã mua phải giữ đúng số tiền khách đã trả. Đây là phi chuẩn hóa đúng nghiệp vụ, không chỉ vì hiệu năng.</p></details></li>
+      <li><p>Lịch sử vị trí tài xế (hàng nghìn ghi mỗi giây, chỉ thêm, hiếm khi sửa, thường hỏi theo khoảng thời gian) hợp với mô hình nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Time-series hoặc wide-column/columnar: ghi tuần tự, nén tốt, truy vấn theo khoảng thời gian và dọn dữ liệu theo tuổi. Không nên chất toàn bộ vào bảng giao dịch chính.</p></details></li>
+      <li><p>Kể ba cái giá của polyglot persistence.</p><details class="ans"><summary>Xem đáp án</summary><p>Thêm hệ thống để vận hành, giám sát, sao lưu, bảo mật; đội cần thêm kỹ năng; dữ liệu nằm ở nhiều nơi nên phải đồng bộ và có thể lệch nhau; thêm kịch bản lỗi.</p></details></li>
+      <li><p>Phỏng vấn: "Tại sao bạn không dùng MongoDB cho hệ thống đặt hàng?"</p><details class="ans"><summary>Xem đáp án</summary><p>Đặt hàng có nhiều quan hệ (user, đơn, sản phẩm, thanh toán) và cần giao dịch nhiều dòng cùng ràng buộc. Relational xử lý tự nhiên các nhu cầu này. Không phải MongoDB không dùng được (bản mới có giao dịch nhiều document), mà đội sẽ phải tự gánh nhiều việc hơn cho cùng kết quả. Nếu dữ liệu chủ yếu là các document độc lập, ít quan hệ thì lựa chọn khác đi.</p></details></li>
+    </ol>
+  </details>
+</section>

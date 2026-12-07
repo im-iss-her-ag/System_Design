@@ -1,0 +1,171 @@
+<section class="topic" id="t-7-4">
+  <header class="t-head">
+    <p class="t-num">7.4</p>
+    <h3>Kỹ năng của architect: stakeholder, build vs buy, Conway</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: biết ai cần gì ở kiến trúc, ra quyết định build vs buy có cấu trúc, hiểu Conway's law, và trình bày đánh đổi cho người không chuyên kỹ thuật.</p>
+    <p class="t-meta"><span class="pill">45 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Kiến trúc tốt trên giấy vẫn thất bại nếu không ai chấp nhận nó, không đủ người làm, hoặc không khớp với cách tổ chức làm việc. Phần lớn thời gian của architect giỏi dành cho con người: nghe, giải thích, thuyết phục, và nói "chưa" đúng cách.</p>
+
+  <h4>Bản đồ stakeholder</h4>
+  <p>Stakeholder là người chịu ảnh hưởng hoặc có ảnh hưởng đến hệ thống. Mỗi nhóm quan tâm thứ khác nhau, và bạn phải nói bằng ngôn ngữ của họ.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Nhóm</th><th>Họ quan tâm</th><th>Bạn cần cho họ</th></tr></thead>
+    <tbody>
+      <tr><td>Lãnh đạo, CEO/CTO</td><td>Doanh thu, rủi ro, chi phí, thời gian</td><td>Lựa chọn kèm tiền, rủi ro, mốc thời gian</td></tr>
+      <tr><td>Product manager</td><td>Tính năng, tốc độ ra mắt, trải nghiệm</td><td>Ranh giới khả thi, đánh đổi phạm vi và thời gian</td></tr>
+      <tr><td>Dev team</td><td>Dễ làm, dễ hiểu, ít việc lặp, công cụ tốt</td><td>Ranh giới rõ, tài liệu, lý do của quyết định</td></tr>
+      <tr><td>Vận hành, SRE</td><td>Ổn định, giám sát, dễ chẩn đoán, triển khai an toàn</td><td>Runbook, SLO, đường rollback</td></tr>
+      <tr><td>Bảo mật, pháp chế</td><td>Dữ liệu cá nhân, tuân thủ, kiểm soát truy cập</td><td>Mô hình đe dọa, audit, vị trí dữ liệu</td></tr>
+      <tr><td>Tài chính</td><td>Chi phí dự đoán được, ROI</td><td>Ước tính hàng tháng, unit economics</td></tr>
+      <tr><td>Khách hàng, hỗ trợ, đối tác</td><td>Dịch vụ chạy, hỗ trợ nhanh, API ổn định</td><td>SLA, thông báo thay đổi, trang trạng thái</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Biến yêu cầu mơ hồ thành yêu cầu đo được</h4>
+  <p>"Hệ thống phải nhanh", "phải ổn định", "phải mở rộng được" chưa phải yêu cầu. Hỏi để biến thành con số: nhanh với thao tác nào, ở phân vị nào (p95?), với bao nhiêu người dùng cùng lúc, đo ở đâu? Ổn định là bao nhiêu phần trăm, mất một giờ thì thiệt hại bao nhiêu tiền? Mở rộng đến mức nào trong 12 tháng? Mẹo: hỏi "nếu không có điều này thì chuyện gì xảy ra", và đưa ví dụ cụ thể để người kia sửa ("ý anh là đặt đơn dưới 500 ms với 1.000 người cùng lúc phải không?"). Xem <a href="#t-5-1">5.1 Tính sẵn sàng</a>.</p>
+
+  <h4>Build vs buy: ma trận quyết định</h4>
+  <p>Câu hỏi đầu tiên: thứ này có phải lợi thế cạnh tranh của ta không? Nếu không (đăng nhập, gửi email, thanh toán, giám sát), mặc định nghiêng về mua hoặc dùng dịch vụ có sẵn. Nếu có, nghiêng về tự xây. Sau đó dùng ma trận trọng số để cuộc thảo luận có cấu trúc: liệt kê tiêu chí, gán trọng số (tổng 100), chấm điểm từ 1 đến 5 (5 là hấp dẫn nhất với tiêu chí đó), nhân và cộng.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Tiêu chí</th><th>Trọng số</th><th>Tự xây (điểm × trọng số)</th><th>Mua (điểm × trọng số)</th></tr></thead>
+    <tbody>
+      <tr><td>Không phải lợi thế cạnh tranh</td><td>25</td><td>1 → 25</td><td>5 → 125</td></tr>
+      <tr><td>Thời gian ra thị trường</td><td>20</td><td>2 → 40</td><td>5 → 100</td></tr>
+      <tr><td>Chi phí tổng 3 năm</td><td>20</td><td>3 → 60</td><td>3 → 60</td></tr>
+      <tr><td>Độ vừa vặn, tùy biến</td><td>15</td><td>5 → 75</td><td>3 → 45</td></tr>
+      <tr><td>Gánh nặng vận hành và bảo mật</td><td>10</td><td>2 → 20</td><td>4 → 40</td></tr>
+      <tr><td>Rủi ro phụ thuộc nhà cung cấp</td><td>10</td><td>5 → 50</td><td>2 → 20</td></tr>
+      <tr><td><b>Tổng (tối đa 500)</b></td><td>100</td><td><b>270</b></td><td><b>390</b></td></tr>
+    </tbody>
+  </table></div>
+  <p>Ví dụ trên là chọn giải pháp đăng nhập cho một công ty bán lẻ: mua (IdP có sẵn) thắng vì không phải lợi thế cạnh tranh. Hãy thử đổi trọng số để xem kết quả có nhạy cảm không; ma trận là công cụ để lộ giả định, không phải chân lý. Chi phí tổng gồm cả giờ công vận hành, xem <a href="#t-6-3">6.3 Chi phí và FinOps</a> và <a href="#t-6-1">6.1 Xác thực và phân quyền</a>.</p>
+
+  <h4>Định luật Conway và Team Topologies</h4>
+  <p>Conway's law: tổ chức thiết kế hệ thống sẽ tạo ra thiết kế sao chép cấu trúc giao tiếp của chính tổ chức đó. Bốn team sẽ ra bốn thành phần. Hệ quả: nếu ranh giới service cắt ngang các team, mỗi thay đổi cần phối hợp nhiều team và hệ thống chậm đi. Inverse Conway maneuver: chủ động tổ chức team theo kiến trúc mong muốn. Team Topologies (Skelton và Pais) gợi ý bốn loại team: stream-aligned (theo dòng giá trị), platform, enabling (hỗ trợ), complicated-subsystem; và ba kiểu tương tác: cộng tác, X-as-a-Service, hỗ trợ. Mục tiêu: giảm tải nhận thức của mỗi team và để mỗi team sở hữu trọn một khối.</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 320" role="img" aria-label="Conway's law: mỗi team sở hữu một service, và giao tiếp giữa các team phản chiếu phụ thuộc giữa các service">
+      <rect class="zone" x="10" y="20" width="290" height="280" rx="14"/>
+      <text class="zl" x="26" y="44">Cấu trúc tổ chức</text>
+      <rect class="zone" x="420" y="20" width="290" height="280" rx="14"/>
+      <text class="zl" x="436" y="44">Cấu trúc hệ thống</text>
+
+      <g class="n" transform="translate(30,70)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-users" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Team Đơn hàng</text>
+      </g>
+      <g class="n" transform="translate(30,150)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-users" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Team Thanh toán</text>
+      </g>
+      <g class="n" transform="translate(30,230)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-users" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Team Kho</text>
+      </g>
+      <g class="n hl" transform="translate(450,70)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-service" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Order service</text>
+      </g>
+      <g class="n hl" transform="translate(450,150)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-service" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Payment service</text>
+      </g>
+      <g class="n hl" transform="translate(450,230)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-service" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Inventory service</text>
+      </g>
+      <path class="e hl" d="M230 96 H450" marker-end="url(#ah-hl)"/>
+      <text class="el" x="340" y="88" text-anchor="middle">sở hữu</text>
+      <path class="e hl" d="M230 176 H450" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M230 256 H450" marker-end="url(#ah-hl)"/>
+      <path class="e dash" d="M130 122 V150" marker-end="url(#ah)"/>
+      <path class="e dash" d="M130 202 V230" marker-end="url(#ah)"/>
+      <path class="e dash" d="M550 122 V150" marker-end="url(#ah)"/>
+      <path class="e dash" d="M550 202 V230" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Mỗi team sở hữu trọn một service; phụ thuộc giữa các team (nét đứt bên trái) tương ứng với phụ thuộc giữa các service (nét đứt bên phải).</figcaption>
+  </figure>
+
+  <h4>Giao tiếp đánh đổi, ước lượng, nói "không", review thiết kế</h4>
+  <ul>
+    <li><b>Trình bày lựa chọn:</b> với người không kỹ thuật, đưa 2 đến 3 phương án, mỗi phương án có chi phí, rủi ro, thời gian, và nói rõ khuyến nghị của bạn cùng lý do. Tránh thuật ngữ; dùng hậu quả kinh doanh ("nếu hệ thống sập một giờ, khoảng X đơn bị mất").</li>
+    <li><b>Ước lượng:</b> đưa khoảng thay vì một con số ("6 đến 9 tuần, độ tin cậy 80%"), nêu giả định và rủi ro lớn nhất, cập nhật khi biết thêm.</li>
+    <li><b>Nói "không" bằng "có, nếu":</b> "làm được trong 2 tuần nếu bỏ phần báo cáo; làm đủ thì 6 tuần". Giải thích ảnh hưởng của yêu cầu, không chỉ từ chối.</li>
+    <li><b>Review thiết kế:</b> hỏi yêu cầu và con số đâu; điều gì xảy ra khi thành phần X chết; dữ liệu tăng 10 lần thì sao; đổi ý thì quay lại thế nào; ai trực khi sự cố; có phương án đơn giản hơn không. Phê bình thiết kế, không phê bình người.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Sếp muốn chuyển sang microservices vì "các công ty lớn đều làm vậy". Hệ thống hiện là một monolith, 15 dev, đỉnh khoảng 80 RPS, deploy mỗi tuần một lần và hay gặp xung đột merge. Viết dàn ý lập luận một trang để thuyết phục không chuyển vào lúc này.</p>
+    <ol class="steps">
+      <li><b>Bắt đầu từ mục tiêu của sếp:</b> "Mục tiêu là ra tính năng nhanh hơn và giảm sự cố, đúng không?" Chia sẻ mục tiêu trước, rồi mới bàn phương tiện.</li>
+      <li><b>Dữ kiện về hệ thống hiện tại:</b> 80 RPS đỉnh là tải nhỏ, một monolith scale ngang được; nỗi đau thật là xung đột merge và deploy chậm (số đo: thời gian từ commit đến production, số lần rollback).</li>
+      <li><b>Chi phí microservices:</b> vận hành phân tán (giám sát, tracing), nhất quán dữ liệu (Saga thay vì giao dịch), kiểm thử tích hợp, nhiều pipeline, cần nhóm nền tảng. Ước tính minh họa: 9 đến 12 tháng chuyển đổi và 1 đến 2 kỹ sư chuyên về nền tảng, trong lúc tính năng mới chậm lại. Xem <a href="#t-4-1">4.1 Monolith, Modular Monolith, Microservices</a>.</li>
+      <li><b>Bảng lựa chọn:</b> trình bày bốn phương án.</li>
+    </ol>
+    <div class="scroll"><table>
+      <thead><tr><th>Phương án</th><th>Chi phí</th><th>Rủi ro</th><th>Thời gian</th></tr></thead>
+      <tbody>
+        <tr><td>A. Giữ nguyên, dọn dẹp CI/CD</td><td>Thấp</td><td>Thấp, nhưng không giải quyết coupling</td><td>4 đến 6 tuần</td></tr>
+        <tr><td>B. Modular monolith, ranh giới module rõ</td><td>Thấp đến vừa</td><td>Vừa, cần kỷ luật</td><td>1 đến 2 quý</td></tr>
+        <tr><td>C. Chuyển toàn bộ sang microservices</td><td>Cao</td><td>Cao</td><td>9 đến 12 tháng</td></tr>
+        <tr><td>D. Chỉ tách một service có lý do rõ (ví dụ xử lý ảnh)</td><td>Vừa</td><td>Vừa</td><td>1 quý</td></tr>
+      </tbody>
+    </table></div>
+    <ol class="steps">
+      <li><b>Khuyến nghị:</b> chọn A cộng B trước (pipeline nhanh, canary, feature flag theo <a href="#t-5-4">5.4</a>, ranh giới module có kiểm tra tự động), và đo lại sau 2 quý.</li>
+      <li><b>Điều kiện xem lại:</b> khi số dev vượt khoảng 30 và các team liên tục vướng nhau, khi một phần có yêu cầu mở rộng hoàn toàn khác, hoặc cần phát hành độc lập. Lúc đó modular monolith đã chuẩn bị sẵn đường tách.</li>
+      <li><b>Điều xin sếp:</b> phê duyệt phương án A cộng B trong hai quý với các chỉ số cụ thể (thời gian deploy, xung đột merge, số sự cố), và ghi quyết định thành ADR (<a href="#t-7-2">7.2</a>).</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> bạn không nói "không microservices", mà nói "chưa, vì bài toán hiện tại chưa cần, đây là phương án rẻ hơn giải quyết đúng nỗi đau, và đây là điều kiện để làm". Quyết định gắn với dữ liệu và có đường quay lại.</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Chọn công nghệ vì thời thượng hoặc vì "công ty lớn làm vậy", không xuất phát từ vấn đề của mình.</li>
+      <li>Ma trận quyết định bị "đặt điểm" để ra kết quả đã định sẵn; hãy để nhiều người chấm độc lập.</li>
+      <li>Bỏ qua Conway: vẽ kiến trúc hoàn hảo nhưng ranh giới cắt ngang các team.</li>
+      <li>Nói chuyện kỹ thuật với lãnh đạo mà không quy ra tiền, rủi ro, thời gian.</li>
+      <li>Ngồi tháp ngà: ra quyết định mà không ai trong team thực thi được tham gia.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không cần ma trận build vs buy cho quyết định nhỏ, dễ đảo ngược; thử rồi đổi nếu sai.</li>
+      <li>Không áp Team Topologies cứng nhắc cho tổ chức 8 người; một đội nhỏ chung một codebase là bình thường.</li>
+      <li>Không "thắng" tranh luận bằng chức danh; nếu đúng, dữ liệu sẽ nói.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Mỗi stakeholder quan tâm một thứ; nói bằng ngôn ngữ và con số của họ.</li>
+      <li>Yêu cầu mơ hồ phải được hỏi thành con số đo được.</li>
+      <li>Build thứ tạo lợi thế cạnh tranh, mua thứ còn lại; ma trận có trọng số làm lộ giả định.</li>
+      <li>Conway: cấu trúc hệ thống phản chiếu cấu trúc giao tiếp của tổ chức; thiết kế cả hai cùng nhau.</li>
+      <li>Trình bày lựa chọn kèm chi phí, rủi ro, thời gian; nói "có, nếu" thay vì chỉ "không".</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Một yêu cầu nói "trang phải tải nhanh". Bạn hỏi lại những gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Trang nào, trên thiết bị và mạng nào, "nhanh" là bao nhiêu mili giây ở phân vị nào, đo ở đâu, bao nhiêu người cùng lúc, và hậu quả kinh doanh nếu chậm.</p></details></li>
+      <li><p>Vì sao thay đổi trọng số trong ma trận build vs buy là bước nên làm?</p><details class="ans"><summary>Xem đáp án</summary><p>Để kiểm tra độ nhạy: nếu kết quả đảo chiều chỉ vì đổi nhẹ một trọng số thì quyết định không chắc chắn và cần thêm dữ liệu cho tiêu chí đó.</p></details></li>
+      <li><p>Conway's law dẫn đến lời khuyên gì khi tách microservices?</p><details class="ans"><summary>Xem đáp án</summary><p>Tách theo ranh giới team và miền nghiệp vụ, để mỗi team sở hữu trọn một service; ranh giới cắt ngang team gây phối hợp liên tục.</p></details></li>
+      <li><p>Phỏng vấn: PM yêu cầu thêm một tính năng lớn vào sprint đã đầy. Bạn phản hồi thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Không từ chối trơn; trình bày đánh đổi: nếu thêm tính năng này thì bỏ hoặc dời việc nào, hoặc giảm phạm vi để kịp; đưa ước lượng dạng khoảng và rủi ro, để PM chọn dựa trên giá trị kinh doanh.</p></details></li>
+    </ol>
+  </details>
+</section>

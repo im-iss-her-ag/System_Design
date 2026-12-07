@@ -1,0 +1,133 @@
+<section class="topic" id="t-5-3">
+  <header class="t-head">
+    <p class="t-num">5.3</p>
+    <h3>Observability: logs, metrics, traces</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: biết dùng log, metric, trace đúng vai trò, đọc percentile thay vì trung bình, thiết kế cảnh báo dựa trên SLO và điều tra một sự cố chậm từng bước.</p>
+    <p class="t-meta"><span class="pill">50 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Hệ thống phân tán hỏng theo những cách bạn không đoán trước. Observability (khả năng quan sát) là việc đo đủ tốt để hỏi được câu hỏi mới về hệ thống đang chạy mà không phải deploy thêm code. Không có nó, bạn đoán mò lúc 2 giờ sáng.</p>
+
+  <h4>Ba trụ cột và vai trò của từng cái</h4>
+  <dl class="terms">
+    <dt>Logs (nhật ký)</dt><dd>Bản ghi từng sự kiện rời rạc, giàu chi tiết. Trả lời "chuyện gì đã xảy ra với request này". Đắt khi khối lượng lớn.</dd>
+    <dt>Metrics (số đo)</dt><dd>Số liệu tổng hợp theo thời gian, rẻ và nhanh. Trả lời "hệ thống có ổn không, xu hướng thế nào". Dùng cho dashboard và cảnh báo.</dd>
+    <dt>Traces (vết)</dt><dd>Đường đi của một request qua nhiều service. Trả lời "thời gian bị tiêu ở đâu".</dd>
+  </dl>
+  <p>Quy trình điển hình: metric báo có vấn đề, trace chỉ ra service/bước nào chậm, log của đúng request đó giải thích vì sao.</p>
+
+  <h4>Structured logs và correlation id</h4>
+  <p>Log dạng JSON có trường rõ ràng thay vì chuỗi tự do, để máy lọc được. Mỗi request gắn một correlation id (hoặc trace id) tạo ở biên hệ thống, truyền qua header sang mọi service và ghi vào mọi dòng log.</p>
+<pre><code>{"ts":"2026-02-10T11:03:41Z","level":"warn","service":"order-api",
+ "trace_id":"4bf92f3577b34da6","user_id_hash":"a91c...",
+ "msg":"db pool wait","wait_ms":3480,"route":"POST /orders"}</code></pre>
+  <p>Không ghi mật khẩu, token, số thẻ hay dữ liệu cá nhân thô vào log (xem <a href="#t-6-4">6.4 Dữ liệu cá nhân, tuân thủ và audit</a>). Dùng log level có kỷ luật: lỗi thật mới là error.</p>
+
+  <h4>Metrics: ba kiểu và vì sao dùng percentile</h4>
+  <ul>
+    <li><b>Counter:</b> chỉ tăng (số request, số lỗi). Xem tốc độ bằng rate().</li>
+    <li><b>Gauge:</b> lên xuống (số kết nối đang mở, độ dài queue, bộ nhớ).</li>
+    <li><b>Histogram:</b> đếm giá trị rơi vào từng bucket (ví dụ 50 ms, 100 ms, 250 ms, 500 ms, 1 s...). Từ đó ước lượng p50, p95, p99.</li>
+  </ul>
+  <p>Trung bình che giấu đuôi chậm. Ví dụ 100 request: 98 cái mất 100 ms, 2 cái mất 10 giây. Trung bình = (98 × 100 + 2 × 10.000) / 100 = 298 ms, nghe ổn. Nhưng p99 = 10 giây: cứ 50 người thì 1 người chờ 10 giây. Người dùng nặng (mua nhiều, gọi nhiều request mỗi phiên) gặp đuôi chậm thường xuyên hơn hẳn, nên p99 phản ánh trải nghiệm thật.</p>
+  <p>Lưu ý: không lấy trung bình của các p99 giữa các instance, kết quả vô nghĩa. Hãy cộng gộp histogram trước rồi mới tính phân vị.</p>
+
+  <h4>Distributed tracing</h4>
+  <p>Trace là cây các span. Mỗi span là một đoạn công việc có thời điểm bắt đầu, độ dài, tên, thuộc tính, và trỏ tới span cha. Context (trace id, span id) được truyền qua header (chuẩn W3C Trace Context: <code>traceparent</code>). OpenTelemetry là bộ chuẩn và SDK mở để sinh log, metric, trace theo một định dạng chung, độc lập nhà cung cấp backend.</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 240" role="img" aria-label="Biểu đồ waterfall của một trace chậm 4 giây: phần lớn thời gian nằm ở span chờ lấy kết nối DB">
+      <text class="tick" x="20" y="20">Span (thời lượng)</text>
+      <text x="20" y="52">order-api POST /orders · 4,0 s</text>
+      <rect class="bar" x="250" y="36" width="440" height="22" rx="3"/>
+      <text x="20" y="88">inventory.reserve · 140 ms</text>
+      <rect class="bar" x="254" y="72" width="16" height="22" rx="3"/>
+      <text x="20" y="124">pool.acquire · 3,5 s</text>
+      <rect class="bar hl" x="270" y="108" width="387" height="22" rx="3"/>
+      <text x="20" y="160">db.insert orders · 150 ms</text>
+      <rect class="bar" x="657" y="144" width="17" height="22" rx="3"/>
+      <text x="20" y="196">publish order.created · 80 ms</text>
+      <rect class="bar" x="674" y="180" width="9" height="22" rx="3"/>
+      <line class="axis" x1="250" y1="212" x2="690" y2="212"/>
+      <text class="tick" x="250" y="230" text-anchor="middle">0</text>
+      <text class="tick" x="360" y="230" text-anchor="middle">1 s</text>
+      <text class="tick" x="470" y="230" text-anchor="middle">2 s</text>
+      <text class="tick" x="580" y="230" text-anchor="middle">3 s</text>
+      <text class="tick" x="690" y="230" text-anchor="middle">4 s</text>
+    </svg>
+    </div>
+    <figcaption>Waterfall của một trace chậm: thanh nổi bật cho thấy 3,5 giây bị tiêu ở việc chờ lấy kết nối DB, không phải ở câu SQL.</figcaption>
+  </figure>
+
+  <h4>Khung tư duy: RED, USE, bốn tín hiệu vàng</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Khung</th><th>Đo gì</th><th>Áp cho</th></tr></thead>
+    <tbody>
+      <tr><td>RED</td><td>Rate (request/s), Errors (tỷ lệ lỗi), Duration (độ trễ theo phân vị)</td><td>Từng service, từng endpoint</td></tr>
+      <tr><td>USE</td><td>Utilization (mức dùng), Saturation (hàng chờ, độ bão hòa), Errors</td><td>Tài nguyên: CPU, đĩa, pool, queue</td></tr>
+      <tr><td>Four golden signals</td><td>Latency, Traffic, Errors, Saturation</td><td>Điểm khởi đầu cho mọi dịch vụ</td></tr>
+    </tbody>
+  </table></div>
+  <p>Hai khung bổ sung nhau: RED nhìn từ phía người dùng, USE nhìn từ phía tài nguyên. Saturation thường báo trước sự cố: pool 95% đầy thì đừng chờ nó đạt 100%.</p>
+
+  <h4>Cảnh báo: triệu chứng, không phải nguyên nhân</h4>
+  <p>Cảnh báo "CPU trên 80%" gọi người dậy vào ban đêm dù người dùng không bị ảnh hưởng. Hãy cảnh báo trên triệu chứng người dùng thấy (tỷ lệ lỗi, p99 vượt ngưỡng), còn nguyên nhân thì để dashboard hỗ trợ chẩn đoán. Mỗi cảnh báo page người phải có hành động rõ ràng; nếu không thì chuyển thành ticket hoặc xóa. Alert fatigue (mệt vì cảnh báo) khiến cảnh báo thật bị bỏ qua.</p>
+  <p>SLO-based alerting dùng burn rate (tốc độ đốt error budget; xem <a href="#t-5-1">5.1 Tính sẵn sàng</a>). Với SLO 99,9% trong 30 ngày (720 giờ), burn rate 14,4 kéo dài 1 giờ tiêu 14,4 × 1 / 720 = 2% ngân sách: nên page ngay. Burn rate 6 kéo dài 6 giờ tiêu 5%: ticket hoặc page nhẹ. Cặp cửa sổ dài và ngắn giúp vừa phát hiện nhanh vừa không báo nhầm.</p>
+
+  <h4>Cardinality và chi phí</h4>
+  <p>Mỗi tổ hợp giá trị label là một time series riêng. 20 endpoint × 5 mã trạng thái × 3 phương thức = 300 series cho một metric, ổn. Gắn thêm <code>user_id</code> với 1 triệu user thì ra 300 triệu series, hệ thống metric sẽ sập hoặc hóa đơn tăng vọt. Histogram nhân thêm số bucket. Quy tắc: label chỉ có tập giá trị nhỏ và hữu hạn; id người dùng, id đơn hàng đặt ở log và trace, không đặt ở metric. Log và trace thì kiểm soát chi phí bằng sampling (lấy mẫu) và retention (thời gian giữ).</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">p99 latency của API đặt hàng tăng từ 300 ms lên 4 giây lúc 11h trưa mỗi ngày, trong khoảng 20 phút. Điều tra từng bước.</p>
+    <ol class="steps">
+      <li><b>Phạm vi:</b> mở dashboard RED. Rate tăng khoảng 2 lần (giờ trưa), error rate phẳng, p50 gần như không đổi, chỉ p95 và p99 tăng. Vậy chỉ một phần request chậm, hệ thống không sập.</li>
+      <li><b>Khoanh vùng:</b> so sánh theo route, version, instance. Chỉ POST /orders chậm, mọi instance đều chậm, nên không phải một máy hỏng hay một bản deploy.</li>
+      <li><b>Mở trace chậm:</b> lọc trace có duration lớn hơn 3 giây. Waterfall cho thấy span pool.acquire chiếm 3,5 giây, câu INSERT chỉ 150 ms.</li>
+      <li><b>USE trên DB:</b> pool kết nối đạt 100% (ví dụ 100/100), hàng chờ lấy kết nối dài. Trong <code>pg_stat_activity</code> thấy nhiều kết nối giữ lâu.</li>
+      <li><b>Tìm nguyên nhân:</b> khớp giờ bắt đầu 11:00 với cron job. Một job xuất báo cáo doanh thu chạy lúc 11:00, giữ nhiều kết nối với truy vấn nặng trên DB chính, tranh tài nguyên với tải giờ trưa.</li>
+      <li><b>Xử lý:</b> chuyển job sang replica, đặt <code>statement_timeout</code>, tách pool riêng cho job, dời lịch ra ngoài giờ cao điểm, cân nhắc PgBouncer (xem <a href="#t-5-6">5.6 Hiệu năng và mở rộng</a>). Thêm cảnh báo trên saturation của pool, không chỉ trên p99.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> metric cho biết có vấn đề và ở đâu, trace cho biết thời gian đi đâu, log và công cụ DB cho biết vì sao. Giả thuyết cuối cùng phải kiểm chứng được bằng dữ liệu, không chỉ khớp giờ.</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Nhìn độ trễ trung bình rồi kết luận "ổn".</li>
+      <li>Label có cardinality cao (user_id, URL đầy đủ có id) làm nổ số series.</li>
+      <li>Log không có trace id nên không nối được log của các service.</li>
+      <li>Cảnh báo trên nguyên nhân (CPU, RAM) thay vì triệu chứng, gây alert fatigue.</li>
+      <li>Sampling trace theo tỷ lệ cố định làm mất đúng những trace chậm hiếm; cân nhắc tail-based sampling (quyết định sau khi trace hoàn tất).</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Ứng dụng monolith nhỏ một server chưa cần distributed tracing; log có cấu trúc và vài metric RED là đủ.</li>
+      <li>Đừng log mọi thứ ở mức debug trên production, chi phí lưu trữ và độ nhiễu sẽ cao hơn giá trị.</li>
+      <li>Đừng tự xây hệ thống quan sát khi dịch vụ managed hoặc stack mã nguồn mở có sẵn đáp ứng nhu cầu; xem <a href="#t-6-3">6.3 Chi phí và FinOps</a>.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Metric để phát hiện, trace để khoanh vùng, log để giải thích.</li>
+      <li>Dùng p95/p99 từ histogram; trung bình che giấu đuôi chậm.</li>
+      <li>Truyền trace id qua mọi service và ghi vào mọi dòng log.</li>
+      <li>Cảnh báo theo triệu chứng và burn rate của SLO, mỗi cảnh báo phải có hành động.</li>
+      <li>Kiểm soát cardinality: id cụ thể đặt ở log/trace, không đặt ở label metric.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao không nên lấy trung bình p99 của nhiều instance?</p><details class="ans"><summary>Xem đáp án</summary><p>Phân vị không cộng gộp được bằng trung bình. Phải gộp histogram (cộng số đếm theo bucket) rồi tính phân vị trên dữ liệu gộp.</p></details></li>
+      <li><p>Metric có label user_id với 2 triệu user và 10 endpoint. Có vấn đề gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Có thể sinh tới 20 triệu series cho một metric. Lưu trữ và truy vấn quá đắt, dễ sập backend. Đặt user_id ở log/trace.</p></details></li>
+      <li><p>Burn rate 14,4 trên cửa sổ 1 giờ với SLO 99,9%/30 ngày tiêu bao nhiêu ngân sách?</p><details class="ans"><summary>Xem đáp án</summary><p>14,4 × 1 giờ / 720 giờ = 2% ngân sách tháng, nên cần page ngay.</p></details></li>
+      <li><p>Phỏng vấn: bạn nhận được cảnh báo p99 tăng. Các bước đầu tiên là gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Xác định phạm vi (RED, theo route/instance/version), kiểm tra thay đổi gần đây (deploy, cấu hình, cron, traffic), xem trace chậm để biết span nào tốn thời gian, kiểm tra saturation của tài nguyên liên quan, rồi dùng log để xác nhận nguyên nhân. Giảm thiểu ảnh hưởng trước (rollback, tắt flag) nếu người dùng đang bị tác động nặng.</p></details></li>
+    </ol>
+  </details>
+</section>

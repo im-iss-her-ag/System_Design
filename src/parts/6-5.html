@@ -1,0 +1,148 @@
+<section class="topic" id="t-6-5">
+  <header class="t-head">
+    <p class="t-num">6.5</p>
+    <h3>Multi-tenancy cho SaaS</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: chọn mô hình cách ly dữ liệu cho SaaS (tenant_id, schema, DB riêng), dùng Row-Level Security đúng cách, và xử lý tenant lớn gây nhiễu cho tenant nhỏ.</p>
+    <p class="t-meta"><span class="pill">50 phút</span><span class="pill adv">Nâng cao</span></p>
+  </header>
+
+  <p class="why">SaaS phục vụ nhiều khách hàng (tenant) trên cùng một hệ thống. Làm tốt thì chi phí mỗi khách thấp; làm sai thì một lỗi thiếu điều kiện <code>WHERE tenant_id</code> làm lộ dữ liệu giữa các khách, hoặc một khách lớn làm chậm tất cả.</p>
+
+  <h4>Ba mô hình lưu dữ liệu</h4>
+  <p>Tenant là một tổ chức khách hàng (một chuỗi spa, một công ty), không phải một người dùng. Mỗi tenant có nhiều người dùng. Câu hỏi trung tâm: dữ liệu của các tenant được tách ở mức nào.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Mô hình</th><th>Cách ly</th><th>Chi phí mỗi tenant</th><th>Vận hành</th></tr></thead>
+    <tbody>
+      <tr><td>DB chung, cột tenant_id</td><td>Logic (do code và RLS đảm bảo)</td><td>Thấp nhất</td><td>Một migration cho tất cả; noisy neighbor khó chặn</td></tr>
+      <tr><td>Schema riêng mỗi tenant</td><td>Trung bình (cùng DB, khác namespace)</td><td>Thấp đến vừa</td><td>Hàng trăm đến hàng nghìn schema làm bloat catalog, migration phải chạy từng schema</td></tr>
+      <tr><td>DB riêng mỗi tenant</td><td>Cao nhất (tách tài nguyên, backup, khóa)</td><td>Cao</td><td>Nhiều kết nối và instance, migration và giám sát nhân lên theo số tenant</td></tr>
+    </tbody>
+  </table></div>
+  <p>Không có mô hình đúng tuyệt đối: chọn theo số tenant, mức khác biệt về kích thước, yêu cầu tuân thủ (một số khách doanh nghiệp đòi dữ liệu riêng), và năng lực vận hành. Nhiều SaaS thực tế dùng hybrid.</p>
+
+  <h4>Row-Level Security trong PostgreSQL</h4>
+  <p>RLS khiến chính database lọc hàng theo chính sách, nên quên một mệnh đề WHERE trong code không còn làm lộ dữ liệu. Ứng dụng đặt tenant hiện tại vào biến phiên trong mỗi transaction.</p>
+<pre><code>ALTER TABLE bookings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE bookings FORCE ROW LEVEL SECURITY;
+
+CREATE POLICY tenant_isolation ON bookings
+  USING      (tenant_id = current_setting('app.tenant_id')::uuid)
+  WITH CHECK (tenant_id = current_setting('app.tenant_id')::uuid);
+
+-- Mỗi request, trong một transaction:
+BEGIN;
+SELECT set_config('app.tenant_id', '3f1c...-uuid', true); -- true = chỉ trong transaction
+SELECT * FROM bookings WHERE starts_at &gt; now();  -- chỉ thấy hàng của tenant đó
+COMMIT;</code></pre>
+  <p>Lưu ý quan trọng: (1) role mà ứng dụng dùng không được là superuser hoặc có thuộc tính BYPASSRLS, nếu không chính sách bị bỏ qua; chủ sở hữu bảng cũng bị bỏ qua trừ khi dùng <code>FORCE</code>. (2) Dùng giá trị phạm vi transaction (<code>set_config(..., true)</code> hay <code>SET LOCAL</code>) thay vì <code>SET</code> phạm vi phiên, vì với connection pooling kiểu transaction (PgBouncer, xem <a href="#t-5-6">5.6</a>) một kết nối được dùng chung cho nhiều tenant và giá trị cũ có thể rò sang request kế tiếp. (3) Cần chỉ mục bắt đầu bằng <code>tenant_id</code> để truy vấn nhanh. (4) Viết test: đăng nhập tenant A, cố đọc hàng của tenant B, phải trống.</p>
+
+  <h4>Định tuyến tenant, noisy neighbor, quota</h4>
+  <p>Tenant router (định tuyến) xác định tenant của request (từ subdomain, token, header), rồi tra bảng "tenant → nơi lưu dữ liệu" để chọn connection pool, schema hoặc DB phù hợp. Bảng này là thành phần quan trọng, cần cache và có độ sẵn sàng cao.</p>
+  <p>Noisy neighbor là một tenant dùng quá nhiều tài nguyên làm tenant khác chậm. Biện pháp: rate limit và quota theo tenant (số request mỗi giây, số bản ghi, dung lượng; xem <a href="#t-3-7">3.7 Thiết kế API và rate limiting</a>), giới hạn thời gian truy vấn, hàng đợi và worker pool tách theo tenant lớn hoặc theo gói, và cuối cùng là chuyển tenant đó sang hạ tầng riêng.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 310" role="img" aria-label="Kiến trúc hybrid: tenant router định tuyến tenant nhỏ vào DB chung có RLS và tenant lớn vào DB riêng">
+      <rect class="zone" x="440" y="20" width="270" height="270" rx="14"/>
+      <text class="zl" x="456" y="44">Lớp dữ liệu</text>
+      <g class="n" transform="translate(20,134)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-users" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Người dùng</text>
+      </g>
+      <g class="n hl" transform="translate(190,134)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-gateway" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Tenant router</text>
+        <text class="sub" x="44" y="42">tenant_id → DB</text>
+      </g>
+      <g class="n" transform="translate(460,56)">
+        <rect width="230" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">DB chung + RLS</text>
+        <text class="sub" x="44" y="42">tenant nhỏ, nhiều tenant</text>
+      </g>
+      <g class="n" transform="translate(460,134)">
+        <rect width="230" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">DB riêng: chuỗi A</text>
+        <text class="sub" x="44" y="42">tenant lớn</text>
+      </g>
+      <g class="n" transform="translate(460,212)">
+        <rect width="230" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">DB riêng: chuỗi B</text>
+        <text class="sub" x="44" y="42">tenant lớn</text>
+      </g>
+      <path class="e" d="M150 160 H190" marker-end="url(#ah)"/>
+      <path class="e hl" d="M360 148 L460 84" marker-end="url(#ah-hl)"/>
+      <text class="el" x="366" y="100">tenant nhỏ</text>
+      <path class="e" d="M360 160 H460" marker-end="url(#ah)"/>
+      <text class="el" x="410" y="152" text-anchor="middle">lớn</text>
+      <path class="e" d="M360 172 L460 238" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Hybrid: router tra bảng tenant để đưa tenant nhỏ vào DB chung có RLS và tenant lớn vào DB riêng, mà ứng dụng không cần biết khác biệt.</figcaption>
+  </figure>
+
+  <h4>Migration, gói dịch vụ và quan sát theo tenant</h4>
+  <ul>
+    <li><b>Migration:</b> DB chung chỉ cần một lần (dùng expand, migrate, contract, xem <a href="#t-5-4">5.4 Triển khai an toàn</a>). Với schema/DB riêng, migration phải chạy cho N tenant, có thể lỗi giữa chừng nên cần bảng theo dõi phiên bản từng tenant, triển khai theo đợt (thử trên vài tenant trước), và code chịu được tenant ở phiên bản schema cũ trong thời gian chuyển tiếp.</li>
+    <li><b>Gói dịch vụ ánh xạ vào mức cách ly:</b> gói cơ bản dùng DB chung, gói cao cấp có DB riêng, quota cao hơn, có thể chọn region hoặc khóa mã hóa riêng. Cách ly trở thành tính năng bán được.</li>
+    <li><b>Quan sát:</b> gắn <code>tenant_id</code> vào log và trace để điều tra theo khách (<a href="#t-5-3">5.3 Observability</a>). Với metric, chỉ gắn nhãn tenant cho nhóm tenant hữu hạn hoặc top N, tránh cardinality cao. Tính chi phí theo tenant để biết khách nào có lãi.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">SaaS đặt lịch phục vụ 500 chuỗi spa. 5 chuỗi lớn chiếm khoảng 40% tải; 495 chuỗi còn lại chiếm 60%. Thiết kế multi-tenancy.</p>
+    <ol class="steps">
+      <li><b>Ước lượng:</b> giả sử đỉnh toàn hệ thống 500 RPS: 5 chuỗi lớn chiếm 200 RPS (khoảng 40 RPS mỗi chuỗi), 495 chuỗi nhỏ chiếm 300 RPS (khoảng 0,6 RPS mỗi chuỗi). Chênh lệch khoảng 65 lần giữa một chuỗi lớn và một chuỗi nhỏ.</li>
+      <li><b>Loại DB riêng cho tất cả:</b> 500 instance DB, phần lớn gần như rảnh, tốn chi phí và công vận hành, migration chạy 500 lần.</li>
+      <li><b>Loại schema riêng cho tất cả:</b> với 30 bảng mỗi tenant có khoảng 15.000 bảng trong một DB, catalog phình, backup và migration chậm, vẫn không giải quyết nhiễu tải.</li>
+      <li><b>Chọn hybrid:</b> 495 chuỗi nhỏ ở DB chung với cột tenant_id, bật RLS làm lớp bảo vệ thứ hai; 5 chuỗi lớn mỗi chuỗi một DB riêng, tải được cô lập, có thể mở rộng và sao lưu riêng.</li>
+      <li><b>Định tuyến:</b> bảng <code>tenants(id, tier, db_dsn)</code> cache trong bộ nhớ; router chọn pool theo bảng này. Chuyển một tenant từ chung sang riêng bằng cách sao chép theo tenant_id kèm CDC (<a href="#t-2-5">2.5 Giao dịch phân tán</a>), rồi đổi dòng định tuyến.</li>
+      <li><b>Chống nhiễu:</b> rate limit theo tenant (ví dụ tenant nhỏ tối đa 20 RPS, tenant lớn theo hợp đồng), <code>statement_timeout</code>, worker pool riêng cho tác vụ nặng như báo cáo và gửi nhắc lịch hàng loạt.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> hybrid cho chi phí thấp ở đuôi dài và cách ly tốt ở đầu. Điều kiện để hoạt động: ứng dụng viết một lần cho mọi tenant, định tuyến nằm ở lớp hạ tầng, và có quy trình chuyển tenant giữa các tầng.</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Quên điều kiện tenant ở một truy vấn, nhất là job nền, báo cáo, cache key không chứa tenant_id.</li>
+      <li>Dùng role DB có quyền bỏ qua RLS, hoặc <code>SET</code> phạm vi phiên với connection pooler.</li>
+      <li>Cache chung không có tenant trong key: tenant này đọc dữ liệu cache của tenant khác.</li>
+      <li>Schema-per-tenant mở rộng đến hàng nghìn tenant mà không đo catalog và thời gian migration.</li>
+      <li>Không có kế hoạch di chuyển tenant giữa các tầng: khách lớn lên gói cao mà phải dừng dịch vụ.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không cần multi-tenancy phức tạp khi chỉ có vài khách lớn, mỗi khách một cài đặt riêng (single-tenant) có thể đơn giản hơn.</li>
+      <li>Đừng dùng DB-per-tenant khi có hàng chục nghìn tenant nhỏ.</li>
+      <li>RLS không thay thế kiểm tra quyền trong ứng dụng; nó là lớp bảo vệ bổ sung, và có chi phí hiệu năng cần đo.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Ba mô hình: tenant_id (rẻ, cách ly logic), schema riêng, DB riêng (đắt, cách ly mạnh); hybrid thường là thực tế nhất.</li>
+      <li>RLS đẩy việc lọc tenant vào database, nhưng phải dùng role đúng và giá trị phạm vi transaction.</li>
+      <li>Noisy neighbor xử lý bằng rate limit, quota, tách worker pool và cuối cùng là hạ tầng riêng.</li>
+      <li>Migration nhân lên theo số DB hoặc schema; cần theo dõi phiên bản và triển khai theo đợt.</li>
+      <li>Tenant_id phải có trong mọi thứ: query, cache key, log, trace.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao dùng <code>SET</code> phạm vi phiên cho tenant hiện tại là nguy hiểm với PgBouncer chế độ transaction?</p><details class="ans"><summary>Xem đáp án</summary><p>Một kết nối thật được dùng chung giữa nhiều client; giá trị của tenant trước còn lại có thể bị request tenant khác thừa hưởng. Dùng <code>set_config(..., true)</code> hoặc <code>SET LOCAL</code> trong transaction.</p></details></li>
+      <li><p>Role ứng dụng là chủ sở hữu bảng và bạn chỉ bật <code>ENABLE ROW LEVEL SECURITY</code>. Có đủ không?</p><details class="ans"><summary>Xem đáp án</summary><p>Không. Chủ bảng bỏ qua RLS trừ khi có <code>FORCE ROW LEVEL SECURITY</code>; tốt nhất ứng dụng dùng role riêng không phải chủ bảng và không có BYPASSRLS.</p></details></li>
+      <li><p>Một chuỗi spa lớn chạy báo cáo nặng làm các chuỗi khác chậm. Nêu hai biện pháp.</p><details class="ans"><summary>Xem đáp án</summary><p>Chạy báo cáo trên replica hoặc worker pool riêng, đặt statement_timeout và quota theo tenant; hoặc chuyển tenant đó sang DB riêng.</p></details></li>
+      <li><p>Phỏng vấn: chọn mô hình multi-tenant cho SaaS có 20.000 tenant nhỏ và 10 tenant doanh nghiệp. Lập luận.</p><details class="ans"><summary>Xem đáp án</summary><p>Tenant nhỏ dùng DB chung với tenant_id và RLS vì schema hoặc DB riêng cho 20.000 tenant quá đắt và khó vận hành; 10 tenant doanh nghiệp dùng DB riêng vì cách ly, tuân thủ và cô lập tải. Router quyết định theo bảng tenant.</p></details></li>
+    </ol>
+  </details>
+</section>

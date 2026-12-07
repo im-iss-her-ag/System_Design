@@ -1,0 +1,189 @@
+<section class="topic" id="t-7-2">
+  <header class="t-head">
+    <p class="t-num">7.2</p>
+    <h3>Ghi lại kiến trúc: C4 model và ADR</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: vẽ kiến trúc theo bốn mức C4 cho từng đối tượng người xem, và viết ADR để ghi lại lý do của một quyết định để người sau không phải đoán.</p>
+    <p class="t-meta"><span class="pill">40 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Sáu tháng sau, không ai nhớ vì sao hệ thống dùng Redis cho việc này hay tách service kia. Tài liệu kiến trúc tốt không phải là tập giấy dày; nó là vài sơ đồ đúng mức chi tiết cộng một chuỗi ngắn các quyết định có ghi lý do.</p>
+
+  <h4>C4 model: bốn mức phóng to</h4>
+  <p>C4 model (do Simon Brown đề xuất) mô tả phần mềm như bản đồ có nhiều mức phóng to. Mỗi mức dành cho một nhóm người xem khác nhau, nên đừng trộn các mức vào cùng một sơ đồ.</p>
+  <dl class="terms">
+    <dt>1. System Context</dt><dd>Hệ thống của bạn là một hộp, bao quanh là người dùng và các hệ thống khác. Cho mọi người, kể cả người không kỹ thuật.</dd>
+    <dt>2. Container</dt><dd>Các đơn vị chạy và triển khai được bên trong hệ thống: web app, API, database, queue. "Container" ở đây không có nghĩa là Docker. Cho dev và vận hành.</dd>
+    <dt>3. Component</dt><dd>Các khối logic bên trong một container: controller, service, repository, module. Cho dev trong team.</dd>
+    <dt>4. Code</dt><dd>Lớp, hàm cụ thể. Thường không vẽ tay; IDE hoặc công cụ sinh ra khi cần.</dd>
+  </dl>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 360" role="img" aria-label="Bốn mức C4: Context, Container, Component, Code, mỗi mức phóng to vào một thành phần của mức trên">
+      <rect class="zone" x="10" y="10" width="700" height="70" rx="14"/>
+      <text class="zl" x="26" y="50">1. Context</text>
+      <rect class="zone" x="10" y="100" width="700" height="70" rx="14"/>
+      <text class="zl" x="26" y="140">2. Container</text>
+      <rect class="zone" x="10" y="190" width="700" height="70" rx="14"/>
+      <text class="zl" x="26" y="230">3. Component</text>
+      <rect class="zone" x="10" y="280" width="700" height="70" rx="14"/>
+      <text class="zl" x="26" y="320">4. Code</text>
+
+      <g class="n" transform="translate(160,19)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-user" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Khách hàng</text>
+      </g>
+      <g class="n hl" transform="translate(340,19)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-service" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Shop Online</text>
+      </g>
+      <g class="n alt" transform="translate(530,19)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-coin" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Thanh toán</text>
+      </g>
+      <path class="e" d="M300 45 H340" marker-end="url(#ah)"/>
+      <path class="e" d="M490 45 H530" marker-end="url(#ah)"/>
+
+      <g class="n" transform="translate(160,109)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-client" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Web app</text>
+      </g>
+      <g class="n hl" transform="translate(320,109)">
+        <rect width="100" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">API</text>
+      </g>
+      <g class="n" transform="translate(460,109)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">PostgreSQL</text>
+      </g>
+      <path class="e" d="M280 135 H320" marker-end="url(#ah)"/>
+      <path class="e" d="M420 135 H460" marker-end="url(#ah)"/>
+
+      <g class="n" transform="translate(160,199)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-service" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Controller</text>
+      </g>
+      <g class="n hl" transform="translate(340,199)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-service" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">OrderService</text>
+      </g>
+      <g class="n" transform="translate(540,199)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-service" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Repository</text>
+      </g>
+      <path class="e" d="M300 225 H340" marker-end="url(#ah)"/>
+      <path class="e" d="M500 225 H540" marker-end="url(#ah)"/>
+
+      <g class="n" transform="translate(160,289)">
+        <rect width="520" height="52" rx="10"/>
+        <text x="260" y="31" text-anchor="middle">class OrderService { placeOrder(), cancel() }</text>
+      </g>
+
+      <path class="e hl" d="M60 80 V100" marker-end="url(#ah-hl)"/>
+      <text class="el" x="70" y="94">phóng to</text>
+      <path class="e hl" d="M60 170 V190" marker-end="url(#ah-hl)"/>
+      <text class="el" x="70" y="184">phóng to</text>
+      <path class="e hl" d="M60 260 V280" marker-end="url(#ah-hl)"/>
+      <text class="el" x="70" y="274">phóng to</text>
+    </svg>
+    </div>
+    <figcaption>Mỗi mức C4 phóng to vào một hộp của mức trên; người xem chọn mức phù hợp với câu hỏi của họ.</figcaption>
+  </figure>
+  <p>Thực tế thường chỉ cần mức 1 và 2, thêm mức 3 cho vài container phức tạp. Mỗi sơ đồ cần tiêu đề, chú giải ký hiệu, nhãn mô tả giao thức hoặc mục đích trên mỗi mũi tên. Một sơ đồ mà người mới không đọc được trong 30 giây là sơ đồ chưa đạt.</p>
+
+  <h4>Diagrams-as-code và giữ tài liệu sống</h4>
+  <p>Sơ đồ vẽ bằng công cụ đồ họa nhanh lỗi thời vì không ai sửa. Diagrams-as-code mô tả sơ đồ bằng văn bản, lưu trong repo, review qua pull request, sinh hình tự động. Một số công cụ: Structurizr (có DSL riêng cho C4), PlantUML (kèm thư viện C4), Mermaid (hiển thị trực tiếp trong nhiều nền tảng Markdown, có hỗ trợ sơ đồ C4 ở dạng thử nghiệm). Cách giữ tài liệu sống:</p>
+  <ul>
+    <li>Để tài liệu cạnh code, cùng repo, cùng quy trình review.</li>
+    <li>Cập nhật sơ đồ khi sửa kiến trúc; đưa vào checklist của pull request.</li>
+    <li>Ít tài liệu nhưng đúng, hơn nhiều tài liệu đã sai.</li>
+    <li>Mỗi tài liệu có chủ sở hữu và ngày xem lại gần nhất.</li>
+  </ul>
+
+  <h4>ADR: Architecture Decision Record</h4>
+  <p>ADR là một trang ngắn (thường dưới một trang) ghi lại một quyết định kiến trúc: bối cảnh, lựa chọn, lý do, hệ quả. Mỗi ADR đánh số, lưu trong repo (ví dụ <code>docs/adr/0007-....md</code>). Quy tắc: ADR đã chấp nhận không sửa nội dung; khi đổi ý, viết ADR mới và đánh dấu ADR cũ là "Superseded". Như vậy lịch sử suy nghĩ được giữ nguyên. Các trường chính: Tiêu đề, Trạng thái (Proposed, Accepted, Deprecated, Superseded), Bối cảnh, Quyết định, Hệ quả (tốt và xấu).</p>
+
+  <h4>Design doc: dàn ý</h4>
+  <p>Khi quyết định lớn hơn một ADR: tiêu đề và tác giả; bối cảnh và vấn đề; mục tiêu và non-goals; yêu cầu và ước lượng (xem <a href="#t-7-1">7.1 Quy trình 5 bước</a>); thiết kế đề xuất (có sơ đồ C4); các phương án khác và vì sao không chọn; rủi ro và cách giảm; kế hoạch triển khai và rollback; giám sát; câu hỏi còn mở. Kết thúc review bằng một hoặc nhiều ADR.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Team 6 người, hệ thống bán hàng khoảng 30.000 đơn/ngày. Có người đề xuất MongoDB cho đơn hàng, người khác muốn PostgreSQL. Viết ADR cho quyết định "dùng PostgreSQL thay vì MongoDB cho đơn hàng".</p>
+    <ol class="steps">
+      <li><b>Thu thập dữ kiện:</b> 30.000 đơn/ngày khoảng 0,35 đơn/giây trung bình, 10,95 triệu đơn/năm; với khoảng 5 KB mỗi đơn (ước tính) cỡ 55 GB/năm. Quy mô này một node DB xử lý thoải mái.</li>
+      <li><b>Xác định yếu tố quyết định:</b> đơn hàng có quan hệ rõ (đơn, dòng hàng, thanh toán, tồn kho), cần giao dịch nhiều bảng, báo cáo SQL ad-hoc, và kinh nghiệm vận hành của team.</li>
+      <li><b>Công bằng với phương án bị loại:</b> MongoDB có giao dịch đa tài liệu và có thể chạy tốt ở quy mô này; lý do không chọn là về phù hợp và chi phí vận hành cho team này, không phải nó "kém".</li>
+      <li><b>Ghi điều kiện xem lại:</b> ADR nêu khi nào quyết định cần được xét lại, để không bị coi là vĩnh viễn.</li>
+    </ol>
+<pre><code># ADR-0007: Dùng PostgreSQL làm kho dữ liệu chính cho đơn hàng
+Trạng thái: Accepted (2026-03-12)
+
+## Bối cảnh
+Cần chọn DB cho đơn hàng: khoảng 30.000 đơn/ngày (~0,35 đơn/s, ~55 GB/năm).
+Dữ liệu có quan hệ (đơn, dòng hàng, thanh toán, tồn kho). Việc tạo đơn và
+trừ tồn kho phải nguyên tử. Kế toán cần báo cáo SQL ad-hoc. 4/6 người đã
+vận hành PostgreSQL; chưa ai vận hành MongoDB production.
+
+## Các lựa chọn
+A. PostgreSQL (ACID nhiều bảng, SQL, JSONB cho thuộc tính linh hoạt).
+B. MongoDB (document, linh hoạt lược đồ, giao dịch đa tài liệu có hỗ trợ).
+
+## Quyết định
+Chọn A. Thuộc tính sản phẩm thay đổi dùng cột JSONB.
+
+## Hệ quả
++ Giao dịch và ràng buộc khóa ngoại do DB đảm bảo; báo cáo bằng SQL.
++ Tận dụng kinh nghiệm sẵn có, giảm rủi ro vận hành.
+- Đổi lược đồ cần migration (xem 5.4); scale ghi ngang khó hơn.
+Xem lại khi: ghi duy trì > 2.000 TPS hoặc dữ liệu > 2 TB.</code></pre>
+    <p class="result"><b>Kết luận:</b> ADR ngắn, có số liệu, nêu phương án bị loại một cách công bằng, và có điều kiện xem lại. Đồng nghiệp đọc sau một năm vẫn hiểu vì sao và biết khi nào đổi. Về chọn database xem thêm <a href="#t-1-5">1.5 Chọn database và mô hình hóa dữ liệu</a>.</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Một sơ đồ khổng lồ trộn mọi mức chi tiết, không ai đọc nổi.</li>
+      <li>Sơ đồ có hộp và mũi tên không nhãn, "đường nào cũng là gọi API".</li>
+      <li>ADR chỉ ghi quyết định mà không ghi bối cảnh và lựa chọn đã loại, nên mất giá trị.</li>
+      <li>Viết tài liệu một lần rồi bỏ; hoặc sửa nội dung ADR cũ thay vì thay thế bằng ADR mới.</li>
+      <li>Dùng "Container" của C4 lẫn lộn với Docker container.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không viết ADR cho mọi quyết định nhỏ; chỉ cho quyết định khó đảo ngược, tốn kém hoặc gây tranh luận.</li>
+      <li>Prototype vài tuần, đội 2 người: một README có sơ đồ context và container là đủ.</li>
+      <li>Không vẽ mức Code bằng tay; nó lỗi thời ngay khi code đổi.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>C4 có bốn mức: Context, Container, Component, Code; chọn mức theo người xem, thường chỉ cần hai mức đầu.</li>
+      <li>Sơ đồ nên là code trong repo để review và cập nhật cùng thay đổi.</li>
+      <li>ADR ghi bối cảnh, lựa chọn, quyết định, hệ quả; không sửa ADR cũ mà thay bằng ADR mới.</li>
+      <li>Ghi điều kiện xem lại quyết định.</li>
+      <li>Design doc là bản viết của quy trình thiết kế, kết thúc bằng các ADR.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Người quản lý sản phẩm muốn hiểu hệ thống nói chuyện với những bên nào. Dùng mức C4 nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Mức 1, System Context: hệ thống là một hộp cùng người dùng và hệ thống ngoài, không có chi tiết kỹ thuật.</p></details></li>
+      <li><p>Vì sao ADR đã Accepted không được sửa nội dung?</p><details class="ans"><summary>Xem đáp án</summary><p>Để giữ lại lịch sử lý do tại thời điểm đó. Khi đổi ý, ADR mới ghi lý do mới và đánh dấu ADR cũ là Superseded.</p></details></li>
+      <li><p>Diagrams-as-code mang lại lợi ích gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Sơ đồ nằm trong repo, review được qua pull request, có lịch sử thay đổi và dễ cập nhật cùng code, nên ít lỗi thời hơn.</p></details></li>
+      <li><p>Phỏng vấn: team không đồng ý về một lựa chọn công nghệ. Ghi lại quyết định thế nào để người sau không tranh luận lại từ đầu?</p><details class="ans"><summary>Xem đáp án</summary><p>Viết ADR nêu bối cảnh, ràng buộc, các lựa chọn và lý do loại từng cái, hệ quả cả tốt lẫn xấu, và điều kiện xem lại. Người sau chỉ cần đọc rồi xét xem điều kiện có thay đổi chưa.</p></details></li>
+    </ol>
+  </details>
+</section>

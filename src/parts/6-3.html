@@ -1,0 +1,129 @@
+<section class="topic" id="t-6-3">
+  <header class="t-head">
+    <p class="t-num">6.3</p>
+    <h3>Chi phí và FinOps</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: ước lượng hóa đơn hàng tháng từ yêu cầu tải, so sánh các phương án hạ tầng bằng tổng chi phí (cả nhân sự), và tính chi phí trên mỗi đơn hàng hay mỗi người dùng.</p>
+    <p class="t-meta"><span class="pill">45 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Chi phí là một yêu cầu phi chức năng như độ trễ và độ sẵn sàng. Kiến trúc đẹp mà hóa đơn gấp mười lần doanh thu thì không sống được; ngược lại, tiết kiệm kiểu "một server duy nhất" có thể rẻ cho đến ngày nó chết. Architect phải nói được bằng số.</p>
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Về các con số trong mục này</p>
+    <ul><li>Mọi đơn giá bên dưới là số minh họa để bạn thực hành tính toán, không phải bảng giá hiện hành của nhà cung cấp nào. Khi làm thật, hãy lấy giá từ trang chính thức và công cụ tính giá của nhà cung cấp.</li></ul>
+  </div>
+
+  <h4>Các yếu tố tạo ra chi phí</h4>
+  <dl class="terms">
+    <dt>Compute</dt><dd>CPU và RAM của máy ảo, container, hàm serverless. Thường là khoản lớn nhất ở giai đoạn đầu.</dd>
+    <dt>Storage</dt><dd>Đĩa, object storage, snapshot, backup. Tăng đều theo thời gian, hiếm khi giảm nếu không có chính sách xóa.</dd>
+    <dt>Data egress</dt><dd>Dữ liệu đi ra khỏi cloud hoặc giữa các region/AZ thường bị tính tiền; lưu lượng vào thường miễn phí. Dễ bị bỏ quên, và có thể bất ngờ lớn với ứng dụng nhiều video và ảnh. CDN có thể giảm.</dd>
+    <dt>Managed service</dt><dd>Database, queue, cache do nhà cung cấp vận hành. Đơn giá cao hơn tự chạy, nhưng đổi lại sao lưu, vá lỗi, failover.</dd>
+    <dt>Con người và độ phức tạp</dt><dd>Thời gian của kỹ sư để vận hành, trực, học công cụ. Thường là khoản lớn nhất và hay bị bỏ khỏi bảng so sánh.</dd>
+  </dl>
+
+  <h4>Ước lượng hóa đơn hàng tháng</h4>
+  <p>Đi từ bước ước lượng (<a href="#t-1-3">1.3 Ước lượng nhanh bằng con số</a>): số người dùng, RPS đỉnh, dung lượng dữ liệu, băng thông. Rồi quy ra số instance, dung lượng lưu trữ, GB egress, nhân đơn giá. Ví dụ egress: 1 TB mỗi tháng với đơn giá minh họa 0,09 USD/GB là 1.000 GB × 0,09 = 90 USD. Luôn cộng thêm: giám sát/log, backup, môi trường staging, và dự phòng (hạ tầng cho HA thường gấp khoảng 2 lần phần "đủ chạy").</p>
+
+  <h4>Cách mua tài nguyên</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Cách mua</th><th>Đặc điểm</th><th>Hợp với</th></tr></thead>
+    <tbody>
+      <tr><td>On-demand</td><td>Trả theo giờ, hủy bất cứ lúc nào, giá cao nhất</td><td>Tải chưa rõ, thử nghiệm, đỉnh ngắn</td></tr>
+      <tr><td>Reserved / committed</td><td>Cam kết dùng một mức trong 1 đến 3 năm, đổi lấy giảm giá đáng kể (mức giảm tùy nhà cung cấp)</td><td>Tải nền ổn định, chạy 24/7</td></tr>
+      <tr><td>Spot / preemptible</td><td>Dùng công suất dư với giá thấp hơn nhiều, nhưng có thể bị thu hồi với thông báo ngắn</td><td>Batch, xử lý ảnh, CI; chịu được gián đoạn</td></tr>
+    </tbody>
+  </table></div>
+  <p>Minh họa: một máy đơn giá on-demand 0,10 USD/giờ chạy 730 giờ là 73 USD; nếu cam kết giảm 35% thì 47,5 USD. Mô hình gộp: tải nền cam kết, đỉnh theo giờ trưa hoặc Tết dùng on-demand, việc nền chịu gián đoạn dùng spot. Đừng cam kết trước khi biết tải nền thật.</p>
+
+  <h4>Right-sizing, autoscaling và đơn vị kinh tế</h4>
+  <p>Right-sizing là chọn cỡ máy khớp với mức dùng thực tế. Nếu CPU trung bình chỉ 15% và RAM 30% thì máy đang quá lớn; hạ một cấp có thể giảm một nửa chi phí của khoản đó. Autoscaling theo tải hoặc theo lịch (tăng 11h đến 13h, tăng trước 12/12) trả tiền cho đúng thời gian cần. Cẩn thận: autoscaling cũng có độ trễ và có thể thổi phồng hóa đơn nếu có lỗi hoặc bị tấn công; đặt giới hạn trên và cảnh báo ngân sách (xem <a href="#t-5-6">5.6 Hiệu năng và mở rộng</a>).</p>
+  <p>Unit economics (đơn vị kinh tế) là chi phí trên một đơn vị giá trị: chi phí mỗi đơn hàng, mỗi người dùng hoạt động, mỗi giao dịch. Tổng hóa đơn tăng chưa chắc xấu nếu chi phí mỗi đơn giảm. Ngược lại, chi phí mỗi người dùng tăng nhanh hơn doanh thu mỗi người dùng là dấu hiệu nguy hiểm.</p>
+
+  <h4>Chi phí của độ phức tạp và build vs buy</h4>
+  <p>Mỗi thành phần thêm (Kubernetes, service mesh, Kafka, thêm một database) kéo theo chi phí học, vá lỗi, trực đêm, thêm điểm hỏng. Đây là lý do nhiều hệ thống nhỏ nên giữ đơn giản. Quyết định tự xây hay mua dịch vụ cũng là bài toán chi phí tổng: tiền dịch vụ so với thời gian kỹ sư cộng rủi ro; xem <a href="#t-7-4">7.4 Kỹ năng của architect</a>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 260" role="img" aria-label="Biểu đồ cột chi phí hàng tháng minh họa của ba phương án: một VPS lớn, managed cloud, Kubernetes; mỗi phương án gồm cột hạ tầng và cột nhân sự">
+      <line class="axis" x1="60" y1="210" x2="700" y2="210"/>
+      <rect class="bar" x="110" y="199" width="60" height="11"/>
+      <text class="tick" x="140" y="193" text-anchor="middle">140</text>
+      <rect class="bar hl" x="180" y="170" width="60" height="40"/>
+      <text class="tick" x="210" y="164" text-anchor="middle">500</text>
+      <rect class="bar" x="310" y="152" width="60" height="58"/>
+      <text class="tick" x="340" y="146" text-anchor="middle">725</text>
+      <rect class="bar hl" x="380" y="190" width="60" height="20"/>
+      <text class="tick" x="410" y="184" text-anchor="middle">250</text>
+      <rect class="bar" x="510" y="130" width="60" height="80"/>
+      <text class="tick" x="540" y="124" text-anchor="middle">1.000</text>
+      <rect class="bar hl" x="580" y="110" width="60" height="100"/>
+      <text class="tick" x="610" y="104" text-anchor="middle">1.250</text>
+      <text class="tick" x="140" y="226" text-anchor="middle">hạ tầng</text>
+      <text class="tick" x="210" y="226" text-anchor="middle">nhân sự</text>
+      <text class="tick" x="340" y="226" text-anchor="middle">hạ tầng</text>
+      <text class="tick" x="410" y="226" text-anchor="middle">nhân sự</text>
+      <text class="tick" x="540" y="226" text-anchor="middle">hạ tầng</text>
+      <text class="tick" x="610" y="226" text-anchor="middle">nhân sự</text>
+      <text x="175" y="248" text-anchor="middle">A. 1 VPS: 640 USD</text>
+      <text x="375" y="248" text-anchor="middle">B. Managed: 975 USD</text>
+      <text x="575" y="248" text-anchor="middle">C. Kubernetes: 2.250 USD</text>
+      <text class="tick" x="60" y="24">USD / tháng (số minh họa)</text>
+    </svg>
+    </div>
+    <figcaption>Khi cộng cả nhân sự, phương án rẻ về hạ tầng chưa chắc rẻ về tổng chi phí, và ngược lại; con số chỉ mang tính minh họa.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">App 100.000 người dùng đã đăng ký, khoảng 20% hoạt động mỗi ngày, 30.000 đơn mỗi tháng. So sánh ba phương án: (A) một VPS lớn, (B) managed cloud services, (C) Kubernetes cluster.</p>
+    <ol class="steps">
+      <li><b>Ước lượng tải:</b> 20.000 người hoạt động × 30 request/ngày = 600.000 request/ngày, trung bình 600.000 / 86.400 ≈ 7 RPS. Đỉnh giờ trưa giả sử gấp 10 lần: khoảng 70 RPS. Đây là tải nhỏ; cả ba phương án đều chịu được. Khác biệt nằm ở độ sẵn sàng, cách vận hành và chi phí.</li>
+      <li><b>A, một VPS (8 vCPU, 32 GB, đơn giá minh họa 100 USD/tháng):</b> chạy app, PostgreSQL, Redis cùng máy. Cộng backup ra ngoài 20 USD và giám sát 20 USD: hạ tầng khoảng 140 USD. Nhân sự khoảng 0,2 kỹ sư (cập nhật, sao lưu, xử lý sự cố). Điểm yếu: một điểm hỏng, DR thủ công, nâng cấp có downtime.</li>
+      <li><b>B, managed:</b> 2 instance container (120), PostgreSQL managed có HA (300), Redis managed (60), load balancer (25), object storage + CDN (50), egress 1 TB (90), log và giám sát (80): hạ tầng khoảng 725 USD. Nhân sự khoảng 0,1 kỹ sư. Có HA, backup, vá lỗi do nhà cung cấp lo.</li>
+      <li><b>C, Kubernetes:</b> phí control plane (75), 3 node worker (450), DB managed vẫn cần (300), load balancer (25), lưu trữ và observability (150): khoảng 1.000 USD. Nhân sự khoảng 0,5 kỹ sư nền tảng. Mạnh về chuẩn hóa và mở rộng, nhưng quá tay cho 70 RPS.</li>
+      <li><b>Tổng chi phí:</b> với một kỹ sư giá đầy đủ minh họa 2.500 USD/tháng: A = 140 + 500 = 640; B = 725 + 250 = 975; C = 1.000 + 1.250 = 2.250 USD.</li>
+      <li><b>Chi phí mỗi đơn:</b> A khoảng 640 / 30.000 ≈ 0,021 USD; B khoảng 0,033 USD; C khoảng 0,075 USD.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> với tải này, C không chính đáng. Nếu một sự cố ngừng dịch vụ đắt hơn chênh lệch giữa A và B (chênh lệch khoảng 335 USD/tháng) thì chọn B; nếu chấp nhận rủi ro và có người giỏi vận hành thì A. Kubernetes chỉ hợp lý khi có nhiều service và nhiều đội. Xem <a href="#t-4-5">4.5 Cloud-native</a>. Chọn rồi nên ghi lại điều kiện để đổi quyết định (ví dụ khi vượt 500 RPS đỉnh).</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>So sánh chỉ theo tiền hạ tầng, bỏ qua giờ công vận hành và chi phí sự cố.</li>
+      <li>Quên egress và truyền dữ liệu giữa AZ; hóa đơn bất ngờ tăng theo lưu lượng.</li>
+      <li>Cam kết dài hạn rồi kiến trúc thay đổi, hoặc không xóa tài nguyên thừa (đĩa, snapshot, môi trường thử bỏ quên).</li>
+      <li>Tối ưu chi phí bằng cách bỏ HA hoặc backup, rồi trả giá bằng một sự cố.</li>
+      <li>Không gắn nhãn (tag) tài nguyên theo team/sản phẩm nên không ai biết ai tiêu bao nhiêu.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Đừng tối ưu chi phí tinh vi (spot, commit nhiều tầng) khi hóa đơn còn nhỏ; thời gian kỹ sư đắt hơn khoản tiết kiệm.</li>
+      <li>Đừng cam kết reserved khi chưa có ít nhất vài tháng dữ liệu tải nền.</li>
+      <li>Đừng chọn phương án rẻ nhất nếu nó vi phạm yêu cầu về độ sẵn sàng hoặc tuân thủ.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Chi phí gồm compute, storage, egress, managed service và con người; con người thường lớn nhất.</li>
+      <li>Ước lượng hóa đơn từ tải (RPS, GB, egress) rồi cộng HA, backup, giám sát.</li>
+      <li>Cam kết cho tải nền, on-demand cho đỉnh, spot cho việc chịu được gián đoạn.</li>
+      <li>Theo dõi chi phí trên mỗi đơn hoặc mỗi người dùng, không chỉ tổng hóa đơn.</li>
+      <li>Độ phức tạp là một khoản chi phí; chọn công nghệ vừa đủ cho quy mô hiện tại.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Ứng dụng phát video xuất 5 TB mỗi tháng. Với đơn giá minh họa 0,09 USD/GB, egress là bao nhiêu và cách giảm?</p><details class="ans"><summary>Xem đáp án</summary><p>5.000 GB × 0,09 = 450 USD. Giảm bằng CDN (cache gần người dùng, thường có giá egress riêng), nén, và giảm chất lượng mặc định.</p></details></li>
+      <li><p>Tải nền ổn định 24/7 và có đỉnh giờ trưa. Mua tài nguyên thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Cam kết (reserved) cho phần tải nền, on-demand hoặc autoscaling cho phần đỉnh.</p></details></li>
+      <li><p>Vì sao chi phí mỗi đơn hàng hữu ích hơn tổng hóa đơn?</p><details class="ans"><summary>Xem đáp án</summary><p>Hóa đơn tăng cùng tăng trưởng là bình thường; chi phí mỗi đơn cho biết hệ thống có hiệu quả hơn hay kém đi theo quy mô.</p></details></li>
+      <li><p>Phỏng vấn: startup 10 người, 50 RPS đỉnh, đề xuất dùng Kubernetes. Bạn nói gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Hỏi lý do, rồi chỉ ra chi phí vận hành và phức tạp; đề xuất managed container hoặc PaaS, monolith có HA, và đặt điều kiện cụ thể (số service, số đội, nhu cầu mở rộng) để xem lại quyết định.</p></details></li>
+    </ol>
+  </details>
+</section>

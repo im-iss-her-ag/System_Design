@@ -1,0 +1,162 @@
+<section class="topic" id="t-6-2">
+  <header class="t-head">
+    <p class="t-num">6.2</p>
+    <h3>Kiến trúc bảo mật và threat modeling</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: vẽ được trust boundary, áp STRIDE để liệt kê mối đe dọa, và chọn các lớp phòng thủ cho một tính năng cụ thể trước khi viết code.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Sửa lỗ hổng sau khi ra mắt đắt hơn nhiều so với chặn nó ở bước thiết kế. Threat modeling là việc ngồi lại, hỏi "ai có thể tấn công, bằng cách nào, và ta chặn ở đâu" khi mới có sơ đồ, chưa có code.</p>
+
+  <h4>Trust boundary và sơ đồ luồng dữ liệu</h4>
+  <p>Trust boundary (ranh giới tin cậy) là đường mà dữ liệu đi qua từ vùng tin cậy thấp sang vùng tin cậy cao hơn, ví dụ từ Internet vào mạng nội bộ, hoặc từ service này sang service của bên thứ ba. Mọi dữ liệu băng qua ranh giới đều phải bị coi là không đáng tin: xác thực, kiểm tra hợp lệ, giới hạn kích thước. Các bước threat modeling cơ bản: (1) vẽ luồng dữ liệu, (2) đánh dấu ranh giới, (3) liệt kê mối đe dọa ở mỗi luồng và mỗi ranh giới, (4) chọn biện pháp, (5) ghi lại rủi ro còn lại.</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 310" role="img" aria-label="Sơ đồ luồng dữ liệu của tính năng tải ảnh từ URL với các trust boundary: Internet, biên và mạng nội bộ; luồng fetcher tới metadata nội bộ là rủi ro SSRF">
+      <rect class="zone" x="10" y="20" width="160" height="270" rx="14"/>
+      <text class="zl" x="26" y="44">Internet</text>
+      <rect class="zone" x="190" y="20" width="150" height="270" rx="14"/>
+      <text class="zl" x="206" y="44">Biên</text>
+      <rect class="zone" x="370" y="20" width="340" height="270" rx="14"/>
+      <text class="zl" x="386" y="44">Mạng nội bộ</text>
+
+      <g class="n" transform="translate(20,110)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-user" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Người dùng</text>
+      </g>
+      <g class="n" transform="translate(200,110)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-shield" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Gateway</text>
+        <text class="sub" x="44" y="42">WAF, TLS</text>
+      </g>
+      <g class="n" transform="translate(380,56)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">API</text>
+      </g>
+      <g class="n" transform="translate(560,56)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">PostgreSQL</text>
+      </g>
+      <g class="n" transform="translate(380,140)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-storage" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Object store</text>
+      </g>
+      <g class="n hl" transform="translate(560,140)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Fetcher</text>
+        <text class="sub" x="44" y="42">tải ảnh từ URL</text>
+      </g>
+      <g class="n bad" transform="translate(555,224)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-warn" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Metadata</text>
+        <text class="sub" x="44" y="42">169.254.169.254</text>
+      </g>
+
+      <path class="e" d="M150 136 H200" marker-end="url(#ah)"/>
+      <path class="e" d="M330 126 L380 90" marker-end="url(#ah)"/>
+      <path class="e" d="M500 82 H560" marker-end="url(#ah)"/>
+      <path class="e" d="M440 108 V140" marker-end="url(#ah)"/>
+      <path class="e dash" d="M480 108 L580 140" marker-end="url(#ah)"/>
+      <path class="e" d="M560 166 H530" marker-end="url(#ah)"/>
+      <path class="e bad" d="M630 192 V224" marker-end="url(#ah-bad)"/>
+      <text class="el" x="640" y="212">SSRF</text>
+    </svg>
+    </div>
+    <figcaption>Các trust boundary cắt ngang luồng dữ liệu; fetcher là chỗ dữ liệu từ Internet được dùng để gọi vào mạng nội bộ nên cần cách ly và kiểm tra nghiêm ngặt.</figcaption>
+  </figure>
+
+  <h4>STRIDE</h4>
+  <p>STRIDE là danh sách kiểm tra sáu loại mối đe dọa, dùng cho từng thành phần và từng luồng trên sơ đồ.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Loại</th><th>Ý nghĩa</th><th>Biện pháp điển hình</th></tr></thead>
+    <tbody>
+      <tr><td>Spoofing</td><td>Giả mạo danh tính</td><td>Xác thực mạnh, MFA, mTLS giữa service</td></tr>
+      <tr><td>Tampering</td><td>Sửa dữ liệu trái phép</td><td>TLS, chữ ký, kiểm tra toàn vẹn, truy vấn tham số hóa</td></tr>
+      <tr><td>Repudiation</td><td>Chối bỏ hành động đã làm</td><td>Audit log chống sửa, định danh rõ người thực hiện</td></tr>
+      <tr><td>Information disclosure</td><td>Lộ dữ liệu</td><td>Mã hóa, kiểm soát truy cập, không ghi dữ liệu nhạy cảm vào log</td></tr>
+      <tr><td>Denial of service</td><td>Làm hệ thống không dùng được</td><td>Rate limit, quota, giới hạn kích thước, load shedding</td></tr>
+      <tr><td>Elevation of privilege</td><td>Chiếm quyền cao hơn mức được cấp</td><td>Quyền tối thiểu, kiểm tra authz từng request, sandbox</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Defense in depth và zero trust</h4>
+  <p>Defense in depth (phòng thủ nhiều lớp): không dựa vào một biện pháp duy nhất. Nếu WAF bị lách, validation trong code còn đó; nếu code lỗi, quyền tối thiểu của tài khoản DB giới hạn thiệt hại; nếu dữ liệu bị lấy, mã hóa giảm tác hại. Zero trust: không mặc định tin một request chỉ vì nó đến từ mạng nội bộ. Mọi lời gọi đều được xác thực và phân quyền, và mỗi service chỉ có quyền tối thiểu cần thiết. Xem <a href="#t-6-1">6.1 Xác thực và phân quyền</a>.</p>
+
+  <h4>OWASP Top 10 ở mức kiến trúc</h4>
+  <ul>
+    <li><b>Broken access control:</b> thiếu kiểm tra quyền theo đối tượng. Quy tắc: mặc định từ chối, kiểm tra ở server cho mọi request.</li>
+    <li><b>Injection:</b> dữ liệu người dùng bị hiểu như lệnh (SQL, shell, template). Dùng truy vấn tham số hóa, không ghép chuỗi.</li>
+    <li><b>SSRF (Server-Side Request Forgery):</b> kẻ tấn công khiến server của bạn gọi tới địa chỉ do hắn chọn, thường để chạm vào dịch vụ nội bộ hoặc endpoint metadata của cloud.</li>
+    <li><b>Security misconfiguration:</b> cổng mở, mật khẩu mặc định, bucket công khai, debug bật ở production. Giảm bằng hạ tầng dưới dạng code, quét cấu hình, môi trường nhất quán.</li>
+  </ul>
+  <p>Danh sách này do OWASP duy trì và cập nhật theo năm; đối chiếu phiên bản mới nhất trên trang chính thức.</p>
+
+  <h4>Secrets, mã hóa, WAF và chuỗi cung ứng</h4>
+  <ul>
+    <li><b>Secrets:</b> mật khẩu DB, API key không nằm trong git, ảnh container hay biến môi trường lộ ra log. Dùng secret manager (Vault, dịch vụ quản lý secret của cloud) cấp secret lúc chạy, ưu tiên credential ngắn hạn, xoay vòng định kỳ, và chạy công cụ quét secret trên repo. Đã lỡ commit thì coi như đã lộ và phải đổi secret, không chỉ xóa commit.</li>
+    <li><b>Mã hóa khi truyền:</b> TLS cho mọi kết nối, kể cả nội bộ nhạy cảm. <b>Mã hóa khi lưu:</b> ở mức đĩa/DB và ở mức trường cho dữ liệu nhạy cảm.</li>
+    <li><b>Envelope encryption:</b> mỗi dữ liệu (hoặc nhóm dữ liệu) được mã hóa bằng một data key (DEK); DEK lại được mã hóa bằng key mã hóa khóa (KEK) giữ trong KMS/HSM. Lưu DEK đã mã hóa cạnh dữ liệu. Lợi ích: KMS chỉ xử lý các khóa nhỏ, xoay vòng KEK chỉ cần mã hóa lại DEK chứ không phải toàn bộ dữ liệu.</li>
+    <li><b>WAF (Web Application Firewall):</b> lọc các mẫu tấn công phổ biến ở biên. Hữu ích như một lớp, không thay thế code an toàn.</li>
+    <li><b>Chuỗi cung ứng:</b> thư viện bên thứ ba là code bạn chạy mà không viết. Dùng lockfile, quét lỗ hổng dependency, cập nhật thường xuyên, tối thiểu hóa ảnh nền container, ghim phiên bản, và cân nhắc SBOM (danh mục thành phần phần mềm).</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Tính năng "đặt ảnh đại diện từ URL": người dùng dán một đường link, server tải ảnh về, lưu và hiển thị. Lập threat model.</p>
+    <ol class="steps">
+      <li><b>SSRF:</b> người dùng nhập <code>http://169.254.169.254/...</code> hoặc <code>http://localhost:6379</code> để server gọi vào metadata cloud hoặc dịch vụ nội bộ. Biện pháp: chỉ cho phép https; phân giải DNS rồi kiểm tra địa chỉ IP phải là IP công cộng (chặn loopback, dải riêng, link-local, metadata); kết nối đúng IP đã kiểm tra để chống DNS rebinding; không tự động theo redirect, hoặc kiểm tra lại từng bước; timeout ngắn (ví dụ 5 giây). Chạy fetcher trong mạng cách ly, chỉ ra Internet qua egress proxy, không có quyền tới DB.</li>
+      <li><b>Malware và tệp độc:</b> tệp tự nhận là ảnh nhưng là script hoặc khai thác lỗ hổng bộ giải mã ảnh; SVG có thể chứa script. Biện pháp: kiểm tra magic bytes thay vì tin Content-Type; chỉ cho JPEG/PNG/WebP; giải mã rồi mã hóa lại ảnh trong tiến trình sandbox (loại bỏ payload và metadata); không nhận SVG; có thể quét virus.</li>
+      <li><b>Lạm dụng tài nguyên:</b> tệp khổng lồ, ảnh giải nén thành hàng tỷ pixel (decompression bomb), nhiều lượt tải. Biện pháp: giới hạn 5 MB khi đang tải luồng, cắt ngay nếu vượt; giới hạn kích thước điểm ảnh (ví dụ 4.000 x 4.000) và bộ nhớ khi giải mã; quota theo người dùng (một avatar, vài lần đổi mỗi ngày) và rate limit; xử lý qua hàng đợi bất đồng bộ.</li>
+      <li><b>Lưu trữ và phân phối:</b> lưu vào object storage với tên ngẫu nhiên, trên domain riêng không chứa cookie, đặt <code>X-Content-Type-Options: nosniff</code>, phục vụ qua CDN. Xem <a href="#t-3-4">3.4 Lưu trữ file và object storage</a>.</li>
+      <li><b>Rủi ro còn lại:</b> ghi lại: kẻ tấn công vẫn có thể dò cổng công cộng qua timing; chấp nhận hoặc giảm bằng giới hạn thông tin lỗi trả về.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> một tính năng nhỏ mở ba loại rủi ro. Cách xử lý đúng là nhiều lớp (kiểm tra đầu vào, cách ly mạng, sandbox xử lý, quota) thay vì một bộ lọc URL duy nhất.</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Chặn URL bằng danh sách "đen" chuỗi (<code>localhost</code>) mà quên các biến thể: IP dạng số nguyên, IPv6, DNS trỏ về 127.0.0.1.</li>
+      <li>Kiểm tra IP một lần rồi để thư viện HTTP phân giải DNS lại: bị DNS rebinding.</li>
+      <li>Tin phần mở rộng hay header Content-Type mà không kiểm tra nội dung.</li>
+      <li>Để secret trong repo hoặc file cấu hình dùng chung cho mọi môi trường.</li>
+      <li>Threat model làm một lần rồi để đó; kiến trúc đổi thì mô hình cũng phải đổi.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Cách đơn giản nhất an toàn nhất: cho người dùng tải ảnh lên trực tiếp (presigned URL) thay vì để server tự đi tải từ URL, tránh hẳn lớp SSRF.</li>
+      <li>Không cần threat model hàng tuần cho thay đổi nhỏ không chạm ranh giới tin cậy; để dành cho tính năng mới, tích hợp bên thứ ba, xử lý dữ liệu nhạy cảm.</li>
+      <li>Không dùng zero trust "toàn phần" nếu đội chưa đủ năng lực vận hành; chọn các bước có lợi nhất trước (authn giữa service, quyền tối thiểu).</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Vẽ luồng dữ liệu và trust boundary trước; mọi thứ qua ranh giới là không đáng tin.</li>
+      <li>STRIDE là danh sách kiểm tra để không bỏ sót loại đe dọa.</li>
+      <li>Nhiều lớp phòng thủ độc lập tốt hơn một lớp "hoàn hảo".</li>
+      <li>Secret không vào git; dùng secret manager và xoay vòng; envelope encryption giúp xoay khóa rẻ.</li>
+      <li>Tính năng cho server tự gọi URL của người dùng luôn cần nghĩ tới SSRF.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao envelope encryption giúp xoay vòng khóa rẻ hơn?</p><details class="ans"><summary>Xem đáp án</summary><p>Dữ liệu được mã hóa bằng DEK; khi xoay KEK trong KMS chỉ cần giải mã và mã hóa lại các DEK nhỏ, không cần mã hóa lại toàn bộ dữ liệu lớn.</p></details></li>
+      <li><p>Một repo vô tình commit API key rồi xóa ở commit sau. Đã an toàn chưa?</p><details class="ans"><summary>Xem đáp án</summary><p>Chưa. Key vẫn còn trong lịch sử git và có thể đã bị sao chép. Phải thu hồi và cấp key mới, rồi mới dọn lịch sử nếu cần.</p></details></li>
+      <li><p>DNS rebinding trong SSRF hoạt động thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Tên miền lần đầu phân giải ra IP công cộng để qua kiểm tra, sau đó phân giải ra IP nội bộ khi server thực sự kết nối. Cách chặn: phân giải một lần và kết nối đúng IP đã kiểm tra.</p></details></li>
+      <li><p>Phỏng vấn: thiết kế tính năng xem trước đường link (link preview) trong chat. Rủi ro bảo mật chính?</p><details class="ans"><summary>Xem đáp án</summary><p>Chính là SSRF (server tải URL tùy ý), cộng thêm tài nguyên lớn hoặc chậm, nội dung độc hại. Cần chặn IP nội bộ, giới hạn kích thước và thời gian, cách ly mạng, và có thể chạy ở dịch vụ riêng không có quyền nội bộ.</p></details></li>
+    </ol>
+  </details>
+</section>

@@ -1,0 +1,132 @@
+<section class="topic" id="t-2-1">
+  <header class="t-head">
+    <p class="t-num">2.1</p>
+    <h3>Partitioning và sharding</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: biết khi nào cần chia dữ liệu, chọn được khóa phân mảnh (shard key) và cách chia, hiểu consistent hashing và cái giá của truy vấn xuyên shard.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Replication không giúp khi dữ liệu hoặc lượng ghi vượt sức một máy. Khi đó phải chia dữ liệu ra nhiều máy. Shard key chọn sai là một trong những sai lầm đắt nhất, vì đổi nó đồng nghĩa với việc di chuyển toàn bộ dữ liệu.</p>
+
+  <h4>Các khái niệm và hai chiều chia</h4>
+  <dl class="terms">
+    <dt>Partitioning (phân vùng)</dt><dd>Chia một tập dữ liệu lớn thành các phần nhỏ hơn. Thuật ngữ rộng; PostgreSQL gọi việc chia một bảng thành nhiều partition (thường vẫn trên cùng một máy) là partitioning.</dd>
+    <dt>Sharding (phân mảnh)</dt><dd>Partitioning mà các phần (shard) nằm trên các máy khác nhau, mỗi máy chỉ giữ một phần dữ liệu và xử lý một phần tải.</dd>
+    <dt>Vertical partitioning</dt><dd>Chia theo cột hoặc theo chức năng: tách cột lớn ít dùng (mô tả dài, ảnh) sang bảng khác, hoặc tách module ra database riêng. Không giải quyết vấn đề một bảng quá lớn, nhưng rẻ và hay là bước đầu.</dd>
+    <dt>Horizontal partitioning</dt><dd>Chia theo hàng: mỗi shard có cùng schema nhưng các tập hàng khác nhau. Đây là nghĩa thường dùng của sharding.</dd>
+  </dl>
+
+  <h4>Chia theo khoảng hay theo băm</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Cách chia</th><th>Cách hoạt động</th><th>Ưu</th><th>Nhược</th></tr></thead>
+    <tbody>
+      <tr><td>Range</td><td>Mỗi shard giữ một khoảng khóa (A-F, G-M... hoặc theo tháng)</td><td>Truy vấn theo khoảng chỉ chạm ít shard; dữ liệu có thứ tự</td><td>Dễ lệch tải: khóa theo thời gian thì mọi ghi mới dồn vào shard cuối (hot spot)</td></tr>
+      <tr><td>Hash</td><td>Băm khóa rồi chia: shard = hash(key) mod N, hoặc theo khoảng của giá trị băm</td><td>Phân bố đều, tránh hot spot do khóa tuần tự</td><td>Mất thứ tự nên truy vấn khoảng phải hỏi mọi shard</td></tr>
+    </tbody>
+  </table></div>
+  <p>Vấn đề của <code>hash(key) mod N</code>: khi đổi N sang N+1, hầu như mọi key đổi shard. Với N = 4 lên 5, một key giữ nguyên shard chỉ khi <code>hash mod 4</code> bằng <code>hash mod 5</code>, tức khoảng 20% key ở yên và khoảng 80% phải di chuyển. Cluster đang chạy không chịu nổi việc di chuyển ồ ạt đó.</p>
+
+  <h4>Consistent hashing và virtual nodes</h4>
+  <p>Consistent hashing đặt cả key và server lên cùng một vòng giá trị băm (ví dụ từ 0 đến 2<sup>32</sup> - 1, đầu cuối nối nhau). Mỗi key thuộc về server đầu tiên gặp được khi đi theo chiều kim đồng hồ. Thêm một server chỉ chiếm một đoạn của vòng từ server liền trước, nên trung bình chỉ khoảng 1/(N+1) số key phải di chuyển. Bớt một server thì key của nó chuyển sang server kế tiếp.</p>
+  <p>Nếu mỗi server chỉ có một điểm trên vòng, phân bố có thể rất lệch. Virtual nodes (vnodes) cho mỗi server nhiều điểm (token) rải khắp vòng: tải đều hơn, và server mạnh có thể nhận nhiều token hơn. Khi một server chết, tải của nó chia cho nhiều server khác thay vì dồn vào một láng giềng.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 230" role="img" aria-label="Vòng băm trải thẳng: ba server A, B, C mỗi server có hai token, mỗi key thuộc token đầu tiên gặp được khi đi sang phải">
+      <line class="axis" x1="20" y1="70" x2="700" y2="70"/>
+      <g class="n" transform="translate(52,54)"><rect width="56" height="32" rx="8"/><text x="28" y="21" text-anchor="middle">A1</text></g>
+      <g class="n hl" transform="translate(162,54)"><rect width="56" height="32" rx="8"/><text x="28" y="21" text-anchor="middle">B1</text></g>
+      <g class="n" transform="translate(272,54)"><rect width="56" height="32" rx="8"/><text x="28" y="21" text-anchor="middle">C1</text></g>
+      <g class="n hl" transform="translate(382,54)"><rect width="56" height="32" rx="8"/><text x="28" y="21" text-anchor="middle">A2</text></g>
+      <g class="n" transform="translate(492,54)"><rect width="56" height="32" rx="8"/><text x="28" y="21" text-anchor="middle">B2</text></g>
+      <g class="n" transform="translate(602,54)"><rect width="56" height="32" rx="8"/><text x="28" y="21" text-anchor="middle">C2</text></g>
+      <text class="tick" x="20" y="38">0</text>
+      <text class="tick" x="700" y="38" text-anchor="end">2^32 - 1, vòng lại về 0</text>
+
+      <text x="140" y="150" text-anchor="middle">k1</text>
+      <path class="e hl" d="M148 138 Q 180 125 190 88" marker-end="url(#ah-hl)"/>
+      <text x="350" y="150" text-anchor="middle">k2</text>
+      <path class="e hl" d="M358 138 Q 400 125 410 88" marker-end="url(#ah-hl)"/>
+
+      <text x="20" y="190">Mỗi key thuộc token đầu tiên gặp được khi đi sang phải: k1 thuộc B, k2 thuộc A.</text>
+      <text x="20" y="212">Mỗi server có nhiều token (virtual nodes). Thêm server mới chỉ chiếm một số đoạn nhỏ.</text>
+    </svg>
+    </div>
+    <figcaption>Consistent hashing: thêm hoặc bớt server chỉ làm di chuyển các key trong đoạn liền kề, không xáo trộn toàn bộ.</figcaption>
+  </figure>
+  <p>Biến thể phổ biến trong thực tế là chia sẵn một số lượng cố định các phân vùng logic (ví dụ Redis Cluster dùng 16.384 hash slot, Kafka có số partition cố định cho mỗi topic), rồi ánh xạ phân vùng logic lên server. Thêm server nghĩa là chuyển một số phân vùng nguyên vẹn sang máy mới, không phải băm lại.</p>
+
+  <h4>Chọn shard key</h4>
+  <ul>
+    <li><b>Khớp với truy vấn thường gặp nhất:</b> truy vấn phổ biến phải lọc được theo shard key để chỉ chạm một shard.</li>
+    <li><b>Cardinality cao:</b> nhiều giá trị khác nhau. Shard theo <code>country</code> hay <code>status</code> cho ít nhóm, lệch nặng.</li>
+    <li><b>Phân bố đều cả về dữ liệu lẫn lượng truy cập</b>, không chỉ về số dòng.</li>
+    <li><b>Ít thay đổi:</b> đổi giá trị shard key nghĩa là chuyển bản ghi sang shard khác.</li>
+  </ul>
+  <p><b>Hot partition:</b> phân bố key đều vẫn có thể có phân bố tải lệch: một người nổi tiếng với hàng triệu follower, một sản phẩm flash sale. Cách xử lý: cache cho khóa nóng; chia nhỏ khóa nóng bằng cách thêm hậu tố ngẫu nhiên (salting, ví dụ <code>counter:123:0..9</code>), ghi vào một trong 10 mảnh rồi cộng 10 mảnh khi đọc; tách riêng các khóa đã biết là nóng ra shard chuyên dụng.</p>
+
+  <h4>Cái giá của truy vấn xuyên shard</h4>
+  <ul>
+    <li><b>Scatter-gather:</b> truy vấn không có shard key phải hỏi mọi shard rồi gộp. Độ trễ bằng shard chậm nhất, nên càng nhiều shard thì tail latency càng xấu. Tải truy vấn cũng nhân lên theo số shard.</li>
+    <li><b>Join:</b> join giữa hai bảng chỉ hiệu quả khi cùng shard key (co-location), hoặc khi một bảng nhỏ được nhân bản sang mọi shard. Còn lại phải join ở tầng ứng dụng.</li>
+    <li><b>Giao dịch xuyên shard:</b> mất ACID dễ dàng của một node, phải dùng 2PC hoặc Saga, xem <a href="#t-2-5">2.5 Giao dịch phân tán</a>.</li>
+    <li><b>Secondary index:</b> local index (mỗi shard tự đánh index dữ liệu của nó) ghi nhanh nhưng tìm theo cột phụ phải scatter-gather. Global index (chính index được phân vùng, ví dụ theo giá trị cột phụ) đọc chỉ chạm một shard nhưng mỗi lần ghi có thể chạm nhiều shard và thường cập nhật bất đồng bộ.</li>
+  </ul>
+
+  <h4>Resharding</h4>
+  <p>Khi shard đầy hay nóng, phải chia lại. Cách làm an toàn: dùng nhiều phân vùng logic hơn số máy ngay từ đầu (ví dụ 256 phân vùng logic trên 8 máy) để thêm máy chỉ là di chuyển phân vùng; sao chép dữ liệu sang vị trí mới trong khi vẫn phục vụ, bắt kịp các thay đổi mới, rồi chuyển lưu lượng; kiểm tra bằng đối chiếu trước khi xóa bản cũ. Phải thiết kế từ đầu; vá sau rất đau.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Bảng <code>orders</code> của một sàn thương mại điện tử có khoảng 5 tỷ dòng, mỗi dòng cộng index khoảng 1 KB. Truy vấn gồm: (1) "đơn của tôi" theo <code>user_id</code>, khoảng 70% lượng truy vấn; (2) dashboard của người bán theo <code>merchant_id</code> và khoảng ngày, khoảng 20%; (3) tra cứu theo <code>order_id</code> (callback thanh toán, chăm sóc khách hàng), khoảng 10%. Chọn shard key.</p>
+    <ol class="steps">
+      <li><b>Ước lượng:</b> 5 tỷ x 1 KB = khoảng 5 TB. Nếu muốn mỗi node giữ khoảng 500 GB thì cần ít nhất 10 node, chia nhỏ 256 phân vùng logic để có chỗ lớn thêm (mỗi phân vùng khoảng 20 GB). Khoảng 5 tỷ đơn tích lũy trong vài năm nghĩa là lượng ghi trung bình chỉ vài chục đến vài trăm dòng mỗi giây, nhưng đỉnh 12/12 có thể gấp nhiều lần. Vấn đề chính ở đây là kích thước và chi phí vận hành, không hẳn là QPS.</li>
+      <li><b>Thử trước khi shard:</b> chia bảng theo tháng trong PostgreSQL (partition by range) và chuyển đơn cũ sang kho lưu trữ. Nếu 90% truy vấn chỉ cần 6 tháng gần nhất thì dữ liệu "nóng" chỉ còn khoảng 10% tổng, có thể nằm vừa một máy. Chỉ shard khi cách này chưa đủ.</li>
+      <li><b>Phương án A, shard theo <code>user_id</code> (hash):</b> truy vấn (1), chiếm 70%, chạm đúng một shard. Phân bố đều vì user nhiều. Truy vấn (2) phải scatter-gather và (3) cần biết order thuộc user nào.</li>
+      <li><b>Phương án B, theo <code>order_id</code>:</b> (3) chạm một shard, phân bố rất đều, nhưng (1) là truy vấn phổ biến nhất lại phải scatter-gather qua mọi shard: không nên.</li>
+      <li><b>Phương án C, theo <code>merchant_id</code>:</b> (2) chạm một shard nhưng người bán lớn tạo hot shard, và (1) phải scatter-gather.</li>
+      <li><b>Chọn:</b> A. Nhúng thông tin shard vào <code>order_id</code> (ví dụ vài bit đầu của ID là mã phân vùng, xem <a href="#t-7-5">7.5 Rút gọn link</a> về sinh ID) để (3) định tuyến thẳng. Với (2), giữ một bản sao theo <code>merchant_id</code> làm read model, cập nhật bất đồng bộ qua CDC (xem <a href="#t-4-2">4.2 Event-driven, CQRS và Event Sourcing</a>), hoặc đẩy sang kho phân tích. Chấp nhận dashboard trễ vài giây.</li>
+      <li><b>Đánh đổi:</b> thêm một bản sao dữ liệu và độ phức tạp đồng bộ; thanh toán và đơn hàng liên quan nhiều user (đơn nhóm) khó hơn. Người bán rất lớn với dashboard nặng nên tách ra bản sao riêng.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> shard theo thứ mà truy vấn nhiều nhất lọc (user_id), phần còn lại giải bằng ID có chứa shard và bản sao theo mẫu truy cập khác.</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Dùng <code>hash mod N</code> rồi mới nhận ra thêm một node là xáo trộn gần như mọi dữ liệu.</li>
+      <li>Shard theo khóa tăng dần (thời gian, auto-increment) với range: mọi ghi mới vào một shard.</li>
+      <li>Quên rằng truy vấn không có shard key trở thành scatter-gather, và số shard càng nhiều càng chậm ở p99.</li>
+      <li>Thiết kế phụ thuộc vào join hoặc giao dịch xuyên shard rồi phát hiện chúng cực đắt.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên shard</p>
+    <ul>
+      <li>Khi một máy lớn hơn, thêm index, cache, read replica, partition theo thời gian hoặc lưu trữ dữ liệu cũ vẫn còn giải quyết được. Sharding là bước cuối, không phải bước đầu.</li>
+      <li>Khi dữ liệu dưới vài trăm GB và tải ghi thấp: chi phí vận hành lớn hơn nhiều so với lợi ích.</li>
+      <li>Khi truy vấn chủ yếu là join và báo cáo đa chiều: hãy đưa sang kho phân tích thay vì shard cơ sở dữ liệu giao dịch.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Sharding mở rộng cả dữ liệu lẫn ghi, đổi lại truy vấn xuyên shard, join và giao dịch đều đắt.</li>
+      <li>Hash cho phân bố đều; range cho truy vấn khoảng nhưng dễ hot spot.</li>
+      <li>Consistent hashing và phân vùng logic cố định giúp thêm node mà chỉ di chuyển một phần nhỏ dữ liệu.</li>
+      <li>Shard key phải khớp truy vấn phổ biến nhất, cardinality cao, ít đổi.</li>
+      <li>Hot key xử lý bằng cache, salting hoặc tách riêng.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Cluster có 4 shard dùng <code>hash mod 4</code>, thêm shard thứ 5. Khoảng bao nhiêu phần trăm key phải di chuyển, và với consistent hashing thì sao?</p><details class="ans"><summary>Xem đáp án</summary><p>Với mod: khoảng 80% (chỉ khoảng 20% key giữ nguyên chỗ). Với consistent hashing: khoảng 1/5 = 20% key chuyển sang shard mới.</p></details></li>
+      <li><p>Vì sao shard theo <code>created_at</code> với range thường gây hot spot?</p><details class="ans"><summary>Xem đáp án</summary><p>Mọi bản ghi mới có thời gian mới nhất nên cùng rơi vào shard giữ khoảng thời gian cuối. Shard đó nhận toàn bộ lượng ghi trong khi các shard cũ ngồi không.</p></details></li>
+      <li><p>Local secondary index và global secondary index khác nhau ở đâu?</p><details class="ans"><summary>Xem đáp án</summary><p>Local: mỗi shard tự index dữ liệu của nó. Ghi rẻ nhưng tìm theo cột phụ phải hỏi mọi shard. Global: index được phân vùng riêng, đọc chỉ chạm một shard, nhưng mỗi lần ghi có thể phải cập nhật index ở shard khác, thường bất đồng bộ.</p></details></li>
+      <li><p>Phỏng vấn: "Bạn shard bảng chat message thế nào?"</p><details class="ans"><summary>Xem đáp án</summary><p>Truy vấn chính là đọc tin nhắn theo cuộc trò chuyện, theo thứ tự thời gian. Chọn <code>conversation_id</code> làm shard key (băm) để mọi tin của một cuộc trò chuyện nằm cùng shard, sắp xếp trong shard theo thời gian. Lưu ý nhóm chat rất lớn là hot key; danh sách cuộc trò chuyện của một user cần bản sao khác hoặc chỉ mục theo user. Nêu rõ đánh đổi.</p></details></li>
+    </ol>
+  </details>
+</section>

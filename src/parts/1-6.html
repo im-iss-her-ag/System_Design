@@ -1,0 +1,153 @@
+<section class="topic" id="t-1-6">
+  <header class="t-head">
+    <p class="t-num">1.6</p>
+    <h3>Replication: sao chép dữ liệu</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: hiểu cách sao chép dữ liệu giữa các node, chọn đồng bộ hay bất đồng bộ, xử lý replication lag và failover mà không mất hoặc làm lệch dữ liệu.</p>
+    <p class="t-meta"><span class="pill">50 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Replication (sao chép dữ liệu sang nhiều node) là cách đầu tiên và phổ biến nhất để chịu lỗi và tăng khả năng đọc. Nó cũng là nguồn của những lỗi tinh vi nhất: dữ liệu cũ, mất dữ liệu khi failover, hai leader cùng ghi.</p>
+
+  <h4>Vì sao cần replication</h4>
+  <ul>
+    <li><b>Tính sẵn sàng:</b> một node chết thì node khác còn bản sao để tiếp tục phục vụ.</li>
+    <li><b>Mở rộng đọc:</b> chia lượt đọc ra nhiều replica. Lưu ý: nó không mở rộng khả năng ghi, mọi ghi vẫn đi qua leader. Muốn mở rộng ghi cần partitioning, xem <a href="#t-2-1">2.1 Partitioning và sharding</a>.</li>
+    <li><b>Gần người dùng:</b> đặt bản sao ở vùng khác để giảm độ trễ đọc (xem <a href="#t-1-2">1.2 Mạng máy tính</a>).</li>
+  </ul>
+
+  <h4>Leader-follower</h4>
+  <p>Một node là leader (còn gọi primary, master) nhận mọi thao tác ghi. Nó ghi các thay đổi vào nhật ký (PostgreSQL WAL, MySQL binlog) và gửi dòng nhật ký đó cho các follower (replica, secondary), follower áp dụng theo đúng thứ tự. Đọc có thể đi tới leader hoặc follower.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 320" role="img" aria-label="Ghi vào leader, sao chép bất đồng bộ sang follower, đọc từ follower có thể thấy dữ liệu cũ">
+      <g class="n" transform="translate(20,135)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">App</text>
+      </g>
+      <g class="n hl" transform="translate(300,20)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Leader</text>
+        <text class="sub" x="44" y="42">nhận mọi ghi</text>
+      </g>
+      <g class="n" transform="translate(300,135)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Follower 1</text>
+        <text class="sub" x="44" y="42">đang trễ</text>
+      </g>
+      <g class="n" transform="translate(300,250)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Follower 2</text>
+        <text class="sub" x="44" y="42">đã đuổi kịp</text>
+      </g>
+      <path class="e hl" d="M150 150 H225 V46 H300" marker-end="url(#ah-hl)"/>
+      <text class="el" x="232" y="38">1. ghi</text>
+      <path class="e dash" d="M385 72 V135" marker-end="url(#ah)"/>
+      <text class="el" x="395" y="108">2. sao chép</text>
+      <path class="e dash" d="M470 46 H520 V276 H470" marker-end="url(#ah)"/>
+      <text class="el" x="530" y="150">bất đồng bộ:</text>
+      <text class="el" x="530" y="166">có độ trễ</text>
+      <path class="e bad" d="M150 161 H300" marker-end="url(#ah-bad)"/>
+      <text class="el" x="160" y="182">3. đọc ra bản cũ</text>
+    </svg>
+    </div>
+    <figcaption>Ghi đi vào leader, sao chép đến follower mất một khoảng thời gian; đọc từ follower chưa đuổi kịp sẽ thấy dữ liệu cũ.</figcaption>
+  </figure>
+
+  <h4>Đồng bộ, bán đồng bộ, bất đồng bộ</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Kiểu</th><th>Leader trả "thành công" khi</th><th>Ưu</th><th>Nhược</th></tr></thead>
+    <tbody>
+      <tr><td>Bất đồng bộ (async)</td><td>Đã ghi xong ở leader, không chờ follower</td><td>Ghi nhanh, một follower chậm hay chết không ảnh hưởng ghi</td><td>Leader chết trước khi sao chép xong thì mất các ghi cuối đã báo thành công; có replication lag</td></tr>
+      <tr><td>Đồng bộ (sync)</td><td>Tất cả follower đã xác nhận</td><td>Không mất dữ liệu đã commit</td><td>Một follower chậm hoặc chết làm ghi bị chặn; độ trễ ghi cao hơn</td></tr>
+      <tr><td>Bán đồng bộ (semi-sync)</td><td>Ít nhất một follower đã xác nhận</td><td>Mỗi ghi đã commit có ít nhất 2 bản; không bị chặn bởi một follower chậm</td><td>Vẫn tốn thêm một RTT mỗi lần ghi; các follower còn lại vẫn có thể trễ</td></tr>
+    </tbody>
+  </table></div>
+  <p>Trong thực tế bán đồng bộ là điểm cân bằng phổ biến: MySQL có semi-sync replication, PostgreSQL cấu hình <code>synchronous_commit</code> cùng <code>synchronous_standby_names</code> (ví dụ chờ bất kỳ 1 trong 2 standby). Nếu replica nằm ở region khác, mỗi ghi đồng bộ cộng thêm độ trễ liên vùng (xem 1.2), nên thường dùng async cho cross-region.</p>
+
+  <h4>Replication lag và các lỗi kèm theo</h4>
+  <p>Với bất đồng bộ, follower luôn trễ một chút: thường mili giây khi khỏe, nhưng có thể lên hàng giây hoặc hơn khi follower quá tải, có truy vấn dài, hoặc mạng nghẽn. Tính nhất quán chỉ còn là nhất quán cuối cùng (eventual consistency). Ba lỗi hay gặp:</p>
+  <dl class="terms">
+    <dt>Vi phạm read-your-writes</dt><dd>Người dùng vừa ghi rồi đọc lại, nhưng đọc trúng follower chưa nhận được thay đổi, thấy dữ liệu cũ như thể thao tác của mình bị mất.</dd>
+    <dt>Vi phạm monotonic reads</dt><dd>Người dùng thấy dữ liệu mới ở lần đọc đầu (follower nhanh) rồi lần đọc kế lại thấy dữ liệu cũ hơn (follower chậm), như thể thời gian chạy lùi.</dd>
+    <dt>Vi phạm consistent prefix</dt><dd>Thấy câu trả lời trước câu hỏi, vì các thay đổi thuộc nhiều partition được sao chép với tốc độ khác nhau.</dd>
+  </dl>
+  <p>Cách khắc phục: với read-your-writes, đọc từ leader (hoặc replica đã đuổi kịp) trong một khoảng sau khi người dùng vừa ghi, hoặc theo dõi vị trí nhật ký (LSN, GTID, timestamp) của lần ghi và chỉ đọc từ replica đã vượt qua vị trí đó. Với monotonic reads, gắn mỗi người dùng với một replica cố định (sticky, ví dụ băm theo user id). Các mô hình nhất quán này được hệ thống hóa ở <a href="#t-2-2">2.2 CAP, PACELC và các mô hình nhất quán</a>.</p>
+
+  <h4>Failover và split brain</h4>
+  <p>Failover là việc đưa một follower lên làm leader khi leader hỏng. Quy trình: phát hiện leader chết (heartbeat quá timeout), chọn follower có dữ liệu mới nhất, cấu hình lại ứng dụng và các follower khác trỏ tới leader mới, và khi leader cũ sống lại thì hạ nó xuống làm follower. Rủi ro:</p>
+  <ul>
+    <li><b>Mất dữ liệu:</b> với async, các ghi chưa kịp sao chép sẽ không có ở leader mới.</li>
+    <li><b>Timeout sai:</b> quá ngắn thì một lúc nghẽn tạm thời kích hoạt failover không cần thiết (và có thể làm tình hình tệ hơn); quá dài thì downtime kéo dài.</li>
+    <li><b>Split brain:</b> leader cũ chưa thực sự chết (chỉ bị cô lập mạng) vẫn nghĩ mình là leader trong khi leader mới đã được bầu. Hai leader cùng nhận ghi, dữ liệu phân kỳ. Phòng ngừa: bầu leader bằng đa số (quorum) qua một hệ đồng thuận như etcd, Raft (xem <a href="#t-2-3">2.3 Đồng thuận, bầu leader và distributed lock</a>), cô lập (fencing) leader cũ để nó không thể ghi nữa.</li>
+  </ul>
+
+  <h4>Multi-leader và leaderless</h4>
+  <p><b>Multi-leader</b> cho phép nhiều node nhận ghi, mỗi datacenter có một leader, hoặc cho ứng dụng offline (mỗi thiết bị là một "leader" cục bộ). Cái giá lớn là xung đột ghi: hai nơi cùng sửa một bản ghi. Các cách xử lý: tránh xung đột (mọi ghi của một bản ghi đi về cùng một leader); last write wins (LWW: ghi sau thắng, dựa vào timestamp, dễ mất dữ liệu và phụ thuộc đồng hồ, xem <a href="#t-2-4">2.4 Thời gian, thứ tự và idempotency</a>); gộp giá trị; hoặc dùng CRDT (conflict-free replicated data type: cấu trúc dữ liệu thiết kế để các bản sao tự hội tụ khi gộp, ví dụ bộ đếm, tập hợp). Multi-leader nên là lựa chọn cuối, khi thật sự cần.</p>
+  <p><b>Leaderless</b> kiểu Dynamo (Cassandra, Riak): không có leader, client ghi tới nhiều replica. Với N replica, ghi cần W xác nhận, đọc hỏi R replica; nếu <b>W + R &gt; N</b> thì tập ghi và tập đọc chắc chắn giao nhau, nên đọc thấy ít nhất một bản mới nhất. Ví dụ N = 3, W = 2, R = 2. Muốn đọc nhanh: W = 3, R = 1; muốn ghi nhanh và chịu lỗi: W = 1, R = 3. Quorum không phải bảo đảm tuyệt đối: ghi đồng thời vẫn cần giải quyết xung đột, và sloppy quorum (ghi tạm vào node khác khi replica chính không với tới) làm yếu bảo đảm. Hệ thống dùng read repair và anti-entropy để vá các bản sao lệch.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Ứng dụng có 1 leader và 2 read replica (bất đồng bộ). Người dùng sửa hồ sơ, bấm Lưu thấy "Thành công", reload trang thì vẫn thấy tên cũ, thử lại vài giây sau mới đúng. Khoảng 2.000 lượt đọc mỗi giây, 90% đọc đi qua replica. Hãy chẩn đoán và sửa.</p>
+    <ol class="steps">
+      <li><b>Chẩn đoán:</b> request ghi đi vào leader và thành công. Reload gửi request đọc, load balancer chuyển tới một replica đang trễ (giả sử lag thường 50 ms nhưng p99 lên 2 giây giờ cao điểm), nên trả bản cũ. Đây là vi phạm read-your-writes.</li>
+      <li><b>Cách 1, cửa sổ đọc leader:</b> sau mỗi ghi đặt cookie hoặc ghi vào session thời điểm ghi cuối. Trong 5 giây kế tiếp (lớn hơn p99 của lag), mọi đọc của chính user đó đi tới leader. Nếu khoảng 2% lượt đọc rơi vào cửa sổ này thì leader chỉ nhận thêm khoảng 40 QPS: nhẹ.</li>
+      <li><b>Cách 2, theo dõi vị trí log:</b> lần ghi trả về LSN; ứng dụng chỉ đọc từ replica có vị trí replay lớn hơn hoặc bằng LSN đó, nếu không thì đọc leader. Chính xác hơn cách 1 nhưng cần thêm logic và truy vấn kiểm tra vị trí replica.</li>
+      <li><b>Cách 3, giải quyết ở client:</b> API ghi trả về luôn đối tượng đã cập nhật, giao diện hiển thị ngay giá trị này thay vì tải lại từ server. Rẻ nhất cho trường hợp này.</li>
+      <li><b>Điều chỉnh pseudo-code của cách 1:</b>
+        <pre><code>// sau khi ghi thành công
+res.cookie("rw_until", Date.now() + 5000);
+
+// khi đọc
+function pickDb(req) {
+  const until = Number(req.cookies.rw_until || 0);
+  return Date.now() &lt; until ? leader : anyReplica();
+}</code></pre></li>
+      <li><b>Đánh đổi:</b> cách 1 và 2 tăng tải leader và phức tạp hóa routing; sticky replica còn giúp chặn monotonic reads. Nếu dữ liệu cực kỳ quan trọng thì đọc từ leader hoặc dùng replication bán đồng bộ.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> replica bất đồng bộ không cho nhất quán mạnh. Hãy nói rõ với đội sản phẩm màn hình nào chấp nhận dữ liệu cũ vài giây, và định tuyến đọc của màn hình "sau khi ghi" về leader.</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Coi replica như một bản sao đồng nhất tức thì. Mọi logic "ghi rồi đọc lại" phải tính đến lag.</li>
+      <li>Failover tự động chưa kiểm thử: lần đầu chạy thật là lúc sự cố, và cấu hình sai dễ gây split brain.</li>
+      <li>Coi replication là backup. Một lệnh <code>DELETE</code> nhầm cũng được sao chép sang mọi replica. Backup và replication là hai việc khác nhau, xem <a href="#t-5-5">5.5 Backup, Disaster Recovery và multi-region</a>.</li>
+      <li>Không giám sát lag. Cần cảnh báo khi lag vượt ngưỡng.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không cần read replica nếu một node xử lý đủ đọc và cache giải quyết phần còn lại; replica thêm lag và độ phức tạp routing.</li>
+      <li>Không dùng multi-leader nếu có thể tránh: xung đột ghi là bài toán khó. Một leader cộng replica ở vùng khác thường đủ.</li>
+      <li>Không dùng đồng bộ toàn phần giữa các region xa: mỗi ghi cộng thêm hàng chục đến hàng trăm mili giây.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Replication tăng availability và khả năng đọc, không tăng khả năng ghi.</li>
+      <li>Async nhanh nhưng có thể mất dữ liệu khi failover và có lag; sync an toàn nhưng chậm và dễ bị chặn; semi-sync là điểm giữa.</li>
+      <li>Lag gây ra các lỗi read-your-writes, monotonic reads; sửa bằng routing đọc về leader hoặc replica đã đuổi kịp.</li>
+      <li>Split brain nguy hiểm: dùng quorum và fencing.</li>
+      <li>Leaderless: W + R &gt; N để vùng đọc và vùng ghi giao nhau, nhưng đó chưa phải nhất quán mạnh tuyệt đối.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao thêm read replica không giúp khi nút cổ chai là lượng ghi?</p><details class="ans"><summary>Xem đáp án</summary><p>Mọi ghi phải qua leader và còn phải được áp dụng lại trên từng replica. Thêm replica chỉ chia tải đọc. Mở rộng ghi cần sharding hoặc giảm lượng ghi.</p></details></li>
+      <li><p>Cụm có N = 5 replica, chọn W = 3. R tối thiểu là bao nhiêu để bảo đảm đọc thấy bản mới nhất?</p><details class="ans"><summary>Xem đáp án</summary><p>W + R &gt; N nên R &gt; 2, tức R = 3. Khi đó tập ghi (3) và tập đọc (3) trong 5 node chắc chắn giao nhau.</p></details></li>
+      <li><p>Leader cũ bị cô lập mạng nhưng vẫn chạy, follower mới được bầu. Rủi ro gì và phòng thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Split brain: hai leader cùng nhận ghi nên dữ liệu phân kỳ. Phòng bằng việc bầu leader theo đa số (quorum), và fencing để leader cũ bị chặn không ghi được (ví dụ token tăng dần, tắt nguồn, thu hồi quyền ghi).</p></details></li>
+      <li><p>Phỏng vấn: "User đăng bình luận xong tải lại không thấy bình luận. Nguyên nhân và cách sửa?"</p><details class="ans"><summary>Xem đáp án</summary><p>Nhiều khả năng do replication lag: ghi vào leader, đọc từ replica chưa nhận. Sửa: read-your-writes, tức đọc từ leader trong vài giây sau khi người dùng ghi hoặc đọc từ replica đã đạt LSN của lần ghi, hoặc cập nhật giao diện bằng dữ liệu trả về từ API ghi. Nêu rõ đánh đổi là tăng tải cho leader và độ phức tạp routing.</p></details></li>
+    </ol>
+  </details>
+</section>

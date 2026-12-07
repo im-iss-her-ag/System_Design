@@ -1,0 +1,186 @@
+<section class="topic" id="t-5-4">
+  <header class="t-head">
+    <p class="t-num">5.4</p>
+    <h3>Triển khai an toàn: CI/CD, canary, feature flag, migration</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: thiết kế pipeline triển khai có thể rollback nhanh, chọn giữa rolling, blue-green và canary, và đổi schema database mà không có downtime.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Phần lớn sự cố production không đến từ phần cứng hỏng mà từ thay đổi: một lần deploy, một cấu hình, một migration. Hệ thống an toàn là hệ thống mà mỗi thay đổi đều nhỏ, được kiểm chứng từng bước và đảo ngược được trong vài phút.</p>
+
+  <h4>CI/CD: đường ống từ commit đến production</h4>
+  <p>CI (Continuous Integration) là gộp code thường xuyên và tự động build, test mỗi lần gộp. CD có hai nghĩa: Continuous Delivery (luôn sẵn sàng phát hành, bấm nút để lên production) và Continuous Deployment (tự động lên production khi qua hết các cổng kiểm tra). Nguyên tắc: build một lần, tạo một artifact (ví dụ container image gắn mã commit), và chính artifact đó đi qua mọi môi trường. Cấu hình khác nhau được tiêm từ ngoài, không build lại.</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 170" role="img" aria-label="Pipeline CI/CD sáu bước: commit, build, test, artifact, staging, canary rồi production, kèm cổng kiểm tra và đường rollback">
+      <g class="n" transform="translate(12,40)">
+        <rect width="96" height="52" rx="10"/>
+        <text x="48" y="27" text-anchor="middle">Commit</text>
+        <text class="sub" x="48" y="42" text-anchor="middle">PR + review</text>
+      </g>
+      <g class="n" transform="translate(132,40)">
+        <rect width="96" height="52" rx="10"/>
+        <text x="48" y="27" text-anchor="middle">Build</text>
+        <text class="sub" x="48" y="42" text-anchor="middle">lint, biên dịch</text>
+      </g>
+      <g class="n" transform="translate(252,40)">
+        <rect width="96" height="52" rx="10"/>
+        <text x="48" y="27" text-anchor="middle">Test</text>
+        <text class="sub" x="48" y="42" text-anchor="middle">unit, tích hợp</text>
+      </g>
+      <g class="n" transform="translate(372,40)">
+        <rect width="96" height="52" rx="10"/>
+        <text x="48" y="27" text-anchor="middle">Artifact</text>
+        <text class="sub" x="48" y="42" text-anchor="middle">image bất biến</text>
+      </g>
+      <g class="n" transform="translate(492,40)">
+        <rect width="96" height="52" rx="10"/>
+        <text x="48" y="27" text-anchor="middle">Staging</text>
+        <text class="sub" x="48" y="42" text-anchor="middle">smoke test</text>
+      </g>
+      <g class="n hl" transform="translate(612,40)">
+        <rect width="96" height="52" rx="10"/>
+        <text x="48" y="27" text-anchor="middle">Canary</text>
+        <text class="sub" x="48" y="42" text-anchor="middle">rồi toàn bộ</text>
+      </g>
+      <path class="e" d="M108 66 H132" marker-end="url(#ah)"/>
+      <path class="e" d="M228 66 H252" marker-end="url(#ah)"/>
+      <path class="e" d="M348 66 H372" marker-end="url(#ah)"/>
+      <path class="e" d="M468 66 H492" marker-end="url(#ah)"/>
+      <path class="e hl" d="M588 66 H612" marker-end="url(#ah-hl)"/>
+      <path class="e bad" d="M660 92 V130 H420 V92" marker-end="url(#ah-bad)"/>
+      <text class="el" x="540" y="122" text-anchor="middle">lỗi → rollback về artifact trước</text>
+    </svg>
+    </div>
+    <figcaption>Một artifact bất biến đi qua các cổng kiểm tra; khi chỉ số xấu ở canary, quay về artifact cũ chứ không build lại.</figcaption>
+  </figure>
+
+  <h4>Rolling, blue-green, canary</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Chiến lược</th><th>Cách làm</th><th>Ưu</th><th>Nhược</th></tr></thead>
+    <tbody>
+      <tr><td>Rolling</td><td>Thay dần từng instance bằng phiên bản mới</td><td>Không tốn thêm tài nguyên nhiều, đơn giản</td><td>Hai phiên bản cùng chạy; rollback chậm</td></tr>
+      <tr><td>Blue-green</td><td>Dựng môi trường mới song song, chuyển toàn bộ traffic bằng một thao tác</td><td>Rollback gần như tức thì (chuyển lại)</td><td>Cần gấp đôi tài nguyên; DB dùng chung vẫn là rủi ro</td></tr>
+      <tr><td>Canary</td><td>Cho 1%, rồi 5%, 25%, 100% traffic sang bản mới, theo dõi chỉ số</td><td>Lỗi chỉ ảnh hưởng một phần nhỏ người dùng</td><td>Cần observability tốt, tự động hóa phức tạp hơn</td></tr>
+    </tbody>
+  </table></div>
+  <p>Canary chỉ có ích khi có chỉ số để so sánh (tỷ lệ lỗi, p99, chỉ số nghiệp vụ như tỷ lệ đặt hàng thành công) và quy tắc dừng tự động. Xem <a href="#t-5-3">5.3 Observability</a>. Traffic phân chia thường do load balancer hoặc gateway làm, xem <a href="#t-3-1">3.1 Load balancer, reverse proxy, API gateway</a>.</p>
+
+  <h4>Feature flag</h4>
+  <p>Feature flag (cờ tính năng) tách việc deploy code khỏi việc bật tính năng. Code đi lên production ở trạng thái tắt, rồi bật dần cho nhóm nhỏ. Có bốn loại với vòng đời khác nhau:</p>
+  <ul>
+    <li><b>Release flag:</b> bật dần tính năng mới, sống ngắn (ngày đến tuần), phải xóa sau khi bật 100%.</li>
+    <li><b>Ops flag / kill switch:</b> tắt nhanh tính năng nặng hoặc dependency lỗi khi sự cố, sống lâu.</li>
+    <li><b>Experiment flag:</b> A/B test, sống đến khi có kết quả.</li>
+    <li><b>Permission flag:</b> tính năng theo gói/khách hàng, thực chất là cấu hình sản phẩm.</li>
+  </ul>
+  <p>Cái giá là nợ cờ: mỗi cờ nhân đôi số đường đi trong code, 10 cờ độc lập đã là 1.024 tổ hợp về lý thuyết. Gắn người chịu trách nhiệm và ngày hết hạn cho mỗi release flag, xóa cờ như xóa code chết.</p>
+
+  <h4>Rollback nhanh và tính tương thích</h4>
+  <p>Rollback chỉ nhanh khi mọi thứ đảo ngược được: artifact cũ vẫn còn, cấu hình tách khỏi code, và quan trọng nhất là schema database tương thích với cả phiên bản mới lẫn cũ. Trong lúc deploy hai phiên bản chạy cùng nhau, nên cần:</p>
+  <ul>
+    <li><b>Backward compatible:</b> code mới đọc được dữ liệu và message cũ.</li>
+    <li><b>Forward compatible:</b> code cũ chịu được dữ liệu và message mới (bỏ qua trường lạ, không crash).</li>
+  </ul>
+  <p>Hệ quả: API và event chỉ thêm trường (additive), không đổi nghĩa hay xóa trường ngay.</p>
+
+  <h4>Migration không downtime: expand, migrate, contract</h4>
+  <p>Đổi schema trong một bước khi hai phiên bản app cùng chạy sẽ làm một trong hai vỡ. Cách an toàn là chia thành ba pha, mỗi pha tương thích với phiên bản app trước đó.</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 190" role="img" aria-label="Ba pha đổi tên cột: expand thêm cột mới, migrate backfill và chuyển đọc, contract xóa cột cũ">
+      <rect class="zone" x="10" y="20" width="220" height="150" rx="14"/>
+      <text class="zl" x="26" y="44">1. Expand</text>
+      <text x="26" y="74">Thêm cột phone_number</text>
+      <text x="26" y="98">App ghi cả hai cột</text>
+      <text x="26" y="122">App vẫn đọc từ phone</text>
+      <text class="tick" x="26" y="150">Rollback: an toàn</text>
+
+      <rect class="zone" x="250" y="20" width="220" height="150" rx="14"/>
+      <text class="zl" x="266" y="44">2. Migrate</text>
+      <text x="266" y="74">Backfill theo lô nhỏ</text>
+      <text x="266" y="98">Kiểm tra hai cột khớp nhau</text>
+      <text x="266" y="122">Chuyển đọc sang cột mới</text>
+      <text class="tick" x="266" y="150">Rollback: đổi cờ đọc</text>
+
+      <rect class="zone" x="490" y="20" width="220" height="150" rx="14"/>
+      <text class="zl" x="506" y="44">3. Contract</text>
+      <text x="506" y="74">Ngừng ghi cột phone</text>
+      <text x="506" y="98">Chờ một chu kỳ phát hành</text>
+      <text x="506" y="122">DROP COLUMN phone</text>
+      <text class="tick" x="506" y="150">Bước không đảo ngược</text>
+
+      <path class="e hl" d="M230 95 H250" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M470 95 H490" marker-end="url(#ah-hl)"/>
+    </svg>
+    </div>
+    <figcaption>Ba pha, mỗi pha là một lần deploy riêng; chỉ pha cuối là không quay lại được nên để đến khi chắc chắn.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Đổi tên cột <code>phone</code> thành <code>phone_number</code> trên bảng <code>users</code> có 50 triệu dòng, hệ thống chạy 24/7, không downtime.</p>
+    <ol class="steps">
+      <li><b>Vì sao không RENAME thẳng:</b> <code>ALTER TABLE ... RENAME COLUMN</code> trong PostgreSQL gần như tức thì, nhưng các instance app đang chạy vẫn truy vấn cột <code>phone</code> và lỗi ngay. Rollback app cũng sẽ hỏng.</li>
+      <li><b>Expand:</b> thêm cột nullable (thao tác chỉ đổi metadata, rất nhanh), rồi deploy app ghi cả hai cột.</li>
+      <li><b>Migrate:</b> backfill theo lô. Với lô 10.000 dòng, mỗi lô tốn khoảng 0,2 giây cộng 0,05 giây nghỉ thì 5.000 lô mất khoảng 20 phút (ước tính, phụ thuộc phần cứng). Lô nhỏ giữ khóa ngắn và không làm replica trễ.</li>
+      <li><b>Chuyển đọc:</b> bật cờ đọc từ cột mới, đối chiếu số dòng khác biệt bằng 0, theo dõi vài ngày.</li>
+      <li><b>Contract:</b> ngừng ghi cột cũ, sau một chu kỳ phát hành thì mới DROP.</li>
+    </ol>
+<pre><code>-- 1. Expand (nhanh, chỉ đổi metadata)
+ALTER TABLE users ADD COLUMN phone_number text;
+
+-- 2. Backfill theo lô, lặp lại bởi một script
+UPDATE users SET phone_number = phone
+WHERE id &gt;= :from AND id &lt; :from + 10000
+  AND phone_number IS NULL;
+
+-- 3. Kiểm tra trước khi chuyển đọc
+SELECT count(*) FROM users
+WHERE phone_number IS DISTINCT FROM phone;
+
+-- 4. Contract (sau khi không còn code nào dùng phone)
+ALTER TABLE users DROP COLUMN phone;</code></pre>
+    <p class="result"><b>Kết luận:</b> thay một thao tác rủi ro bằng chuỗi bước nhỏ, mỗi bước đảo ngược được. Tổng thời gian dài hơn (vài ngày đến vài tuần) nhưng không có phút nào gián đoạn. Chi tiết về khóa và transaction ở <a href="#t-1-4">1.4 Bên trong database</a>.</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Backfill một câu UPDATE cho cả 50 triệu dòng: giữ khóa lâu, bảng phình, replica trễ, WAL tăng vọt.</li>
+      <li>Thêm cột NOT NULL có giá trị mặc định tính toán trên phiên bản DB cũ, có thể khóa và ghi lại cả bảng. Kiểm tra hành vi theo phiên bản DB đang dùng.</li>
+      <li>Tạo index trên bảng lớn mà không dùng <code>CREATE INDEX CONCURRENTLY</code> (PostgreSQL), chặn ghi.</li>
+      <li>Deploy code và migration phá vỡ trong cùng một bước, rollback không còn đường.</li>
+      <li>Để cờ release sống mãi, không ai dám xóa.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Hệ thống nội bộ có cửa sổ bảo trì cho phép downtime 10 phút: migration một bước đơn giản hơn nhiều và ít lỗi hơn.</li>
+      <li>Bảng vài nghìn dòng: không cần backfill theo lô.</li>
+      <li>Canary không phù hợp khi chưa có chỉ số đáng tin để so sánh; khi đó rolling kèm giám sát thủ công còn tốt hơn một canary "mù".</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Build một lần, deploy cùng một artifact bất biến qua mọi môi trường.</li>
+      <li>Canary giới hạn bán kính ảnh hưởng nhưng cần chỉ số và quy tắc dừng tự động.</li>
+      <li>Feature flag tách deploy khỏi release; phải có người sở hữu và ngày xóa.</li>
+      <li>Hai phiên bản luôn chạy chung: giữ tương thích hai chiều cho schema, API, event.</li>
+      <li>Đổi schema theo expand, migrate, contract; chỉ bước contract không đảo ngược được.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao rolling deploy đòi hỏi tương thích ngược và xuôi?</p><details class="ans"><summary>Xem đáp án</summary><p>Trong lúc triển khai, instance cũ và mới chạy song song trên cùng DB và cùng message. Mỗi bên phải đọc và xử lý được dữ liệu do bên kia ghi.</p></details></li>
+      <li><p>Khác nhau chính giữa blue-green và canary?</p><details class="ans"><summary>Xem đáp án</summary><p>Blue-green chuyển toàn bộ traffic cùng lúc sang môi trường mới, rollback bằng cách chuyển lại. Canary chuyển từng phần nhỏ và so sánh chỉ số, nên giới hạn ảnh hưởng của lỗi nhưng cần observability.</p></details></li>
+      <li><p>Vì sao nên có kill switch dạng feature flag cho các tính năng nặng?</p><details class="ans"><summary>Xem đáp án</summary><p>Khi quá tải hoặc dependency lỗi, tắt tính năng bằng một cờ nhanh hơn rất nhiều so với deploy lại, và giảm thời gian ảnh hưởng.</p></details></li>
+      <li><p>Phỏng vấn: bạn cần xóa một cột đang được nhiều service dùng. Quy trình?</p><details class="ans"><summary>Xem đáp án</summary><p>Xác định mọi nơi dùng cột (code, báo cáo, ETL), ngừng đọc rồi ngừng ghi từng service, theo dõi truy vấn thực tế tới cột đó, chờ một chu kỳ phát hành, sau đó mới DROP, và giữ backup phòng khi cần phục hồi.</p></details></li>
+    </ol>
+  </details>
+</section>

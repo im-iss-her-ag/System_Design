@@ -1,0 +1,129 @@
+<section class="topic" id="t-1-2">
+  <header class="t-head">
+    <p class="t-num">1.2</p>
+    <h3>Mạng máy tính cho người làm kiến trúc</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: đếm được số round trip của một request HTTPS "lạnh", ước lượng độ trễ theo khoảng cách địa lý và biết các đòn bẩy để giảm nó.</p>
+    <p class="t-meta"><span class="pill">45 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Bạn có thể tối ưu code tới từng micro giây mà người dùng vẫn thấy chậm, vì thời gian mất ở trên đường truyền. Tốc độ ánh sáng là giới hạn vật lý không thể mua thêm bằng server mạnh hơn, nên kiến trúc sư phải biết đếm round trip.</p>
+
+  <h4>Các bước trước khi byte dữ liệu đầu tiên được gửi</h4>
+  <p><b>DNS (Domain Name System, hệ thống phân giải tên miền).</b> Trình duyệt cần địa chỉ IP của <code>api.example.com</code>. Nó hỏi cache của hệ điều hành, rồi tới recursive resolver (thường của nhà mạng hoặc 8.8.8.8, 1.1.1.1). Nếu resolver chưa có, nó đi hỏi lần lượt root server, server của TLD (ví dụ <code>.com</code>, <code>.vn</code>) rồi authoritative server của domain. Mỗi bản ghi đi kèm TTL (time to live): thời gian tối đa cache được phép giữ. TTL 300 giây nghĩa là đổi IP xong, trong tối đa khoảng 5 phút vẫn có người đi vào IP cũ. Muốn chuyển hệ thống (failover, migration) nhanh thì hạ TTL từ trước, không phải sau khi sự cố xảy ra.</p>
+  <p><b>TCP handshake.</b> TCP đảm bảo dữ liệu tới đủ, đúng thứ tự. Trước khi gửi, hai bên bắt tay ba bước: client gửi SYN, server trả SYN-ACK, client gửi ACK. Client chỉ có thể gửi dữ liệu sau khi nhận SYN-ACK, nên tốn 1 RTT (round trip time, thời gian đi và về).</p>
+  <p><b>TLS 1.3 handshake.</b> TLS mã hóa kết nối và xác thực server bằng chứng chỉ. Ở TLS 1.3, client gửi ClientHello kèm phần trao đổi khóa, server trả ServerHello, chứng chỉ và Finished trong cùng một lượt. Cần 1 RTT (TLS 1.2 cần 2 RTT). Khi tái kết nối với server đã gặp, TLS 1.3 cho phép 0-RTT (early data): gửi dữ liệu ngay trong lượt đầu, nhưng dữ liệu này có thể bị phát lại (replay), nên chỉ nên dùng cho request an toàn để lặp lại như GET.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 320" role="img" aria-label="Request HTTPS lạnh qua TCP và TLS 1.3 tốn 3 round trip trước khi nhận được phản hồi đầu tiên">
+      <g class="n" transform="translate(105,10)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-client" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Client VN</text>
+      </g>
+      <g class="n hl" transform="translate(485,10)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Server US</text>
+      </g>
+      <line class="axis" x1="170" y1="62" x2="170" y2="290"/>
+      <line class="axis" x1="550" y1="62" x2="550" y2="290"/>
+
+      <path class="e" d="M170 90 H550" marker-end="url(#ah)"/>
+      <text class="el" x="360" y="84" text-anchor="middle">SYN</text>
+      <path class="e" d="M550 124 H170" marker-end="url(#ah)"/>
+      <text class="el" x="360" y="118" text-anchor="middle">SYN-ACK</text>
+
+      <path class="e" d="M170 158 H550" marker-end="url(#ah)"/>
+      <text class="el" x="360" y="152" text-anchor="middle">ACK + ClientHello</text>
+      <path class="e" d="M550 192 H170" marker-end="url(#ah)"/>
+      <text class="el" x="360" y="186" text-anchor="middle">ServerHello + Finished</text>
+
+      <path class="e hl" d="M170 226 H550" marker-end="url(#ah-hl)"/>
+      <text class="el" x="360" y="220" text-anchor="middle">Finished + GET /api</text>
+      <path class="e hl" d="M550 260 H170" marker-end="url(#ah-hl)"/>
+      <text class="el" x="360" y="254" text-anchor="middle">200 OK</text>
+
+      <text x="10" y="111">RTT 1: TCP</text>
+      <text x="10" y="179">RTT 2: TLS</text>
+      <text x="10" y="247">RTT 3: HTTP</text>
+      <text x="710" y="111" text-anchor="end">+200 ms</text>
+      <text x="710" y="179" text-anchor="end">+200 ms</text>
+      <text x="710" y="247" text-anchor="end">+200 ms</text>
+      <text x="10" y="312">Tổng: 3 RTT ≈ 600 ms trước khi có phản hồi (chưa tính DNS và xử lý ở server).</text>
+    </svg>
+    </div>
+    <figcaption>Kết nối mới với TLS 1.3 tốn 3 round trip; nếu RTT là 200 ms thì chỉ riêng mạng đã 600 ms.</figcaption>
+  </figure>
+
+  <h4>HTTP/1.1, HTTP/2, HTTP/3</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Phiên bản</th><th>Vận chuyển</th><th>Đa luồng trong 1 kết nối</th><th>Handshake (kết nối mới, có TLS)</th><th>Điểm yếu</th></tr></thead>
+    <tbody>
+      <tr><td>HTTP/1.1</td><td>TCP</td><td>Không. Mỗi kết nối xử lý một request tại một thời điểm, trình duyệt mở khoảng 6 kết nối song song tới mỗi host</td><td>TCP 1 RTT + TLS 1 RTT (1.3)</td><td>Head-of-line blocking ở tầng ứng dụng, nhiều kết nối tốn handshake</td></tr>
+      <tr><td>HTTP/2</td><td>TCP</td><td>Có (multiplexing): nhiều stream trên một kết nối, nén header</td><td>Như trên</td><td>Mất một gói tin thì TCP chặn toàn bộ stream chờ gửi lại (head-of-line blocking ở tầng TCP)</td></tr>
+      <tr><td>HTTP/3</td><td>QUIC trên UDP</td><td>Có, các stream độc lập với nhau về mất gói</td><td>1 RTT cho cả transport và TLS; 0-RTT khi tái kết nối</td><td>Một số mạng chặn hoặc hạn chế UDP; tốn CPU hơn ở server; cần fallback về HTTP/2</td></tr>
+    </tbody>
+  </table></div>
+  <p>HTTP/3 còn có connection migration: kết nối được nhận diện bằng connection ID thay vì cặp IP và cổng, nên khi điện thoại chuyển từ Wi-Fi sang 4G, kết nối không phải dựng lại. Với app di động ở Việt Nam, nơi người dùng hay đổi mạng, đây là lợi ích thực tế.</p>
+
+  <h4>Keep-alive và connection pooling</h4>
+  <p>Vì handshake đắt, đừng bỏ kết nối sau mỗi request. Keep-alive giữ kết nối TCP và TLS để các request sau chỉ tốn 1 RTT. Phía server gọi server khác (API gọi DB, gọi service nội bộ), dùng connection pool: mở sẵn N kết nối, mượn và trả lại. Pool giúp tránh handshake lặp lại và cũng giới hạn số kết nối đồng thời tới DB (PostgreSQL mỗi kết nối là một tiến trình riêng, mở cả nghìn kết nối là tốn). Phải đặt timeout cho pool để không treo vô hạn khi cạn kết nối.</p>
+
+  <h4>Khoảng cách và tốc độ ánh sáng</h4>
+  <p>Tín hiệu trong sợi quang đi khoảng 200.000 km/s, tức khoảng hai phần ba tốc độ ánh sáng trong chân không. Đây là cận dưới vật lý: cáp thực tế không đi đường thẳng, và còn thêm thời gian qua router. Quy tắc nhẩm: mỗi 100 km đường cáp tốn khoảng 0,5 ms một chiều, tức khoảng 1 ms RTT. Khoảng cách TP.HCM tới bờ Tây nước Mỹ cỡ 13.000 km theo đường chim bay: một chiều ít nhất 13.000 / 200.000 = 65 ms, RTT tối thiểu khoảng 130 ms. Thực tế thường cao hơn, nên ở bài dưới ta dùng khoảng 200 ms làm giả định.</p>
+
+  <h4>CDN và anycast, nói ngắn</h4>
+  <p>CDN (content delivery network) đặt các điểm hiện diện (PoP) gần người dùng. Nội dung tĩnh được cache tại đó, và với nội dung động, CDN vẫn có thể kết thúc TCP và TLS gần người dùng rồi dùng một kết nối đã ấm tới origin. Anycast là kỹ thuật quảng bá cùng một địa chỉ IP từ nhiều nơi; định tuyến mạng đưa người dùng tới PoP gần (theo hop mạng) nhất. Chi tiết ở <a href="#t-3-1">3.1 Load balancer, reverse proxy, API gateway</a> và <a href="#t-3-2">3.2 Caching toàn tập</a>.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">API server của một startup đặt ở US (bờ Tây). Người dùng ở Việt Nam, RTT khoảng 200 ms. Ứng dụng mobile gọi một endpoint JSON nhỏ khi mở app. Ước lượng độ trễ lần mở đầu tiên và đề xuất cách giảm.</p>
+    <ol class="steps">
+      <li><b>Đếm round trip (request lạnh):</b> DNS (giả sử resolver trong nước đã cache: khoảng 20 ms) + TCP 1 RTT + TLS 1.3 1 RTT + HTTP 1 RTT = 3 RTT.</li>
+      <li><b>Tính:</b> 3 x 200 = 600 ms, cộng DNS 20 ms, cộng xử lý server giả sử 50 ms: khoảng 670 ms. Nếu server còn dùng TLS 1.2 thì 4 RTT, khoảng 870 ms.</li>
+      <li><b>Request thứ hai trên kết nối cũ:</b> chỉ 1 RTT, khoảng 200 + 50 = 250 ms. Nếu app gọi tuần tự 5 API trên 5 kết nối mới thì 5 x 670 = 3,35 s. Dùng chung một kết nối thì 670 + 4 x 250 = 1,67 s. Gọi 5 API song song trên HTTP/2 chỉ còn khoảng 670 ms.</li>
+      <li><b>Giải pháp:</b> (a) đưa API tới edge của CDN hoặc proxy gần user: client chỉ thực hiện 3 RTT với edge (giả sử RTT 15 ms thì 45 ms), edge giữ kết nối ấm tới origin nên chỉ thêm 1 RTT 200 ms: khoảng 300 ms. (b) Đặt thêm một region gần hơn như Singapore (RTT thường vài chục ms, giả sử 40 ms): 3 x 40 + 50 = 170 ms, nhưng bài toán dữ liệu nhân bản phát sinh, xem <a href="#t-1-6">1.6 Replication</a> và <a href="#t-5-5">5.5 Multi-region</a>. (c) Cache phản hồi tại edge: khoảng 45 ms. (d) Giảm số lượt gọi: gộp API, dùng HTTP/2 hoặc HTTP/3, bật 0-RTT cho GET.</li>
+      <li><b>Đánh đổi:</b> region mới tăng chi phí vận hành và độ phức tạp dữ liệu. CDN cho dữ liệu động cần quản lý vô hiệu hóa cache. 0-RTT chấp nhận rủi ro replay.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> tối ưu số round trip và đưa điểm kết thúc kết nối lại gần người dùng hiệu quả hơn nhiều so với tăng cấu hình server, vì cái giảm được là số lần nhân với RTT.</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Gọi nhiều API tuần tự trong lúc mở app: mỗi lượt cộng một RTT. Gom hoặc gọi song song.</li>
+      <li>Đặt DB ở một region còn API ở region khác: mỗi truy vấn trả thêm RTT liên vùng, một trang có 20 truy vấn có thể thêm hàng giây.</li>
+      <li>Tắt keep-alive hoặc tạo HTTP client mới cho mỗi request trong code, làm mất lợi ích của connection pool.</li>
+      <li>Đặt TTL DNS quá cao rồi mới phát hiện cần đổi IP gấp.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG cần lo chuyện này</p>
+    <ul>
+      <li>Người dùng và server cùng một nước hoặc cùng khu vực (RTT khoảng 10 đến 30 ms): 3 RTT chỉ vài chục ms, thường không phải nút cổ chai.</li>
+      <li>Hệ thống nội bộ trong cùng datacenter (RTT khoảng 0,5 ms): mạng hiếm khi là vấn đề, truy vấn DB và code thường quan trọng hơn.</li>
+      <li>Đừng vội dùng HTTP/3 chỉ vì nó mới. Hầu hết lợi ích đến từ việc bật CDN và giảm số request.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Request lạnh qua HTTPS với TLS 1.3 tốn 3 RTT (TCP, TLS, HTTP) cộng DNS; request ấm trên kết nối cũ tốn 1 RTT.</li>
+      <li>Ánh sáng trong sợi quang khoảng 200.000 km/s: 100 km đường cáp thêm khoảng 1 ms RTT.</li>
+      <li>HTTP/2 giải quyết head-of-line ở tầng HTTP, HTTP/3 giải quyết nốt ở tầng vận chuyển bằng QUIC.</li>
+      <li>Giữ kết nối sống (keep-alive, pooling) và kết thúc kết nối gần người dùng (CDN, edge) là hai đòn bẩy chính.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao TLS 1.3 nhanh hơn TLS 1.2 trong bước bắt tay?</p><details class="ans"><summary>Xem đáp án</summary><p>TLS 1.3 gộp trao đổi khóa vào ClientHello và ServerHello nên chỉ cần 1 RTT, còn TLS 1.2 cần 2 RTT. Khi tái kết nối còn có 0-RTT, đổi lại có rủi ro replay.</p></details></li>
+      <li><p>RTT giữa user và server là 100 ms. Tải trang gọi 6 API tuần tự, mỗi API dùng kết nối mới (TLS 1.3). Riêng phần mạng mất khoảng bao lâu?</p><details class="ans"><summary>Xem đáp án</summary><p>Mỗi API 3 RTT = 300 ms, 6 API = 1,8 s. Nếu dùng chung một kết nối: 300 + 5 x 100 = 800 ms. Nếu gọi song song trên HTTP/2: khoảng 300 ms.</p></details></li>
+      <li><p>Vì sao HTTP/2 vẫn chịu head-of-line blocking còn HTTP/3 thì không?</p><details class="ans"><summary>Xem đáp án</summary><p>HTTP/2 ghép nhiều stream trên một kết nối TCP, mà TCP giao dữ liệu theo thứ tự, nên mất một gói làm mọi stream phải chờ. QUIC chạy trên UDP và quản lý stream riêng, mất gói của stream này không chặn stream khác.</p></details></li>
+      <li><p>Phỏng vấn: "Người dùng ở Việt Nam, server ở châu Âu, trang tải chậm. Bạn làm gì?"</p><details class="ans"><summary>Xem đáp án</summary><p>Đo RTT và số round trip, xem có bao nhiêu request tuần tự. Dùng CDN cho tài nguyên tĩnh và cho phần động nếu được, kết thúc TLS gần user, bật keep-alive và HTTP/2 hoặc HTTP/3, gộp API. Cân nhắc region gần hơn (kèm bài toán nhân bản dữ liệu) khi dữ liệu cho phép. Nêu rõ đánh đổi về chi phí và độ phức tạp.</p></details></li>
+    </ol>
+  </details>
+</section>

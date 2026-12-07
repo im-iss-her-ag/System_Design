@@ -1,0 +1,343 @@
+<section class="topic" id="t-7-7">
+  <header class="t-head">
+    <p class="t-num">7.7</p>
+    <h3>Case: Chat thời gian thực</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: thiết kế hệ thống nhắn tin 1-1 và nhóm: tầng kết nối WebSocket, đánh số thứ tự tin nhắn, lưu trữ theo hội thoại, biên nhận, presence, push khi offline và fan-out cho nhóm lớn.</p>
+    <p class="t-meta"><span class="pill">80 phút</span><span class="pill case">Thực chiến</span></p>
+  </header>
+
+  <p class="why">Chat gom gần như mọi bài toán khó của hệ phân tán vào một sản phẩm quen thuộc: kết nối dài, thứ tự, giao nhận đúng một lần về mặt hiệu ứng, trạng thái online, offline, và fan-out. Làm tốt bài này là bạn nắm được cách suy nghĩ của cả ngày 3.</p>
+
+  <p>Mục này đi theo 5 bước của <a href="#t-7-1">7.1 Quy trình thiết kế hệ thống 5 bước</a>. Các khối kiến thức nền: <a href="#t-3-6">3.6 Thời gian thực</a>, <a href="#t-3-3">3.3 Message queue</a>, <a href="#t-2-1">2.1 Sharding</a>, <a href="#t-2-4">2.4 Thời gian, thứ tự và idempotency</a>.</p>
+
+  <h4>Bước 1. Làm rõ yêu cầu</h4>
+  <p><b>Chức năng:</b></p>
+  <ul>
+    <li>Chat 1-1 và chat nhóm; gửi văn bản, ảnh, video, tệp.</li>
+    <li>Tin nhắn đến đúng thứ tự trong từng hội thoại; xem được lịch sử, cuộn lên đọc tin cũ.</li>
+    <li>Trạng thái: đã gửi, đã nhận, đã xem; online/offline.</li>
+    <li>Khi người nhận offline thì nhận push notification và đồng bộ lại tin khi mở app.</li>
+    <li>Nhiều thiết bị cho một tài khoản (điện thoại và web).</li>
+  </ul>
+  <p><b>Phi chức năng:</b> độ trễ gửi tới nhận dưới khoảng 200 ms khi cả hai online; không mất tin đã được báo "đã gửi"; không hiển thị trùng; sẵn sàng cao (99,95%, xem <a href="#t-5-1">5.1 Tính sẵn sàng</a>); mở rộng theo số người dùng. Ngoài phạm vi: gọi thoại và video, tìm kiếm toàn văn trong tin nhắn, kiểm duyệt nội dung.</p>
+
+  <h4>Bước 2. Ước lượng</h4>
+  <p>Giả định: 2 triệu người dùng hoạt động mỗi ngày (DAU), mỗi người gửi trung bình 40 tin mỗi ngày. Nhớ rằng đây chỉ là giả định để tính; số thật phải đo.</p>
+  <ul>
+    <li><b>Tin gửi:</b> 2.000.000 x 40 = 80 triệu tin mỗi ngày. Chia cho 86.400 giây, khoảng 930 tin mỗi giây trung bình. Đỉnh (tối, hoặc sau giờ ăn trưa) gấp khoảng 5 lần, tức khoảng 4.600 tin mỗi giây.</li>
+    <li><b>Lượt giao tới người nhận:</b> mỗi tin đến trung bình khoảng 2 người nhận (có nhóm), nên khoảng 9.300 lượt đẩy mỗi giây ở đỉnh.</li>
+    <li><b>Kết nối đồng thời:</b> giả sử 20% DAU đang online cùng lúc, khoảng 400.000 kết nối. Một gateway chịu khoảng 20.000 kết nối (con số giả định, phải đo trên máy thật) thì cần 20 gateway, thêm dự phòng thành 25. Heartbeat 30 giây: 400.000 / 30, khoảng 13.300 ping mỗi giây.</li>
+    <li><b>Dung lượng văn bản:</b> mỗi tin khoảng 250 byte (nội dung cộng metadata và index). 80 triệu x 250 B = 20 GB mỗi ngày, khoảng 7,3 TB mỗi năm; nhân 3 bản sao là khoảng 22 TB mỗi năm.</li>
+    <li><b>Media:</b> nếu 5% tin có ảnh hoặc video trung bình 300 KB, thì 4 triệu x 300 KB = 1,2 TB mỗi ngày, lớn hơn văn bản cả trăm lần. Media đi qua object storage (xem <a href="#t-3-4">3.4 Lưu trữ file và object storage</a>), không đi qua đường tin nhắn.</li>
+  </ul>
+  <p>Kết luận từ số: tải ghi tin nhắn vài nghìn mỗi giây là vừa phải; thử thách chính là số kết nối dài và việc định tuyến tin tới đúng gateway, không phải thông lượng ghi.</p>
+
+  <h4>Bước 3. Thiết kế tổng thể</h4>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 372" role="img" aria-label="Kiến trúc chat: app kết nối WebSocket qua load balancer tới các gateway, gateway chuyển cho chat service, chat service dùng Redis, kho tin nhắn, Kafka và push worker">
+      <g class="n" transform="translate(16,40)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-mobile" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">App A</text>
+      </g>
+      <g class="n" transform="translate(16,200)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-mobile" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">App B</text>
+      </g>
+      <g class="n" transform="translate(176,120)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-lb" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">LB</text>
+        <text class="sub" x="44" y="42">TLS, WebSocket</text>
+      </g>
+      <g class="n" transform="translate(346,40)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-gateway" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">WS Gateway 1</text>
+        <text class="sub" x="44" y="42">giữ kết nối</text>
+      </g>
+      <g class="n" transform="translate(346,200)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-gateway" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">WS Gateway 2</text>
+        <text class="sub" x="44" y="42">giữ kết nối</text>
+      </g>
+      <g class="n hl" transform="translate(546,120)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-service" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Chat service</text>
+        <text class="sub" x="44" y="42">seq, lưu, định tuyến</text>
+      </g>
+
+      <g class="n" transform="translate(16,300)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-cache" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Redis</text>
+        <text class="sub" x="44" y="42">session, presence</text>
+      </g>
+      <g class="n" transform="translate(206,300)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Message store</text>
+        <text class="sub" x="44" y="42">chia theo conv_id</text>
+      </g>
+      <g class="n" transform="translate(416,300)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-log" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Kafka</text>
+      </g>
+      <g class="n alt" transform="translate(576,300)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-bell" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Push worker</text>
+        <text class="sub" x="44" y="42">FCM, APNs</text>
+      </g>
+
+      <path class="e hl" d="M136 66 L176 140" marker-end="url(#ah-hl)" marker-start="url(#ah-s)"/>
+      <path class="e hl" d="M136 226 L176 152" marker-end="url(#ah-hl)" marker-start="url(#ah-s)"/>
+      <path class="e hl" d="M306 140 L346 66" marker-end="url(#ah-hl)" marker-start="url(#ah-s)"/>
+      <path class="e hl" d="M306 152 L346 226" marker-end="url(#ah-hl)" marker-start="url(#ah-s)"/>
+      <path class="e hl" d="M496 66 L546 134" marker-end="url(#ah-hl)" marker-start="url(#ah-s)"/>
+      <path class="e hl" d="M496 226 L546 158" marker-end="url(#ah-hl)" marker-start="url(#ah-s)"/>
+
+      <path class="e" d="M626 172 V272"/>
+      <path class="e" d="M91 272 H641"/>
+      <path class="e" d="M91 272 V300" marker-end="url(#ah)"/>
+      <path class="e" d="M291 272 V300" marker-end="url(#ah)"/>
+      <path class="e" d="M481 272 V300" marker-end="url(#ah)"/>
+      <path class="e dash" d="M641 272 V300" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Gateway chỉ giữ kết nối; chat service gán thứ tự, lưu và định tuyến; Redis biết người dùng đang ở gateway nào; Kafka và push worker lo phần bất đồng bộ.</figcaption>
+  </figure>
+  <p>Các thành phần:</p>
+  <ul>
+    <li><b>WS Gateway (tầng kết nối):</b> chỉ làm việc giữ WebSocket, xác thực lúc mở kết nối, gửi nhận khung, heartbeat. Gần như không có nghiệp vụ. Có thể mở rộng và triển khai riêng. Cân bằng tải bằng least connections, xem <a href="#t-3-1">3.1 Load balancer</a>.</li>
+    <li><b>Session registry (trong Redis):</b> ánh xạ <code>user_id → {device, gateway_id}</code>, có TTL gia hạn bằng heartbeat. Khi cần đẩy tin tới người dùng U, chat service tra registry để biết gateway nào đang giữ kết nối của U.</li>
+    <li><b>Chat service:</b> nhận tin từ gateway, kiểm tra quyền (có phải thành viên hội thoại), khử trùng, gán số thứ tự, lưu, rồi đẩy tin tới người nhận online và đưa sự kiện cho push worker nếu offline.</li>
+    <li><b>Message store:</b> kho lưu tin theo hội thoại; chi tiết ở bước 4.</li>
+  </ul>
+
+  <h4>Bước 4. Đi sâu vào các điểm khó</h4>
+  <h5>4a. Thứ tự và khử trùng trong từng hội thoại</h5>
+  <p>Đồng hồ của các máy không đáng tin, nên đừng sắp xếp theo timestamp (xem <a href="#t-2-4">2.4</a>). Mỗi hội thoại có một bộ đếm tăng dần, <code>seq</code>, do chat service cấp lúc lưu. Thứ tự tin trong hội thoại chính là thứ tự seq. Chỉ cần thứ tự trong từng hội thoại, không cần thứ tự toàn cục, và đó là điều làm bài toán chia nhỏ được: mọi thứ phân vùng theo <code>conv_id</code>.</p>
+  <p>Cách cấp seq: định tuyến mọi tin của một hội thoại tới cùng một chat service instance (chọn theo hash của conv_id), hoặc cập nhật <code>last_seq = last_seq + 1</code> trong một dòng của DB (nguyên tử) và dùng giá trị trả về. Cách sau đơn giản nhưng dòng nóng của nhóm sôi động là điểm nghẽn; cách đầu cần xử lý khi instance chết (người kế nhiệm đọc lại seq lớn nhất từ DB). Lúc client gửi, nó kèm <code>client_msg_id</code> (UUID sinh ở client); chat service lưu ràng buộc duy nhất trên <code>(conv_id, sender_id, client_msg_id)</code>, nên gửi lại sau khi mất mạng không tạo tin mới mà trả lại seq cũ. Đây là idempotency key ở mức tin nhắn.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 430" role="img" aria-label="Sơ đồ tuần tự gửi tin: gán seq, lưu, ack cho người gửi, đẩy cho người nhận, biên nhận đã nhận và đã xem quay về người gửi">
+      <path class="e dash" d="M90 72 V418"/>
+      <path class="e dash" d="M290 72 V418"/>
+      <path class="e dash" d="M470 72 V418"/>
+      <path class="e dash" d="M645 72 V418"/>
+
+      <g class="n" transform="translate(25,20)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-user" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Người gửi</text>
+      </g>
+      <g class="n hl" transform="translate(210,20)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-service" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Chat service</text>
+      </g>
+      <g class="n" transform="translate(385,20)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Message store</text>
+      </g>
+      <g class="n" transform="translate(575,20)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-user" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Người nhận</text>
+      </g>
+
+      <path class="e hl" d="M90 118 H290" marker-end="url(#ah-hl)"/>
+      <text class="el" x="100" y="110">1. gửi + client_msg_id</text>
+      <path class="e" d="M290 158 H470" marker-end="url(#ah)"/>
+      <text class="el" x="302" y="150">2. gán seq, lưu</text>
+      <path class="e dash" d="M470 198 H290" marker-end="url(#ah)"/>
+      <text class="el" x="302" y="190">3. đã lưu</text>
+      <path class="e dash" d="M290 238 H90" marker-end="url(#ah)"/>
+      <text class="el" x="100" y="230">4. ack, seq = 57</text>
+      <path class="e hl" d="M290 278 H645" marker-end="url(#ah-hl)"/>
+      <text class="el" x="490" y="270">5. đẩy tin seq 57</text>
+      <path class="e dash" d="M645 318 H290" marker-end="url(#ah)"/>
+      <text class="el" x="490" y="310">6. đã nhận đến 57</text>
+      <path class="e dash" d="M645 358 H290" marker-end="url(#ah)"/>
+      <text class="el" x="490" y="350">7. đã xem đến 57</text>
+      <path class="e dash" d="M290 398 H90" marker-end="url(#ah)"/>
+      <text class="el" x="100" y="390">8. cập nhật dấu tick</text>
+    </svg>
+    </div>
+    <figcaption>Người gửi chỉ được báo "đã gửi" (bước 4) sau khi tin đã được lưu bền; biên nhận quay về theo cùng một seq.</figcaption>
+  </figure>
+
+  <h5>4b. Lưu trữ tin nhắn</h5>
+  <p>Mẫu truy cập chính: lấy N tin mới nhất của một hội thoại, cuộn ngược về trước, và lấy các tin sau seq K khi đồng bộ lại. Mọi truy vấn đều theo <code>conv_id</code> kèm seq. Vì vậy khóa phân vùng là <code>conv_id</code>, khóa sắp xếp trong phân vùng là <code>seq</code>. Hai lựa chọn:</p>
+  <ul>
+    <li><b>Kho cột rộng (kiểu Cassandra, ScyllaDB):</b> khóa chính <code>((conv_id, bucket), seq)</code>; <code>bucket</code> (ví dụ theo tháng) giới hạn kích thước một phân vùng với nhóm rất sôi động. Ghi nhanh, mở rộng ngang dễ, đổi lại truy vấn linh hoạt kém và phải tự vận hành.</li>
+    <li><b>PostgreSQL phân vùng/shard theo hash của <code>conv_id</code>:</b> quen thuộc, có giao dịch và ràng buộc duy nhất cho khử trùng; ở quy mô 7 TB mỗi năm thì cần shard hoặc phân vùng theo thời gian và công cụ quản lý shard. Hợp với đội đã giỏi Postgres, quy mô vài chục triệu đến hàng trăm triệu tin mỗi ngày với nhiều shard.</li>
+  </ul>
+<pre><code>CREATE TABLE messages (
+  conv_id       bigint      NOT NULL,
+  seq           bigint      NOT NULL,
+  sender_id     bigint      NOT NULL,
+  client_msg_id uuid        NOT NULL,
+  kind          text        NOT NULL DEFAULT 'text',  -- text, image, system
+  body          text,
+  media_key     text,                                  -- khoa object storage
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (conv_id, seq),
+  UNIQUE (conv_id, sender_id, client_msg_id)           -- khu trung
+);
+
+-- 50 tin truoc seq 1000, cuon nguoc (cursor, khong offset)
+SELECT * FROM messages
+WHERE conv_id = 42 AND seq &lt; 1000
+ORDER BY seq DESC LIMIT 50;</code></pre>
+  <p>Lưu mỗi tin một lần theo hội thoại, không sao chép cho từng người nhận. Trạng thái của từng người (đã nhận đến đâu, đã đọc đến đâu) tách thành bảng nhỏ <code>member_state(conv_id, user_id, delivered_seq, read_seq)</code>.</p>
+
+  <h5>4c. Giao nhận, biên nhận, offline và đồng bộ</h5>
+  <ul>
+    <li><b>Con trỏ thay vì từng tin:</b> thiết bị báo "tôi đã nhận đến seq 57", không phải từng tin; một lần ghi bao phủ nhiều tin. Số tin chưa đọc là <code>last_seq - read_seq</code>. Giảm hàng chục lần số lượt ghi so với biên nhận từng tin.</li>
+    <li><b>Offline:</b> nếu registry không có phiên của người nhận, chat service chỉ lưu tin rồi đưa sự kiện qua Kafka cho push worker gửi FCM/APNs (nội dung ngắn hoặc chỉ "có tin mới"). Khi mở app, client gửi <code>last_seq</code> đã có cho từng hội thoại và server trả phần còn thiếu. Push là gợi ý đánh thức, không phải kênh giao tin đáng tin cậy.</li>
+    <li><b>Mất kết nối giữa chừng:</b> client tự kết nối lại với backoff cộng jitter, gửi lại tin chưa nhận ack bằng cùng <code>client_msg_id</code>. Nhờ khử trùng nên không lặp tin (xem <a href="#t-3-6">3.6</a>).</li>
+    <li><b>Nhiều thiết bị:</b> mỗi thiết bị có con trỏ riêng; tin được đẩy tới mọi phiên đang online của người nhận cũng như các thiết bị khác của người gửi.</li>
+  </ul>
+
+  <h5>4d. Presence</h5>
+  <p>Heartbeat 30 giây cập nhật khóa <code>presence:{user}</code> trong Redis với TTL 60 giây; hết hạn là offline. Đừng phát sự kiện "A online" tới tất cả bạn bè mỗi lần: người có 500 bạn sẽ sinh 500 lượt đẩy mỗi lần mở app. Cách làm rẻ: chỉ đăng ký theo dõi presence của những người đang hiển thị trên màn hình (danh sách chat đang mở), hoặc tính "hoạt động lần cuối" khi cần. Với nhóm lớn thì bỏ hẳn presence từng người.</p>
+
+  <h5>4e. Nhóm và fan-out</h5>
+  <p>Nhóm nhỏ (tới vài chục người): chat service lấy danh sách thành viên, tra registry, gửi tới từng gateway; offline thì đưa vào hàng đợi push. Nhóm lớn thì cách này tốn: 1.800 thành viên online nghĩa là 1.800 lần tra registry và 1.800 lượt gửi từ chat service mỗi tin. Cách tốt hơn là fan-out ở tầng gateway: mỗi gateway đăng ký (subscribe) kênh của hội thoại nếu có thành viên đang kết nối ở đó; chat service publish một lần, mỗi gateway tự đẩy cho các socket cục bộ.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 330" role="img" aria-label="Fan-out nhóm lớn: chat service publish một lần vào kênh, các gateway nhận và đẩy cho thành viên cục bộ; thành viên offline đi qua push queue">
+      <g class="n hl" transform="translate(16,100)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-service" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Chat service</text>
+        <text class="sub" x="44" y="42">1 lần publish</text>
+      </g>
+      <g class="n" transform="translate(226,100)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-event" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Pub/Sub</text>
+        <text class="sub" x="44" y="42">kênh conv:42</text>
+      </g>
+      <g class="n" transform="translate(410,30)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-gateway" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Gateway 1</text>
+      </g>
+      <g class="n" transform="translate(410,100)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-gateway" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Gateway 2</text>
+      </g>
+      <g class="n" transform="translate(410,170)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-gateway" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Gateway 20</text>
+      </g>
+      <g class="n" transform="translate(590,30)"><rect width="120" height="52" rx="10"/><text x="60" y="31" text-anchor="middle">~90 người</text></g>
+      <g class="n" transform="translate(590,100)"><rect width="120" height="52" rx="10"/><text x="60" y="31" text-anchor="middle">~90 người</text></g>
+      <g class="n" transform="translate(590,170)"><rect width="120" height="52" rx="10"/><text x="60" y="31" text-anchor="middle">~90 người</text></g>
+      <g class="n alt" transform="translate(226,262)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-queue" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Push queue</text>
+        <text class="sub" x="44" y="42">người offline</text>
+      </g>
+      <g class="n alt" transform="translate(410,262)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-bell" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">FCM, APNs</text>
+        <text class="sub" x="44" y="42">theo lô</text>
+      </g>
+
+      <path class="e hl" d="M186 126 H226" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M366 126 L410 56" marker-end="url(#ah)"/>
+      <path class="e" d="M366 126 H410" marker-end="url(#ah)"/>
+      <path class="e" d="M366 126 L410 196" marker-end="url(#ah)"/>
+      <path class="e" d="M550 56 H590" marker-end="url(#ah)"/>
+      <path class="e" d="M550 126 H590" marker-end="url(#ah)"/>
+      <path class="e" d="M550 196 H590" marker-end="url(#ah)"/>
+      <path class="e dash" d="M101 152 V288 H226" marker-end="url(#ah)"/>
+      <path class="e dash" d="M366 288 H410" marker-end="url(#ah)"/>
+      <text class="el" x="428" y="250">...18 gateway khác</text>
+    </svg>
+    </div>
+    <figcaption>Nhóm 5.000 người: một lần publish, khoảng 20 gateway cùng đẩy cho khoảng 1.800 thành viên đang online; phần offline đi qua hàng đợi push.</figcaption>
+  </figure>
+  <p>Tính lại: nhóm sôi động 10 tin mỗi giây và 1.800 người online: 18.000 lượt ghi socket mỗi giây, chia cho 20 gateway còn khoảng 900 mỗi giây mỗi gateway. Với 3.200 người offline, push gửi theo lô và cần tôn trọng chế độ tắt thông báo và giới hạn tốc độ để không bị nhà cung cấp push chặn.</p>
+
+  <h5>4f. Media và mã hóa đầu cuối</h5>
+  <p>Client xin presigned URL, tải ảnh hoặc video thẳng lên object storage, sau đó gửi tin loại <code>image</code> chỉ chứa khóa object, kích thước, thumbnail nhỏ (blurhash hoặc vài KB). Người nhận tải qua CDN bằng signed URL. Quy trình chi tiết, multipart, quét virus: xem <a href="#t-3-4">3.4</a>. Mã hóa đầu cuối (E2E, ví dụ theo giao thức kiểu Signal) làm server chỉ thấy bản mã: server vẫn gán seq và định tuyến được, nhưng không tìm kiếm hay kiểm duyệt nội dung phía server được, nhóm lớn khó quản lý khóa, và đồng bộ nhiều thiết bị phức tạp hơn nhiều. Đây là quyết định sản phẩm lớn, cần cân nhắc từ đầu chứ khó thêm sau.</p>
+
+  <h4>Bước 5. Đánh đổi, điểm nghẽn và mở rộng 10 lần</h4>
+  <ul>
+    <li><b>Đánh đổi thứ tự:</b> seq theo hội thoại cho thứ tự nhất quán trong hội thoại nhưng không có thứ tự giữa hội thoại; đủ cho chat. Đổi lại dòng bộ đếm của nhóm rất sôi động là điểm nóng.</li>
+    <li><b>At-least-once cộng khử trùng:</b> chấp nhận gửi lại, chặn trùng bằng <code>client_msg_id</code> và hiển thị theo seq.</li>
+    <li><b>Điểm nghẽn:</b> số kết nối đồng thời (RAM và file descriptor của gateway), registry Redis, và các nhóm cực lớn.</li>
+    <li><b>Lên 10 lần (20 triệu DAU):</b> khoảng 46.000 tin mỗi giây ở đỉnh và 4 triệu kết nối: khoảng 200 gateway; shard registry Redis theo user_id; thêm shard cho message store (nhiều phân vùng theo hash của conv_id); tách Kafka theo vùng; đặt gateway gần người dùng theo vùng địa lý (xem <a href="#t-5-5">5.5 Backup, Disaster Recovery và multi-region</a>); tách đường nóng (tin) khỏi đường nguội (lịch sử cũ chuyển sang lưu trữ rẻ).</li>
+    <li><b>Khi gateway chết:</b> 20.000 client kết nối lại; backoff cộng jitter trải trong khoảng 30 giây còn khoảng 670 kết nối mới mỗi giây, các gateway còn lại xử lý được.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ: biến thể để bạn tự làm</h4>
+    <p class="ask">Mở rộng hệ thống: cho phép nhóm tới 5.000 thành viên, hỗ trợ ghim tin nhắn (tối đa 3 tin mỗi nhóm) và thu hồi tin nhắn (người gửi thu hồi trong vòng 2 phút, mọi người thấy "Tin nhắn đã bị thu hồi"). Hãy bổ sung thiết kế.</p>
+    <ol class="steps">
+      <li><b>Làm rõ yêu cầu:</b> thu hồi có xóa nội dung khỏi server không? Thiết bị đã tải tin về thì sao? Ai được phép ghim? Có cần lưu lịch sử ghim không? Có cần biên nhận đã xem từng người trong nhóm 5.000 không?</li>
+      <li><b>Ước lượng:</b> nhóm 5.000 người, giả sử 36% online là 1.800. Nếu tin thu hồi chiếm 1% tổng số tin thì 80 triệu x 1% = 800.000 sự kiện thu hồi mỗi ngày, khoảng 9 mỗi giây. Bộ nhớ ghim: 3 tin mỗi nhóm là không đáng kể. Biên nhận đã xem từng người trong nhóm 5.000: mỗi tin 5.000 con trỏ cần cập nhật, quá lớn nên chỉ nên đếm số.</li>
+      <li><b>Gợi ý thiết kế:</b> thu hồi là một <i>sự kiện</i> trong cùng chuỗi seq (<code>kind = 'revoke'</code>, trỏ tới seq của tin gốc): giữ thứ tự đồng bộ cho thiết bị offline, đồng thời xóa nội dung gốc (và media) ở server. Chỉ người gửi và chỉ khi còn trong 2 phút. Ghim lưu trong metadata của hội thoại (mảng seq) kèm một tin hệ thống "A đã ghim tin" để các thiết bị đồng bộ. Với nhóm lớn: dùng fan-out ở tầng gateway ở trên, tắt biên nhận từng người và presence từng người, đặt giới hạn tốc độ tin theo người gửi (xem <a href="#t-3-7">3.7 Thiết kế API và rate limiting</a>).</li>
+      <li><b>Đánh đổi để tự thảo luận:</b> thu hồi không thể xóa tin khỏi thiết bị người khác đã lưu hay chụp màn hình; với E2E thì chỉ làm được theo kiểu cố gắng hết sức. Nhóm lớn đẩy bài toán sang hướng "kênh phát sóng": ít ghi, nhiều đọc, nên có thể tách riêng thành loại hội thoại khác.</li>
+    </ol>
+    <p class="result"><b>Kết luận mong đợi:</b> thu hồi và ghim đều là sự kiện nằm trong chuỗi seq của hội thoại nên đồng bộ offline hoạt động tự nhiên; nhóm lớn đòi hỏi fan-out theo gateway và bỏ các tính năng theo từng người.</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Sắp xếp tin theo timestamp của client hoặc server khác nhau: đảo thứ tự khi đồng hồ lệch.</li>
+      <li>Báo "đã gửi" trước khi lưu bền, rồi mất tin khi server chết.</li>
+      <li>Không có khử trùng nên thử lại tạo tin trùng.</li>
+      <li>Gửi biên nhận từng tin và phát presence cho mọi bạn bè: bão ghi vô ích.</li>
+      <li>Tin rằng push notification luôn đến; nó chỉ là tín hiệu đánh thức.</li>
+      <li>Để gateway xử lý nghiệp vụ nặng, nên một lỗi làm đứt hàng chục nghìn kết nối.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Chat hỗ trợ khách hàng với vài trăm hội thoại mỗi ngày: dùng dịch vụ có sẵn hoặc một server WebSocket đơn giản với Postgres, không cần Cassandra hay 25 gateway.</li>
+      <li>Không dùng WebSocket nếu chỉ cần thông báo một chiều: SSE (<a href="#t-3-6">3.6</a>) đơn giản hơn.</li>
+      <li>Không bắt đầu bằng E2E hay đa vùng nếu chưa có yêu cầu thật: chúng làm tăng độ phức tạp nhiều lần.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Thứ tự chỉ cần trong từng hội thoại: seq theo conv_id, và mọi thứ phân vùng theo conv_id.</li>
+      <li>Client sinh client_msg_id để gửi lại an toàn; ack cho người gửi sau khi đã lưu bền.</li>
+      <li>Biên nhận là con trỏ seq cho mỗi hội thoại, không phải từng tin.</li>
+      <li>Gateway chỉ giữ kết nối; registry trong Redis cho biết người dùng ở đâu; nhóm lớn dùng fan-out ở tầng gateway.</li>
+      <li>Offline: lưu tin, push để đánh thức, đồng bộ lại theo last_seq; media đi qua object storage.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao dùng số thứ tự (seq) theo hội thoại thay vì timestamp để sắp xếp tin?</p><details class="ans"><summary>Xem đáp án</summary><p>Đồng hồ giữa các máy lệch nhau nên timestamp có thể đảo thứ tự. Seq do một nơi cấp theo từng hội thoại, tăng đơn điệu, nên thứ tự rõ ràng và cũng dùng được làm con trỏ đồng bộ, cursor phân trang và biên nhận.</p></details></li>
+      <li><p>Người gửi bị mất mạng sau khi gửi và không nhận được ack. Làm sao không tạo tin trùng?</p><details class="ans"><summary>Xem đáp án</summary><p>Client gửi lại tin với cùng client_msg_id; server có ràng buộc duy nhất (conv_id, sender_id, client_msg_id) nên nhận ra tin đã có và trả lại seq cũ thay vì tạo tin mới.</p></details></li>
+      <li><p>Phỏng vấn: Thiết kế fan-out cho nhóm 5.000 thành viên mà không để chat service gửi 5.000 lần.</p><details class="ans"><summary>Xem đáp án</summary><p>Chat service lưu tin một lần rồi publish một lần vào kênh của hội thoại; các gateway có thành viên online đăng ký kênh đó và tự đẩy cho socket cục bộ. Thành viên offline đi qua hàng đợi push theo lô. Bỏ biên nhận và presence từng người cho nhóm lớn.</p></details></li>
+      <li><p>Tính nhanh: 3 triệu DAU, mỗi người gửi 30 tin mỗi ngày, đỉnh gấp 5 lần. Tin mỗi giây ở đỉnh?</p><details class="ans"><summary>Xem đáp án</summary><p>3.000.000 x 30 = 90 triệu tin mỗi ngày; 90.000.000 / 86.400 khoảng 1.040 tin mỗi giây trung bình; đỉnh khoảng 5.200 tin mỗi giây.</p></details></li>
+    </ol>
+  </details>
+</section>

@@ -1,0 +1,160 @@
+<section class="topic" id="t-4-1">
+  <header class="t-head">
+    <p class="t-num">4.1</p>
+    <h3>Monolith, Modular Monolith, Microservices</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: phân biệt ba kiểu kiến trúc, đánh giá có nên tách microservices hay không bằng tiêu chí cụ thể, và nhận ra anti-pattern distributed monolith.</p>
+    <p class="t-meta"><span class="pill">50 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">"Chuyển sang microservices" là quyết định đắt nhất mà một đội kỹ thuật có thể tự gây cho mình nếu làm quá sớm. Mục này giúp bạn quyết định bằng lý do tổ chức và vận hành, không bằng xu hướng.</p>
+
+  <h4>Ba kiểu kiến trúc</h4>
+  <dl class="terms">
+    <dt>Monolith (khối đơn)</dt><dd>Toàn bộ ứng dụng là một đơn vị build, deploy và chạy. Các phần gọi nhau bằng lời gọi hàm trong cùng tiến trình, thường dùng chung một database. Đơn giản, nhanh để làm, nhưng nếu không có kỷ luật thì các phần dính chặt vào nhau (big ball of mud).</dd>
+    <dt>Modular monolith (khối đơn có module)</dt><dd>Vẫn là một đơn vị deploy, nhưng bên trong chia thành các module có ranh giới rõ theo nghiệp vụ. Module chỉ gọi nhau qua interface công khai hoặc sự kiện trong tiến trình; mỗi module sở hữu bảng dữ liệu của mình, không join chéo.</dd>
+    <dt>Microservices</dt><dd>Hệ thống gồm nhiều service nhỏ, mỗi service có codebase, vòng đời deploy và (thường) database riêng, giao tiếp qua mạng (HTTP, gRPC, message). Cho phép các đội làm việc và mở rộng độc lập, đổi lại là mọi độ phức tạp của hệ phân tán.</dd>
+  </dl>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 308" role="img" aria-label="So sánh ba kiểu: monolith gọi hàm trực tiếp và dùng chung một DB, modular monolith có ranh giới module, microservices mỗi service một DB và gọi nhau qua mạng">
+      <rect class="zone" x="8" y="8" width="224" height="292" rx="14"/>
+      <text class="zl" x="22" y="28">Monolith</text>
+      <rect class="zone" x="248" y="8" width="224" height="292" rx="14"/>
+      <text class="zl" x="262" y="28">Modular monolith</text>
+      <rect class="zone" x="488" y="8" width="224" height="292" rx="14"/>
+      <text class="zl" x="502" y="28">Microservices</text>
+
+      <g class="n" transform="translate(28,48)"><rect width="184" height="44" rx="10"/><text x="92" y="27" text-anchor="middle">Đơn hàng</text></g>
+      <g class="n" transform="translate(28,112)"><rect width="184" height="44" rx="10"/><text x="92" y="27" text-anchor="middle">Kho</text></g>
+      <g class="n" transform="translate(28,176)"><rect width="184" height="44" rx="10"/><text x="92" y="27" text-anchor="middle">Thanh toán</text></g>
+      <g class="n alt" transform="translate(28,240)">
+        <rect width="184" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">1 database</text>
+        <text class="sub" x="44" y="42">bảng dùng chung</text>
+      </g>
+      <path class="e" d="M120 92 V112" marker-end="url(#ah)" marker-start="url(#ah-s)"/>
+      <path class="e" d="M120 156 V176" marker-end="url(#ah)" marker-start="url(#ah-s)"/>
+      <path class="e" d="M120 220 V240" marker-end="url(#ah)"/>
+
+      <g class="n" transform="translate(268,48)"><rect width="184" height="44" rx="10"/><text x="92" y="19" text-anchor="middle">Đơn hàng</text><text class="sub" x="92" y="35" text-anchor="middle">chỉ qua interface</text></g>
+      <g class="n" transform="translate(268,112)"><rect width="184" height="44" rx="10"/><text x="92" y="19" text-anchor="middle">Kho</text><text class="sub" x="92" y="35" text-anchor="middle">chỉ qua interface</text></g>
+      <g class="n" transform="translate(268,176)"><rect width="184" height="44" rx="10"/><text x="92" y="19" text-anchor="middle">Thanh toán</text><text class="sub" x="92" y="35" text-anchor="middle">chỉ qua interface</text></g>
+      <g class="n alt" transform="translate(268,240)">
+        <rect width="184" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">1 database</text>
+        <text class="sub" x="44" y="42">mỗi module một schema</text>
+      </g>
+      <path class="e dash" d="M360 92 V112" marker-end="url(#ah)"/>
+      <path class="e dash" d="M360 156 V176" marker-end="url(#ah)"/>
+      <path class="e" d="M360 220 V240" marker-end="url(#ah)"/>
+
+      <g class="n" transform="translate(500,48)"><rect width="100" height="44" rx="10"/><text x="50" y="27" text-anchor="middle">Order</text></g>
+      <g class="n" transform="translate(624,48)"><rect width="76" height="44" rx="10"/><text x="38" y="27" text-anchor="middle">DB</text></g>
+      <g class="n" transform="translate(500,112)"><rect width="100" height="44" rx="10"/><text x="50" y="27" text-anchor="middle">Kho</text></g>
+      <g class="n" transform="translate(624,112)"><rect width="76" height="44" rx="10"/><text x="38" y="27" text-anchor="middle">DB</text></g>
+      <g class="n" transform="translate(500,176)"><rect width="100" height="44" rx="10"/><text x="50" y="27" text-anchor="middle">Payment</text></g>
+      <g class="n" transform="translate(624,176)"><rect width="76" height="44" rx="10"/><text x="38" y="27" text-anchor="middle">DB</text></g>
+      <path class="e" d="M600 70 H624" marker-end="url(#ah)"/>
+      <path class="e" d="M600 134 H624" marker-end="url(#ah)"/>
+      <path class="e" d="M600 198 H624" marker-end="url(#ah)"/>
+      <path class="e dash" d="M550 92 V112" marker-end="url(#ah)"/>
+      <path class="e dash" d="M550 156 V176" marker-end="url(#ah)"/>
+      <text class="el" x="502" y="250">Gọi nhau qua mạng:</text>
+      <text class="el" x="502" y="268">có độ trễ, có thể lỗi</text>
+      <text class="el" x="502" y="286">Mỗi service một DB</text>
+    </svg>
+    </div>
+    <figcaption>Ba kiểu cùng một nghiệp vụ; khác nhau ở ranh giới (hàm, module, mạng) và ở việc dữ liệu có dùng chung hay không.</figcaption>
+  </figure>
+
+  <h4>Tiêu chí quyết định</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Tiêu chí</th><th>Nghiêng về monolith</th><th>Nghiêng về microservices</th></tr></thead>
+    <tbody>
+      <tr><td>Số lượng đội</td><td>1 đến 2 đội, dưới khoảng 20 developer cùng giao tiếp dễ</td><td>Nhiều đội, giẫm chân nhau khi cùng sửa một codebase (xem định luật Conway ở <a href="#t-7-4">7.4 Kỹ năng của architect</a>)</td></tr>
+      <tr><td>Mở rộng độc lập</td><td>Cả hệ thống tăng tải đều nhau</td><td>Một phần (tìm kiếm, ảnh) cần tài nguyên gấp nhiều lần phần còn lại</td></tr>
+      <tr><td>Nhịp deploy</td><td>Deploy vài lần mỗi tuần, chấp nhận chung nhịp</td><td>Mỗi đội cần deploy độc lập nhiều lần mỗi ngày</td></tr>
+      <tr><td>Độ rõ của miền nghiệp vụ</td><td>Miền còn thay đổi, ranh giới chưa chắc</td><td>Ranh giới ổn định, hiểu rõ (xem <a href="#t-4-4">4.4 Domain-Driven Design</a>)</td></tr>
+      <tr><td>Độ trưởng thành vận hành</td><td>Chưa có CI/CD tự động, giám sát, on-call</td><td>Có CI/CD, observability, tự động hóa hạ tầng (<a href="#t-5-3">5.3 Observability</a>)</td></tr>
+    </tbody>
+  </table></div>
+  <p>Nếu phần lớn dòng ở cột trái, hãy ở lại monolith (có module). Cột phải chỉ có ý nghĩa khi bạn thật sự cảm thấy các nỗi đau đó, không phải khi bạn đoán trước chúng.</p>
+
+  <h4>Cái giá của microservices</h4>
+  <ul>
+    <li><b>Mạng không đáng tin:</b> lời gọi hàm (vài nano giây) thành lời gọi mạng (vài mili giây, có thể timeout, trùng, mất). Cần timeout, retry, circuit breaker (<a href="#t-5-2">5.2 Mẫu chịu lỗi</a>). Độ sẵn sàng nhân lên: 5 service gọi tuần tự, mỗi cái 99,9%, cho 0,999 mũ 5 là khoảng 99,5%, tức từ khoảng 43 phút downtime mỗi tháng lên khoảng 3,6 giờ.</li>
+    <li><b>Dữ liệu phân tán:</b> mất giao dịch ACID xuyên service, phải dùng Saga, outbox, nhất quán cuối cùng (<a href="#t-2-5">2.5 Giao dịch phân tán</a>). Không còn join; báo cáo xuyên service khó hơn.</li>
+    <li><b>Vận hành:</b> mỗi service cần pipeline, dashboard, cảnh báo, quản lý secret, phiên bản, on-call. Debug một request đi qua 6 service cần distributed tracing.</li>
+    <li><b>Kiểm thử và phát triển cục bộ:</b> khó dựng cả hệ thống trên máy, test tích hợp chậm, hợp đồng giữa các service phải được quản lý.</li>
+    <li><b>Số đường tích hợp:</b> n service có tối đa n(n-1)/2 cặp có thể phụ thuộc nhau: 6 service là 15, 20 service là 190.</li>
+  </ul>
+
+  <h4>Distributed monolith: anti-pattern phổ biến nhất</h4>
+  <p>Là hệ thống chia thành nhiều service nhưng vẫn dính chặt: deploy phải theo cùng một thứ tự và cùng lúc, các service dùng chung database (sửa một cột làm gãy ba service), một request đi qua chuỗi gọi đồng bộ dài, sửa một tính năng phải sửa nhiều repo. Bạn nhận đủ chi phí của hệ phân tán mà không được lợi ích nào về độc lập. Dấu hiệu nhận biết: "chúng tôi không thể deploy service A mà không deploy B". Nguyên nhân thường là cắt ranh giới theo tầng kỹ thuật (service API, service DAO) thay vì theo nghiệp vụ.</p>
+
+  <h4>Database per service</h4>
+  <p>Mỗi service là chủ sở hữu duy nhất của dữ liệu mình; service khác chỉ truy cập qua API hoặc sự kiện, không đọc thẳng bảng. Đây là điều kiện để deploy và thay đổi schema độc lập. Nó không có nghĩa phải là hai server database riêng: ban đầu có thể là cùng một cụm nhưng mỗi service một schema và một tài khoản chỉ có quyền trên schema đó. Dữ liệu cần ở nhiều nơi thì sao chép qua sự kiện (<a href="#t-4-2">4.2 Event-driven, CQRS và Event Sourcing</a>).</p>
+
+  <h4>Con đường di chuyển</h4>
+  <ol class="steps">
+    <li><b>Monolith có kỷ luật:</b> tổ chức code theo miền nghiệp vụ, không theo tầng kỹ thuật.</li>
+    <li><b>Modular monolith:</b> ép ranh giới bằng kiểm tra tự động (ví dụ ArchUnit, dependency-cruiser) và tách schema theo module, cấm join chéo.</li>
+    <li><b>Tách service khi có lý do:</b> chọn module có nhu cầu scale hoặc nhịp deploy khác biệt hoặc cần đội riêng, rồi tách dần theo Strangler Fig, xem <a href="#t-7-3">7.3 Cải tạo hệ thống cũ: Strangler Fig và Anti-corruption Layer</a>.</li>
+  </ol>
+  <p>Ranh giới tốt chính là ranh giới của bounded context trong <a href="#t-4-4">4.4 Domain-Driven Design</a>; modular monolith là nơi luyện ra những ranh giới đó với chi phí thấp.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Một startup thương mại điện tử có 8 developer, một monolith Laravel hoặc Spring chạy ổn trên 3 server sau load balancer. CTO mới muốn "chuyển sang microservices vì sau này lớn". Bạn tư vấn thế nào?</p>
+    <ol class="steps">
+      <li><b>Làm rõ yêu cầu:</b> nỗi đau hiện tại là gì? Deploy chậm, build lâu, hai nhóm giẫm chân nhau, một phần cần scale riêng, hay chỉ là kỳ vọng? Hỏi để lấy số: thời gian build, tần suất deploy, số lần xung đột merge, tỷ lệ lỗi do thay đổi chéo.</li>
+      <li><b>Ước lượng:</b> 8 developer có 8 x 7 / 2 = 28 kênh giao tiếp, một đội vẫn nói chuyện được. Nếu tách 6 service, mỗi service cần pipeline, giám sát, trực sự cố: 6 bộ vận hành cho 8 người, tức gần một người cho mỗi service chỉ để duy trì. Chuỗi gọi 4 service đồng bộ làm độ sẵn sàng giảm theo phép nhân như trên. Sức mạnh tính toán không phải vấn đề: vài chục nghìn đơn mỗi ngày là việc của một monolith được tối ưu.</li>
+      <li><b>Thiết kế:</b> giữ một monolith nhưng chuyển thành modular monolith: các module Catalog, Order, Inventory, Payment, mỗi module có bảng riêng và interface công khai, tách schema, kiểm tra phụ thuộc trong CI. Chỉ chuẩn bị ranh giới. Nếu một phần cụ thể (ví dụ tìm kiếm, xử lý ảnh) cần scale riêng thì tách riêng phần đó, khôn ngoan hơn tách tất cả.</li>
+      <li><b>Đánh đổi:</b> giữ monolith nghĩa là một đơn vị deploy (một lỗi có thể kéo cả hệ thống) và phải duy trì kỷ luật module bằng công cụ; đổi lại tốc độ phát triển cao, ít thứ phải vận hành, và đường lui rẻ.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> chưa chuyển sang microservices. Làm modular monolith, đặt ngưỡng cụ thể (số đội, nhu cầu scale riêng, nhịp deploy) để quay lại đánh giá, và tách service đầu tiên khi một ngưỡng bị vượt.</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Tách service khi chưa hiểu miền nghiệp vụ: ranh giới sai khiến mọi thay đổi chạm nhiều service.</li>
+      <li>Nhiều service dùng chung một database và gọi nhau bằng chuỗi đồng bộ dài (distributed monolith).</li>
+      <li>Nano-service: quá nhỏ, chi phí vận hành vượt giá trị.</li>
+      <li>Quên đầu tư observability, CI/CD trước khi tách.</li>
+      <li>Monolith không có ranh giới module: cho dù ở lại monolith cũng thành bãi rác.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Microservices: đội nhỏ (dưới khoảng 10 người), sản phẩm đang tìm hướng đi, chưa có vận hành tự động.</li>
+      <li>Monolith thuần không module: khi đội và codebase đã đủ lớn để giẫm chân nhau.</li>
+      <li>Đừng tách chỉ để "dùng công nghệ mới": mỗi ngôn ngữ thêm vào là thêm một thứ phải hỗ trợ.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Microservices giải quyết vấn đề tổ chức và mở rộng độc lập, không phải vấn đề code bẩn.</li>
+      <li>Modular monolith là điểm bắt đầu mặc định: ranh giới rõ, vận hành đơn giản, đường lui rẻ.</li>
+      <li>Mạng và dữ liệu phân tán là cái giá chính; độ sẵn sàng nhân lên theo chuỗi gọi.</li>
+      <li>Distributed monolith: chi phí của cả hai thế giới, lợi ích của không bên nào.</li>
+      <li>Tách theo bounded context, từng bước, khi một nỗi đau đo được xuất hiện.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Distributed monolith là gì và làm sao nhận ra?</p><details class="ans"><summary>Xem đáp án</summary><p>Nhiều service nhưng dính chặt: deploy cùng nhau, dùng chung database, gọi nhau đồng bộ thành chuỗi. Dấu hiệu: không thể deploy một service mà không deploy service khác.</p></details></li>
+      <li><p>Chuỗi 4 service gọi đồng bộ, mỗi cái 99,95%. Độ sẵn sàng tổng gần đúng?</p><details class="ans"><summary>Xem đáp án</summary><p>0,9995 mũ 4 là khoảng 0,998, tức 99,8%. Độ sẵn sàng nhân lên nên thấp hơn từng thành phần.</p></details></li>
+      <li><p>Phỏng vấn: Đội 8 người muốn chuyển microservices. Bạn hỏi gì và khuyên gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Hỏi nỗi đau cụ thể và số đo (deploy, build, xung đột, scale riêng). Với 8 người thường khuyên modular monolith với ranh giới rõ, tách schema theo module, và chỉ tách service khi có một phần cần scale hoặc đội riêng. Nêu chi phí vận hành, giao dịch phân tán và observability của microservices.</p></details></li>
+      <li><p>Database per service có bắt buộc phải là các server DB riêng biệt không?</p><details class="ans"><summary>Xem đáp án</summary><p>Không. Điều quan trọng là quyền sở hữu: chỉ service đó truy cập dữ liệu của nó, qua API hoặc sự kiện. Có thể cùng một cụm DB nhưng mỗi service một schema và tài khoản riêng; tách vật lý khi cần.</p></details></li>
+    </ol>
+  </details>
+</section>

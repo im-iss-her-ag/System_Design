@@ -1,0 +1,160 @@
+<section class="topic" id="t-4-2">
+  <header class="t-head">
+    <p class="t-num">4.2</p>
+    <h3>Event-driven, CQRS và Event Sourcing</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: phân biệt command và event, chọn giữa choreography và orchestration, hiểu CQRS và Event Sourcing hoạt động ra sao, và biết khi nào không nên dùng chúng.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill adv">Nâng cao</span></p>
+  </header>
+
+  <p class="why">Ba khái niệm này hay bị gộp thành một "gói kiến trúc hiện đại", trong khi thực ra độc lập nhau và có chi phí khác nhau. Dùng đúng chỗ (sổ cái, lịch sử, đọc nặng) rất mạnh; dùng lan tràn thì hệ thống khó hiểu và khó sửa.</p>
+
+  <h4>Command và event</h4>
+  <dl class="terms">
+    <dt>Command (lệnh)</dt><dd>Yêu cầu làm một việc, viết ở thể mệnh lệnh: <code>PlaceOrder</code>, <code>TransferMoney</code>. Có một người nhận rõ ràng, có thể bị từ chối.</dd>
+    <dt>Event (sự kiện)</dt><dd>Ghi nhận một điều đã xảy ra, viết ở thì quá khứ: <code>OrderPlaced</code>, <code>MoneyTransferred</code>. Bất biến, không thể từ chối, và người phát không cần biết ai nghe.</dd>
+  </dl>
+  <p>Kiến trúc hướng sự kiện (event-driven) đảo chiều phụ thuộc: thay vì order-service gọi email-service, loyalty-service, nó chỉ phát <code>OrderPlaced</code> và ai quan tâm thì tự đăng ký. Thêm consumer mới không phải sửa nơi phát. Hạ tầng thường là message broker (<a href="#t-3-3">3.3 Message queue và event streaming</a>). Hai kiểu nội dung sự kiện:</p>
+  <ul>
+    <li><b>Event notification (thông báo mỏng):</b> chỉ báo "đơn 123 đã tạo", kèm ID. Consumer muốn chi tiết thì gọi lại API. Sự kiện nhỏ, ít coupling về dữ liệu, nhưng tạo ra tải gọi ngược và phụ thuộc vào nguồn còn sống.</li>
+    <li><b>Event-carried state transfer (sự kiện mang theo trạng thái):</b> sự kiện chứa đủ dữ liệu cần thiết (khách hàng, các dòng hàng, tổng tiền). Consumer giữ bản sao cục bộ, không cần gọi lại, chịu được khi nguồn chết. Đổi lại sự kiện to hơn, dữ liệu bị nhân bản và có thể cũ, và hình dạng sự kiện trở thành hợp đồng khó đổi.</li>
+  </ul>
+
+  <h4>Choreography và orchestration</h4>
+  <p><b>Choreography (biên đạo):</b> không có người điều phối; mỗi service phản ứng với sự kiện và phát sự kiện tiếp theo. Lỏng lẻo, dễ thêm bước, nhưng luồng tổng thể nằm rải rác nên khó theo dõi và dễ sinh vòng lặp. <b>Orchestration (nhạc trưởng):</b> một thành phần trung tâm (orchestrator) ra lệnh từng bước và biết trạng thái cả quy trình. Dễ nhìn, dễ xử lý lỗi và bù trừ, đổi lại orchestrator là nơi tập trung logic và là một điểm phụ thuộc. Quy trình ngắn, ít service thì choreography; quy trình dài, nhiều nhánh lỗi thì orchestration. Chi tiết với Saga ở <a href="#t-2-5">2.5 Giao dịch phân tán: 2PC, Saga, Outbox, CDC</a>.</p>
+
+  <h4>CQRS: tách mô hình ghi và mô hình đọc</h4>
+  <p>CQRS (Command Query Responsibility Segregation) nghĩa là dùng hai mô hình riêng cho thay đổi dữ liệu (command) và truy vấn dữ liệu (query). Mô hình ghi được thiết kế để bảo vệ quy tắc nghiệp vụ và tính nhất quán; mô hình đọc được thiết kế sẵn theo màn hình, phi chuẩn hóa, đọc một lần là đủ. Hai phía có thể dùng chung một database (hai bộ bảng) ở mức đơn giản, hoặc tách hẳn hai kho khác loại. Khi tách, read model được cập nhật bất đồng bộ từ các sự kiện của phía ghi, nên nhất quán cuối cùng: có một khoảng trễ (thường từ vài chục mili giây đến vài giây) giữa lúc ghi và lúc đọc thấy. Nền tảng về nhất quán ở <a href="#t-2-2">2.2 CAP, PACELC và các mô hình nhất quán</a>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 280" role="img" aria-label="CQRS: command đi qua Command API vào event store, projector biến sự kiện thành read model, query đọc trực tiếp read model">
+      <rect class="zone" x="160" y="6" width="546" height="98" rx="14"/>
+      <text class="zl" x="174" y="24">Phía ghi (command)</text>
+      <rect class="zone" x="160" y="172" width="546" height="98" rx="14"/>
+      <text class="zl" x="174" y="190">Phía đọc (query)</text>
+
+      <g class="n" transform="translate(16,116)">
+        <rect width="110" height="52" rx="10"/>
+        <use href="#i-client" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Client</text>
+      </g>
+      <g class="n" transform="translate(176,38)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Command</text>
+        <text class="sub" x="44" y="42">kiểm tra quy tắc</text>
+      </g>
+      <g class="n hl" transform="translate(356,38)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-log" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Event store</text>
+        <text class="sub" x="44" y="42">chỉ ghi thêm</text>
+      </g>
+      <g class="n" transform="translate(546,38)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Projector</text>
+      </g>
+      <g class="n" transform="translate(176,198)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Query</text>
+        <text class="sub" x="44" y="42">chỉ đọc</text>
+      </g>
+      <g class="n hl" transform="translate(546,198)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Read model</text>
+        <text class="sub" x="44" y="42">theo màn hình</text>
+      </g>
+
+      <path class="e" d="M126 136 L176 70" marker-end="url(#ah)"/>
+      <path class="e" d="M126 148 L176 218" marker-end="url(#ah)"/>
+      <path class="e hl" d="M316 64 H356" marker-end="url(#ah-hl)"/>
+      <path class="e dash" d="M506 64 H546" marker-end="url(#ah)"/>
+      <path class="e dash" d="M621 90 V198" marker-end="url(#ah)"/>
+      <path class="e" d="M316 224 H546" marker-end="url(#ah)"/>
+      <text class="el" x="636" y="148">cập nhật</text>
+      <text class="el" x="400" y="216">đọc</text>
+    </svg>
+    </div>
+    <figcaption>CQRS: ghi và đọc đi hai con đường; read model được dựng bất đồng bộ từ sự kiện nên đọc nhanh nhưng có độ trễ.</figcaption>
+  </figure>
+
+  <h4>Event Sourcing: sự kiện là nguồn sự thật</h4>
+  <p>Cách lưu thông thường chỉ giữ trạng thái hiện tại (số dư = 850.000). Event Sourcing đảo lại: lưu <i>chuỗi sự kiện</i> đã xảy ra (nạp 1.000.000, chuyển đi 150.000), và trạng thái hiện tại là kết quả gấp (fold) chuỗi đó. Kho sự kiện chỉ ghi thêm (append-only), không sửa không xóa; sai thì ghi một sự kiện sửa sai tiếp theo, giống sổ kế toán.</p>
+  <ul>
+    <li><b>Dựng lại trạng thái:</b> đọc các sự kiện của một luồng (stream, ví dụ một ví) theo thứ tự rồi áp dụng. Lợi ích: lịch sử đầy đủ miễn phí, audit, "du hành thời gian" (trạng thái tại thời điểm bất kỳ), và dựng read model mới từ lịch sử khi có yêu cầu mới.</li>
+    <li><b>Snapshot:</b> luồng quá dài thì cứ mỗi N sự kiện (ví dụ 100) lưu một ảnh chụp trạng thái; khi dựng chỉ cần snapshot gần nhất cộng các sự kiện sau nó.</li>
+    <li><b>Kiểm soát đồng thời lạc quan:</b> mỗi sự kiện trong luồng có số version tăng dần. Khi ghi, kèm "tôi kỳ vọng version hiện tại là N"; nếu có ai ghi trước, ràng buộc duy nhất báo lỗi và bạn thử lại.</li>
+    <li><b>Tiến hóa schema sự kiện:</b> sự kiện đã lưu không đổi được, nên khi thêm trường hay đổi cấu trúc phải có version (<code>type: MoneyDebited, v2</code>) và "upcaster" chuyển sự kiện cũ sang dạng mới khi đọc. Thiết kế sự kiện cẩn thận từ đầu.</li>
+  </ul>
+<pre><code>CREATE TABLE wallet_events (
+  wallet_id   bigint      NOT NULL,
+  version     int         NOT NULL,
+  type        text        NOT NULL,        -- Credited, Debited...
+  payload     jsonb       NOT NULL,        -- amount, tx_id, ...
+  occurred_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (wallet_id, version)         -- chong ghi chong
+);
+
+// gap su kien -> so du (TypeScript)
+type Ev = { type: "Credited" | "Debited"; amount: number };
+const balance = (events: Ev[]) =&gt;
+  events.reduce((b, e) =&gt;
+    e.type === "Credited" ? b + e.amount : b - e.amount, 0);</code></pre>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Một ví điện tử cần giữ đầy đủ lịch sử giao dịch (phục vụ đối soát và audit), đồng thời màn hình số dư phải mở nhanh. Giả sử có 3 triệu ví, trung bình 2 giao dịch mỗi ví mỗi ngày, đỉnh gấp 10 lần mức trung bình.</p>
+    <ol class="steps">
+      <li><b>Làm rõ yêu cầu:</b> không được mất hay sửa giao dịch; số dư khi trừ tiền phải chính xác tuyệt đối; màn hình số dư và lịch sử đọc nhanh; truy vết được mọi thay đổi.</li>
+      <li><b>Ước lượng:</b> 3.000.000 x 2 = 6 triệu sự kiện mỗi ngày, khoảng 70 sự kiện mỗi giây trung bình và khoảng 700 mỗi giây ở đỉnh. Mỗi sự kiện khoảng 300 byte thì 6 triệu x 300 B là khoảng 1,8 GB mỗi ngày, hơn 650 GB mỗi năm: vừa với một cụm Postgres có phân vùng theo tháng. Một ví có 2.000 sự kiện thì gấp mất vài mili giây đến vài chục mili giây; với snapshot mỗi 100 sự kiện chỉ đọc tối đa 100 sự kiện.</li>
+      <li><b>Thiết kế:</b> mỗi ví là một luồng sự kiện trong <code>wallet_events</code> (Credited, Debited, Reversed). Lệnh trừ tiền đọc trạng thái từ snapshot cộng sự kiện mới (phía ghi, nhất quán mạnh), kiểm tra đủ số dư, rồi chèn sự kiện với version kỳ vọng; trùng version thì thử lại. Mỗi giao dịch mang <code>tx_id</code> duy nhất để idempotent (<a href="#t-2-4">2.4 Thời gian, thứ tự và idempotency</a>). Một projector đọc sự kiện cập nhật bảng <code>wallet_balance</code> (một dòng mỗi ví) và bảng lịch sử đã phi chuẩn hóa cho màn hình; màn hình chỉ đọc hai bảng này.</li>
+      <li><b>Đánh đổi:</b> màn hình số dư có thể trễ vài trăm mili giây đến vài giây so với sự kiện mới nhất (hiển thị kèm thời điểm cập nhật, hoặc đọc phía ghi cho ví vừa giao dịch); đội phải hiểu event sourcing và quản lý version của sự kiện; sửa sai bằng sự kiện bù thay vì UPDATE.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> với sổ cái ví, event sourcing cộng CQRS phù hợp: sự kiện là lịch sử bất biến, read model cho số dư nhanh. Quyết định trừ tiền luôn dựa trên phía ghi, không dựa trên read model.</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Dùng read model (có thể trễ) để ra quyết định ghi, ví dụ kiểm tra đủ số dư: gây trừ quá số dư.</li>
+      <li>Sự kiện thiết kế như "bản chụp bảng" (<code>OrderUpdated</code> với mọi trường) thay vì ý nghĩa nghiệp vụ (<code>OrderCancelled</code>).</li>
+      <li>Quên thiết kế version sự kiện: vài tháng sau không đọc nổi sự kiện cũ.</li>
+      <li>Dữ liệu cá nhân trong sự kiện bất biến vướng quyền xóa dữ liệu; cần chiến lược như mã hóa theo từng người dùng rồi hủy khóa (crypto-shredding), xem <a href="#t-6-4">6.4 Dữ liệu cá nhân, tuân thủ và audit</a>.</li>
+      <li>Choreography quá dài: không ai còn hiểu toàn bộ luồng, khó truy vết lỗi.</li>
+      <li>Giả định thứ tự toàn cục giữa các luồng; chỉ có thứ tự trong một luồng.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>CRUD thông thường (quản lý danh mục, hồ sơ người dùng): bảng quan hệ cộng audit log là đủ.</li>
+      <li>Đội nhỏ chưa quen: event sourcing có đường học dốc, truy vấn ad-hoc khó, sửa dữ liệu khó.</li>
+      <li>Khi cần nhất quán mạnh trên mọi lần đọc và không chịu được độ trễ của read model: đừng tách CQRS.</li>
+      <li>Chỉ dùng CQRS khi mô hình đọc và ghi thật sự khác nhau về hình dạng hoặc tải; nếu không, đó là phức tạp thừa.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Command là yêu cầu có thể bị từ chối; event là sự thật đã xảy ra, thì quá khứ, bất biến.</li>
+      <li>Event notification mỏng, coupling thấp; event-carried state transfer giảm gọi ngược nhưng nhân bản dữ liệu.</li>
+      <li>CQRS tách mô hình đọc và ghi, đổi lấy nhất quán cuối cùng; không bắt buộc phải đi cùng event sourcing.</li>
+      <li>Event sourcing lưu chuỗi sự kiện, dựng trạng thái bằng gấp, dùng snapshot và version sự kiện.</li>
+      <li>Chỉ dùng khi lịch sử, audit hoặc tải đọc thật sự đòi hỏi.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao <code>OrderCancelled</code> là tên sự kiện tốt hơn <code>OrderUpdated</code>?</p><details class="ans"><summary>Xem đáp án</summary><p>Nó mang ý nghĩa nghiệp vụ, thì quá khứ và cụ thể; consumer biết phải làm gì. <code>OrderUpdated</code> buộc consumer so sánh trường để đoán chuyện gì xảy ra.</p></details></li>
+      <li><p>Event sourcing và CQRS có phải luôn đi cùng nhau không?</p><details class="ans"><summary>Xem đáp án</summary><p>Không. CQRS dùng được với bảng quan hệ thường. Event sourcing thường dùng kèm CQRS vì truy vấn trên chuỗi sự kiện khó, cần read model; nhưng hai thứ độc lập.</p></details></li>
+      <li><p>Phỏng vấn: Thiết kế lịch sử giao dịch và số dư cho ví điện tử. Kiểm tra đủ số dư lấy dữ liệu từ đâu?</p><details class="ans"><summary>Xem đáp án</summary><p>Từ phía ghi (luồng sự kiện của ví hoặc snapshot cộng sự kiện mới), nhất quán mạnh, và ghi với version kỳ vọng để chống ghi chồng. Không dùng read model vì có độ trễ và có thể cho trừ quá số dư. Read model chỉ phục vụ hiển thị.</p></details></li>
+      <li><p>Snapshot dùng để làm gì và có làm mất tính bất biến của sự kiện không?</p><details class="ans"><summary>Xem đáp án</summary><p>Snapshot chỉ là bộ nhớ đệm để khỏi gấp lại toàn bộ chuỗi dài. Sự kiện gốc vẫn còn nguyên và là nguồn sự thật; snapshot có thể xóa và dựng lại bất kỳ lúc nào.</p></details></li>
+    </ol>
+  </details>
+</section>

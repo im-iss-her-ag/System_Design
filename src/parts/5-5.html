@@ -1,0 +1,125 @@
+<section class="topic" id="t-5-5">
+  <header class="t-head">
+    <p class="t-num">5.5</p>
+    <h3>Backup, Disaster Recovery và multi-region</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: phân biệt RPO và RTO, chọn chiến lược DR theo yêu cầu và ngân sách, và biết vì sao "có backup" chưa có nghĩa là "khôi phục được".</p>
+    <p class="t-meta"><span class="pill">50 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Replica không phải backup: lệnh DROP TABLE nhầm cũng được sao chép sang replica trong vài mili giây. Backup và DR trả lời hai câu hỏi khác nhau: "mất dữ liệu thì lấy lại từ đâu" và "cả data center biến mất thì bao lâu có hệ thống chạy lại".</p>
+
+  <h4>Các loại backup</h4>
+  <dl class="terms">
+    <dt>Full backup</dt><dd>Sao toàn bộ dữ liệu. Khôi phục đơn giản nhất, nhưng tốn thời gian và dung lượng.</dd>
+    <dt>Incremental</dt><dd>Chỉ sao phần thay đổi từ lần backup gần nhất (full hoặc incremental). Nhỏ, nhanh, nhưng khôi phục phải ghép cả chuỗi.</dd>
+    <dt>Differential</dt><dd>Sao phần thay đổi từ lần full gần nhất. Khôi phục cần full cộng một differential.</dd>
+    <dt>PITR (Point-in-Time Recovery)</dt><dd>Khôi phục về một thời điểm bất kỳ. Với PostgreSQL: một base backup cộng liên tục lưu trữ WAL (write-ahead log, nhật ký ghi trước) lên nơi an toàn; khi khôi phục, phát lại WAL đến đúng giây mong muốn, ví dụ ngay trước lệnh DELETE nhầm.</dd>
+  </dl>
+  <p>Quy tắc 3-2-1: giữ ít nhất 3 bản dữ liệu, trên 2 loại phương tiện lưu trữ khác nhau, trong đó 1 bản ở nơi khác (khác region hoặc khác nhà cung cấp). Bản mở rộng thường gặp thêm 1 bản bất biến hoặc offline và 0 lỗi khi kiểm tra khôi phục. Một backup chưa từng được khôi phục thử thì chỉ là giả thuyết: lên lịch khôi phục thử định kỳ, tự động hóa, và đo thời gian thật.</p>
+
+  <h4>RPO và RTO</h4>
+  <dl class="terms">
+    <dt>RPO (Recovery Point Objective)</dt><dd>Lượng dữ liệu tối đa chấp nhận mất, tính bằng thời gian. RPO 5 phút nghĩa là sau sự cố, được phép mất tối đa dữ liệu của 5 phút cuối.</dd>
+    <dt>RTO (Recovery Time Objective)</dt><dd>Thời gian tối đa từ lúc sự cố đến lúc dịch vụ hoạt động trở lại.</dd>
+  </dl>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 230" role="img" aria-label="Trục thời gian: RPO là khoảng từ điểm khôi phục gần nhất đến lúc sự cố, RTO là khoảng từ sự cố đến lúc dịch vụ chạy lại">
+      <line class="axis" x1="40" y1="110" x2="690" y2="110"/>
+      <text class="tick" x="690" y="128" text-anchor="end">thời gian</text>
+      <line class="axis" x1="160" y1="40" x2="160" y2="190"/>
+      <line class="axis" x1="360" y1="40" x2="360" y2="190"/>
+      <line class="axis" x1="600" y1="40" x2="600" y2="190"/>
+      <rect class="bar hl" x="160" y="62" width="200" height="16" rx="3"/>
+      <text x="260" y="52" text-anchor="middle">RPO: dữ liệu có thể mất</text>
+      <rect class="bar" x="360" y="142" width="240" height="16" rx="3"/>
+      <text x="480" y="180" text-anchor="middle">RTO: thời gian ngừng dịch vụ</text>
+      <text x="160" y="210" text-anchor="middle">Điểm khôi phục cuối</text>
+      <text x="360" y="210" text-anchor="middle">Sự cố</text>
+      <text x="600" y="210" text-anchor="middle">Dịch vụ chạy lại</text>
+    </svg>
+    </div>
+    <figcaption>RPO đo ngược về quá khứ (mất bao nhiêu dữ liệu), RTO đo về tương lai (mất bao lâu để chạy lại); hai con số đó cần chọn riêng.</figcaption>
+  </figure>
+  <p>RPO quyết định tần suất sao chép dữ liệu: backup hằng đêm cho RPO tới 24 giờ, lưu WAL liên tục cho RPO vài chục giây đến vài phút, replication đồng bộ cho RPO gần 0. RTO quyết định mức "nóng" của môi trường dự phòng: dựng lại từ đầu mất hàng giờ, standby sẵn sàng mất vài phút.</p>
+
+  <h4>Các chiến lược DR</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Chiến lược</th><th>Cách làm</th><th>RTO / RPO điển hình</th><th>Chi phí</th></tr></thead>
+    <tbody>
+      <tr><td>Backup and restore</td><td>Chỉ có backup ở nơi khác, dựng hạ tầng khi cần</td><td>Giờ đến ngày / giờ</td><td>Thấp nhất</td></tr>
+      <tr><td>Pilot light</td><td>DB luôn được sao chép sang region phụ; tầng ứng dụng chỉ có định nghĩa sẵn (IaC, image), tắt</td><td>Hàng chục phút đến giờ / phút</td><td>Thấp</td></tr>
+      <tr><td>Warm standby</td><td>Bản thu nhỏ của hệ thống chạy liên tục ở region phụ, nhận được traffic sau khi nâng cấp</td><td>Vài phút / giây đến phút</td><td>Trung bình</td></tr>
+      <tr><td>Active-active</td><td>Cả hai region phục vụ traffic thật</td><td>Gần 0 / gần 0</td><td>Cao nhất, từ 2 lần hạ tầng trở lên, và phức tạp nhất</td></tr>
+    </tbody>
+  </table></div>
+  <p>Khoảng RTO/RPO trong bảng là thứ tự độ lớn để so sánh, không phải cam kết. Con số thực của bạn phải đo bằng diễn tập.</p>
+
+  <h4>Multi-region: dữ liệu mới là phần khó</h4>
+  <ul>
+    <li><b>Replication lag:</b> sao chép xuyên region là bất đồng bộ (độ trễ mạng hàng chục đến hàng trăm mili giây mỗi chiều). Khi failover, các ghi chưa kịp sao chép sẽ mất. Đồng bộ thì chậm mỗi lần ghi. Xem <a href="#t-1-6">1.6 Replication</a> và <a href="#t-2-2">2.2 CAP, PACELC</a>.</li>
+    <li><b>Xung đột ghi:</b> active-active cho phép hai region cùng sửa một bản ghi. Cần chiến lược: mỗi bản ghi thuộc một region "chủ" (ghi một nơi), last-write-wins (dễ mất dữ liệu), hoặc kiểu dữ liệu tự hợp nhất như CRDT.</li>
+    <li><b>Data residency:</b> luật có thể yêu cầu một số dữ liệu nằm ở một quốc gia; xem <a href="#t-6-4">6.4 Dữ liệu cá nhân, tuân thủ và audit</a>.</li>
+    <li><b>Split brain và failback:</b> hai bên cùng tin mình là chủ; và quay lại region cũ sau sự cố cũng cần kế hoạch như failover.</li>
+  </ul>
+
+  <h4>Ransomware và backup bất biến</h4>
+  <p>Kẻ tấn công có quyền quản trị sẽ xóa luôn backup. Phòng thủ: bản sao bất biến (object lock kiểu WORM, write-once read-many: không sửa hay xóa trong thời gian khóa), lưu ở tài khoản/credential riêng, tách quyền xóa khỏi quyền ghi, và một bản offline hoặc ở nhà cung cấp khác. Đồng thời mã hóa backup và bảo vệ khóa mã hóa (xem <a href="#t-6-2">6.2 Kiến trúc bảo mật</a>).</p>
+
+  <h4>Runbook và diễn tập</h4>
+  <p>Runbook là tài liệu từng bước cho sự cố, đủ rõ để người trực đêm, mệt, vẫn làm đúng: ai quyết định failover, lệnh cụ thể, kiểm tra thành công thế nào. Chỉ diễn tập mới biết nó đúng: chạy game day, định kỳ failover thật sang region phụ, khôi phục backup vào môi trường thử, đo thời gian và sửa runbook.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Hệ thống bán hàng có DB PostgreSQL khoảng 500 GB, yêu cầu RPO 5 phút, RTO 1 giờ. Chọn chiến lược DR.</p>
+    <ol class="steps">
+      <li><b>Loại backup-and-restore:</b> backup hằng đêm cho RPO tới 24 giờ. Ngay cả khi có WAL, khôi phục 500 GB với tốc độ minh họa 200 MB/s tốn 500.000 MB / 200 = 2.500 giây, khoảng 42 phút, chưa kể phát lại WAL, dựng hạ tầng, kiểm tra. Rất sát hoặc vượt 1 giờ.</li>
+      <li><b>RPO 5 phút:</b> cần sao chép liên tục: streaming replication bất đồng bộ sang region phụ (độ trễ thường vài giây, theo dõi lag và cảnh báo nếu vượt 60 giây), và lưu WAL lên object storage làm lớp thứ hai.</li>
+      <li><b>RTO 1 giờ:</b> pilot light hoặc warm standby. Chọn pilot light có tăng cường: DB replica luôn chạy ở region phụ; image, IaC, cấu hình sẵn sàng; tầng app dựng khi tuyên bố sự cố.</li>
+      <li><b>Ngân sách thời gian:</b> quyết định failover 10 phút, nâng replica thành chủ 5 phút, dựng tầng app 15 phút, chuyển DNS (TTL 60 giây) và cache nóng 10 phút, kiểm tra 10 phút. Tổng 50 phút, còn đệm 10 phút.</li>
+      <li><b>Bảo vệ chéo:</b> thêm PITR cho lỗi logic (xóa nhầm, mà replica cũng sẽ xóa), và bản sao bất biến cho ransomware.</li>
+      <li><b>Chi phí:</b> khoảng thêm một node DB, lưu trữ, băng thông sao chép và nhân công diễn tập, thấp hơn nhiều so với active-active.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> pilot light + replica bất đồng bộ + PITR đáp ứng RPO 5 phút và RTO 1 giờ với chi phí vừa phải. Không cần active-active; chỉ cân nhắc nếu RTO xuống vài phút. Mốc 50 phút chỉ đúng nếu đã diễn tập và đo được.</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Coi replica là backup. Lỗi người dùng và dữ liệu hỏng bị sao chép nguyên vẹn.</li>
+      <li>Backup chưa từng khôi phục thử, hoặc khóa giải mã nằm cùng chỗ bị mất.</li>
+      <li>Backup và hệ thống chính dùng chung credential quản trị: ransomware xóa cả hai.</li>
+      <li>Đặt RPO/RTO theo cảm tính mà không tính phần cứng, băng thông và thời gian khôi phục thật.</li>
+      <li>Runbook nằm trong chính hệ thống đã sập, không truy cập được khi cần.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không cần multi-region active-active cho app có RTO vài giờ chấp nhận được: chi phí và độ phức tạp dữ liệu quá lớn so với lợi ích.</li>
+      <li>Công cụ nội bộ, dữ liệu dựng lại được: backup-and-restore là đủ.</li>
+      <li>Nếu chưa vững multi-AZ trong một region, hãy làm điều đó trước khi nghĩ đến multi-region.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Replica bảo vệ khỏi hỏng máy, backup bảo vệ khỏi lỗi dữ liệu và con người.</li>
+      <li>RPO là lượng dữ liệu được phép mất, RTO là thời gian được phép ngừng; chọn từng cái theo thiệt hại nghiệp vụ.</li>
+      <li>Chiến lược DR là phổ chi phí: backup-restore, pilot light, warm standby, active-active.</li>
+      <li>Backup chưa khôi phục thử thì chưa phải backup; bản bất biến chống ransomware.</li>
+      <li>Runbook và diễn tập biến kế hoạch trên giấy thành năng lực thật.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Một lập trình viên chạy DELETE không có WHERE lúc 14:03. Replica có cứu được không? Cái gì cứu được?</p><details class="ans"><summary>Xem đáp án</summary><p>Không, replica áp dụng cùng lệnh. PITR cứu được: khôi phục base backup rồi phát lại WAL đến 14:02:59 vào một instance riêng, rồi lấy dữ liệu về.</p></details></li>
+      <li><p>RPO 15 phút nghĩa là gì và cần cơ chế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Được mất tối đa 15 phút dữ liệu cuối. Cần sao chép hoặc lưu WAL ít nhất mỗi vài phút; backup hằng đêm không đủ.</p></details></li>
+      <li><p>Vì sao active-active khó hơn warm standby?</p><details class="ans"><summary>Xem đáp án</summary><p>Cả hai region nhận ghi nên phải xử lý xung đột, độ trễ sao chép và nhất quán; còn warm standby chỉ có một region ghi tại một thời điểm.</p></details></li>
+      <li><p>Phỏng vấn: công ty yêu cầu RPO 0 và RTO 0, chi phí không hạn chế. Bạn hỏi gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Hỏi thiệt hại thực sự của mỗi phút ngừng và mỗi giao dịch mất, rồi chỉ ra RPO 0 cần ghi đồng bộ (làm chậm mỗi lần ghi, đánh đổi theo CAP). Đề xuất phân loại dữ liệu: phần lõi tài chính cần mức cao, phần còn lại có thể lỏng hơn.</p></details></li>
+    </ol>
+  </details>
+</section>

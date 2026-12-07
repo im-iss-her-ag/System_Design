@@ -1,0 +1,219 @@
+<section class="topic" id="t-7-6">
+  <header class="t-head">
+    <p class="t-num">7.6</p>
+    <h3>Case: Đặt lịch cho chuỗi spa / phòng khám</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: thiết kế hệ thống đặt lịch cho một chuỗi vừa và nhỏ, chặn double booking bằng ràng buộc của PostgreSQL, và hiểu vì sao ở quy mô này modular monolith là lựa chọn đúng.</p>
+    <p class="t-meta"><span class="pill">70 phút</span><span class="pill case">Thực chiến</span></p>
+  </header>
+
+  <p class="why">Không phải hệ thống nào cũng cần scale tới hàng triệu người dùng. Đa số phần mềm doanh nghiệp ở Việt Nam là loại này: vài nghìn giao dịch mỗi ngày, đội 3 đến 6 lập trình viên. Ở quy mô đó, tính đúng đắn (không đặt trùng) và sự đơn giản vận hành quan trọng hơn mọi kỹ thuật scale. Mục này đi theo 5 bước của <a href="#t-7-1">7.1 Quy trình thiết kế hệ thống 5 bước</a>.</p>
+
+  <h4>Bước 1. Làm rõ yêu cầu</h4>
+  <p>Một chuỗi spa và phòng khám có 30 chi nhánh và 300 nhân viên (kỹ thuật viên, bác sĩ).</p>
+  <ul>
+    <li><b>Chức năng:</b> khách chọn chi nhánh, dịch vụ, nhân viên (hoặc "bất kỳ") và khung giờ; đặt cọc để giữ lịch; nhận tin nhắn nhắc lịch qua Zalo hoặc SMS; đổi và hủy lịch. Quản lý chi nhánh sắp ca, ghi ngày nghỉ, xem lịch theo ngày, đánh dấu khách đã đến. Hai ứng dụng: ứng dụng khách (web hoặc mobile) và trang quản trị.</li>
+    <li><b>Phi chức năng:</b> tuyệt đối không đặt trùng một nhân viên ở cùng khung giờ; xem khung giờ trống dưới khoảng 1 giây; tin nhắn nhắc lịch không được gửi thiếu hoặc gửi cho lịch đã hủy; vận hành đơn giản vì đội nhỏ; múi giờ đúng.</li>
+  </ul>
+
+  <h4>Bước 2. Ước lượng</h4>
+  <ul>
+    <li><b>Đặt lịch:</b> khoảng 3.000 lượt đặt mỗi ngày (30 chi nhánh x khoảng 100). Chia 10<sup>5</sup> giây: khoảng 0,03 mỗi giây trung bình. Dồn vào tối và cuối tuần, giả sử 20% trong 2 giờ: 600 / 7.200 = khoảng 0,08 mỗi giây. Rất nhẹ.</li>
+    <li><b>Xem khung giờ trống:</b> mỗi lượt đặt kèm khoảng 20 lượt xem. 60.000 lượt mỗi ngày là khoảng 0,6 mỗi giây trung bình, đỉnh khoảng 10 lần: 6 mỗi giây.</li>
+    <li><b>Dữ liệu:</b> 3.000 x 365 = khoảng 1,1 triệu bản ghi một năm, mỗi bản khoảng 1 KB: khoảng 1,1 GB một năm. Năm năm khoảng 5,5 GB. Nằm gọn trong RAM của một máy nhỏ.</li>
+    <li><b>Nhắc lịch:</b> hai tin cho mỗi lượt (trước 24 giờ và trước 2 giờ): khoảng 6.000 tin mỗi ngày, rải đều theo giờ hẹn. Chi phí tính theo bảng giá của nhà cung cấp Zalo hoặc SMS; đây là khoản chi nên theo dõi, thường lớn hơn chi phí máy chủ.</li>
+  </ul>
+  <p>Kết luận từ số liệu: tải cực nhỏ. Một PostgreSQL cộng một bản dự phòng (xem <a href="#t-1-6">1.6 Replication</a>) và một vài instance ứng dụng là quá đủ. Không cần cache, không cần sharding, không cần microservices. Bài toán khó duy nhất nằm ở tính đúng, không ở tốc độ.</p>
+
+  <h4>Bước 3. Thiết kế tổng thể</h4>
+  <p>Các thực thể chính: <code>branch</code> (chi nhánh, có múi giờ), <code>staff</code> (nhân viên thuộc chi nhánh), <code>service</code> (dịch vụ: thời lượng, thời gian nghỉ giữa hai khách (buffer), giá, tiền cọc), <code>staff_service</code> (nhân viên làm được dịch vụ nào), <code>working_hours</code> (ca làm việc theo tuần của từng nhân viên), <code>time_off</code> (ngày nghỉ, nghỉ đột xuất), <code>customer</code> và <code>booking</code> (lịch hẹn).</p>
+  <p>Khung giờ (slot) không nên là một bảng chứa trước mọi giờ trống: số dòng phình ra và phải đồng bộ mỗi khi đổi ca. Thay vào đó tính khung giờ trống khi cần, từ ca làm, ngày nghỉ và các lịch đã đặt. Bản ghi <code>booking</code> lưu khoảng thời gian dạng <code>tstzrange</code>.</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 760 330" role="img" aria-label="Modular monolith cho đặt lịch: ứng dụng khách và trang quản trị gọi một API chứa các module, dùng PostgreSQL, cổng thanh toán và worker nhắc lịch qua Zalo hoặc SMS">
+      <rect class="zone" x="200" y="10" width="340" height="305" rx="14"/>
+      <text class="zl" x="216" y="34">Modular monolith, một lần deploy</text>
+      <g class="n" transform="translate(10,50)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-mobile" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Ứng dụng khách</text>
+      </g>
+      <g class="n" transform="translate(10,210)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-client" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Admin web</text>
+      </g>
+      <g class="n hl" transform="translate(220,50)">
+        <rect width="300" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Web API: xác thực, định tuyến</text>
+      </g>
+      <g class="n" transform="translate(220,130)"><rect width="140" height="44" rx="10"/><text x="70" y="27" text-anchor="middle">Đặt lịch</text></g>
+      <g class="n" transform="translate(380,130)"><rect width="140" height="44" rx="10"/><text x="70" y="27" text-anchor="middle">Danh mục dịch vụ</text></g>
+      <g class="n" transform="translate(220,190)"><rect width="140" height="44" rx="10"/><text x="70" y="27" text-anchor="middle">Nhân sự và ca</text></g>
+      <g class="n" transform="translate(380,190)"><rect width="140" height="44" rx="10"/><text x="70" y="27" text-anchor="middle">Thanh toán</text></g>
+      <g class="n" transform="translate(220,250)"><rect width="140" height="44" rx="10"/><text x="70" y="27" text-anchor="middle">Báo cáo</text></g>
+      <g class="n" transform="translate(380,250)"><rect width="140" height="44" rx="10"/><text x="70" y="27" text-anchor="middle">Thông báo</text></g>
+      <g class="n hl" transform="translate(590,20)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">PostgreSQL</text>
+      </g>
+      <g class="n alt" transform="translate(580,100)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-coin" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Cổng thanh toán</text>
+      </g>
+      <g class="n" transform="translate(580,180)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Worker nhắc lịch</text>
+      </g>
+      <g class="n alt" transform="translate(580,260)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-mail" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Zalo / SMS</text>
+      </g>
+      <path class="e" d="M160 76 H220" marker-end="url(#ah)"/>
+      <path class="e" d="M160 236 H185 V90 H220" marker-end="url(#ah)"/>
+      <path class="e hl" d="M520 66 L590 46" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M520 205 L580 140" marker-end="url(#ah)"/>
+      <path class="e" d="M520 266 L580 215" marker-end="url(#ah)"/>
+      <path class="e dash" d="M665 232 V260" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Một ứng dụng chia thành các module có ranh giới rõ, một database dùng chung giao dịch; hai ứng dụng khách chỉ khác nhau về giao diện và quyền.</figcaption>
+  </figure>
+
+  <h4>Bước 4. Đi sâu</h4>
+  <p><b>Tính khung giờ trống.</b> Với một nhân viên và một ngày: lấy khoảng ca làm việc, trừ các khoảng nghỉ (<code>time_off</code>), trừ các lịch đang chiếm chỗ (<code>HELD</code> và <code>CONFIRMED</code>) cộng thêm buffer. Phần còn lại là các khoảng trống. Với dịch vụ dài 60 phút, buffer 10 phút và bước 15 phút, chạy dọc mỗi khoảng trống và phát ra giờ bắt đầu hợp lệ khi <code>start + 70 phút &lt;= cuối khoảng</code>. Mỗi nhân viên một ngày chỉ có vài khoảng bận nên tính ở tầng ứng dụng hoặc bằng SQL đều rẻ: 6 truy vấn mỗi giây ở đỉnh, mỗi truy vấn đọc vài chục dòng. Khi khách chọn "bất kỳ nhân viên", gộp các khung giờ của các nhân viên làm được dịch vụ đó ở chi nhánh.</p>
+  <p><b>Chặn đặt trùng.</b> Tính khung giờ trống chỉ là gợi ý; hai khách có thể cùng thấy một khung giờ trống rồi cùng bấm đặt. Chốt chặn cuối phải nằm trong database. PostgreSQL có exclusion constraint trên kiểu khoảng thời gian: không cho hai dòng có cùng <code>staff_id</code> mà khoảng thời gian chồng nhau.</p>
+  <pre><code>CREATE EXTENSION IF NOT EXISTS btree_gist;
+
+CREATE TABLE bookings (
+  id          bigserial PRIMARY KEY,
+  staff_id    bigint NOT NULL,
+  customer_id bigint NOT NULL,
+  during      tstzrange NOT NULL,   -- đã gồm buffer
+  status      text NOT NULL,        -- HELD, CONFIRMED, ...
+  hold_expires_at timestamptz,
+  EXCLUDE USING gist (staff_id WITH =, during WITH &amp;&amp;)
+    WHERE (status IN ('HELD', 'CONFIRMED'))
+);
+-- lần chèn thứ hai bị lỗi 23P01 (exclusion_violation):
+-- API trả 409 "khung giờ vừa có người đặt"</code></pre>
+  <p>Ưu điểm: đúng ngay cả khi có bug ở code ứng dụng, khi chạy nhiều instance, hay khi có script nhập liệu. Phương án khác là khóa dòng nhân viên bằng <code>SELECT ... FOR UPDATE</code> hoặc khóa tư vấn (advisory lock) trước khi kiểm tra và chèn; hoạt động nhưng phụ thuộc mọi đường ghi đều nhớ lấy khóa (xem <a href="#t-1-4">1.4 Bên trong database</a>). Ràng buộc là lưới an toàn mạnh nhất, nên giữ nó dù có thêm khóa.</p>
+
+  <p><b>Đặt cọc và giữ chỗ có hạn.</b> Khi khách chọn giờ, tạo booking trạng thái <code>HELD</code> với <code>hold_expires_at = now() + 10 phút</code> và tạo giao dịch thanh toán cọc (mã QR hoặc ví điện tử). Khách trả xong, cổng gọi webhook, hệ thống chuyển <code>HELD</code> thành <code>CONFIRMED</code> (webhook có thể đến hai lần: xem <a href="#t-2-4">2.4 Thời gian, thứ tự và idempotency</a>). Quá 10 phút mà chưa trả, một job chạy mỗi phút đặt <code>EXPIRED</code>. Chú ý: điều kiện <code>WHERE</code> của exclusion constraint không dùng được <code>now()</code> (phải là điều kiện bất biến), nên một lịch <code>HELD</code> hết hạn vẫn chặn cho đến khi job đổi trạng thái; trước mỗi lần chèn nên chạy một câu <code>UPDATE ... SET status='EXPIRED'</code> cho các giữ chỗ quá hạn của đúng nhân viên đó. Trường hợp biên: khách trả đúng lúc hết hạn. Nếu khung giờ còn trống thì xác nhận, nếu đã có người khác đặt thì hoàn cọc tự động và báo khách.</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 760 260" role="img" aria-label="Vòng đời lịch hẹn: giữ chỗ 10 phút, xác nhận khi đặt cọc, hoàn tất; hết hạn hoặc hủy thì nhả khung giờ">
+      <text x="20" y="38">Bắt đầu: khách chọn khung giờ</text>
+      <g class="n hl" transform="translate(20,60)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-clock" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">HELD</text>
+        <text class="sub" x="44" y="42">giữ chỗ 10 phút</text>
+      </g>
+      <g class="n" transform="translate(265,60)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-check" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">CONFIRMED</text>
+        <text class="sub" x="44" y="42">đã nhận cọc</text>
+      </g>
+      <g class="n" transform="translate(510,60)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-calendar" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">COMPLETED</text>
+        <text class="sub" x="44" y="42">đã làm xong</text>
+      </g>
+      <g class="n bad" transform="translate(20,190)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-x" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">EXPIRED</text>
+        <text class="sub" x="44" y="42">nhả lại khung giờ</text>
+      </g>
+      <g class="n bad" transform="translate(265,190)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-x" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">CANCELLED</text>
+        <text class="sub" x="44" y="42">hoàn cọc, nhả giờ</text>
+      </g>
+      <path class="e hl" d="M210 86 H265" marker-end="url(#ah-hl)"/>
+      <text class="el" x="237" y="78" text-anchor="middle">đặt cọc</text>
+      <path class="e" d="M455 86 H510" marker-end="url(#ah)"/>
+      <text class="el" x="482" y="78" text-anchor="middle">xong</text>
+      <path class="e bad" d="M115 112 V190" marker-end="url(#ah-bad)"/>
+      <text class="el" x="125" y="155">quá 10 phút</text>
+      <path class="e bad" d="M360 112 V190" marker-end="url(#ah-bad)"/>
+      <text class="el" x="370" y="155">khách hủy, nhân viên nghỉ</text>
+      <text x="510" y="205">HELD, CONFIRMED chiếm khung giờ.</text>
+      <text x="510" y="225">EXPIRED, CANCELLED thì nhả ra.</text>
+    </svg>
+    </div>
+    <figcaption>Chỉ hai trạng thái HELD và CONFIRMED chiếm khung giờ trong exclusion constraint; các trạng thái còn lại nhả chỗ.</figcaption>
+  </figure>
+
+  <p><b>Nhắc lịch qua hàng đợi công việc.</b> Khi booking thành <code>CONFIRMED</code>, trong cùng transaction chèn hai dòng vào bảng <code>jobs</code> với <code>run_at</code> là trước giờ hẹn 24 giờ và 2 giờ (xem outbox ở <a href="#t-2-5">2.5 Giao dịch phân tán</a>). Worker lấy các job đến hạn bằng <code>SELECT ... FOR UPDATE SKIP LOCKED</code> để nhiều worker không lấy trùng. Ở quy mô 6.000 tin mỗi ngày, bảng trong PostgreSQL là đủ; Redis hoặc broker chuyên dụng là không cần thiết (xem <a href="#t-3-3">3.3 Message queue</a> khi tải tăng). Trước khi gửi, kiểm tra lại trạng thái booking (đã hủy thì bỏ qua). Mỗi tin có khóa idempotent theo (booking, loại tin) để thử lại không gửi hai lần. Nếu Zalo lỗi thì thử lại có backoff rồi chuyển sang SMS. Zalo thường yêu cầu mẫu tin được duyệt trước và có điều kiện của nhà cung cấp: kiểm tra tài liệu hiện hành.</p>
+  <p><b>Múi giờ.</b> Lưu thời điểm bằng <code>timestamptz</code> (PostgreSQL chuẩn hóa về UTC) và mỗi chi nhánh có cột <code>timezone</code> (ví dụ <code>Asia/Ho_Chi_Minh</code>; Việt Nam không có giờ mùa hè). "Ca sáng thứ Hai 8h" của chi nhánh là giờ địa phương của chi nhánh, nên khi tính khung giờ và ranh giới ngày phải chuyển qua múi giờ chi nhánh, không dùng múi giờ máy chủ. Chuỗi mở rộng sang nước khác sẽ không phải sửa lại.</p>
+
+  <h4>Bước 5. Đánh đổi và mở rộng</h4>
+  <ul>
+    <li><b>Vì sao modular monolith:</b> tải gần bằng không, đội nhỏ, và nghiệp vụ cần tính nhất quán mạnh (đặt lịch, thanh toán cọc, job nhắc trong một transaction). Tách microservices ở đây chỉ thêm giao dịch phân tán và gánh nặng vận hành mà không đổi lấy được gì, vì không có bài toán scale độc lập hay nhiều đội. Giữ ranh giới module rõ (module Đặt lịch không đọc thẳng bảng của module Thanh toán) để sau này tách được nếu cần (xem <a href="#t-4-1">4.1 Monolith, Modular Monolith, Microservices</a>).</li>
+    <li><b>Điểm đơn lỗi:</b> một PostgreSQL. Dùng bản dự phòng (standby) và sao lưu thường xuyên có kiểm thử khôi phục (xem <a href="#t-5-5">5.5 Backup và Disaster Recovery</a>). Chấp nhận được mục tiêu vài phút gián đoạn khi chuyển đổi.</li>
+    <li><b>Lên thành SaaS cho nhiều chuỗi:</b> thêm <code>tenant_id</code> vào mọi bảng, bật row-level security, cấu hình riêng cho từng chuỗi (ca, mẫu tin, thương hiệu). Với 100 chuỗi cùng cỡ: 300.000 lượt đặt mỗi ngày, khoảng 3,5 mỗi giây trung bình, vẫn vừa một PostgreSQL được chia partition và có replica đọc. Xem <a href="#t-6-5">6.5 Multi-tenancy cho SaaS</a>.</li>
+    <li><b>Đánh đổi chính:</b> ràng buộc cứng ở database đổi lấy việc phải xử lý lỗi 409 gọn gàng ở giao diện; giữ chỗ 10 phút đổi lấy việc một số khung giờ bị khóa tạm bởi khách chưa trả cọc.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Mở rộng: (1) cho khách tự đổi lịch trên ứng dụng, (2) kỹ thuật viên báo nghỉ đột xuất sáng nay, đang có 7 lịch đã xác nhận trong ngày của họ. Thiết kế cách xử lý.</p>
+    <ol class="steps">
+      <li><b>Đổi lịch:</b> không hủy rồi đặt mới (có thể mất khung giờ cũ nếu đặt mới lỗi). Dùng một câu cập nhật duy nhất: <code>UPDATE bookings SET during = :moi WHERE id = :id AND status = 'CONFIRMED'</code>. Exclusion constraint tự kiểm tra va chạm với lịch khác (không so với chính dòng này), nên đổi lịch là nguyên tử: thành công hoặc báo 409. Giữ nguyên tiền cọc. Quy tắc nghiệp vụ: đổi miễn phí trước giờ hẹn 2 giờ, tối đa 2 lần; ghi lịch sử đổi vào bảng riêng và gửi lại tin xác nhận, hủy các tin nhắc cũ và tạo tin nhắc mới.</li>
+      <li><b>Nhân viên nghỉ đột xuất:</b> ghi <code>time_off</code> cho khoảng thời gian nghỉ (việc này làm biến mất các khung giờ trống mới) rồi tìm lịch bị ảnh hưởng: <code>SELECT id FROM bookings WHERE staff_id = :nv AND during &amp;&amp; :khoang_nghi AND status = 'CONFIRMED'</code>.</li>
+      <li><b>Xử lý 7 lịch theo thứ tự giờ hẹn sớm nhất trước:</b> (a) thử tự chuyển sang nhân viên khác làm được dịch vụ ở cùng chi nhánh và còn trống đúng khung giờ đó (chạy lại thuật toán tính khung giờ, cập nhật <code>staff_id</code> trong một transaction, exclusion constraint bảo vệ); (b) nếu không có, nhắn khách (Zalo hoặc SMS) kèm đường dẫn chọn giờ khác hoặc nhân viên khác, giữ chỗ cho khách trong ví dụ 30 phút; (c) nếu khách không phản hồi hoặc không có phương án, hủy và hoàn cọc đầy đủ, tặng voucher theo chính sách.</li>
+      <li><b>Báo cho quản lý chi nhánh:</b> danh sách các lịch đã tự chuyển, đang chờ phản hồi, đã hủy. Thao tác chuyển và gửi tin phải idempotent để chạy lại không gây trùng.</li>
+      <li><b>Đánh đổi:</b> tự chuyển nhân viên có thể làm khách không hài lòng nếu họ chọn đích danh một người; nên phân biệt đặt "bất kỳ nhân viên" với đặt "nhân viên cụ thể" và xử lý nhóm sau bằng cách hỏi trước.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> các thao tác "đổi" và "chuyển" nên được thể hiện thành một câu cập nhật nguyên tử dựa trên cùng ràng buộc chống chồng chéo, không viết lại logic kiểm tra ở mỗi nơi.</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Chỉ kiểm tra trùng giờ ở tầng ứng dụng, không có ràng buộc ở DB: hai request đồng thời vẫn đặt trùng.</li>
+      <li>Quên buffer (dọn dẹp, nghỉ giữa khách) trong khoảng thời gian của lịch.</li>
+      <li>Tính ngày theo múi giờ của máy chủ thay vì của chi nhánh, làm lịch lệch ngày gần nửa đêm.</li>
+      <li>Nhắc lịch cho booking đã hủy vì không kiểm tra lại trạng thái lúc gửi.</li>
+      <li>Giữ chỗ không có hạn: khách bỏ ngang làm khung giờ khóa mãi.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng thiết kế này</p>
+    <ul>
+      <li>Nếu bán vé sự kiện hoặc flash sale với hàng chục nghìn người cùng tranh một tài nguyên: cần hàng đợi chờ, giữ chỗ trong bộ nhớ và kiểm soát luồng, không phải thiết kế này.</li>
+      <li>Nếu tài nguyên không phải theo khoảng thời gian liên tục (ví dụ số lượng chỗ trong lớp học), một UPDATE có điều kiện trên bộ đếm đơn giản hơn exclusion constraint.</li>
+      <li>Không tách microservices khi đội dưới khoảng 8 người và tải còn nhỏ.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Ở quy mô vài nghìn lượt đặt mỗi ngày, bài toán là đúng đắn, không phải hiệu năng.</li>
+      <li>Tính khung giờ trống khi cần, chặn đặt trùng bằng exclusion constraint trên <code>tstzrange</code> trong database.</li>
+      <li>Giữ chỗ có hạn cộng thanh toán cọc, với webhook idempotent và xử lý trường hợp trả tiền muộn.</li>
+      <li>Nhắc lịch bằng bảng job trong cùng transaction; kiểm tra lại trạng thái trước khi gửi.</li>
+      <li>Modular monolith với một PostgreSQL là đúng đắn, giữ ranh giới module để còn đường mở rộng.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao không tạo sẵn một bảng <code>slots</code> chứa mọi khung giờ cho 300 nhân viên?</p><details class="ans"><summary>Xem đáp án</summary><p>Số dòng phình ra (300 nhân viên x nhiều khung giờ mỗi ngày x nhiều ngày) và phải đồng bộ mỗi khi ca làm hay ngày nghỉ đổi. Tính khung giờ trống từ ca, ngày nghỉ và lịch đã đặt khi cần thì dữ liệu chỉ có một nguồn sự thật và truy vấn rẻ ở quy mô này.</p></details></li>
+      <li><p>Điều kiện <code>WHERE status IN ('HELD','CONFIRMED')</code> trong exclusion constraint có tác dụng gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Chỉ các lịch đang chiếm chỗ mới tham gia kiểm tra chồng lấn. Lịch EXPIRED hoặc CANCELLED không chặn người khác đặt đúng khung giờ đó.</p></details></li>
+      <li><p>Hai khách bấm đặt cùng một khung giờ cuối cùng. Chuyện gì xảy ra ở database?</p><details class="ans"><summary>Xem đáp án</summary><p>Hai lần INSERT đồng thời, lần commit sau bị lỗi exclusion_violation (23P01). API bắt lỗi này và trả 409 để giao diện đề nghị khung giờ khác. Không cần khóa trong code ứng dụng.</p></details></li>
+      <li><p>Phỏng vấn: "Có nên chia hệ thống đặt lịch này thành microservices không? Vì sao?"</p><details class="ans"><summary>Xem đáp án</summary><p>Không ở quy mô này. Tải rất nhỏ (dưới 1 lượt đặt mỗi giây), đội nhỏ, và nghiệp vụ cần nhất quán mạnh giữa đặt lịch, cọc và nhắc lịch, mà microservices biến giao dịch thành giao dịch phân tán. Dùng modular monolith với ranh giới module rõ để tách sau nếu số đội hoặc nhu cầu scale thay đổi. Điều kiện để xem xét lại: nhiều đội cần deploy độc lập, hoặc một module cần scale khác hẳn các module còn lại.</p></details></li>
+    </ol>
+  </details>
+</section>

@@ -1,0 +1,175 @@
+<section class="topic" id="t-3-5">
+  <header class="t-head">
+    <p class="t-num">3.5</p>
+    <h3>Tìm kiếm và dữ liệu địa lý</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: hiểu inverted index, xử lý tiếng Việt không dấu, biết khi nào dùng Elasticsearch hay Postgres, đồng bộ dữ liệu an toàn và truy vấn theo khoảng cách.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Truy vấn <code>LIKE '%bun bo%'</code> quét toàn bảng, không dùng được index, không xếp hạng và không hiểu tiếng Việt. Người dùng cũng gõ không dấu, sai chính tả, và muốn kết quả "gần tôi". Đây là lúc cần cấu trúc dữ liệu chuyên dụng cho tìm kiếm và vị trí.</p>
+
+  <h4>Inverted index (chỉ mục đảo ngược)</h4>
+  <p>Index thường của database đi từ bản ghi tới giá trị. Inverted index làm ngược lại: với mỗi <i>term</i> (từ đã chuẩn hóa), lưu danh sách các tài liệu chứa nó (posting list). Tìm "bun bo" là lấy hai posting list rồi giao nhau, không đọc từng tài liệu. Đây là lõi của Lucene, và vì vậy của Elasticsearch, OpenSearch, Solr.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Ba tài liệu đi qua analyzer bỏ dấu và hạ chữ thường, tạo thành inverted index ánh xạ từ sang danh sách tài liệu">
+      <rect class="zone" x="455" y="6" width="250" height="258" rx="14"/>
+      <text class="zl" x="470" y="26">Inverted index</text>
+
+      <g class="n" transform="translate(20,40)">
+        <rect width="180" height="44" rx="10"/>
+        <text x="90" y="27" text-anchor="middle">D1: Bún bò Huế</text>
+      </g>
+      <g class="n" transform="translate(20,118)">
+        <rect width="180" height="44" rx="10"/>
+        <text x="90" y="27" text-anchor="middle">D2: Bún bò Nam Bộ</text>
+      </g>
+      <g class="n" transform="translate(20,196)">
+        <rect width="180" height="44" rx="10"/>
+        <text x="90" y="27" text-anchor="middle">D3: Phở bò</text>
+      </g>
+      <g class="n hl" transform="translate(250,114)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-search" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Analyzer</text>
+        <text class="sub" x="44" y="42">hạ chữ, bỏ dấu</text>
+      </g>
+
+      <g class="n" transform="translate(470,36)"><rect width="70" height="36" rx="8"/><text x="35" y="23" text-anchor="middle">bo</text></g>
+      <g class="n" transform="translate(550,36)"><rect width="140" height="36" rx="8"/><text x="70" y="23" text-anchor="middle">D1, D2, D3</text></g>
+      <g class="n" transform="translate(470,80)"><rect width="70" height="36" rx="8"/><text x="35" y="23" text-anchor="middle">bun</text></g>
+      <g class="n" transform="translate(550,80)"><rect width="140" height="36" rx="8"/><text x="70" y="23" text-anchor="middle">D1, D2</text></g>
+      <g class="n" transform="translate(470,124)"><rect width="70" height="36" rx="8"/><text x="35" y="23" text-anchor="middle">hue</text></g>
+      <g class="n" transform="translate(550,124)"><rect width="140" height="36" rx="8"/><text x="70" y="23" text-anchor="middle">D1</text></g>
+      <g class="n" transform="translate(470,168)"><rect width="70" height="36" rx="8"/><text x="35" y="23" text-anchor="middle">nam</text></g>
+      <g class="n" transform="translate(550,168)"><rect width="140" height="36" rx="8"/><text x="70" y="23" text-anchor="middle">D2</text></g>
+      <g class="n" transform="translate(470,212)"><rect width="70" height="36" rx="8"/><text x="35" y="23" text-anchor="middle">pho</text></g>
+      <g class="n" transform="translate(550,212)"><rect width="140" height="36" rx="8"/><text x="70" y="23" text-anchor="middle">D3</text></g>
+
+      <path class="e" d="M200 62 L250 132" marker-end="url(#ah)"/>
+      <path class="e" d="M200 140 L250 140" marker-end="url(#ah)"/>
+      <path class="e" d="M200 218 L250 148" marker-end="url(#ah)"/>
+      <path class="e hl" d="M420 140 H455" marker-end="url(#ah-hl)"/>
+    </svg>
+    </div>
+    <figcaption>Analyzer biến văn bản thành term; index lưu term trỏ tới tài liệu, nên "bun bo" tra trực tiếp ra D1 và D2.</figcaption>
+  </figure>
+
+  <h4>Analyzer và tiếng Việt</h4>
+  <p>Analyzer là chuỗi xử lý chạy cả lúc lập chỉ mục lẫn lúc truy vấn: tách từ (tokenizer), rồi qua các bộ lọc (hạ chữ thường, bỏ dấu, bỏ stop word). Nếu hai phía dùng analyzer khác nhau, tìm sẽ không ra.</p>
+  <ul>
+    <li><b>Tách từ:</b> tiếng Việt viết cách nhau bằng khoảng trắng giữa các âm tiết, nên tokenizer chuẩn (standard) tách "bún bò" thành "bún" và "bò". Với tên quán, món ăn, cách này thường đủ. Tách từ ghép đúng nghĩa ("học sinh" là một từ) cần thư viện tách từ tiếng Việt chuyên dụng (như pyvi, VnCoreNLP) chạy trước khi đưa vào index; hãy bắt đầu bằng cách đơn giản trước.</li>
+    <li><b>Bỏ dấu (accent folding):</b> trong Elasticsearch dùng filter <code>asciifolding</code> hoặc <code>icu_folding</code> (plugin ICU, tổng quát hơn). Chúng đưa "Bún bò Huế" về "bun bo hue", kể cả chữ "đ" thành "d". Cần chú ý chuẩn Unicode: một chữ có dấu có thể được mã hóa dạng dựng sẵn (NFC) hoặc tổ hợp (NFD); nên chuẩn hóa về một dạng (ICU normalizer) trước khi so khớp.</li>
+    <li><b>Giữ cả hai:</b> bỏ dấu làm tăng độ phủ nhưng mất phân biệt ("ma", "mà", "má", "mã" đều thành "ma"). Cách thường dùng là lập chỉ mục hai trường (multi-field): <code>name</code> giữ dấu và <code>name.folded</code> bỏ dấu, rồi tăng điểm cho khớp đúng dấu.</li>
+    <li><b>Gợi ý khi gõ (autocomplete):</b> dùng <code>edge_ngram</code> ở thời điểm index để "bun" khớp với "bún bò", đổi lại index to hơn.</li>
+  </ul>
+
+  <h4>Độ liên quan (BM25)</h4>
+  <p>Kết quả phải được xếp hạng. Lucene mặc định dùng BM25, một họ công thức dựa trên ba ý: từ càng hiếm trong toàn bộ tập tài liệu (IDF cao) càng quan trọng; từ xuất hiện nhiều lần trong một tài liệu làm tăng điểm nhưng bão hòa (lặp 20 lần không hơn lặp 5 lần nhiều); và tài liệu ngắn khớp thì tốt hơn tài liệu dài khớp (chuẩn hóa độ dài). Trong thực tế bạn cộng thêm tín hiệu nghiệp vụ: khoảng cách, đánh giá sao, quán đang mở cửa.</p>
+
+  <h4>Elasticsearch/OpenSearch: shard và replica</h4>
+  <p>Một index được chia thành các <b>primary shard</b> (mỗi shard là một Lucene index đầy đủ). Số primary shard cố định lúc tạo index; muốn đổi phải split hoặc reindex. Mỗi primary có một hoặc nhiều <b>replica</b> đặt ở node khác: vừa chịu lỗi, vừa tăng khả năng đọc. Truy vấn là scatter-gather: coordinator gửi tới một bản của mỗi shard, rồi gộp và sắp xếp kết quả; nên quá nhiều shard nhỏ làm chậm và tốn RAM. Nền tảng chia dữ liệu xem ở <a href="#t-2-1">2.1 Partitioning và sharding</a>.</p>
+  <p><b>Near-real-time:</b> tài liệu mới ghi chưa tìm thấy ngay. Chúng nằm trong bộ đệm và chỉ hiển thị sau khi <i>refresh</i> (mặc định mỗi 1 giây). Durability do translog đảm nhiệm. Vì vậy search engine không phải nơi cho "đọc sau ghi" chặt chẽ, và không nên là nguồn dữ liệu gốc duy nhất.</p>
+
+  <h4>Đồng bộ từ DB</h4>
+  <p>Database là nguồn gốc; search index là bản sao phái sinh. Đừng ghi vào cả hai từ code ứng dụng (dual write): một lệnh thành công, một lệnh thất bại thì hai nơi lệch nhau vĩnh viễn, và hai ghi đồng thời có thể đến index theo thứ tự ngược. Hai cách đúng, xem chi tiết ở <a href="#t-2-5">2.5 Giao dịch phân tán: 2PC, Saga, Outbox, CDC</a>:</p>
+  <ul>
+    <li><b>Outbox:</b> ghi bản ghi và một dòng outbox trong cùng giao dịch DB; worker đọc outbox rồi cập nhật index.</li>
+    <li><b>CDC (change data capture):</b> đọc log thay đổi của DB (WAL của Postgres, binlog của MySQL) và đẩy sang index.</li>
+  </ul>
+  <p>Dùng version của bản ghi (ví dụ <code>updated_at</code> hoặc số version) làm external version khi index để thay đổi cũ đến sau không ghi đè thay đổi mới. Luôn có cách reindex toàn bộ từ DB (khi đổi analyzer, đổi mapping) mà không dừng hệ thống: tạo index mới, nạp, rồi đổi alias.</p>
+
+  <h4>Postgres full-text: lựa chọn đơn giản hơn</h4>
+  <p>Với vài trăm nghìn bản ghi và nhu cầu tìm kiếm vừa phải, Postgres đã đủ: kiểu <code>tsvector</code>, chỉ mục GIN (cũng là inverted index), xếp hạng bằng <code>ts_rank</code>. Một cụm ít hơn để vận hành, và dữ liệu luôn nhất quán với bảng gốc. Bỏ dấu dùng extension <code>unaccent</code>; hãy tự kiểm tra rằng nó xử lý đúng chữ "đ" ở phiên bản của bạn. Hàm <code>unaccent</code> không được khai báo IMMUTABLE nên để dùng trong index phải bọc lại thành hàm của bạn.</p>
+<pre><code>CREATE EXTENSION IF NOT EXISTS unaccent;
+CREATE EXTENSION IF NOT EXISTS postgis;
+
+-- unaccent khong IMMUTABLE: boc lai de dung trong cot sinh / index
+CREATE FUNCTION f_unaccent(text) RETURNS text
+  LANGUAGE sql IMMUTABLE PARALLEL SAFE STRICT
+  AS $$ SELECT public.unaccent('public.unaccent', $1) $$;
+
+ALTER TABLE restaurants
+  ADD COLUMN name_fts tsvector
+  GENERATED ALWAYS AS (to_tsvector('simple', f_unaccent(name))) STORED;
+CREATE INDEX ON restaurants USING gin (name_fts);
+
+SELECT id, name
+FROM restaurants
+WHERE name_fts @@ plainto_tsquery('simple', f_unaccent('bun bo'));</code></pre>
+  <p>Chuyển sang Elasticsearch/OpenSearch khi cần: xếp hạng tinh chỉnh phức tạp, gợi ý khi gõ, facet (lọc đa chiều) trên dữ liệu lớn, chịu lỗi chính tả (fuzzy), hoặc hàng chục triệu tài liệu và tải truy vấn cao.</p>
+
+  <h4>Dữ liệu địa lý</h4>
+  <p>Truy vấn "trong bán kính 3 km" không dùng được index B-tree thông thường trên cặp (lat, lon) vì đó là bài toán hai chiều. Các cấu trúc phổ biến:</p>
+  <ul>
+    <li><b>Geohash:</b> mã hóa vị trí thành chuỗi ký tự bằng cách xen kẽ bit kinh độ và vĩ độ; chuỗi có chung tiền tố thì nằm trong cùng một ô. Độ dài 5 ký tự là ô khoảng 5 km x 5 km, 6 ký tự khoảng 1,2 km x 0,6 km. Tìm gần là truy vấn tiền tố trên chuỗi (rất hợp key-value store). Điểm yếu: hai điểm sát nhau nhưng ở hai bên ranh giới ô có tiền tố khác hẳn nhau, nên phải tìm cả 8 ô lân cận rồi lọc lại theo khoảng cách thật.</li>
+    <li><b>Quadtree:</b> chia đệ quy bản đồ thành 4 ô, chỉ chia nhỏ tiếp ở nơi có nhiều điểm; nên thành phố đông đúc có ô nhỏ, vùng thưa có ô lớn. Thường dùng trong bộ nhớ.</li>
+    <li><b>R-tree / GiST:</b> cây các hình chữ nhật bao (bounding box) lồng nhau; là cách PostGIS đánh index (<code>USING gist</code>). Truy vấn ra ngay các ứng viên có hộp bao giao với vùng tìm, sau đó tính chính xác.</li>
+    <li><b>PostGIS:</b> extension của Postgres, kiểu <code>geography</code> tính theo mét trên mặt cầu. Elasticsearch có kiểu <code>geo_point</code> và truy vấn <code>geo_distance</code>.</li>
+  </ul>
+<pre><code>CREATE INDEX ON restaurants USING gist (location);   -- location geography(Point,4326)
+
+SELECT id, name,
+       ST_Distance(location, p) AS meters
+FROM restaurants,
+     (SELECT ST_SetSRID(ST_MakePoint(106.7009, 10.7769), 4326)::geography AS p) q
+WHERE ST_DWithin(location, p, 3000)          -- 3 km
+  AND name_fts @@ plainto_tsquery('simple', f_unaccent('bun bo'))
+ORDER BY meters
+LIMIT 20;</code></pre>
+  <p>Lưu ý thứ tự trong <code>ST_MakePoint(kinh độ, vĩ độ)</code>: kinh độ (x) trước, vĩ độ (y) sau. Nhầm thứ tự là lỗi rất hay gặp.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Ứng dụng giao đồ ăn cần tìm quán trong bán kính 3 km quanh người dùng, theo tên gõ không dấu: "bun bo" phải ra "Bún bò Huế O Hương". Có khoảng 300.000 quán toàn quốc, khoảng 200 truy vấn tìm kiếm mỗi giây giờ cao điểm, quán thay đổi menu và giờ mở cửa liên tục.</p>
+    <ol class="steps">
+      <li><b>Làm rõ yêu cầu:</b> gõ không dấu vẫn khớp; ưu tiên quán gần và khớp tên tốt; độ trễ dưới 200 ms; kết quả cập nhật trễ vài giây là chấp nhận được.</li>
+      <li><b>Ước lượng:</b> vùng tìm có diện tích khoảng 3,14 x 3 x 3 = 28 km². Nếu một thành phố lớn có hàng chục nghìn quán, lọc theo vị trí trước thường chỉ còn vài trăm ứng viên. 300.000 bản ghi mỗi bản vài trăm byte là chừng vài trăm MB, vừa gọn trong bộ nhớ một máy; 200 QPS là mức một node Postgres có index thích hợp làm được.</li>
+      <li><b>Thiết kế:</b> bắt đầu với Postgres: cột <code>tsvector</code> trên tên đã bỏ dấu, GIN, cột <code>geography</code> với GiST, truy vấn như trên. Khi cần xếp hạng theo độ phổ biến, gợi ý khi gõ, chịu lỗi chính tả, thì thêm Elasticsearch: index <code>name</code> cộng <code>name.folded</code>, truy vấn bool với <code>match</code> trên <code>name.folded</code>, filter <code>geo_distance</code> 3 km, sắp xếp theo điểm kết hợp độ gần. Dữ liệu đồng bộ qua CDC hoặc outbox, có job reindex lại từ DB.</li>
+      <li><b>Đánh đổi:</b> Postgres đơn giản, nhất quán nhưng giới hạn tính năng xếp hạng; Elasticsearch giàu tính năng nhưng thêm một hệ thống phải vận hành, đồng bộ, và index trễ khoảng một giây.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> với quy mô này, Postgres cộng PostGIS và unaccent là điểm bắt đầu đúng. Chỉ thêm search engine khi yêu cầu sản phẩm thực sự đòi hỏi, và khi đó đồng bộ bằng CDC/outbox, không dual write.</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Dùng analyzer khác nhau lúc index và lúc query nên không tìm ra gì.</li>
+      <li>Dual write vào DB và Elasticsearch, rồi hai nơi lệch dần mà không biết.</li>
+      <li>Coi Elasticsearch là database chính. Nó không có giao dịch như DB quan hệ và có thể cần reindex.</li>
+      <li>Đặt quá nhiều shard nhỏ, hoặc chọn số primary shard sai rồi không đổi được.</li>
+      <li>Nhầm thứ tự kinh độ và vĩ độ; quên rằng khoảng cách trên mặt cầu khác khoảng cách phẳng.</li>
+      <li>Phân trang sâu bằng <code>from/size</code> trên index lớn rất tốn kém; dùng <code>search_after</code>.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Tìm theo giá trị chính xác hoặc tiền tố trên cột đã có index (mã đơn, email): index B-tree thường đủ.</li>
+      <li>Dưới vài trăm nghìn bản ghi và nhu cầu đơn giản: Postgres full-text, đừng thêm Elasticsearch.</li>
+      <li>Cần đọc-sau-ghi tức thì và nhất quán giao dịch: đọc từ DB, không từ search index.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Inverted index ánh xạ term sang danh sách tài liệu; analyzer phải giống nhau lúc index và lúc query.</li>
+      <li>Tiếng Việt không dấu: asciifolding/icu_folding hoặc unaccent, tốt nhất giữ cả trường có dấu.</li>
+      <li>Search engine là bản sao phái sinh, near-real-time; đồng bộ bằng outbox hoặc CDC, không dual write.</li>
+      <li>Truy vấn vị trí cần index không gian (GiST/R-tree, geohash), không phải B-tree trên lat/lon.</li>
+      <li>Bắt đầu với Postgres, thêm Elasticsearch khi nhu cầu thật sự vượt quá.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao <code>LIKE '%bun bo%'</code> chậm còn inverted index nhanh?</p><details class="ans"><summary>Xem đáp án</summary><p>LIKE với dấu % ở đầu không dùng được B-tree nên quét toàn bộ bảng. Inverted index tra từng term để lấy ngay danh sách tài liệu rồi giao các danh sách, không đọc tài liệu không liên quan.</p></details></li>
+      <li><p>Vì sao nên giữ cả trường có dấu lẫn trường bỏ dấu?</p><details class="ans"><summary>Xem đáp án</summary><p>Trường bỏ dấu giúp khớp khi người dùng gõ không dấu. Trường có dấu phân biệt được các từ khác nghĩa ("má" và "mã") và cho phép tăng điểm khi khớp đúng dấu.</p></details></li>
+      <li><p>Phỏng vấn: Làm sao giữ Elasticsearch đồng bộ với database mà không bị lệch?</p><details class="ans"><summary>Xem đáp án</summary><p>Không dual write. Dùng outbox (ghi sự kiện cùng giao dịch DB rồi worker cập nhật index) hoặc CDC đọc log thay đổi. Dùng version để chống ghi đè bởi thay đổi cũ, có job reindex từ DB và đối soát định kỳ.</p></details></li>
+      <li><p>Vì sao tìm trong bán kính cần geohash 8 ô lân cận?</p><details class="ans"><summary>Xem đáp án</summary><p>Hai điểm sát nhau có thể nằm ở hai ô khác nhau với tiền tố khác nhau. Nếu chỉ tìm ô chứa người dùng sẽ bỏ sót; phải tìm cả 8 ô xung quanh rồi lọc lại theo khoảng cách thật.</p></details></li>
+    </ol>
+  </details>
+</section>

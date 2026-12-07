@@ -1,0 +1,156 @@
+<section class="topic" id="t-3-4">
+  <header class="t-head">
+    <p class="t-num">3.4</p>
+    <h3>Lưu trữ file và object storage</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: chọn đúng loại lưu trữ, cho client upload thẳng lên object storage bằng presigned URL, xử lý file bất đồng bộ và phân phối file riêng tư an toàn.</p>
+    <p class="t-meta"><span class="pill">50 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Gần như ứng dụng nào cũng có file: ảnh đại diện, hóa đơn, video, báo cáo PDF. Làm sai chỗ này thì API server nghẽn băng thông, database phình to, và file riêng tư bị lộ qua một đường link đoán được.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <dl class="terms">
+    <dt>Block storage (lưu trữ khối)</dt><dd>Đĩa thô gắn vào một máy (EBS, đĩa SSD của VM). Hệ điều hành đặt hệ thống file lên trên. Độ trễ thấp, dùng cho database và hệ điều hành. Thường gắn vào một máy tại một thời điểm.</dd>
+    <dt>File storage (lưu trữ file)</dt><dd>Hệ thống file chia sẻ qua mạng (NFS, SMB, EFS). Có thư mục, quyền, khóa file. Nhiều máy cùng mount được. Phù hợp phần mềm cũ cần đường dẫn file, nhưng khó mở rộng cực lớn.</dd>
+    <dt>Object storage (lưu trữ đối tượng)</dt><dd>Lưu mỗi file như một object gồm dữ liệu, metadata và một key trong bucket (ví dụ <code>receipts/2026/12/abc.jpg</code>), truy cập qua HTTP API (S3, GCS, Azure Blob, MinIO). Không có thư mục thật, không sửa một phần object (ghi lại toàn bộ), nhưng gần như mở rộng vô hạn, độ bền rất cao nhờ nhân bản, và rẻ theo GB.</dd>
+  </dl>
+  <p>Quy tắc: file do người dùng tạo ra, ghi một lần và đọc nhiều (ảnh, video, tài liệu, backup) thì dùng object storage. Đừng mount NFS cho ứng dụng mới chỉ vì quen.</p>
+
+  <h4>Upload trực tiếp bằng presigned URL</h4>
+  <p>Cách ngây thơ: client gửi file cho API, API đọc cả file rồi ghi sang S3. Mỗi upload chiếm một kết nối và băng thông của API suốt thời gian truyền; 200 người cùng upload video 200 MB là 40 GB đi qua server của bạn. Cách đúng: API chỉ <i>cấp quyền</i>, còn byte đi thẳng từ client tới object storage.</p>
+  <p>Presigned URL là một URL tạm thời được ký bằng khóa bí mật của server, cho phép đúng một thao tác (PUT một key cụ thể) trong thời gian ngắn (5 đến 15 phút). Client không cần credential nào của bạn.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 400" role="img" aria-label="Sơ đồ tuần tự: client xin presigned URL từ API, upload thẳng lên object storage, báo hoàn tất; storage phát sự kiện cho worker xử lý">
+      <path class="e dash" d="M90 72 V385"/>
+      <path class="e dash" d="M260 72 V385"/>
+      <path class="e dash" d="M450 72 V385"/>
+      <path class="e dash" d="M630 72 V385"/>
+
+      <g class="n" transform="translate(35,20)">
+        <rect width="110" height="52" rx="10"/>
+        <use href="#i-client" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Client</text>
+      </g>
+      <g class="n" transform="translate(205,20)">
+        <rect width="110" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">API</text>
+      </g>
+      <g class="n hl" transform="translate(365,20)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-storage" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Object storage</text>
+      </g>
+      <g class="n" transform="translate(575,20)">
+        <rect width="110" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Worker</text>
+      </g>
+
+      <path class="e" d="M90 112 H260" marker-end="url(#ah)"/>
+      <text class="el" x="100" y="104">1. xin URL upload</text>
+      <path class="e dash" d="M260 152 H90" marker-end="url(#ah)"/>
+      <text class="el" x="100" y="144">2. presigned URL</text>
+      <path class="e hl" d="M90 202 H450" marker-end="url(#ah-hl)"/>
+      <text class="el" x="274" y="194">3. PUT file 200MB</text>
+      <path class="e dash" d="M450 242 H90" marker-end="url(#ah)"/>
+      <text class="el" x="274" y="234">4. 200 OK</text>
+      <path class="e" d="M90 282 H260" marker-end="url(#ah)"/>
+      <text class="el" x="100" y="274">5. xác nhận xong</text>
+      <path class="e dash" d="M450 322 H630" marker-end="url(#ah)"/>
+      <text class="el" x="466" y="314">6. sự kiện upload</text>
+      <path class="e dash" d="M630 362 H260" marker-end="url(#ah)"/>
+      <text class="el" x="466" y="354">7. xử lý xong</text>
+    </svg>
+    </div>
+    <figcaption>Byte của file đi thẳng từ client tới object storage (bước 3); API chỉ ký URL và nhận kết quả.</figcaption>
+  </figure>
+
+  <p>Để an toàn: server tự đặt key (UUID, không dùng tên file người dùng đưa); giới hạn kích thước và loại nội dung (presigned POST policy cho phép đặt <code>content-length-range</code>); URL hết hạn nhanh; mỗi lần cấp URL kiểm tra quyền của người dùng; sau khi upload vẫn kiểm tra lại nội dung thật (magic bytes) thay vì tin phần mở rộng tên file.</p>
+
+  <h4>Multipart và resumable upload</h4>
+  <p>File lớn không nên gửi trong một request: mạng di động chập chờn sẽ làm hỏng cả file ở 95%. Multipart upload chia file thành nhiều phần, upload song song và thử lại riêng từng phần. Với S3: mỗi phần tối thiểu 5 MiB (trừ phần cuối), tối đa 10.000 phần; một lệnh PUT đơn bị giới hạn 5 GB, còn kích thước object tối đa thì AWS đã nâng nhiều lần, nên hãy xem tài liệu hiện hành. Luồng: <code>CreateMultipartUpload</code>, upload từng phần bằng presigned URL riêng, rồi <code>CompleteMultipartUpload</code> ghép lại. Nhớ đặt lifecycle rule dọn các multipart dang dở, vì phần đã tải lên vẫn bị tính phí lưu trữ.</p>
+  <p>Resumable upload cho phép tiếp tục sau khi mất kết nối: client hỏi "đã nhận đến byte nào" rồi gửi phần còn lại (giao thức tus, resumable upload của GCS). Trên di động, chọn kích thước phần hợp lý, ví dụ 5 đến 10 MiB.</p>
+
+  <h4>Xử lý bất đồng bộ sau upload</h4>
+  <p>Đừng xử lý nặng trong request upload. Khi object được tạo, storage phát sự kiện (S3 Event Notification, GCS Pub/Sub notification) vào queue; worker tiêu thụ và làm các bước: quét virus, kiểm tra loại file thật, tạo thumbnail nhiều kích cỡ, OCR hóa đơn, transcode video sang các độ phân giải. Trạng thái file đi qua các bước <code>uploading</code> → <code>processing</code> → <code>ready</code> hoặc <code>rejected</code>, và UI chỉ cho hiển thị khi <code>ready</code>. Xử lý cần idempotent vì sự kiện có thể giao lại; xem <a href="#t-3-3">3.3 Message queue và event streaming</a> và <a href="#t-2-4">2.4 Thời gian, thứ tự và idempotency</a>. Ghi file đã xử lý vào key khác với file gốc để có thể chạy lại.</p>
+
+  <h4>Metadata nằm trong DB</h4>
+  <p>Object storage không phải nơi để tìm kiếm. Hãy lưu metadata trong database quan hệ và chỉ lưu <i>tham chiếu</i> tới file:</p>
+<pre><code>CREATE TABLE files (
+  id          uuid PRIMARY KEY,
+  owner_id    bigint NOT NULL,
+  bucket      text   NOT NULL,
+  object_key  text   NOT NULL,          -- receipts/2026/12/&lt;uuid&gt;.jpg
+  mime_type   text   NOT NULL,
+  size_bytes  bigint NOT NULL,
+  sha256      text,
+  status      text   NOT NULL DEFAULT 'uploading',
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX ON files (owner_id, created_at DESC);</code></pre>
+  <p>Cái khó của kiến trúc này là hai nơi (DB và storage) có thể lệch: DB có bản ghi mà file chưa tồn tại, hoặc file tồn tại mà không có bản ghi. Giải pháp: tạo bản ghi <code>uploading</code> trước khi cấp URL, chuyển trạng thái nhờ sự kiện, và chạy job định kỳ dọn các bản ghi <code>uploading</code> quá hạn cùng object mồ côi.</p>
+
+  <h4>CDN và signed URL cho file riêng tư</h4>
+  <p>File công khai (ảnh sản phẩm) đặt sau CDN để phục vụ từ điểm gần người dùng và giảm tải cho storage; xem tầng cache ở <a href="#t-3-2">3.2 Caching toàn tập</a>. File riêng tư (hóa đơn, hợp đồng) thì bucket phải để chế độ không công khai, và phát link tải bằng signed URL có thời hạn ngắn (ví dụ 5 phút) sau khi API kiểm tra quyền. CDN cũng hỗ trợ signed URL hoặc signed cookie. Đừng dùng link vĩnh viễn, vì chia sẻ một lần là lộ mãi.</p>
+
+  <h4>Vòng đời và tầng lưu trữ</h4>
+  <p>Dữ liệu cũ ít được đọc nên không cần đặt ở tầng đắt. Cấu hình lifecycle rule: sau 30 ngày chuyển sang tầng truy cập thưa (rẻ hơn lưu trữ, tính phí khi đọc), sau 1 năm sang tầng lưu trữ lạnh (rất rẻ, truy xuất chậm hoặc có phí), sau thời hạn pháp lý thì xóa. Kết hợp versioning để khôi phục file bị xóa nhầm. Chi phí và phần dữ liệu cá nhân (thời hạn lưu, quyền xóa) xem <a href="#t-6-3">6.3 Chi phí và FinOps</a> và <a href="#t-6-4">6.4 Dữ liệu cá nhân, tuân thủ và audit</a>.</p>
+
+  <h4>Không lưu file trong database</h4>
+  <p>Lưu file lớn trong cột BLOB làm bảng phình, backup và replica nặng gấp bội, cache buffer của DB bị file chiếm, và mỗi lần tải file là một kết nối DB bị giữ lâu. DB đắt hơn object storage nhiều lần theo mỗi GB. Ngoại lệ chấp nhận được: file rất nhỏ (vài KB như avatar nhỏ, chữ ký) cần nhất quán giao dịch với bản ghi, hoặc hệ thống nội bộ quy mô nhỏ nơi đơn giản quan trọng hơn. Ngay cả khi đó, đặt giới hạn kích thước chặt.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Ứng dụng chi tiêu cho phép khách chụp ảnh hóa đơn và công ty cho phép nhân viên upload video hướng dẫn tối đa 200 MB. Dự kiến 20.000 ảnh hóa đơn (khoảng 2 MB mỗi ảnh) và 500 video mỗi ngày. Ảnh hóa đơn là dữ liệu riêng tư.</p>
+    <ol class="steps">
+      <li><b>Làm rõ yêu cầu:</b> upload không làm chậm API, tiếp tục được khi mạng di động rớt, ảnh phải được quét và tạo thumbnail, hóa đơn chỉ chủ sở hữu và kế toán được xem.</li>
+      <li><b>Ước lượng:</b> ảnh: 20.000 x 2 MB = 40 GB/ngày, khoảng 14,6 TB/năm. Video: 500 x 200 MB = 100 GB/ngày, khoảng 36 TB/năm chưa tính bản transcode. Nếu đi qua API: giờ cao điểm 100 video đồng thời nghĩa là 20 GB đi qua server và 100 kết nối bị giữ hàng phút. Upload trực tiếp thì băng thông này nằm ở storage.</li>
+      <li><b>Thiết kế:</b> ảnh dùng presigned PUT một lần; video dùng multipart, phần 8 MiB nên 200 MB là 25 phần, tải song song 3 đến 4 phần, thử lại từng phần. Bucket private. Sự kiện upload đẩy vào queue; worker quét virus, kiểm tra magic bytes, tạo thumbnail, OCR. Bảng <code>files</code> lưu trạng thái; chỉ hiển thị khi <code>ready</code>. Xem ảnh gốc qua signed URL 5 phút sau khi kiểm tra quyền; thumbnail qua CDN. Lifecycle: ảnh sau 90 ngày sang tầng truy cập thưa, dọn multipart dở sau 7 ngày.</li>
+      <li><b>Đánh đổi:</b> thêm độ trễ trước khi file "sẵn sàng" (vài giây đến vài phút với video); phải xử lý lệch giữa DB và storage; CORS và cấu hình bucket cần cẩn thận.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> API chỉ cấp presigned URL và quản lý trạng thái, file đi thẳng lên object storage, xử lý bằng worker qua sự kiện, đọc qua signed URL hoặc CDN. Cùng mẫu này dùng lại cho media của chat ở <a href="#t-7-7">7.7 Case: Chat thời gian thực</a>.</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Để bucket công khai "cho tiện": nhiều vụ lộ dữ liệu bắt đầu từ cấu hình này.</li>
+      <li>Dùng tên file do người dùng gửi làm key: trùng tên ghi đè, ký tự lạ, tiết lộ thông tin.</li>
+      <li>Tin phần mở rộng hoặc <code>Content-Type</code> do client khai: có thể là file thực thi hoặc SVG chứa script.</li>
+      <li>Không giới hạn kích thước ở presigned URL: người dùng upload 50 GB và bạn trả tiền lưu trữ lẫn băng thông.</li>
+      <li>Không dọn multipart dang dở và object mồ côi: chi phí tăng âm thầm.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Dữ liệu cần ghi nhỏ và sửa từng phần liên tục (file log đang ghi, file database): object storage ghi lại toàn bộ object, dùng block hoặc file storage.</li>
+      <li>Cần độ trễ micro giây và POSIX đầy đủ: dùng block storage cục bộ.</li>
+      <li>Ứng dụng nhỏ với vài file nhỏ và một server: ghi thẳng đĩa cục bộ cũng chấp nhận được nếu bạn có backup; chỉ chuyển sang object storage khi cần nhiều server.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>File người dùng đưa lên: object storage; metadata: database; không nhét file lớn vào DB.</li>
+      <li>Presigned URL để byte đi thẳng tới storage, API chỉ ký và kiểm soát quyền.</li>
+      <li>File lớn dùng multipart hoặc resumable; xử lý nặng làm bất đồng bộ qua sự kiện.</li>
+      <li>File riêng tư: bucket private cộng signed URL ngắn hạn; file công khai: CDN.</li>
+      <li>Dùng lifecycle để giảm chi phí và dọn rác.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao nên upload thẳng lên object storage thay vì qua API server?</p><details class="ans"><summary>Xem đáp án</summary><p>Qua API thì mỗi upload giữ một kết nối và tiêu tốn băng thông, CPU, RAM của server trong suốt thời gian truyền. Upload trực tiếp chuyển phần đó cho storage vốn thiết kế để chịu tải này; API chỉ ký URL (vài mili giây).</p></details></li>
+      <li><p>Một file 200 MB chia phần 8 MiB thì có bao nhiêu phần, và vì sao multipart hữu ích?</p><details class="ans"><summary>Xem đáp án</summary><p>200 MB chia 8 MiB (khoảng 8,39 MB) ra khoảng 24 đến 25 phần. Multipart cho phép upload song song và thử lại riêng từng phần khi mạng lỗi, thay vì bắt đầu lại từ đầu.</p></details></li>
+      <li><p>Phỏng vấn: Thiết kế tính năng cho người dùng xem hợp đồng PDF riêng tư của họ.</p><details class="ans"><summary>Xem đáp án</summary><p>Bucket private; metadata và quyền trong DB. Khi người dùng yêu cầu xem, API kiểm tra quyền rồi cấp signed URL hoặc CDN signed URL hết hạn sau vài phút. Ghi audit log mỗi lần cấp link. Không dùng URL vĩnh viễn.</p></details></li>
+      <li><p>Làm sao xử lý trường hợp client upload xong nhưng không gọi API xác nhận?</p><details class="ans"><summary>Xem đáp án</summary><p>Đừng phụ thuộc vào client báo cáo. Dùng sự kiện của object storage để chuyển trạng thái bản ghi, và chạy job dọn các bản ghi <code>uploading</code> quá hạn cùng object mồ côi.</p></details></li>
+    </ol>
+  </details>
+</section>

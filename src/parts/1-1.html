@@ -1,0 +1,152 @@
+<section class="topic" id="t-1-1">
+  <header class="t-head">
+    <p class="t-num">1.1</p>
+    <h3>Kiến trúc hệ thống là gì và tư duy đánh đổi</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: phân biệt kiến trúc với thiết kế chi tiết, gọi tên được các thuộc tính chất lượng, và trả lời "it depends" bằng con số thay vì cảm tính.</p>
+    <p class="t-meta"><span class="pill">40 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Phần lớn sự cố lớn không đến từ một dòng code sai, mà từ một quyết định cấu trúc ban đầu không hợp với tải thật, với đội ngũ thật hoặc với ngân sách thật. Kiến trúc là tập hợp các quyết định khó đổi sau này, nên cần được cân nhắc có phương pháp.</p>
+
+  <h4>Kiến trúc khác thiết kế chi tiết ở đâu</h4>
+  <p>Kiến trúc (architecture) là các quyết định về cấu trúc lớn của hệ thống: chia thành những thành phần nào, chúng nói chuyện với nhau ra sao, dữ liệu nằm ở đâu, và hệ thống đáp ứng các yêu cầu phi chức năng bằng cách nào. Thiết kế chi tiết (detailed design) là việc bên trong một thành phần: đặt tên class, chọn thuật toán, cấu trúc hàm.</p>
+  <p>Một phép thử hữu ích: quyết định này đắt đến mức nào nếu sai? Đổi tên một hàm mất vài phút. Đổi từ một database dùng chung sang mỗi service một database, hoặc đổi khóa phân mảnh (shard key), có thể mất nhiều tháng và cần di chuyển dữ liệu đang chạy. Quyết định càng đắt để đảo ngược thì càng thuộc về kiến trúc, và càng đáng bỏ thời gian suy nghĩ trước.</p>
+
+  <h4>Thuộc tính chất lượng: thứ kiến trúc sinh ra để phục vụ</h4>
+  <p>Yêu cầu chức năng nói hệ thống làm gì. Thuộc tính chất lượng (quality attributes, còn gọi là yêu cầu phi chức năng) nói hệ thống làm tốt đến mức nào. Hai hệ thống có cùng chức năng "đặt hàng" có thể có kiến trúc rất khác nhau chỉ vì một bên cần chịu 50.000 đơn mỗi giờ còn bên kia cần rẻ và dễ sửa.</p>
+  <dl class="terms">
+    <dt>Scalability (khả năng mở rộng)</dt><dd>Tải tăng gấp 10 thì hệ thống còn chạy được không, và chi phí tăng bao nhiêu. Xem <a href="#t-5-6">5.6 Hiệu năng và mở rộng</a>.</dd>
+    <dt>Availability (tính sẵn sàng)</dt><dd>Tỷ lệ thời gian hệ thống phục vụ được. 99,9% nghĩa là được phép gián đoạn khoảng 8,8 giờ mỗi năm. 99,99% là khoảng 52 phút mỗi năm. Xem <a href="#t-5-1">5.1 Tính sẵn sàng</a>.</dd>
+    <dt>Latency (độ trễ)</dt><dd>Thời gian một request mất để có phản hồi. Thường đo bằng phân vị (p50, p95, p99) chứ không phải trung bình.</dd>
+    <dt>Consistency (tính nhất quán)</dt><dd>Mọi người đọc có thấy cùng một dữ liệu mới nhất không. Xem <a href="#t-2-2">2.2 CAP, PACELC và các mô hình nhất quán</a>.</dd>
+    <dt>Maintainability (khả năng bảo trì)</dt><dd>Thêm một tính năng, sửa một lỗi, đón một thành viên mới mất bao lâu.</dd>
+    <dt>Security (bảo mật)</dt><dd>Ngăn truy cập trái phép và giới hạn thiệt hại khi bị xâm nhập. Xem <a href="#t-6-2">6.2 Kiến trúc bảo mật</a>.</dd>
+    <dt>Cost (chi phí)</dt><dd>Tiền hạ tầng và tiền nhân sự vận hành. Xem <a href="#t-6-3">6.3 Chi phí và FinOps</a>.</dd>
+  </dl>
+
+  <h4>Mọi quyết định đều là đánh đổi</h4>
+  <p>Không có kiến trúc tốt nhất, chỉ có kiến trúc hợp với tập ràng buộc cụ thể. Cải thiện thuộc tính này thường làm xấu thuộc tính khác. Cache giúp giảm latency nhưng làm dữ liệu có thể cũ (consistency xấu đi) và thêm một thành phần để vận hành. Nhân bản dữ liệu sang hai region tăng availability nhưng tăng chi phí và làm ghi chậm hơn nếu chờ đồng bộ. Tách microservices giúp các đội làm độc lập nhưng đổi lời gọi hàm trong tiến trình thành lời gọi mạng, tức là thêm latency và thêm cách để hỏng.</p>
+  <p>Câu "tùy tình huống" (it depends) chỉ có giá trị khi đi kèm điều kiện và con số. So sánh hai câu trả lời cho "có nên dùng cache không?":</p>
+  <ul>
+    <li>Cảm tính: "Có, cache cho nhanh."</li>
+    <li>Có số: "Trang sản phẩm có 2.000 lượt xem mỗi giây, truy vấn DB mất 40 ms, dữ liệu đổi vài lần mỗi giờ. Cache 60 giây trên Redis với hit ratio kỳ vọng 95% giảm tải DB từ 2.000 xuống khoảng 100 truy vấn mỗi giây. Đổi lại giá có thể cũ tối đa 60 giây, chấp nhận được với mô tả sản phẩm nhưng không chấp nhận với tồn kho lúc flash sale."</li>
+  </ul>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Một request chậm 1.000 ms: đường đi qua các thành phần và thanh thời gian cho thấy truy vấn DB chiếm 700 ms">
+      <g class="n" transform="translate(10,20)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-client" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Trình duyệt</text>
+      </g>
+      <g class="n" transform="translate(200,20)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-lb" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Gateway</text>
+      </g>
+      <g class="n" transform="translate(390,20)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">API</text>
+      </g>
+      <g class="n hl" transform="translate(580,20)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Database</text>
+      </g>
+      <path class="e" d="M140 46 H200" marker-end="url(#ah)"/>
+      <path class="e" d="M330 46 H390" marker-end="url(#ah)"/>
+      <path class="e" d="M520 46 H580" marker-end="url(#ah)"/>
+      <text class="el" x="170" y="38" text-anchor="middle">150 ms</text>
+      <text class="el" x="360" y="38" text-anchor="middle">5 ms</text>
+      <text class="el" x="550" y="38" text-anchor="middle">700 ms</text>
+
+      <line class="axis" x1="10" y1="130" x2="710" y2="130"/>
+      <rect class="bar" x="10" y="100" width="105" height="30"/>
+      <rect class="bar" x="115" y="100" width="35" height="30"/>
+      <rect class="bar hl" x="150" y="100" width="490" height="30"/>
+      <rect class="bar" x="640" y="100" width="70" height="30"/>
+      <text class="tick" x="62" y="150" text-anchor="middle">mạng 150 ms</text>
+      <text class="tick" x="132" y="170" text-anchor="middle">API 50 ms</text>
+      <text class="tick" x="395" y="150" text-anchor="middle">truy vấn DB 700 ms</text>
+      <text class="tick" x="675" y="150" text-anchor="middle">render 100 ms</text>
+      <text class="tick" x="10" y="200">0</text>
+      <text class="tick" x="710" y="200" text-anchor="end">1.000 ms</text>
+      <text x="10" y="240">Đo trước, rồi mới sửa: 70% thời gian nằm ở một truy vấn.</text>
+    </svg>
+    </div>
+    <figcaption>Thanh thời gian của một request 1.000 ms: không đo thì dễ tối ưu nhầm chỗ (API chỉ chiếm 5%).</figcaption>
+  </figure>
+
+  <h4>Các vai trò kiến trúc sư</h4>
+  <ul>
+    <li><b>Software architect:</b> thiết kế cấu trúc của một hệ thống hoặc một nhóm service, thường vẫn viết code. Quyết định ngôn ngữ, ranh giới module, giao tiếp giữa service.</li>
+    <li><b>Solution architect:</b> ghép các sản phẩm, dịch vụ cloud và hệ thống có sẵn để giải một bài toán kinh doanh cụ thể. Làm việc nhiều với khách hàng, chi phí và tích hợp.</li>
+    <li><b>Enterprise architect:</b> nhìn cả tổ chức, định hướng công nghệ, chuẩn chung và lộ trình nhiều năm giữa nhiều hệ thống.</li>
+  </ul>
+  <p>Tên gọi khác nhau theo công ty, nhưng lõi chung là: hiểu ràng buộc, đưa ra lựa chọn có lý do, ghi lại và thuyết phục người khác. Kỹ năng mềm này được bàn ở <a href="#t-7-4">7.4 Kỹ năng của architect</a>.</p>
+
+  <h4>Bản đồ 7 ngày của lộ trình</h4>
+  <ol>
+    <li><a href="#t-1-1">Ngày 1, Nền móng:</a> mạng, ước lượng, database, replication. Ngôn ngữ chung của mọi bài thiết kế.</li>
+    <li><a href="#t-2-1">Ngày 2, Hệ phân tán:</a> sharding, CAP, đồng thuận, thứ tự, giao dịch phân tán. Điều gì xảy ra khi một máy không đủ.</li>
+    <li><a href="#t-3-1">Ngày 3, Khối xây dựng:</a> load balancer, cache, queue, object storage, tìm kiếm, real-time, API.</li>
+    <li><a href="#t-4-1">Ngày 4, Kiểu kiến trúc:</a> monolith đến microservices, event-driven, DDD, cloud-native.</li>
+    <li><a href="#t-5-1">Ngày 5, Độ tin cậy và vận hành:</a> SLO, chịu lỗi, observability, triển khai, DR.</li>
+    <li><a href="#t-6-1">Ngày 6, Bảo mật, chi phí:</a> xác thực, threat modeling, FinOps, tuân thủ, multi-tenancy.</li>
+    <li><a href="#t-7-1">Ngày 7, Ra quyết định và thực chiến:</a> quy trình 5 bước, ADR, các case study.</li>
+  </ol>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Sếp nhắn: "App chậm quá, thêm server đi." Trang danh sách đơn hàng của một shop online mở mất khoảng 3 giây, nhiều khách phàn nàn vào giờ 11h-13h.</p>
+    <ol class="steps">
+      <li><b>Câu trả lời của junior:</b> "Tăng RAM, thêm 2 server, thêm cache." Ba hành động đều tốn tiền, và chưa ai biết chúng có chạm vào nguyên nhân hay không.</li>
+      <li><b>Câu hỏi của architect:</b> Chậm ở đâu: mạng, server hay DB? Chậm với mọi người dùng hay một nhóm (p50 hay chỉ p99)? Chậm mọi lúc hay chỉ giờ cao điểm? Bắt đầu từ khi nào, có trùng với một lần deploy hay dữ liệu tăng? "Đủ nhanh" là bao nhiêu: mục tiêu p95 dưới 500 ms?</li>
+      <li><b>Đo:</b> mở tracing hoặc log thời gian từng bước (xem <a href="#t-5-3">5.3 Observability</a>). Giả sử thấy tổng 3.000 ms, trong đó 2.600 ms là một truy vấn lọc theo <code>shop_id</code> và sắp xếp theo <code>created_at</code> trên bảng 20 triệu dòng mà chưa có index phù hợp.</li>
+      <li><b>Sửa đúng chỗ:</b> thêm index kết hợp (xem <a href="#t-1-4">1.4 Bên trong database</a>), truy vấn xuống còn khoảng 15 ms. Không cần thêm server. Chi phí gần bằng 0.</li>
+      <li><b>Đánh đổi:</b> index làm mỗi lần ghi tốn thêm một chút và chiếm thêm dung lượng. Chấp nhận được vì tỷ lệ đọc cao hơn ghi nhiều.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> thêm server chỉ giúp khi nút cổ chai là CPU của tầng API. Ở đây nó không phải. Kiến trúc sư giỏi đặt câu hỏi và đo trước khi chọn giải pháp.</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Chọn công nghệ trước khi biết yêu cầu: "dùng Kafka và microservices cho chắc" khi hệ thống chỉ có 50 người dùng đồng thời.</li>
+      <li>Nói "tốt hơn" mà không nói tốt hơn theo thuộc tính nào, với chi phí gì.</li>
+      <li>Thiết kế cho tải 100 lần hiện tại. Mỗi bậc mở rộng thêm độ phức tạp mà đội phải trả mỗi ngày.</li>
+      <li>Tối ưu theo trung bình. Người dùng cảm nhận p95, p99.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên đầu tư nhiều vào kiến trúc</p>
+    <ul>
+      <li>Sản phẩm đang tìm hướng đi (chưa có người dùng thật): ưu tiên đơn giản và dễ đổi, ví dụ một monolith và một PostgreSQL.</li>
+      <li>Quyết định dễ đảo ngược (đổi thư viện, đổi tên bảng nhỏ): quyết nhanh, đừng họp ba buổi.</li>
+      <li>Khi chưa có số đo: hãy đo trước thay vì viết tài liệu kiến trúc dài.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Kiến trúc là những quyết định đắt để đảo ngược; thiết kế chi tiết là phần còn lại.</li>
+      <li>Kiến trúc tồn tại để đạt các thuộc tính chất lượng: scale, availability, latency, consistency, bảo trì, bảo mật, chi phí.</li>
+      <li>Mọi lựa chọn cải thiện thuộc tính này đều có giá ở thuộc tính khác; hãy gọi tên cái giá.</li>
+      <li>"It depends" phải đi kèm điều kiện và con số.</li>
+      <li>Gặp vấn đề hiệu năng: hỏi, đo, rồi mới sửa.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao đổi shard key được coi là quyết định kiến trúc còn đổi tên một hàm thì không?</p><details class="ans"><summary>Xem đáp án</summary><p>Vì chi phí đảo ngược. Đổi shard key buộc phải di chuyển dữ liệu đang chạy, sửa mọi truy vấn và có rủi ro gián đoạn, có thể mất nhiều tháng. Đổi tên hàm là thay đổi cục bộ, vài phút.</p></details></li>
+      <li><p>Hệ thống cam kết availability 99,9% một năm. Được phép gián đoạn tối đa khoảng bao lâu?</p><details class="ans"><summary>Xem đáp án</summary><p>Một năm có khoảng 8.760 giờ. 0,1% của đó là khoảng 8,76 giờ, tức gần 9 giờ mỗi năm, hay khoảng 43 phút mỗi tháng.</p></details></li>
+      <li><p>Thêm cache cải thiện thuộc tính nào và làm xấu đi thuộc tính nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Cải thiện latency và khả năng chịu tải của DB. Làm xấu consistency (dữ liệu có thể cũ), thêm một thành phần phải vận hành, thêm kịch bản lỗi như cache stampede.</p></details></li>
+      <li><p>Phỏng vấn: "Hệ thống của bạn chậm, bạn làm gì đầu tiên?"</p><details class="ans"><summary>Xem đáp án</summary><p>Làm rõ "chậm" là gì (p50 hay p99, mọi người hay một nhóm, mọi lúc hay giờ cao điểm, từ khi nào), đặt mục tiêu đo được, rồi đo từng thành phần bằng tracing hoặc log thời gian để tìm nút cổ chai. Chỉ sau đó mới chọn giải pháp (index, cache, thêm máy) và nêu rõ đánh đổi của nó.</p></details></li>
+    </ol>
+  </details>
+</section>

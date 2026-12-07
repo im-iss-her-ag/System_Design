@@ -1,0 +1,163 @@
+<section class="topic" id="t-3-3">
+  <header class="t-head">
+    <p class="t-num">3.3</p>
+    <h3>Message queue và event streaming</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: chọn giữa queue và log, hiểu acks và các mức đảm bảo giao nhận, thiết kế partition key, consumer group, retry, DLQ và theo dõi consumer lag.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Mọi việc không cần làm xong trước khi trả lời người dùng (gửi email, cộng điểm, ghi analytics) nên được đẩy ra khỏi đường đi chính. Message queue tách các thành phần ra, hấp thụ đỉnh tải, và cho phép một phần hệ thống hỏng mà phần còn lại vẫn chạy.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <p>Producer (bên gửi) ghi message vào broker; consumer (bên nhận) đọc ra xử lý, sau đó producer không phải chờ. Hai mô hình lớn khác nhau ở chỗ message có còn sau khi được đọc hay không.</p>
+  <dl class="terms">
+    <dt>Queue (hàng đợi)</dt><dd>Message được chuyển cho một consumer, xử lý xong và xác nhận (ack) thì bị xóa. Giống danh sách công việc: mỗi việc làm một lần. Ví dụ: RabbitMQ, Amazon SQS.</dd>
+    <dt>Log (nhật ký sự kiện)</dt><dd>Message được ghi nối đuôi vào một file chỉ ghi thêm, chia thành partition, giữ lại theo thời gian hoặc dung lượng (ví dụ 7 ngày), bất kể đã có ai đọc. Mỗi consumer tự nhớ vị trí đọc (offset). Có thể đọc lại từ đầu. Ví dụ: Apache Kafka.</dd>
+    <dt>Pub/sub</dt><dd>Một message được giao cho nhiều bên đăng ký độc lập. Trong Kafka, mỗi consumer group là một bên đăng ký; trong RabbitMQ dùng exchange kiểu fanout hoặc topic gắn vào nhiều queue.</dd>
+    <dt>Offset</dt><dd>Số thứ tự của message trong một partition. Consumer commit offset để nhớ đã xử lý đến đâu.</dd>
+  </dl>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 320" role="img" aria-label="Order API ghi sự kiện vào topic; ba consumer group độc lập đọc: email, điểm thưởng, analytics; message lỗi quá nhiều lần chuyển sang DLQ">
+      <g class="n" transform="translate(20,110)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Order API</text>
+      </g>
+      <g class="n hl" transform="translate(190,110)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-log" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">orders</text>
+        <text class="sub" x="44" y="42">topic, 12 partition</text>
+      </g>
+      <g class="n" transform="translate(400,30)">
+        <rect width="175" height="52" rx="10"/>
+        <use href="#i-mail" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">email-service</text>
+      </g>
+      <g class="n" transform="translate(400,110)">
+        <rect width="175" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">loyalty-service</text>
+      </g>
+      <g class="n" transform="translate(400,190)">
+        <rect width="175" height="52" rx="10"/>
+        <use href="#i-chart" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">analytics</text>
+      </g>
+      <g class="n bad" transform="translate(605,110)">
+        <rect width="100" height="52" rx="10"/>
+        <use href="#i-queue" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">DLQ</text>
+      </g>
+
+      <path class="e hl" d="M150 136 H190" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M350 136 L400 56" marker-end="url(#ah)"/>
+      <path class="e" d="M350 136 H400" marker-end="url(#ah)"/>
+      <path class="e" d="M350 136 L400 216" marker-end="url(#ah)"/>
+      <path class="e bad dash" d="M575 56 L655 110" marker-end="url(#ah-bad)"/>
+      <text class="el" x="612" y="62">lỗi N lần</text>
+
+      <text class="el" x="20" y="290">Mỗi group giữ offset riêng: email chậm không làm analytics chậm.</text>
+    </svg>
+    </div>
+    <figcaption>Một sự kiện đơn hàng, nhiều consumer group độc lập; message hỏng sau N lần thử được đưa sang DLQ để người xử lý.</figcaption>
+  </figure>
+
+  <h4>So sánh RabbitMQ, Kafka, SQS</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Tiêu chí</th><th>RabbitMQ</th><th>Kafka</th><th>Amazon SQS</th></tr></thead>
+    <tbody>
+      <tr><td>Mô hình</td><td>Broker thông minh, queue và exchange, định tuyến linh hoạt</td><td>Log phân vùng, consumer tự giữ offset</td><td>Queue managed, đơn giản</td></tr>
+      <tr><td>Giữ message</td><td>Xóa sau khi ack</td><td>Giữ theo retention, đọc lại được</td><td>Xóa sau khi xử lý; giữ tối đa 14 ngày</td></tr>
+      <tr><td>Thứ tự</td><td>Theo từng queue (mất khi nhiều consumer)</td><td>Chặt trong một partition</td><td>Queue FIFO có thứ tự theo message group; queue chuẩn không đảm bảo</td></tr>
+      <tr><td>Thông lượng</td><td>Vài chục nghìn msg/s trên một node</td><td>Rất cao, mở rộng bằng thêm partition</td><td>Gần như không giới hạn với queue chuẩn; FIFO có giới hạn riêng</td></tr>
+      <tr><td>Vận hành</td><td>Tự vận hành hoặc dịch vụ managed</td><td>Nặng hơn, cần hiểu partition, replication</td><td>Gần như không cần vận hành</td></tr>
+      <tr><td>Dùng khi</td><td>Job nền, định tuyến phức tạp, độ trễ thấp</td><td>Luồng sự kiện lớn, nhiều consumer, replay, stream processing</td><td>Job nền đơn giản trên AWS</td></tr>
+    </tbody>
+  </table></div>
+  <p>Con số thông lượng phụ thuộc cấu hình, kích thước message và phần cứng; hãy đo trên môi trường của bạn thay vì tin vào bảng.</p>
+
+  <h4>Ack và các mức đảm bảo giao nhận</h4>
+  <p>Có hai chặng cần ack: producer tới broker, và consumer tới broker.</p>
+  <ul>
+    <li><b>Producer:</b> trong Kafka, <code>acks=0</code> (bắn rồi quên), <code>acks=1</code> (leader ghi là đủ, mất nếu leader chết trước khi sao chép), <code>acks=all</code> cùng <code>min.insync.replicas=2</code> (cần nhiều bản sao đã ghi). Dữ liệu quan trọng dùng <code>acks=all</code>. Xem nền tảng sao chép ở <a href="#t-1-6">1.6 Replication</a>.</li>
+    <li><b>Consumer:</b> chỉ ack hoặc commit offset <i>sau khi</i> xử lý xong. Nếu commit trước rồi crash, message bị mất.</li>
+  </ul>
+  <p>Từ đó có ba ngữ nghĩa:</p>
+  <ul>
+    <li><b>At-most-once:</b> có thể mất, không bao giờ trùng (commit trước khi xử lý).</li>
+    <li><b>At-least-once:</b> không mất, có thể trùng (xử lý rồi mới commit; crash giữa chừng thì xử lý lại). Đây là mặc định thực tế.</li>
+    <li><b>Exactly-once:</b> hiệu ứng chỉ xảy ra một lần. Về bản chất khó đạt xuyên các hệ thống khác nhau. Kafka có producer idempotent và transaction cho luồng đọc-xử lý-ghi bên trong Kafka; còn khi consumer ghi vào DB hoặc gọi API ngoài, cách thực dụng là at-least-once cộng consumer idempotent (xử lý lần hai cho kết quả như lần một). Xem <a href="#t-2-4">2.4 Thời gian, thứ tự và idempotency</a>.</li>
+  </ul>
+
+  <h4>Thứ tự và partition key</h4>
+  <p>Kafka chỉ đảm bảo thứ tự trong một partition. Message có cùng key được băm vào cùng partition nên giữ đúng thứ tự tương đối. Chọn key theo "đơn vị cần giữ thứ tự": sự kiện của cùng một đơn hàng dùng <code>orderId</code>; số dư điểm của cùng một người dùng dùng <code>userId</code>. Hai cảnh báo: key lệch (một khách hàng sỉ chiếm 40% lưu lượng) tạo partition nóng; và thêm partition sau này làm đổi ánh xạ key sang partition, nên chọn dư số partition từ đầu. Nền tảng chia dữ liệu ở <a href="#t-2-1">2.1 Partitioning và sharding</a>.</p>
+
+  <h4>Consumer group và song song hóa</h4>
+  <p>Các consumer cùng một group chia nhau các partition: mỗi partition chỉ do đúng một consumer trong group đọc tại một thời điểm. Hệ quả: mức song song tối đa của một group bằng số partition. Topic 12 partition thì thêm consumer thứ 13 trong cùng group cũng chỉ ngồi chơi. Mỗi group khác nhau đọc độc lập toàn bộ topic. Khi consumer vào hoặc ra, Kafka thực hiện rebalance (chia lại partition), trong thời gian đó việc xử lý tạm dừng.</p>
+
+  <h4>Retry, retry topic và DLQ</h4>
+  <p>Lỗi có hai loại. Lỗi tạm thời (mạng, nhà cung cấp email quá tải) nên thử lại với backoff tăng dần và jitter. Lỗi vĩnh viễn (dữ liệu sai định dạng, "poison message") thử bao nhiêu lần cũng hỏng. Nếu consumer cứ thử mãi message hỏng ở đầu partition, mọi message phía sau bị kẹt (head-of-line blocking).</p>
+  <p>Mẫu phổ biến: chuyển message lỗi sang <b>retry topic</b> (ví dụ <code>orders.retry.1m</code>, <code>orders.retry.10m</code>) để chờ rồi thử lại mà không chặn luồng chính; sau N lần vẫn hỏng thì đưa vào <b>DLQ (dead letter queue)</b> kèm lý do lỗi. DLQ phải có cảnh báo và quy trình: ai xem, sửa xong thì phát lại bằng cách nào. DLQ không ai nhìn là bãi rác mất dữ liệu.</p>
+
+  <h4>Backpressure và consumer lag</h4>
+  <p><b>Consumer lag</b> là khoảng cách giữa offset mới nhất của partition và offset consumer đã commit. Lag tăng nghĩa là consumer xử lý chậm hơn tốc độ vào. Đây là chỉ số quan trọng nhất của hệ thống dùng queue: đặt cảnh báo theo lag hoặc theo "tuổi của message cũ nhất". Cách xử lý: tăng consumer (đến giới hạn số partition), tối ưu xử lý, xử lý theo lô, hoặc giới hạn tốc độ ở producer. Queue hấp thụ đỉnh tải, nhưng không phải bộ nhớ vô hạn: nếu tốc độ vào lớn hơn tốc độ ra kéo dài thì lag tăng mãi, cuối cùng message hết retention bị xóa trước khi kịp xử lý.</p>
+
+  <h4>Tiến hóa schema</h4>
+  <p>Producer và consumer được deploy độc lập, nên định dạng message phải thay đổi mà không làm gãy bên đọc cũ. Dùng định dạng có schema (Avro, Protobuf, JSON Schema) cùng schema registry và quy tắc tương thích: thêm trường mới có giá trị mặc định (consumer cũ bỏ qua, consumer mới đọc message cũ vẫn được), không đổi kiểu hoặc xóa trường đang dùng, không tái sử dụng số hiệu trường. Mỗi message nên mang <code>eventId</code> và <code>schemaVersion</code>. Cần đảm bảo ghi DB và phát message cùng nhất quán thì dùng outbox, xem <a href="#t-2-5">2.5 Giao dịch phân tán</a>.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Sau khi khách đặt hàng, hệ thống cần gửi email xác nhận, cộng điểm thưởng và cập nhật analytics, nhưng API đặt hàng không được chậm đi. Giờ cao điểm có khoảng 200 đơn mỗi giây.</p>
+    <ol class="steps">
+      <li><b>Làm rõ yêu cầu:</b> đặt hàng thành công không phụ thuộc email hay analytics. Điểm thưởng không được cộng hai lần và phải đúng thứ tự theo từng khách. Email trễ vài phút chấp nhận được.</li>
+      <li><b>Ước lượng:</b> gọi đồng bộ cả ba nơi: giả sử email 300 ms, điểm 100 ms, analytics 50 ms thì API chậm thêm khoảng 450 ms, và nhà cung cấp email lỗi sẽ làm đơn hàng lỗi. Ngược lại, publish một message chỉ mất khoảng 5 ms. Với 200 đơn/giây và email xử lý 300 ms mỗi message trên một luồng, một worker làm được khoảng 3 message/giây, nên cần ít nhất 200 / 3 = 67 worker song song, hoặc gọi API gửi mail theo lô hoặc bất đồng bộ để một worker xử lý nhiều message cùng lúc. Topic cần số partition đủ cho mức song song đó, nên chọn 12 partition cho giai đoạn đầu và tính lại.</li>
+      <li><b>Thiết kế:</b> Order API ghi đơn vào DB và bảng outbox trong cùng một giao dịch; một tiến trình chuyển outbox sang topic <code>orders</code> với key là <code>orderId</code> (hoặc <code>userId</code> nếu thứ tự điểm theo khách quan trọng). Ba consumer group: email, loyalty, analytics. Loyalty lưu <code>eventId</code> đã xử lý để chống cộng trùng. Email dùng retry topic cho lỗi tạm và DLQ cho lỗi vĩnh viễn. Cảnh báo khi lag vượt 60 giây.</li>
+      <li><b>Đánh đổi:</b> thêm một thành phần phải vận hành; dữ liệu cuối cùng mới nhất quán (người dùng có thể thấy điểm cập nhật sau vài giây); debug khó hơn nên cần correlation id trong log (<a href="#t-5-3">5.3 Observability</a>).</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> API chỉ ghi đơn và outbox (vài mili giây), phần còn lại chạy bất đồng bộ qua một topic, ba consumer group độc lập, idempotent, có retry và DLQ.</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Ghi DB rồi publish ở hai bước riêng (dual write): một trong hai thất bại là lệch dữ liệu. Dùng outbox hoặc CDC.</li>
+      <li>Tin vào "exactly-once" mà không làm consumer idempotent.</li>
+      <li>Commit offset trước khi xử lý xong.</li>
+      <li>Thử lại vô hạn một message hỏng và chặn cả partition.</li>
+      <li>Chọn key làm lệch tải: một partition quá nóng trong khi các partition khác rảnh.</li>
+      <li>Đổi schema kiểu phá vỡ tương thích rồi deploy producer trước.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Khi người gọi cần kết quả ngay để đi tiếp (kiểm tra mã giảm giá, tính phí vận chuyển): dùng gọi đồng bộ.</li>
+      <li>Khối lượng nhỏ (vài trăm job mỗi giờ): một bảng job trong database kèm worker định kỳ thường đã đủ, chưa cần dựng Kafka.</li>
+      <li>Khi đội chưa có người vận hành: ưu tiên dịch vụ managed (SQS và tương đương) hơn tự chạy Kafka.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Queue chia việc và xóa sau khi xử lý; log giữ lại và cho nhiều bên đọc độc lập, đọc lại được.</li>
+      <li>At-least-once cộng consumer idempotent là cách thực dụng thay cho "exactly-once".</li>
+      <li>Thứ tự chỉ có trong một partition; mức song song tối đa của group bằng số partition.</li>
+      <li>Message lỗi cần retry topic, backoff, và DLQ có người theo dõi.</li>
+      <li>Consumer lag là chỉ số sức khỏe chính; schema phải tiến hóa theo hướng tương thích.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Topic có 8 partition, một consumer group có 12 consumer. Chuyện gì xảy ra?</p><details class="ans"><summary>Xem đáp án</summary><p>Mỗi partition chỉ do một consumer trong group đọc, nên chỉ 8 consumer có việc, 4 consumer còn lại ngồi chờ (dự phòng cho khi có consumer chết).</p></details></li>
+      <li><p>Vì sao consumer phải commit offset sau khi xử lý xong, và hệ quả của việc đó?</p><details class="ans"><summary>Xem đáp án</summary><p>Commit trước mà crash thì message bị mất (at-most-once). Commit sau thì crash giữa chừng sẽ xử lý lại message (at-least-once), nên consumer phải idempotent.</p></details></li>
+      <li><p>Phỏng vấn: Làm sao đảm bảo các sự kiện của cùng một đơn hàng được xử lý đúng thứ tự trong Kafka?</p><details class="ans"><summary>Xem đáp án</summary><p>Dùng <code>orderId</code> làm partition key để mọi sự kiện của đơn rơi vào cùng một partition, nơi thứ tự được đảm bảo, và chỉ để một consumer trong group đọc partition đó. Lưu ý retry sang topic khác có thể làm đảo thứ tự, và đổi số partition làm đổi ánh xạ key.</p></details></li>
+      <li><p>Consumer lag tăng liên tục nhưng CPU của consumer rất thấp. Bạn nghi ngờ điều gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Consumer đang chờ I/O (gọi API ngoài chậm, khóa DB), hoặc bị giới hạn bởi số partition, hoặc rebalance liên tục. Xem thời gian xử lý mỗi message, số consumer so với partition và log rebalance.</p></details></li>
+    </ol>
+  </details>
+</section>

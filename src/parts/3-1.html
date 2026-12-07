@@ -1,0 +1,202 @@
+<section class="topic" id="t-3-1">
+  <header class="t-head">
+    <p class="t-num">3.1</p>
+    <h3>Load balancer, reverse proxy, API gateway</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: phân biệt L4 và L7, chọn thuật toán cân bằng tải, biết khi nào cần API gateway, và tránh biến chính load balancer thành điểm chết duy nhất.</p>
+    <p class="t-meta"><span class="pill">45 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Một server chỉ chịu được một lượng tải nhất định, và nó cũng là một điểm chết duy nhất. Load balancer là mảnh ghép đầu tiên cho phép bạn thêm server khi tải tăng và loại server hỏng ra mà người dùng không nhận ra.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <p>Ba cái tên này hay bị dùng lẫn lộn vì chúng thường chạy trên cùng một phần mềm (Nginx, HAProxy, Envoy). Hãy phân biệt theo vai trò, không theo tên sản phẩm.</p>
+  <dl class="terms">
+    <dt>Load balancer (bộ cân bằng tải)</dt><dd>Nhận kết nối hoặc request từ client rồi chia cho một nhóm server giống nhau (backend pool). Mục tiêu: chia tải đều và tránh gửi vào server đang hỏng.</dd>
+    <dt>Reverse proxy</dt><dd>Một server đứng trước các backend, thay mặt chúng nói chuyện với client. Client chỉ thấy proxy. Nó có thể cân bằng tải, nhưng còn làm TLS termination, nén, cache, ghi log, chặn request xấu.</dd>
+    <dt>API gateway</dt><dd>Reverse proxy ở mức sản phẩm API: định tuyến theo đường dẫn tới nhiều service khác nhau, xác thực, rate limit, chuyển đổi giao thức, gom dữ liệu. Nó biết "API" là gì, không chỉ biết "byte".</dd>
+    <dt>VIP (virtual IP)</dt><dd>Một địa chỉ IP ảo có thể chuyển từ máy này sang máy khác. Dùng để làm cặp load balancer active/standby.</dd>
+  </dl>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 320" role="img" aria-label="Load balancer chia request cho 4 API server rồi cùng dùng một database">
+      <rect class="zone" x="404" y="6" width="152" height="308" rx="14"/>
+      <text class="zl" x="418" y="26">Backend pool</text>
+
+      <g class="n" transform="translate(20,142)">
+        <rect width="110" height="52" rx="10"/>
+        <use href="#i-client" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Client</text>
+      </g>
+      <g class="n hl" transform="translate(180,142)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-lb" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Load Balancer</text>
+        <text class="sub" x="44" y="42">L7 · health check</text>
+      </g>
+      <g class="n" transform="translate(420,40)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">API 1</text>
+      </g>
+      <g class="n" transform="translate(420,108)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">API 2</text>
+      </g>
+      <g class="n" transform="translate(420,176)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">API 3</text>
+      </g>
+      <g class="n bad" transform="translate(420,244)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">API 4</text>
+      </g>
+      <g class="n" transform="translate(590,142)">
+        <rect width="110" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Postgres</text>
+      </g>
+
+      <path class="e hl" d="M130 168 H180" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M350 168 L420 66" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M350 168 L420 134" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M350 168 L420 202" marker-end="url(#ah-hl)"/>
+      <path class="e bad dash" d="M350 168 L420 270" marker-end="url(#ah-bad)"/>
+      <path class="e" d="M540 66 L590 160" marker-end="url(#ah)"/>
+      <path class="e" d="M540 134 L590 166" marker-end="url(#ah)"/>
+      <path class="e" d="M540 202 L590 172" marker-end="url(#ah)"/>
+
+      <text class="el" x="560" y="284">API 4 hỏng, bị loại</text>
+      <g class="badge" transform="translate(155,124)"><circle r="11"/><text y="4">1</text></g>
+      <g class="badge" transform="translate(385,117)"><circle r="11"/><text y="4">2</text></g>
+    </svg>
+    </div>
+    <figcaption>Load balancer chia request cho các server khỏe; health check loại API 4 ra khỏi vòng quay (đường đỏ nét đứt là server bị loại).</figcaption>
+  </figure>
+
+  <h4>L4 và L7</h4>
+  <p>Tên gọi theo mô hình OSI. Xem thêm nền tảng mạng ở <a href="#t-1-2">1.2 Mạng máy tính cho người làm kiến trúc</a>.</p>
+  <ul>
+    <li><b>L4 (tầng transport):</b> chỉ nhìn địa chỉ IP, cổng, giao thức TCP/UDP. Nó chuyển tiếp kết nối mà không đọc nội dung. Rất nhanh, ít tốn CPU, nhưng không biết request đang gọi <code>/api/orders</code> hay <code>/images/a.png</code>.</li>
+    <li><b>L7 (tầng application):</b> đọc HTTP: method, đường dẫn, header, cookie. Nhờ vậy nó định tuyến theo URL, theo host, theo header, sửa header, nén, cache và làm TLS termination. Đổi lại tốn CPU hơn và phải hiểu giao thức.</li>
+  </ul>
+  <p>Quy tắc thực dụng: dùng L7 cho lưu lượng web/API. Dùng L4 cho giao thức không phải HTTP (database, MQTT, TCP thô) hoặc khi cần thông lượng rất cao với độ trễ cực thấp.</p>
+
+  <h4>Thuật toán cân bằng tải</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Thuật toán</th><th>Cách chọn</th><th>Ưu</th><th>Nhược</th><th>Dùng khi</th></tr></thead>
+    <tbody>
+      <tr><td>Round robin</td><td>Lần lượt từng server</td><td>Đơn giản, không cần trạng thái</td><td>Bỏ qua việc request nặng nhẹ khác nhau</td><td>Request đồng đều, server giống nhau</td></tr>
+      <tr><td>Weighted round robin</td><td>Như trên nhưng server mạnh nhận nhiều lượt hơn theo trọng số</td><td>Hợp cụm máy không đồng cấu hình</td><td>Trọng số phải tự đặt và cập nhật</td><td>Trộn máy cũ/mới, hoặc canary 5% tải</td></tr>
+      <tr><td>Least connections</td><td>Chọn server đang có ít kết nối đang mở nhất</td><td>Tự thích nghi khi request có thời gian xử lý chênh lệch</td><td>Cần theo dõi số kết nối</td><td>Request dài, WebSocket, upload</td></tr>
+      <tr><td>Consistent hash</td><td>Băm một khóa (IP, user id, URL) lên vòng băm</td><td>Cùng khóa luôn tới cùng server; thêm/bớt server chỉ xáo trộn một phần nhỏ khóa</td><td>Có thể lệch tải nếu khóa nóng</td><td>Cache cục bộ trên server, shard theo khóa (xem <a href="#t-2-1">2.1 Partitioning và sharding</a>)</td></tr>
+    </tbody>
+  </table></div>
+  <p>Biến thể hay gặp: <i>power of two choices</i> (chọn ngẫu nhiên hai server rồi lấy cái ít tải hơn), cho kết quả rất gần least connections mà không cần nhìn toàn bộ pool.</p>
+
+  <h4>Health check</h4>
+  <p>Load balancer phải biết server nào còn sống. Có hai kiểu.</p>
+  <ul>
+    <li><b>Active:</b> định kỳ (ví dụ 5 giây) gọi <code>GET /healthz</code>. Sau 3 lần liên tiếp thất bại thì đánh dấu unhealthy; sau 2 lần thành công thì đưa lại. Đặt ngưỡng như vậy để một lần chậm thoáng qua không làm server nhấp nháy ra vào.</li>
+    <li><b>Passive:</b> quan sát lưu lượng thật. Nếu server trả nhiều lỗi 5xx hoặc timeout liên tục, tạm loại ra.</li>
+  </ul>
+  <p>Endpoint health nên kiểm tra thứ server thật sự cần (kết nối DB còn dùng được) nhưng phải nhẹ. Nếu health check gọi DB nặng, lúc DB chậm toàn bộ server cùng bị đánh dấu hỏng và bạn tự gây ra sự cố toàn phần. Phân biệt <i>liveness</i> (tiến trình còn chạy) và <i>readiness</i> (sẵn sàng nhận tải) như trong Kubernetes, xem <a href="#t-4-5">4.5 Cloud-native</a>.</p>
+
+  <h4>Sticky session và vì sao stateless tốt hơn</h4>
+  <p>Sticky session (session affinity) buộc một người dùng luôn về cùng một server, thường qua cookie hoặc băm IP. Nó cần khi server giữ session trong RAM. Hậu quả: tải lệch (vài người dùng nặng dồn vào một server), khi server chết người dùng mất phiên, và deploy rolling khó hơn vì phải "xả" từng server.</p>
+  <p>Cách tốt hơn: giữ server stateless. Session và giỏ hàng nằm trong Redis hoặc trong token ký số (JWT, xem <a href="#t-6-1">6.1 Xác thực và phân quyền</a>). Khi đó bất kỳ server nào cũng phục vụ được bất kỳ request nào, và thêm bớt server chỉ là việc của load balancer. Ngoại lệ chính đáng: WebSocket (kết nối dài tự nhiên dính vào một server, xem <a href="#t-3-6">3.6 Thời gian thực</a>) và cache cục bộ nóng.</p>
+
+  <h4>TLS termination và vai trò của reverse proxy</h4>
+  <p>TLS termination: load balancer giải mã HTTPS, rồi chuyển HTTP thường (hoặc HTTPS nội bộ) tới backend. Lợi ích: chứng chỉ quản lý ở một chỗ, backend đỡ tốn CPU bắt tay TLS, và L7 mới đọc được URL để định tuyến. Trong môi trường yêu cầu cao (tài chính, dữ liệu nhạy cảm) hãy mã hóa tiếp đoạn nội bộ (re-encrypt hoặc mTLS).</p>
+  <p>Nginx làm reverse proxy thường đảm nhận: phục vụ file tĩnh trực tiếp, nén gzip/brotli, giữ keep-alive với client chậm để backend không bị chiếm worker (đây là lý do ứng dụng Node/Python/Java thường đặt sau Nginx), buffer request, giới hạn kích thước body, thêm header <code>X-Forwarded-For</code> để backend biết IP thật, và cache response ngắn hạn.</p>
+<pre><code>upstream api {
+    least_conn;
+    server 10.0.1.11:8080 max_fails=3 fail_timeout=10s;
+    server 10.0.1.12:8080 max_fails=3 fail_timeout=10s;
+    server 10.0.1.13:8080 max_fails=3 fail_timeout=10s;
+    server 10.0.1.14:8080 max_fails=3 fail_timeout=10s;
+}
+server {
+    listen 443 ssl;
+    location /api/ {
+        proxy_pass http://api;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_next_upstream error timeout http_502;
+    }
+}</code></pre>
+
+  <h4>API gateway</h4>
+  <p>Khi có nhiều service, bạn không muốn client biết địa chỉ từng cái. API gateway là cổng vào duy nhất và gánh các việc xuyên suốt:</p>
+  <ul>
+    <li><b>Routing:</b> <code>/orders/*</code> sang order-service, <code>/users/*</code> sang user-service.</li>
+    <li><b>Xác thực và phân quyền sơ bộ:</b> kiểm tra token, API key một lần ở cổng thay vì lặp ở mọi service.</li>
+    <li><b>Rate limit và quota:</b> xem <a href="#t-3-7">3.7 Thiết kế API và rate limiting</a>.</li>
+    <li><b>Gom dữ liệu (aggregation):</b> một lời gọi từ app di động được gateway tách thành 3 lời gọi nội bộ rồi ghép lại, giảm số round trip qua mạng di động chậm.</li>
+    <li><b>Chuyển đổi giao thức, ghi log, tracing, chặn WAF.</b></li>
+  </ul>
+  <p><b>BFF (Backend for Frontend)</b> là một biến thể: mỗi loại client (web, mobile, đối tác) có một gateway riêng, được tối ưu cho nhu cầu của nó (mobile cần payload nhỏ, web admin cần dữ liệu đầy đủ). Đổi lại bạn có nhiều thành phần hơn để vận hành.</p>
+  <p>Cảnh báo kiến trúc: gateway không phải chỗ chứa nghiệp vụ. Nếu gateway biết "đơn hàng trên 5 triệu cần duyệt", bạn đã tạo ra một monolith mới ở cổng vào. Gom dữ liệu đơn giản thì được; logic nghiệp vụ thì để trong service.</p>
+
+  <h4>Làm cho chính load balancer sẵn sàng cao</h4>
+  <p>Nếu mọi request đi qua một load balancer, nó trở thành điểm chết duy nhất. Có ba hướng.</p>
+  <ul>
+    <li><b>Managed load balancer của cloud (ALB/NLB, Cloud Load Balancing...):</b> nhà cung cấp chạy nhiều node ở nhiều zone phía sau một tên miền. Đây là lựa chọn mặc định nếu bạn ở cloud.</li>
+    <li><b>Cặp active/standby với VIP:</b> hai máy chạy Nginx/HAProxy cùng Keepalived (giao thức VRRP). Máy chính giữ VIP; khi nó chết, máy phụ nhận VIP trong vài giây. Phù hợp hạ tầng tự quản (on-premise, VPS).</li>
+    <li><b>DNS nhiều bản ghi hoặc GeoDNS:</b> trả về nhiều IP của nhiều load balancer ở các vùng. Đơn giản nhưng failover chậm vì cache DNS (TTL), nên thường chỉ là lớp ngoài cùng.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Một API đặt hàng chạy trên 1 server. Tuần sau có đợt khuyến mãi 12/12; dự kiến đỉnh 2.000 request/giây ở giờ đầu. Đo thử cho thấy một server xử lý ổn định khoảng 700 request/giây (ở mức 70% CPU). Thiết kế để chịu được đợt này, kể cả khi một server chết giữa chừng.</p>
+    <ol class="steps">
+      <li><b>Làm rõ yêu cầu:</b> chịu 2.000 RPS, không downtime, mất một server vẫn chịu được. Session đang lưu trong RAM của process.</li>
+      <li><b>Ước lượng:</b> 2.000 / 700 = 2,86 nên cần tối thiểu 3 server. Thêm một server dự phòng (N+1): 4 server, mất một còn 3 x 700 = 2.100 RPS, vẫn đủ 2.000. Theo luật Little, với thời gian xử lý trung bình 50 ms, số request đồng thời toàn hệ thống khoảng 2.000 x 0,05 = 100, tức 25 trên mỗi server khi cả 4 đều chạy.</li>
+      <li><b>Thiết kế:</b> đặt managed L7 load balancer, thuật toán least connections, health check <code>/healthz</code> mỗi 5 giây (3 lần fail thì loại). Chuyển session sang Redis để bỏ sticky session. Giữ nguyên một database, nhưng kiểm tra lại số kết nối: 4 server x pool 20 kết nối = 80 kết nối tới DB, phải nằm dưới giới hạn của nó.</li>
+      <li><b>Đánh đổi:</b> thêm một thành phần (và chi phí) nữa, thêm một chặng mạng khoảng vài mili giây. Database giờ trở thành nút cổ chai tiếp theo, cần cache (<a href="#t-3-2">3.2 Caching toàn tập</a>) hoặc replica đọc (<a href="#t-1-6">1.6 Replication</a>). Cần chạy thử tải (load test) trước ngày 12/12.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> managed L7 load balancer + 4 server stateless + session trong Redis. Mất 1 server vẫn dư công suất; bước tiếp theo là bảo vệ database.</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Quên chuyển session ra ngoài: người dùng bị đăng xuất ngẫu nhiên khi request rơi sang server khác.</li>
+      <li>Health check quá nặng hoặc quá nhạy: cả pool bị loại cùng lúc khi database chậm.</li>
+      <li>Backend ghi nhận IP của load balancer thay vì IP người dùng; rate limit và log sai. Phải đọc <code>X-Forwarded-For</code> và chỉ tin header này từ proxy của mình.</li>
+      <li>Timeout của load balancer ngắn hơn timeout của backend, gây lỗi 504 trong khi backend vẫn đang xử lý. Request không idempotent còn có thể bị thử lại, xem <a href="#t-2-4">2.4 Thời gian, thứ tự và idempotency</a>.</li>
+      <li>Thêm server nhưng quên rằng database, cache, hoặc API bên thứ ba mới là giới hạn thật.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Ứng dụng nội bộ vài chục người dùng: một server cộng backup là đủ, đừng dựng cả gateway.</li>
+      <li>Chỉ có 2 đến 3 service và một loại client: reverse proxy với vài rule định tuyến đã đủ, chưa cần API gateway đầy đủ.</li>
+      <li>Đừng đặt logic nghiệp vụ hoặc giao dịch trong gateway.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>L4 chuyển tiếp kết nối nhanh; L7 hiểu HTTP nên định tuyến và làm TLS termination được.</li>
+      <li>Muốn scale ngang dễ thì server phải stateless: session ra Redis hoặc vào token.</li>
+      <li>Health check đúng là điều kiện để load balancer thật sự cho độ sẵn sàng cao.</li>
+      <li>API gateway lo các việc xuyên suốt (auth, rate limit, routing), không chứa nghiệp vụ.</li>
+      <li>Load balancer cũng phải dư thừa: managed LB, cặp VIP, hoặc DNS nhiều bản ghi.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao least connections thường tốt hơn round robin khi request có thời gian xử lý chênh lệch lớn?</p><details class="ans"><summary>Xem đáp án</summary><p>Round robin chia theo số lượt, không biết server nào đang kẹt các request nặng. Least connections nhìn số kết nối đang mở nên tự dồn request mới sang server rảnh hơn.</p></details></li>
+      <li><p>Sticky session gây những vấn đề gì và thay bằng gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Tải lệch, mất phiên khi server chết, deploy khó. Thay bằng server stateless với session trong Redis hoặc token ký số.</p></details></li>
+      <li><p>Phỏng vấn: Bạn có 1 load balancer trước 10 server. Làm sao để load balancer không là điểm chết duy nhất?</p><details class="ans"><summary>Xem đáp án</summary><p>Dùng managed load balancer chạy nhiều node đa zone, hoặc cặp active/standby chia sẻ VIP bằng Keepalived/VRRP, và ở lớp ngoài có thể dùng DNS nhiều bản ghi. Nên nêu thêm health check cho chính các load balancer và thời gian failover mong đợi.</p></details></li>
+      <li><p>Vì sao nên terminate TLS ở load balancer nhưng vẫn có thể cần mã hóa đoạn nội bộ?</p><details class="ans"><summary>Xem đáp án</summary><p>Terminate ở LB giúp quản lý chứng chỉ tập trung, giảm CPU cho backend và cho phép L7 đọc nội dung để định tuyến. Nếu mạng nội bộ không hoàn toàn tin cậy hoặc có yêu cầu tuân thủ, vẫn mã hóa tiếp tới backend (re-encrypt hoặc mTLS).</p></details></li>
+    </ol>
+  </details>
+</section>

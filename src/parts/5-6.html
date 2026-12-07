@@ -1,0 +1,114 @@
+<section class="topic" id="t-5-6">
+  <header class="t-head">
+    <p class="t-num">5.6</p>
+    <h3>Hiệu năng và mở rộng</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: dùng Little's Law để ước lượng tài nguyên, tìm điểm "knee" bằng load test, và lập kế hoạch nâng năng lực gấp 10 lần mà không đoán mò.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Mở rộng không phải là "thêm server". Phần lớn hệ thống bị nghẽn ở một chỗ duy nhất (thường là database hoặc một lock), nên thêm máy ở chỗ khác không giúp gì. Kỹ năng thật là tìm đúng điểm nghẽn, đo, rồi mới sửa.</p>
+
+  <h4>Vertical và horizontal scaling</h4>
+  <p>Vertical scaling (scale up) là dùng máy mạnh hơn: nhiều CPU, RAM hơn. Đơn giản, không đổi code, nhưng có trần, giá tăng nhanh hơn tuyến tính ở phân khúc cao, và vẫn là một điểm hỏng. Horizontal scaling (scale out) là thêm nhiều máy cùng làm việc: gần như không có trần, kèm dự phòng, nhưng đòi hỏi thiết kế để các máy không phụ thuộc nhau.</p>
+  <p>Chìa khóa của scale out là <b>stateless service</b>: instance không giữ trạng thái giữa các request (session, file tạm, cache cục bộ đóng vai trò nguồn dữ liệu). Trạng thái dời ra Redis, DB, object storage. Khi đó load balancer chuyển request tới instance nào cũng được, và thêm bớt instance tự do. Xem <a href="#t-3-1">3.1 Load balancer</a>. Phần có trạng thái (database) thì khó hơn nhiều: replication, sharding (<a href="#t-2-1">2.1 Partitioning và sharding</a>).</p>
+
+  <h4>Đo trước, tối ưu sau</h4>
+  <p>Profiling (đo xem thời gian và tài nguyên đi đâu) phải đứng trước tối ưu. Công cụ: trace và metric (<a href="#t-5-3">5.3 Observability</a>), <code>EXPLAIN ANALYZE</code> và slow query log cho DB, CPU/flame graph cho code. Tối ưu một đoạn chiếm 5% thời gian thì dù làm nó nhanh gấp 100 lần, tổng cũng chỉ giảm dưới 5%.</p>
+
+  <h4>Những điểm nghẽn kinh điển</h4>
+  <ul>
+    <li><b>N+1 query:</b> lấy danh sách 30 đơn (1 query), rồi với mỗi đơn lại gọi 1 query lấy sản phẩm (30 query). Tổng 31 query thay vì 2 (dùng JOIN hoặc <code>WHERE id IN (...)</code>). ORM rất dễ sinh ra lỗi này ngầm.</li>
+    <li><b>Connection DB là tài nguyên khan hiếm:</b> mỗi kết nối PostgreSQL là một process của hệ điều hành, tốn bộ nhớ (cỡ vài MB trở lên) và chi phí chuyển ngữ cảnh. Thông thường giữ <code>max_connections</code> ở vài trăm. Nhiều app instance mỗi cái mở pool 20 kết nối: 20 instance × 20 = 400 kết nối, nhiều hơn mức DB xử lý hiệu quả. Connection pooler như PgBouncer (chế độ transaction) cho hàng nghìn client kết nối chia sẻ một số ít kết nối thật tới DB. Cạm bẫy: chế độ transaction không hợp với session-level state như prepared statement cũ hay <code>SET</code> theo session.</li>
+    <li><b>Blocking I/O:</b> một thread chờ DB hoặc HTTP làm lãng phí thread. Async I/O (event loop, coroutine) cho phép một thread phục vụ nhiều request đang chờ, tăng số request đồng thời trên cùng phần cứng; không giúp gì nếu việc là CPU-bound.</li>
+    <li><b>Việc không cần làm đồng bộ:</b> gửi email, resize ảnh nên đẩy qua queue (<a href="#t-3-3">3.3 Message queue</a>).</li>
+  </ul>
+
+  <h4>Little's Law</h4>
+  <p>L = λ × W: số request đồng thời trong hệ thống (L) bằng tốc độ đến (λ, request/giây) nhân thời gian ở lại trung bình (W, giây). Nó đúng cho hệ thống ổn định, bất kể phân phối. Ví dụ: 300 RPS, mỗi request 100 ms: L = 300 × 0,1 = 30 request đồng thời. Ở 3.000 RPS với cùng 100 ms: L = 300. Nếu mỗi request giữ một kết nối DB trong 20 ms thì số kết nối đang bận trung bình là 3.000 × 0,02 = 60. Công thức này cho biết cỡ thread pool, connection pool và queue cần có.</p>
+  <p>Hệ quả: khi W tăng (dependency chậm), L tăng theo và pool cạn; đó là cơ chế của sự cố ở <a href="#t-5-2">5.2 Mẫu chịu lỗi</a>.</p>
+
+  <h4>Load test và điểm knee</h4>
+  <p>Load test (k6, Locust, JMeter, Gatling) tăng dần tải lên môi trường giống production và quan sát độ trễ, lỗi, saturation. Đường độ trễ theo tải có dạng "gậy khúc côn cầu": gần phẳng ở tải thấp, rồi cong lên ở điểm knee (khuỷu), sau đó tăng dựng đứng khi gần giới hạn vì hàng đợi hình thành. Vận hành ở bên trái knee, có headroom (khoảng dự trữ).</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 240" role="img" aria-label="Đường p99 độ trễ theo tải: phẳng đến khoảng 210 RPS, cong lên ở knee và dựng đứng gần giới hạn 300 RPS">
+      <line class="axis" x1="60" y1="200" x2="680" y2="200"/>
+      <line class="axis" x1="60" y1="20" x2="60" y2="200"/>
+      <line class="axis" x1="385" y1="30" x2="385" y2="200"/>
+      <line class="axis" x1="525" y1="30" x2="525" y2="200"/>
+      <polyline class="line" points="60,180 160,179 260,177 340,172 385,160"/>
+      <polyline class="line hl" points="385,160 440,140 490,105 515,60 525,25"/>
+      <text class="tick" x="66" y="14">p99 độ trễ</text>
+      <text x="385" y="22" text-anchor="middle">knee, khoảng 210 RPS</text>
+      <text x="535" y="46">Giới hạn khoảng 300 RPS</text>
+      <text class="tick" x="220" y="150" text-anchor="middle">vùng an toàn</text>
+      <text class="tick" x="455" y="190" text-anchor="middle">vùng bão hòa</text>
+      <text class="tick" x="60" y="218" text-anchor="middle">0</text>
+      <text class="tick" x="215" y="218" text-anchor="middle">100</text>
+      <text class="tick" x="370" y="218" text-anchor="middle">200</text>
+      <text class="tick" x="525" y="218" text-anchor="middle">300</text>
+      <text class="tick" x="680" y="218" text-anchor="middle">400 RPS</text>
+    </svg>
+    </div>
+    <figcaption>Độ trễ gần như phẳng đến knee rồi tăng vọt; tải vận hành nên nằm trước knee, không phải ở giới hạn tối đa.</figcaption>
+  </figure>
+  <p>Capacity planning (lập kế hoạch năng lực): lấy giới hạn đo được, chọn mức sử dụng mục tiêu thường khoảng 60 đến 70% để còn dư cho đỉnh bất ngờ và cho việc mất một instance (N+1, xem <a href="#t-5-1">5.1</a>). Năng lực cần = tải đỉnh dự kiến / mức sử dụng mục tiêu.</p>
+
+  <h4>Định luật Amdahl</h4>
+  <p>Nếu một phần p của công việc có thể song song hóa trên n đơn vị, tăng tốc tối đa là 1 / ((1 − p) + p / n). Với p = 0,9 và n = 10 là 1 / (0,1 + 0,09) ≈ 5,3 lần; với n vô hạn chỉ 10 lần. Phần tuần tự (một DB chính nhận ghi, một lock toàn cục) đặt trần cho mọi nỗ lực thêm máy.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">API đơn hàng của một sàn thương mại điện tử chịu được 300 RPS. Dịp Tết cần 3.000 RPS đỉnh. Lập kế hoạch.</p>
+    <ol class="steps">
+      <li><b>Đặt mục tiêu có headroom:</b> chạy ở 65% thì cần giới hạn khoảng 3.000 / 0,65 ≈ 4.600 RPS, tức hơn 15 lần hiện tại.</li>
+      <li><b>Đo nghẽn:</b> load test trên staging giống production. Giả sử kết quả: CPU API 40% nhưng DB CPU 95% và pool đầy ở 300 RPS. Trace cho thấy mỗi request sinh 31 query (N+1). Nghẽn là DB, không phải API.</li>
+      <li><b>Giảm việc trước khi thêm máy:</b> sửa N+1 xuống 3 query (giảm khoảng 10 lần tải DB cho đường này); cache dữ liệu sản phẩm với hit ratio 90% trong Redis (<a href="#t-3-2">3.2 Caching</a>), đọc từ replica; đẩy email, cập nhật điểm thưởng qua queue.</li>
+      <li><b>Pooling:</b> đặt PgBouncer giữa app và DB để số kết nối thật tới DB cố định ở mức DB chịu được.</li>
+      <li><b>Scale out tầng API:</b> nếu sau tối ưu mỗi instance chịu 250 RPS (số minh họa), cần 3.000 / (250 × 0,65) ≈ 18,5, làm tròn 20 instance. Chạy stateless sau load balancer, đặt tối thiểu theo kế hoạch, không phụ thuộc autoscaling phản ứng chậm (khởi động instance mất vài phút).</li>
+      <li><b>Kiểm chứng:</b> load test lại tới 4.600 RPS, và thử cả kịch bản mất một instance và một replica. Chuẩn bị load shedding cho các endpoint không thiết yếu.</li>
+      <li><b>Chi phí:</b> nâng sớm vài ngày trước Tết, hạ sau Tết; xem <a href="#t-6-3">6.3 Chi phí và FinOps</a>.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> mục tiêu 10 lần thành công nhờ giảm tải DB (N+1, cache, pooling) cộng scale out API, không phải mua máy to hơn. Mỗi bước được xác nhận bằng load test, và các con số trong ví dụ phải thay bằng số đo của chính hệ thống bạn.</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Thêm instance API khi DB mới là điểm nghẽn: càng nhiều instance càng đè DB, tệ hơn.</li>
+      <li>Load test với dữ liệu quá nhỏ hoặc toàn cache nóng, cho kết quả đẹp giả.</li>
+      <li>Pool lớn hơn nghĩa là nhanh hơn: sai, vượt khả năng DB chỉ làm tăng tranh chấp.</li>
+      <li>Đo trung bình thay vì p99; knee hiện ra ở đuôi trước.</li>
+      <li>Dựa hoàn toàn vào autoscaling cho đột biến có thể đoán trước như flash sale hay Tết.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không tối ưu sớm khi chưa có số đo và chưa có yêu cầu hiệu năng cụ thể.</li>
+      <li>Không sharding hay microservices chỉ để "chuẩn bị cho scale" khi một máy tốt cộng cache còn dư sức; xem <a href="#t-4-1">4.1 Monolith, Modular Monolith, Microservices</a>.</li>
+      <li>Không dùng async I/O để chữa việc CPU-bound; cần thêm CPU hoặc thuật toán tốt hơn.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Scale out cần stateless; trạng thái là phần khó và thường là điểm nghẽn.</li>
+      <li>Đo trước khi tối ưu; sửa chỗ chiếm nhiều thời gian nhất.</li>
+      <li>Little's Law: L = λ × W cho biết số request đồng thời, cỡ pool và queue.</li>
+      <li>Vận hành trước knee với headroom 30 đến 40%, không chạy sát giới hạn.</li>
+      <li>Amdahl: phần tuần tự đặt trần cho mọi lần thêm máy.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Dịch vụ nhận 500 RPS, độ trễ trung bình 200 ms. Trung bình có bao nhiêu request đồng thời?</p><details class="ans"><summary>Xem đáp án</summary><p>L = 500 × 0,2 = 100 request đồng thời.</p></details></li>
+      <li><p>Vì sao nên có PgBouncer khi có 30 instance, mỗi instance pool 20 kết nối?</p><details class="ans"><summary>Xem đáp án</summary><p>Tổng 600 kết nối tới PostgreSQL, vượt mức xử lý hiệu quả. PgBouncer ghép nhiều kết nối client lên một số ít kết nối thật.</p></details></li>
+      <li><p>Một đoạn chiếm 10% thời gian được tối ưu nhanh gấp 10 lần. Tăng tốc tổng thể tối đa?</p><details class="ans"><summary>Xem đáp án</summary><p>Thời gian mới = 0,9 + 0,1/10 = 0,91, tăng tốc 1/0,91 ≈ 1,1 lần. Chọn đúng chỗ nghẽn quan trọng hơn việc làm một chỗ cực nhanh.</p></details></li>
+      <li><p>Phỏng vấn: hệ thống chậm khi tải tăng. Bạn tiếp cận thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Đo trước (p99, saturation từng tài nguyên, trace), xác định điểm nghẽn, sửa ở đó (query, index, cache, pooling), rồi mới scale out; xác nhận bằng load test và đặt headroom.</p></details></li>
+    </ol>
+  </details>
+</section>

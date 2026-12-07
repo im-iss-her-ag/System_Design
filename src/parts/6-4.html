@@ -1,0 +1,149 @@
+<section class="topic" id="t-6-4">
+  <header class="t-head">
+    <p class="t-num">6.4</p>
+    <h3>Dữ liệu cá nhân, tuân thủ và audit</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: phân loại dữ liệu cá nhân, chọn giữa mã hóa, masking và tokenization, thiết kế xóa dữ liệu và audit log chống sửa, và thiết kế nơi lưu số CCCD an toàn.</p>
+    <p class="t-meta"><span class="pill">50 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Dữ liệu cá nhân là tài sản có rủi ro: càng giữ nhiều, càng lâu, hậu quả khi lộ càng lớn. Thiết kế đúng ngay từ đầu (ít dữ liệu hơn, tách riêng, mã hóa, có nhật ký truy cập) rẻ hơn rất nhiều so với vá sau một sự cố rò rỉ.</p>
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Lưu ý pháp lý</p>
+    <ul><li>Nội dung dưới đây là kiến thức kỹ thuật, không phải tư vấn pháp lý. Tại Việt Nam, bảo vệ dữ liệu cá nhân được quy định tại Nghị định 13/2023/NĐ-CP, và Quốc hội đã thông qua Luật Bảo vệ dữ liệu cá nhân năm 2025 (có hiệu lực từ 1/1/2026). Hãy đọc văn bản chính thức còn hiệu lực (kể cả thời điểm hiệu lực và văn bản hướng dẫn), và hỏi bộ phận pháp chế hoặc luật sư cho trường hợp cụ thể, nhất là với ngành tài chính, y tế có quy định riêng.</li></ul>
+  </div>
+
+  <h4>Phân loại dữ liệu và tối thiểu hóa</h4>
+  <p>PII (Personally Identifiable Information, thông tin định danh cá nhân) là dữ liệu cho phép xác định một người. Pháp luật Việt Nam phân biệt dữ liệu cá nhân cơ bản và dữ liệu cá nhân nhạy cảm (ví dụ thông tin sức khỏe, sinh trắc học, tài khoản ngân hàng, vị trí...). Về kỹ thuật, nên tự định nghĩa các mức nội bộ:</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Mức</th><th>Ví dụ</th><th>Cách xử lý</th></tr></thead>
+    <tbody>
+      <tr><td>Công khai</td><td>Tên cửa hàng, giá niêm yết</td><td>Không hạn chế</td></tr>
+      <tr><td>Nội bộ</td><td>Số liệu bán hàng tổng hợp</td><td>Chỉ nhân viên</td></tr>
+      <tr><td>Bí mật</td><td>Email, số điện thoại, địa chỉ</td><td>Kiểm soát truy cập, mã hóa khi lưu, masking khi hiển thị</td></tr>
+      <tr><td>Hạn chế (nhạy cảm)</td><td>Số CCCD, ảnh giấy tờ, sinh trắc học, số tài khoản</td><td>Mã hóa mức trường, kho tách riêng, audit mọi truy cập</td></tr>
+    </tbody>
+  </table></div>
+  <p>Data minimization (tối thiểu hóa dữ liệu): chỉ thu thập và giữ thứ cần cho mục đích đã nêu. Không có dữ liệu thì không thể bị lộ. Hỏi ba câu cho mỗi trường: có thực sự cần không, cần giữ bao lâu, ai cần xem.</p>
+
+  <h4>Mã hóa, masking, tokenization</h4>
+  <dl class="terms">
+    <dt>Mã hóa (encryption)</dt><dd>Biến dữ liệu thành dạng không đọc được, giải mã khi có khóa. Mã hóa ở mức trường bảo vệ cả khi người có quyền đọc DB nhưng không có khóa. Dùng envelope encryption (xem <a href="#t-6-2">6.2 Kiến trúc bảo mật</a>).</dd>
+    <dt>Masking (che)</dt><dd>Chỉ hiển thị một phần: <code>090****123</code>. Dùng cho giao diện nhân viên hỗ trợ, log, báo cáo.</dd>
+    <dt>Tokenization</dt><dd>Thay giá trị thật bằng một token ngẫu nhiên không có quan hệ toán học; giá trị thật nằm trong một kho riêng. Hệ thống còn lại chỉ thấy token, nên phạm vi nhạy cảm co lại còn một kho nhỏ.</dd>
+    <dt>Blind index</dt><dd>Giá trị băm có khóa (HMAC) của dữ liệu để tìm kiếm chính xác hoặc kiểm tra trùng mà không cần giải mã. Vì số CCCD hay số điện thoại có không gian giá trị nhỏ và có cấu trúc, băm SHA-256 trơn bị dò ngược rất nhanh; phải dùng khóa bí mật (HMAC với khóa trong KMS).</dd>
+  </dl>
+
+  <h4>Lưu giữ, xóa và vấn đề backup</h4>
+  <p>Retention (thời hạn lưu giữ): mỗi loại dữ liệu có thời hạn riêng, hết thì xóa hoặc ẩn danh hóa. Quyền xóa dữ liệu của chủ thể có thể xung đột với nghĩa vụ phải giữ hồ sơ theo luật chuyên ngành (kế toán, phòng chống rửa tiền), nên cần phân biệt dữ liệu bắt buộc giữ với dữ liệu xóa được, và nhờ pháp chế xác nhận. Về kỹ thuật, dữ liệu còn nằm ở nhiều nơi: bảng chính, bản sao đọc, cache, search index, data warehouse, log, và đặc biệt là backup bất biến (<a href="#t-5-5">5.5 Backup, DR</a>). Cách xử lý:</p>
+  <ul>
+    <li>Giữ backup ngắn hạn, theo chính sách rõ ràng.</li>
+    <li>Crypto-shredding: mã hóa dữ liệu mỗi người bằng khóa riêng, muốn xóa thì hủy khóa; mọi bản sao còn lại thành dữ liệu không giải mã được.</li>
+    <li>Ghi lại danh sách yêu cầu xóa và áp lại sau khi phục hồi từ backup.</li>
+  </ul>
+  <p>Consent (sự đồng ý): lưu bằng chứng gồm ai, khi nào, đồng ý cho mục đích nào, bản văn nào, và cho phép rút lại. Hệ thống phải dùng dữ liệu đúng mục đích đã đồng ý.</p>
+
+  <h4>Audit log và hash chain</h4>
+  <p>Audit log ghi lại ai đã làm gì, lúc nào, với đối tượng nào, nhất là khi truy cập dữ liệu nhạy cảm. Yêu cầu: append-only (chỉ thêm), tách quyền (người quản trị ứng dụng không sửa được), không chứa giá trị nhạy cảm thô, lưu đủ lâu. Tamper-evident (phát hiện sửa) bằng hash chain: mỗi bản ghi chứa băm của bản ghi trước, nên sửa hoặc xóa một bản ghi giữa chuỗi làm hỏng mọi băm phía sau. Định kỳ ghi băm mới nhất ra nơi khác (kho WORM hoặc bên thứ ba) để chống việc làm lại cả chuỗi.</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 250" role="img" aria-label="Hash chain của audit log: mỗi bản ghi chứa hash của bản ghi trước, nên sửa một bản ghi làm vỡ chuỗi">
+      <g class="n" transform="translate(20,40)">
+        <rect width="180" height="100" rx="10"/>
+        <text x="90" y="28" text-anchor="middle">Bản ghi #1041</text>
+        <text class="sub" x="90" y="50" text-anchor="middle">ai, hành động, đối tượng</text>
+        <text class="sub" x="90" y="70" text-anchor="middle">prev: 9f2a...</text>
+        <text class="sub" x="90" y="88" text-anchor="middle">hash: c41d...</text>
+      </g>
+      <g class="n hl" transform="translate(270,40)">
+        <rect width="180" height="100" rx="10"/>
+        <text x="90" y="28" text-anchor="middle">Bản ghi #1042</text>
+        <text class="sub" x="90" y="50" text-anchor="middle">ai, hành động, đối tượng</text>
+        <text class="sub" x="90" y="70" text-anchor="middle">prev: c41d...</text>
+        <text class="sub" x="90" y="88" text-anchor="middle">hash: 7be0...</text>
+      </g>
+      <g class="n" transform="translate(520,40)">
+        <rect width="180" height="100" rx="10"/>
+        <text x="90" y="28" text-anchor="middle">Bản ghi #1043</text>
+        <text class="sub" x="90" y="50" text-anchor="middle">ai, hành động, đối tượng</text>
+        <text class="sub" x="90" y="70" text-anchor="middle">prev: 7be0...</text>
+        <text class="sub" x="90" y="88" text-anchor="middle">hash: a05c...</text>
+      </g>
+      <path class="e" d="M200 90 H270" marker-end="url(#ah)"/>
+      <text class="el" x="235" y="80" text-anchor="middle">prev_hash</text>
+      <path class="e" d="M450 90 H520" marker-end="url(#ah)"/>
+      <text class="el" x="485" y="80" text-anchor="middle">prev_hash</text>
+      <text x="360" y="178" text-anchor="middle">Sửa #1042 làm hash đổi, nên prev của #1043 không còn khớp</text>
+      <text class="tick" x="360" y="204" text-anchor="middle">Định kỳ neo hash mới nhất ra kho WORM hoặc bên thứ ba để không ai làm lại cả chuỗi</text>
+    </svg>
+    </div>
+    <figcaption>Mỗi bản ghi chứa hash của bản ghi trước; kiểm tra lại chuỗi sẽ lộ ngay chỗ bị sửa hoặc bị xóa.</figcaption>
+  </figure>
+
+  <h4>Data residency</h4>
+  <p>Một số loại dữ liệu có thể bị yêu cầu lưu hoặc xử lý trong nước, hoặc chịu điều kiện khi chuyển ra nước ngoài. Về kiến trúc, nó ảnh hưởng đến chọn region cloud, vị trí backup, bản sao multi-region, nhà cung cấp SaaS (log, email, analytics) nhận dữ liệu. Hãy ghi rõ dữ liệu nằm ở đâu, và xác nhận yêu cầu cụ thể với pháp chế.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">App tài chính cần lưu số CCCD (12 chữ số) và số điện thoại của khách. Thiết kế cách lưu.</p>
+    <ol class="steps">
+      <li><b>Tối thiểu hóa:</b> có cần lưu ảnh CCCD không? Nếu eKYC bên thứ ba đã xác minh, chỉ lưu kết quả, số CCCD và trạng thái. Nếu bắt buộc giữ ảnh, đặt trong bucket riêng, mã hóa, thời hạn rõ.</li>
+      <li><b>Tách kho:</b> bảng nghiệp vụ chỉ giữ <code>customer_id</code> và token. Số thật nằm trong một "identity vault" (schema hoặc DB riêng, service riêng) với quyền truy cập rất hẹp.</li>
+      <li><b>Mã hóa trường:</b> AES-256-GCM với data key riêng cho mỗi bản ghi, data key được KMS bọc. Lưu thêm <code>cccd_hmac</code> (HMAC có khóa) để kiểm tra trùng và tra cứu, và <code>last4</code> để hiển thị.</li>
+      <li><b>Hiển thị:</b> API trả giá trị che (<code>********1234</code>). Nhân viên hỗ trợ chỉ thấy bản che; xem đầy đủ cần quyền riêng, nhập lý do, và bị ghi audit log.</li>
+      <li><b>Log và analytics:</b> không ghi PII thô vào log, trace, data warehouse; dùng token hoặc ẩn danh hóa.</li>
+      <li><b>Xóa và backup:</b> khóa theo từng khách để crypto-shredding; backup ngắn hạn; quy trình áp lại yêu cầu xóa sau khi restore.</li>
+      <li><b>Kiểm soát:</b> audit log hash chain cho mọi lần đọc và sửa; xoay vòng khóa theo chính sách; thông báo và quy trình xử lý sự cố rò rỉ đã chuẩn bị sẵn.</li>
+    </ol>
+<pre><code>CREATE TABLE customer_identity (
+  customer_id   uuid PRIMARY KEY,
+  cccd_enc      bytea NOT NULL,   -- AES-GCM, DEK riêng
+  cccd_dek_wrap bytea NOT NULL,   -- DEK được KMS bọc
+  cccd_hmac     bytea NOT NULL UNIQUE, -- HMAC có khóa
+  cccd_last4    char(4) NOT NULL,
+  phone_enc     bytea NOT NULL,
+  phone_hmac    bytea NOT NULL,
+  created_at    timestamptz NOT NULL DEFAULT now()
+);</code></pre>
+    <p class="result"><b>Kết luận:</b> dữ liệu nhạy cảm nằm ở một chỗ nhỏ, được bảo vệ nhiều lớp, mọi truy cập có dấu vết; phần lớn hệ thống không bao giờ thấy số thật. Pháp chế xác nhận thời hạn lưu và các nghĩa vụ báo cáo.</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Băm SHA-256 trơn số điện thoại hoặc CCCD và coi như ẩn danh: không gian giá trị nhỏ nên bị dò ngược nhanh.</li>
+      <li>PII rò rỉ qua log, cache, bản sao dùng cho thử nghiệm, file xuất CSV, công cụ analytics.</li>
+      <li>Dùng dữ liệu production thật cho môi trường dev/test.</li>
+      <li>Xóa ở bảng chính nhưng quên search index, warehouse, backup.</li>
+      <li>Audit log lưu cả giá trị nhạy cảm, tự nó thành kho dữ liệu cần bảo vệ.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Đừng tự thu thập dữ liệu "phòng khi cần": nếu không có mục đích rõ thì đừng lưu.</li>
+      <li>Mã hóa mức trường kèm blind index không cần cho trường không nhạy cảm; chi phí và độ phức tạp (không tìm theo khoảng, không sắp xếp) đáng kể.</li>
+      <li>Hash chain không thay thế phân quyền; nó chỉ phát hiện sửa, không ngăn truy cập trái phép.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Ít dữ liệu hơn nghĩa là ít rủi ro hơn: thu thập tối thiểu, giữ ngắn nhất có thể.</li>
+      <li>Mã hóa để bảo vệ, masking để hiển thị, tokenization để thu hẹp phạm vi; dùng HMAC có khóa cho tra cứu.</li>
+      <li>Xóa dữ liệu phải tính cả bản sao, log, backup; crypto-shredding là công cụ hữu ích.</li>
+      <li>Audit log append-only với hash chain làm sửa đổi lộ ra.</li>
+      <li>Kỹ thuật không thay cho pháp lý: kiểm tra văn bản chính thức và hỏi pháp chế.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao SHA-256 của số điện thoại không đủ để ẩn danh?</p><details class="ans"><summary>Xem đáp án</summary><p>Số điện thoại có không gian giá trị nhỏ (khoảng 10 chữ số, nhiều tiền tố cố định), kẻ tấn công băm thử toàn bộ rồi so khớp. HMAC có khóa bí mật chặn cách này khi khóa được giữ kín.</p></details></li>
+      <li><p>Khách yêu cầu xóa dữ liệu nhưng dữ liệu còn trong backup 30 ngày. Cách xử lý?</p><details class="ans"><summary>Xem đáp án</summary><p>Dùng crypto-shredding (hủy khóa riêng của khách), giữ backup ngắn hạn và ghi danh sách yêu cầu xóa để áp lại sau khi restore. Cần pháp chế xác nhận cách giải thích về thời gian xóa trong backup.</p></details></li>
+      <li><p>Hash chain trong audit log giải quyết điều gì và không giải quyết điều gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Giải quyết việc phát hiện bản ghi bị sửa hoặc xóa. Không ngăn truy cập trái phép và không chống được việc làm lại toàn bộ chuỗi, trừ khi băm mới nhất được neo ở nơi khác.</p></details></li>
+      <li><p>Phỏng vấn: thiết kế hệ thống cho phép nhân viên hỗ trợ xem thông tin khách nhưng hạn chế rò rỉ. Bạn làm thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Mặc định hiển thị dữ liệu che; xem đầy đủ cần quyền riêng, lý do và thời hạn ngắn; mọi lần xem ghi audit log; giới hạn số lượng truy vấn và cảnh báo hành vi bất thường; không cho xuất hàng loạt.</p></details></li>
+    </ol>
+  </details>
+</section>

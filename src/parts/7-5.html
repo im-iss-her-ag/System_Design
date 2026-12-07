@@ -1,0 +1,228 @@
+<section class="topic" id="t-7-5">
+  <header class="t-head">
+    <p class="t-num">7.5</p>
+    <h3>Case: Rút gọn link (URL shortener)</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: thiết kế trọn vẹn một dịch vụ rút gọn link theo 5 bước, chọn được cách sinh ID, tính được độ dài mã base62 và giải thích 301 so với 302.</p>
+    <p class="t-meta"><span class="pill">70 phút</span><span class="pill case">Thực chiến</span></p>
+  </header>
+
+  <p class="why">Rút gọn link là bài thiết kế kinh điển vì nhỏ mà đủ mọi thứ: ước lượng tải, sinh ID không trùng, hệ thống đọc nhiều hơn ghi rất nhiều, cache, và một quyết định tưởng nhỏ (301 hay 302) ảnh hưởng đến cả phân tích dữ liệu. Mục này đi theo quy trình ở <a href="#t-7-1">7.1 Quy trình thiết kế hệ thống 5 bước</a>.</p>
+
+  <h4>Bước 1. Làm rõ yêu cầu</h4>
+  <p>Giả sử ta làm dịch vụ cho thị trường Việt Nam, dùng cho chiến dịch tiếp thị, tin nhắn SMS và mạng xã hội (link ngắn tiết kiệm ký tự trong SMS).</p>
+  <ul>
+    <li><b>Chức năng:</b> tạo link ngắn từ link dài; truy cập link ngắn thì chuyển hướng tới link dài; xem số lượt click. Biến thể (phần bài tập): alias tùy chọn, hết hạn, chống lạm dụng.</li>
+    <li><b>Phi chức năng:</b> chuyển hướng phải nhanh (mục tiêu phía server dưới khoảng 50 ms ở p99, vì nó cộng vào mọi lượt click của người dùng); sẵn sàng cao cho đường chuyển hướng (link in trong tin nhắn đã gửi đi không thể sửa, nên link chết là hỏng chiến dịch); bền vững (không mất ánh xạ); mã không trùng; khó đoán tuần tự.</li>
+    <li><b>Ngoài phạm vi:</b> trang quản trị, thanh toán, nhiều tên miền riêng.</li>
+  </ul>
+
+  <h4>Bước 2. Ước lượng</h4>
+  <p>Các con số này là giả định để tính, cần xác nhận với sản phẩm (xem <a href="#t-1-3">1.3 Ước lượng nhanh</a>):</p>
+  <ul>
+    <li><b>Ghi:</b> 10 triệu link mới mỗi tháng. Một tháng khoảng 2,5 triệu giây nên khoảng 4 link mới mỗi giây trung bình, đỉnh khoảng 20 mỗi giây.</li>
+    <li><b>Đọc:</b> tỷ lệ đọc/ghi 100:1, tức khoảng 1 tỷ lượt chuyển hướng mỗi tháng, khoảng 400 mỗi giây trung bình. Hệ số đỉnh 5 (chiến dịch SMS gửi đồng loạt làm tải dồn vào vài phút): khoảng 2.000 mỗi giây.</li>
+    <li><b>Lưu trữ:</b> 10M x 12 tháng x 5 năm = 600 triệu link. Mỗi bản ghi khoảng 500 byte (link dài trung bình 100 đến 200 byte, cộng mã, thời gian, chủ sở hữu, index): 600M x 0,5 KB = khoảng 300 GB, tính cả index khoảng 600 GB. Vừa trên một server SSD hiện đại; đọc phần lớn do cache đảm nhiệm.</li>
+    <li><b>Băng thông:</b> mỗi chuyển hướng trả khoảng 500 byte: 2.000 x 500 B = 1 MB/s, không đáng kể.</li>
+    <li><b>Cache:</b> 1 tỷ lượt/tháng là khoảng 33 triệu lượt mỗi ngày. Giả sử khoảng 5 triệu link khác nhau được bấm mỗi ngày, mỗi mục cache khoảng 300 byte: 1,5 GB. Theo quy tắc 80/20, cache 20% link nóng (khoảng 0,3 GB) đã bắt phần lớn lượt đọc; một Redis vài GB là dư.</li>
+    <li><b>Độ dài mã:</b> bảng chữ cái base62 (0-9, a-z, A-Z) có 62 ký tự. 62<sup>5</sup> = khoảng 916 triệu; 62<sup>6</sup> = khoảng 56,8 tỷ; 62<sup>7</sup> = khoảng 3,5 nghìn tỷ. Với 600 triệu link, mã 6 ký tự đã đủ nếu sinh tuần tự; chọn 7 ký tự để có dư địa và để tránh va chạm khi dùng băm.</li>
+  </ul>
+
+  <h4>Bước 3. Thiết kế tổng thể</h4>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 760 345" role="img" aria-label="Thiết kế rút gọn link: client qua load balancer đến link service, đọc Redis rồi PostgreSQL khi trượt, ghi sự kiện click bất đồng bộ qua queue đến kho phân tích">
+      <g class="n" transform="translate(10,144)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-client" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Client</text>
+      </g>
+      <g class="n" transform="translate(170,144)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-lb" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Load balancer</text>
+      </g>
+      <g class="n hl" transform="translate(380,144)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Link service</text>
+      </g>
+      <g class="n" transform="translate(590,50)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-cache" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Redis</text>
+        <text class="sub" x="44" y="42">code → URL</text>
+      </g>
+      <g class="n" transform="translate(590,144)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">PostgreSQL</text>
+      </g>
+      <g class="n" transform="translate(270,260)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-queue" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Event queue</text>
+      </g>
+      <g class="n" transform="translate(460,260)">
+        <rect width="110" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Worker</text>
+      </g>
+      <g class="n alt" transform="translate(610,260)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-chart" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">ClickHouse</text>
+      </g>
+      <path class="e" d="M130 170 H170" marker-end="url(#ah)"/>
+      <path class="e" d="M330 170 H380" marker-end="url(#ah)"/>
+      <path class="e hl" d="M530 152 L590 76" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M530 170 H590" marker-end="url(#ah)"/>
+      <path class="e dash" d="M440 196 L360 260" marker-end="url(#ah)"/>
+      <path class="e" d="M420 286 H460" marker-end="url(#ah)"/>
+      <path class="e" d="M570 286 H610" marker-end="url(#ah)"/>
+      <g class="badge" transform="translate(560,114)"><circle r="11"/><text y="4">1</text></g>
+      <g class="badge" transform="translate(560,170)"><circle r="11"/><text y="4">2</text></g>
+      <g class="badge" transform="translate(400,228)"><circle r="11"/><text y="4">3</text></g>
+      <text x="10" y="338">1: đọc Redis. 2: trượt cache thì đọc PostgreSQL rồi nạp lại. 3: ghi sự kiện click bất đồng bộ.</text>
+    </svg>
+    </div>
+    <figcaption>Đường nóng (chuyển hướng) chỉ chạm cache và hiếm khi chạm DB; phân tích click đi đường bất đồng bộ để không làm chậm người dùng.</figcaption>
+  </figure>
+  <p>API chính gồm hai điểm vào. <code>POST /links</code> nhận link dài, sinh mã, ghi DB, trả link ngắn. <code>GET /{code}</code> trả mã chuyển hướng cùng header <code>Location</code>. Bảng dữ liệu:</p>
+  <pre><code>CREATE TABLE links (
+  code       text PRIMARY KEY,         -- base62, 7 ký tự
+  long_url   text NOT NULL,
+  owner_id   bigint,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz,
+  disabled   boolean NOT NULL DEFAULT false
+);</code></pre>
+  <p>Đây là truy cập theo khóa thuần túy (tìm một dòng theo <code>code</code>), nên PostgreSQL với khóa chính là đủ ở quy mô này; key-value như DynamoDB hay Cassandra cũng hợp, nhưng chưa cần (xem <a href="#t-1-5">1.5 Chọn database</a>).</p>
+
+  <h4>Bước 4. Đi sâu</h4>
+  <p><b>Điểm khó 1: sinh ID.</b> Ba hướng phổ biến:</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Cách</th><th>Cách làm</th><th>Ưu</th><th>Nhược</th></tr></thead>
+    <tbody>
+      <tr><td>Bộ đếm theo dải</td><td>Mỗi server xin một dải số (ví dụ 100.000 số) từ allocator rồi tự tăng trong bộ nhớ; mã = base62(số)</td><td>Không trùng, ngắn, nhanh, không cần kiểm tra</td><td>Tuần tự nên đoán được; cần allocator; server chết thì mất phần dải còn lại (tạo khoảng trống, chấp nhận được)</td></tr>
+      <tr><td>Snowflake-like</td><td>ID 64 bit gồm thời gian, mã máy, số thứ tự; mã = base62(ID)</td><td>Không cần điều phối tập trung, sắp xếp theo thời gian</td><td>ID đến 2<sup>63</sup> cần khoảng 11 ký tự base62, link dài hơn; phụ thuộc đồng hồ</td></tr>
+      <tr><td>Băm và kiểm tra va chạm</td><td>Băm link dài (MD5, SHA-256), lấy 7 ký tự đầu; chèn vào DB với ràng buộc unique, trùng thì thêm muối rồi thử lại</td><td>Không cần allocator; cùng link dài cho cùng mã</td><td>Phải xử lý va chạm; mỗi lần ghi cần chèn có kiểm tra</td></tr>
+    </tbody>
+  </table></div>
+  <p>Va chạm của cách băm tính được: không gian 62<sup>7</sup> = 3,5 nghìn tỷ, đã có 600 triệu mã, nên xác suất một mã mới trùng khoảng 600M / 3,5T = 0,017%, thử lại gần như không bao giờ quá một lần. Chọn cách đầu: bộ đếm theo dải. Số liệu: 20 link mới mỗi giây ở đỉnh và dải 100.000 nghĩa là cả hệ thống tiêu hết một dải trong khoảng 100.000 / 20 = 5.000 giây (khoảng 1,4 giờ), allocator không bao giờ là nút cổ chai. Để mã không đoán được tuần tự, hoán vị số trước khi mã hóa bằng một phép biến đổi khả nghịch (nhân với một số nguyên tố lớn theo modulo 62<sup>7</sup>, hoặc mạng Feistel), vì hoán vị khả nghịch vẫn bảo toàn tính không trùng.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 250" role="img" aria-label="Bộ đếm theo dải: allocator cấp mỗi server một dải 100.000 số, server tự tăng trong bộ nhớ rồi đổi sang base62">
+      <g class="n hl" transform="translate(20,99)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Range allocator</text>
+        <text class="sub" x="44" y="42">next_start += 100.000</text>
+      </g>
+      <g class="n" transform="translate(330,20)">
+        <rect width="210" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Link service 1</text>
+        <text class="sub" x="44" y="42">dải 1.000.000 - 1.099.999</text>
+      </g>
+      <g class="n" transform="translate(330,99)">
+        <rect width="210" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Link service 2</text>
+        <text class="sub" x="44" y="42">dải 1.100.000 - 1.199.999</text>
+      </g>
+      <g class="n" transform="translate(330,178)">
+        <rect width="210" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Link service 3</text>
+        <text class="sub" x="44" y="42">dải 1.200.000 - 1.299.999</text>
+      </g>
+      <path class="e" d="M200 110 L330 46" marker-end="url(#ah)"/>
+      <path class="e" d="M200 125 H330" marker-end="url(#ah)"/>
+      <path class="e" d="M200 140 L330 204" marker-end="url(#ah)"/>
+      <text x="565" y="50">1.000.123 → 4cb1</text>
+      <text x="565" y="129">1.100.000 → 4C9W</text>
+      <text x="565" y="208">1.200.000 → 52aQ</text>
+      <text class="tick" x="20" y="190">Mỗi server xin một dải rồi tự tăng,</text>
+      <text class="tick" x="20" y="206">không cần hỏi allocator cho từng link.</text>
+    </svg>
+    </div>
+    <figcaption>Chỉ việc xin dải đi qua allocator; sinh mã cho từng link diễn ra hoàn toàn cục bộ trong bộ nhớ.</figcaption>
+  </figure>
+
+  <p><b>Điểm khó 2: đường đọc và cache.</b> Dùng cache-aside trên Redis (xem <a href="#t-3-2">3.2 Caching toàn tập</a>): đọc cache trước, trượt thì đọc DB và nạp lại. TTL của mục cache lấy nhỏ hơn giữa 24 giờ và thời hạn hết hạn của link. Cache cả kết quả "không tồn tại" trong thời gian ngắn (ví dụ 60 giây) để một kẻ dò mã không đẩy mọi truy vấn xuống DB. Với hit ratio khoảng 90%, DB chỉ nhận 10% x 2.000 = khoảng 200 truy vấn mỗi giây ở đỉnh, rất nhẹ.</p>
+  <pre><code>async function redirect(code) {
+  let rec = await redis.get(code);            // 1
+  if (rec === null) {
+    rec = await db.findLink(code);            // 2: trượt cache
+    await redis.set(code, rec ?? "NONE", { EX: rec ? 86400 : 60 });
+  }
+  if (!rec || rec === "NONE" || rec.disabled || expired(rec))
+    return http(404);
+  emitClick(code, req);                       // 3: bất đồng bộ
+  return http(302, { Location: rec.long_url });
+}</code></pre>
+
+  <p><b>Điểm khó 3: 301 hay 302 và phân tích click.</b> 301 (Moved Permanently) cho phép trình duyệt, proxy và CDN nhớ kết quả; lần click sau có thể không đến server nữa. Tải giảm, nhưng bạn mất số liệu click, và không thể đổi đích hay thu hồi link độc hại một khi trình duyệt đã nhớ. 302 (Found, chuyển hướng tạm thời) buộc mọi lượt click đến server, nên đếm được và có thể sửa, tắt link bất cứ lúc nào. Chọn 302 vì phân tích và khả năng thu hồi quan trọng hơn vài trăm request mỗi giây. Đừng cập nhật một cột bộ đếm trong DB cho mỗi click (hàng nóng bị ghi liên tục, khóa dòng); phát sự kiện vào queue (xem <a href="#t-3-3">3.3 Message queue</a>), worker gom theo lô (ví dụ mỗi phút, mỗi mã) rồi ghi vào kho cột như ClickHouse. Số liệu có thể chậm vài chục giây, và có thể không chính xác tuyệt đối do bot, trình duyệt prefetch.</p>
+
+  <h4>Bước 5. Đánh đổi, nút cổ chai và mở rộng 10 lần</h4>
+  <ul>
+    <li><b>Điểm đơn lỗi:</b> allocator, Redis, DB. Allocator chỉ cần chạy khi server cạn dải, nên chết vài phút cũng không ảnh hưởng. Redis chết thì hệ thống chạy chậm hơn nhưng không chết (DB nhận 100% tải: 2.000 mỗi giây vẫn còn nằm trong tầm của một PostgreSQL được lập chỉ mục tốt; xem <a href="#t-5-2">5.2 Mẫu chịu lỗi</a>). DB: dùng replica và failover (xem <a href="#t-1-6">1.6</a>).</li>
+    <li><b>Tăng 10 lần</b> (khoảng 20.000 chuyển hướng mỗi giây ở đỉnh, 100 link mới mỗi giây): thêm Redis replica hoặc cluster; thêm cache cục bộ trong tiến trình cho các link rất nóng; DB vẫn nhận khoảng 10% tải; dữ liệu 3 TB trở lên thì shard theo mã băm (xem <a href="#t-2-1">2.1 Sharding</a>), vì truy vấn luôn theo mã nên shard key hiển nhiên là <code>code</code>.</li>
+    <li><b>Nhiều region:</b> đặt tầng chuyển hướng gần người dùng với bản sao đọc; ghi vẫn về một region (xem <a href="#t-1-2">1.2 Mạng máy tính</a> về lợi ích khi người dùng ở xa).</li>
+    <li><b>Đánh đổi chính:</b> 302 đổi lấy khả năng phân tích và thu hồi với giá nhiều request hơn; bộ đếm theo dải đổi lấy sự đơn giản bằng việc cần allocator và chấp nhận khoảng trống trong dãy mã.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Mở rộng dịch vụ: (1) cho phép người dùng tự đặt alias như <code>/khuyenmai12-12</code>, (2) link có thời hạn hết hạn, (3) chặn lạm dụng: người xấu tạo link rút gọn trỏ tới trang lừa đảo rồi phát tán qua tin nhắn. Hãy tự thiết kế và kiểm tra bằng số liệu.</p>
+    <ol class="steps">
+      <li><b>Alias tùy chọn:</b> dùng chính cột <code>code</code> làm khóa chính; chèn bằng <code>INSERT</code> và để ràng buộc unique báo trùng (trả 409), không kiểm tra rồi chèn. Mã sinh tự động và alias người dùng có thể đụng nhau (ví dụ alias đúng 7 ký tự trùng một mã sắp được sinh). Cách xử lý: bắt va chạm khi chèn mã sinh tự động và lấy số kế tiếp; hoặc yêu cầu alias dài hơn 7 ký tự hoặc có dấu gạch ngang để tách miền. Cấm các từ dành riêng (<code>api</code>, <code>admin</code>, <code>login</code>).</li>
+      <li><b>Hết hạn:</b> thêm kiểm tra <code>expires_at</code> khi đọc, đặt TTL cache không vượt quá thời hạn còn lại, và một job nền xóa hoặc lưu trữ link hết hạn quá 30 ngày. Quyết định chính sách có tái sử dụng mã hay không (an toàn hơn là không, để link cũ in trong tin nhắn không trỏ nhầm sang nội dung mới).</li>
+      <li><b>Chống lạm dụng:</b> giới hạn tốc độ theo IP và theo tài khoản (ví dụ 20 link mỗi phút cho IP ẩn danh, 1.000 mỗi ngày cho tài khoản đã xác minh, xem <a href="#t-3-7">3.7 Thiết kế API và rate limiting</a>); kiểm tra link đích với danh sách trang độc hại trước khi tạo (và kiểm tra lại định kỳ vì trang lành có thể bị chiếm dụng sau này); chặn link trỏ ngược về chính tên miền rút gọn (vòng lặp chuyển hướng); có nút báo cáo và quy trình vô hiệu hóa nhanh qua cột <code>disabled</code>, và xóa cache ngay khi vô hiệu hóa; trang cảnh báo trung gian cho link đáng ngờ.</li>
+      <li><b>Đo:</b> số link bị báo cáo trên mỗi nghìn link, thời gian từ báo cáo tới vô hiệu hóa, tỷ lệ bị chặn bởi rate limit.</li>
+      <li><b>Đánh đổi:</b> kiểm tra độc hại làm chậm đường tạo link (chấp nhận được vì tạo ít hơn chuyển hướng 100 lần) nhưng không được đụng vào đường chuyển hướng; xác minh tài khoản chặn lạm dụng nhưng giảm tỷ lệ người dùng đăng ký.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> mỗi tính năng mới ở đây chạm vào cùng một vài điểm: ràng buộc unique, TTL cache, kiểm tra ở đường tạo thay vì đường đọc, và khả năng thu hồi nhờ 302.</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Dùng auto-increment trần rồi đổi base62: link đoán được tuần tự, ai cũng duyệt được toàn bộ link của bạn.</li>
+      <li>Cập nhật bộ đếm click đồng bộ trong DB cho mỗi lượt chuyển hướng.</li>
+      <li>Chọn 301 để "tối ưu" rồi phát hiện không còn số liệu và không thu hồi được link độc hại.</li>
+      <li>Kiểm tra "mã đã tồn tại chưa" bằng SELECT rồi INSERT: hai request cùng lúc vẫn trùng (xem <a href="#t-1-4">1.4</a>).</li>
+      <li>Không cache kết quả "không tồn tại": kẻ quét mã làm DB quá tải.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên làm phức tạp</p>
+    <ul>
+      <li>Nếu chỉ có vài nghìn link và vài chục lượt đọc mỗi giây: một bảng PostgreSQL và bộ đếm bằng sequence là đủ; bỏ allocator, bỏ queue.</li>
+      <li>Không dựng Kafka và ClickHouse cho số liệu click nếu chỉ cần tổng số click mỗi link: một cột bộ đếm cập nhật theo lô là đủ.</li>
+      <li>Không shard khi 600 GB còn vừa một máy.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Hệ thống đọc rất nhiều hơn ghi: ước lượng theo đọc, cache gần hết lượt đọc.</li>
+      <li>62<sup>7</sup> khoảng 3,5 nghìn tỷ mã: 7 ký tự base62 dư cho hàng trăm triệu link.</li>
+      <li>Bộ đếm theo dải cho mã không trùng mà không cần điều phối từng lần; hoán vị để không đoán được.</li>
+      <li>302 giữ khả năng đếm và thu hồi, 301 giảm tải nhưng mất cả hai.</li>
+      <li>Ghi click bất đồng bộ, gom theo lô, không cập nhật một hàng nóng mỗi click.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Cần chứa 40 tỷ link. Mã base62 tối thiểu bao nhiêu ký tự?</p><details class="ans"><summary>Xem đáp án</summary><p>62<sup>6</sup> khoảng 56,8 tỷ, đủ cho 40 tỷ nếu sinh tuần tự không trùng (6 ký tự). Nếu dùng băm ngẫu nhiên thì va chạm đáng kể ở mức đầy 70%, nên chọn 7 ký tự.</p></details></li>
+      <li><p>Vì sao không nên dùng 301 khi cần thống kê click?</p><details class="ans"><summary>Xem đáp án</summary><p>Trình duyệt hoặc CDN có thể ghi nhớ 301 và lần sau không gọi lên server, nên số click bị thiếu, và bạn cũng không thể đổi đích hay vô hiệu hóa link.</p></details></li>
+      <li><p>Server giữ dải 1.000.000 đến 1.099.999 bị crash khi đã dùng đến 1.050.000. Có gây lỗi dữ liệu không?</p><details class="ans"><summary>Xem đáp án</summary><p>Không. Phần còn lại của dải bị bỏ trống, tạo khoảng trống trong dãy mã nhưng không bao giờ trùng, vì allocator không cấp lại dải đó. Với 62<sup>7</sup> mã, vài khoảng trống không đáng kể.</p></details></li>
+      <li><p>Phỏng vấn: "Thiết kế dịch vụ rút gọn link cho 1 tỷ lượt chuyển hướng mỗi tháng."</p><details class="ans"><summary>Xem đáp án</summary><p>Làm rõ yêu cầu (alias, hết hạn, thống kê, độ trễ), ước lượng (khoảng 400 QPS trung bình, 2.000 QPS đỉnh, 100:1 đọc/ghi, vài trăm GB), thiết kế (link service, Redis cache-aside, PostgreSQL theo khóa, queue cho click), đi sâu (sinh ID theo dải và base62 7 ký tự, 302 so với 301, cache cả kết quả không tồn tại), rồi nêu đánh đổi và cách mở rộng 10 lần (cache cục bộ, shard theo mã, đọc nhiều region).</p></details></li>
+    </ol>
+  </details>
+</section>

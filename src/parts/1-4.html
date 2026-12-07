@@ -1,0 +1,175 @@
+<section class="topic" id="t-1-4">
+  <header class="t-head">
+    <p class="t-num">1.4</p>
+    <h3>Bên trong database: index, transaction, isolation</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: hiểu index hoạt động ra sao và vì sao thứ tự cột quan trọng, đọc được EXPLAIN, phân biệt các mức isolation và chặn được double booking.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Phần lớn vấn đề hiệu năng và sai dữ liệu của hệ thống thật nằm ở database: truy vấn quét cả bảng, hai request cùng ghi đè nhau, số dư sai lệch. Hiểu cơ chế bên trong giúp bạn biết khi nào database tự bảo vệ bạn và khi nào bạn phải tự bảo vệ.</p>
+
+  <h4>Index: B-tree</h4>
+  <p>Không có index, tìm một dòng nghĩa là quét tuần tự cả bảng (sequential scan), chi phí tỷ lệ với số dòng. B-tree là cấu trúc cây cân bằng, các khóa được sắp xếp, mỗi nút là một page (PostgreSQL mặc định 8 KB, InnoDB 16 KB). Tìm một khóa đi từ gốc xuống lá qua vài mức. Một page chứa hàng trăm khóa, nên bảng hàng trăm triệu dòng thường chỉ cần cây sâu khoảng 3 đến 4 mức, tức vài lần đọc page (phần trên của cây thường nằm sẵn trong RAM). Vì khóa được sắp xếp, B-tree cũng phục vụ tốt tìm theo khoảng (<code>BETWEEN</code>) và <code>ORDER BY</code>.</p>
+  <p>Cái giá: mỗi lần INSERT, UPDATE hoặc DELETE phải cập nhật mọi index liên quan. Index tốn dung lượng và làm chậm ghi. Đừng tạo index "phòng khi cần".</p>
+
+  <h4>Composite index và quy tắc leftmost prefix</h4>
+  <p>Index trên nhiều cột <code>(user_id, created_at)</code> sắp xếp theo <code>user_id</code> trước, trong cùng một <code>user_id</code> sắp xếp theo <code>created_at</code>. Nó dùng hiệu quả cho điều kiện bắt đầu từ cột trái nhất: <code>WHERE user_id = ?</code> và <code>WHERE user_id = ? AND created_at &gt; ?</code>. Nó gần như vô dụng cho <code>WHERE created_at &gt; ?</code> một mình, vì các giá trị <code>created_at</code> nằm rải rác khắp index. Thông thường đặt cột so sánh bằng (equality) trước, cột khoảng hoặc cột sắp xếp sau.</p>
+  <p>Covering index là index chứa đủ mọi cột mà truy vấn cần, nên database trả kết quả ngay từ index mà không phải đọc bảng (PostgreSQL gọi là index-only scan, có thể dùng <code>INCLUDE</code> để thêm cột). Tiết kiệm lần đọc ngẫu nhiên vào bảng, đổi lại index lớn hơn.</p>
+
+  <h4>Đọc EXPLAIN</h4>
+  <p>EXPLAIN cho biết kế hoạch thực thi mà database chọn. <code>EXPLAIN ANALYZE</code> chạy thật và báo thời gian thực. Ví dụ minh họa trên bảng khoảng 20 triệu đơn hàng (số liệu mang tính ví dụ):</p>
+  <pre><code>EXPLAIN ANALYZE
+SELECT id, total FROM orders
+WHERE user_id = 42 ORDER BY created_at DESC LIMIT 20;
+
+-- Trước khi có index:
+Limit  (actual time=2380..2380 rows=20)
+  -&gt; Sort  (Sort Key: created_at DESC)
+     -&gt; Seq Scan on orders
+          Filter: (user_id = 42)
+          Rows Removed by Filter: 19999950
+Execution Time: 2380 ms
+
+CREATE INDEX idx_orders_user_created
+  ON orders (user_id, created_at DESC);
+
+-- Sau khi có index:
+Limit  (actual time=0.03..0.09 rows=20)
+  -&gt; Index Scan using idx_orders_user_created
+Execution Time: 0.2 ms</code></pre>
+  <p>Dấu hiệu cần chú ý: <code>Seq Scan</code> trên bảng lớn, <code>Rows Removed by Filter</code> rất lớn, <code>Sort</code> tốn thời gian, ước lượng số dòng (<code>rows=</code>) lệch xa thực tế (thống kê cũ, chạy <code>ANALYZE</code>).</p>
+
+  <h4>LSM-tree so với B-tree</h4>
+  <p>B-tree cập nhật tại chỗ (in-place): sửa một dòng nhỏ vẫn phải đọc, sửa rồi ghi lại cả page, và ghi thêm WAL (write-ahead log, nhật ký ghi trước để khôi phục sau sự cố). Đó là ghi ngẫu nhiên. LSM-tree (log-structured merge-tree) làm khác: ghi vào memtable trong RAM (kèm WAL), khi đầy thì flush xuống đĩa thành file SSTable bất biến đã sắp xếp. Nền sẽ định kỳ gộp (compaction) các SSTable. Ghi toàn tuần tự nên rất nhanh. Đổi lại, một đọc có thể phải tìm qua nhiều SSTable (giảm bằng Bloom filter), và compaction ghi lại cùng dữ liệu nhiều lần. Đó là write amplification (khuếch đại ghi): một byte logic bị ghi ra đĩa nhiều byte vật lý. B-tree cũng có amplification (ghi nguyên page cho một dòng nhỏ), nhưng compaction kiểu leveled có thể làm amplification lớn hơn nhiều, cỡ hàng chục lần tùy cấu hình.</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 300" role="img" aria-label="So sánh B-tree ghi tại chỗ vào page với LSM-tree ghi vào memtable rồi flush và compaction">
+      <rect class="zone" x="10" y="10" width="340" height="280" rx="14"/>
+      <text class="zl" x="26" y="34">B-tree: ghi tại chỗ</text>
+      <rect class="zone" x="370" y="10" width="340" height="280" rx="14"/>
+      <text class="zl" x="386" y="34">LSM-tree: ghi nối thêm</text>
+
+      <g class="n hl" transform="translate(130,50)"><rect width="100" height="40" rx="10"/><text x="50" y="25" text-anchor="middle">30 | 70</text></g>
+      <g class="n" transform="translate(25,130)"><rect width="90" height="40" rx="10"/><text x="45" y="25" text-anchor="middle">&lt; 30</text></g>
+      <g class="n" transform="translate(130,130)"><rect width="90" height="40" rx="10"/><text x="45" y="25" text-anchor="middle">30 - 70</text></g>
+      <g class="n" transform="translate(235,130)"><rect width="90" height="40" rx="10"/><text x="45" y="25" text-anchor="middle">&gt; 70</text></g>
+      <g class="n" transform="translate(25,210)"><rect width="90" height="40" rx="10"/><text x="45" y="25" text-anchor="middle">page lá</text></g>
+      <g class="n" transform="translate(130,210)"><rect width="90" height="40" rx="10"/><text x="45" y="25" text-anchor="middle">page lá</text></g>
+      <g class="n" transform="translate(235,210)"><rect width="90" height="40" rx="10"/><text x="45" y="25" text-anchor="middle">page lá</text></g>
+      <path class="e" d="M160 90 L70 130" marker-end="url(#ah)"/>
+      <path class="e" d="M180 90 V130" marker-end="url(#ah)"/>
+      <path class="e" d="M200 90 L280 130" marker-end="url(#ah)"/>
+      <path class="e" d="M70 170 V210" marker-end="url(#ah)"/>
+      <path class="e hl" d="M175 170 V210" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M280 170 V210" marker-end="url(#ah)"/>
+      <text class="tick" x="26" y="274">ghi ngẫu nhiên cả page cho một dòng nhỏ</text>
+
+      <g class="n hl" transform="translate(400,50)"><rect width="130" height="40" rx="10"/><text x="65" y="25" text-anchor="middle">Memtable (RAM)</text></g>
+      <g class="n alt" transform="translate(560,50)"><rect width="130" height="40" rx="10"/><text x="65" y="25" text-anchor="middle">WAL (đĩa)</text></g>
+      <g class="n" transform="translate(400,130)"><rect width="130" height="40" rx="10"/><text x="65" y="25" text-anchor="middle">SSTable L0</text></g>
+      <g class="n" transform="translate(400,210)"><rect width="130" height="40" rx="10"/><text x="65" y="25" text-anchor="middle">SSTable L1</text></g>
+      <path class="e dash" d="M530 70 H560" marker-end="url(#ah)"/>
+      <path class="e hl" d="M465 90 V130" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M465 170 V210" marker-end="url(#ah)"/>
+      <text class="el" x="475" y="115">flush</text>
+      <text class="el" x="475" y="195">compaction</text>
+      <text class="tick" x="560" y="145">đọc: tìm qua nhiều</text>
+      <text class="tick" x="560" y="160">SSTable, dùng</text>
+      <text class="tick" x="560" y="175">Bloom filter</text>
+      <text class="tick" x="386" y="274">ghi tuần tự, nhưng compaction ghi lại nhiều lần</text>
+    </svg>
+    </div>
+    <figcaption>B-tree sửa page tại chỗ; LSM-tree gom ghi trong RAM rồi flush và gộp nền, ưu tiên thông lượng ghi.</figcaption>
+  </figure>
+  <p>Chọn thế nào: B-tree (PostgreSQL, MySQL InnoDB) hợp với khối lượng đọc nhiều, truy vấn khoảng, giao dịch. LSM (RocksDB, Cassandra, LevelDB, HBase) hợp với khối lượng ghi rất lớn như log, time-series. Xem thêm <a href="#t-1-5">1.5 Chọn database</a>.</p>
+
+  <h4>ACID và isolation</h4>
+  <dl class="terms">
+    <dt>Atomicity</dt><dd>Giao dịch xảy ra trọn vẹn hoặc không xảy ra: lỗi giữa chừng thì rollback tất cả.</dd>
+    <dt>Consistency</dt><dd>Giao dịch đưa dữ liệu từ trạng thái hợp lệ này sang trạng thái hợp lệ khác, tôn trọng ràng buộc (khóa ngoại, unique, check). Một phần do database, một phần do ứng dụng định nghĩa.</dd>
+    <dt>Isolation</dt><dd>Các giao dịch chạy đồng thời không làm hỏng nhau, mức độ tùy mức isolation.</dd>
+    <dt>Durability</dt><dd>Đã commit thì không mất dù server sập, nhờ WAL được ghi (fsync) xuống đĩa.</dd>
+  </dl>
+  <p>MVCC (multi-version concurrency control) là cơ chế phổ biến: mỗi lần sửa tạo một phiên bản dòng mới thay vì ghi đè; mỗi giao dịch đọc từ một snapshot nhất quán. Người đọc không chặn người ghi và ngược lại. PostgreSQL giữ các phiên bản cũ ngay trong bảng và dọn bằng VACUUM; InnoDB giữ phiên bản cũ trong undo log.</p>
+  <p>Mặc định của PostgreSQL là Read Committed, của MySQL InnoDB là Repeatable Read. Bảng sau cho thấy hiện tượng nào còn xảy ra ở mỗi mức. Chuẩn SQL không định nghĩa lost update và write skew, và các engine cài đặt khác nhau, nên các ô ghi chú theo engine. PostgreSQL không có mức Read Uncommitted thật (nó hoạt động như Read Committed), nên bảng bỏ qua mức này.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Hiện tượng</th><th>Read Committed</th><th>Repeatable Read</th><th>Serializable</th></tr></thead>
+    <tbody>
+      <tr><td>Dirty read (đọc dữ liệu chưa commit)</td><td>Không</td><td>Không</td><td>Không</td></tr>
+      <tr><td>Non-repeatable read (đọc hai lần ra hai giá trị)</td><td>Có thể</td><td>Không</td><td>Không</td></tr>
+      <tr><td>Phantom (xuất hiện dòng mới thỏa điều kiện)</td><td>Có thể</td><td>Chuẩn SQL cho phép; PostgreSQL và InnoDB (đọc snapshot) thường không thấy</td><td>Không</td></tr>
+      <tr><td>Lost update (hai bên đọc rồi ghi đè nhau)</td><td>Có thể nếu đọc rồi ghi ở ứng dụng</td><td>PostgreSQL báo lỗi serialization; InnoDB vẫn có thể mất cập nhật với SELECT thường</td><td>Không</td></tr>
+      <tr><td>Write skew (hai bên đọc cùng điều kiện, ghi dòng khác nhau, phá ràng buộc chung)</td><td>Có thể</td><td>Có thể (snapshot isolation)</td><td>Không (giao dịch có thể bị hủy và phải thử lại)</td></tr>
+    </tbody>
+  </table></div>
+  <p>Ví dụ write skew: ca trực y tế cần ít nhất 1 bác sĩ. Hai bác sĩ cùng đọc "có 2 người trực", mỗi người xin nghỉ phần mình. Cả hai giao dịch hợp lệ khi đứng riêng, nhưng kết quả là 0 người trực.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Còn đúng 1 chỗ cuối cùng cho buổi workshop. Hai người dùng bấm "Đặt chỗ" cùng lúc. Code ứng dụng: đọc số chỗ còn lại, nếu lớn hơn 0 thì ghi đặt chỗ và trừ 1. Kết quả: cả hai đều thành công, 2 người cho 1 chỗ.</p>
+    <ol class="steps">
+      <li><b>Nguyên nhân:</b> hai giao dịch cùng đọc <code>seats_left = 1</code> (Read Committed hay Repeatable Read đều cho phép) rồi cùng ghi <code>seats_left = 0</code>. Đây là lost update, hay dạng check-then-act race.</li>
+      <li><b>Cách 1: UPDATE có điều kiện nguyên tử.</b> Gộp kiểm tra và ghi thành một câu lệnh. Kiểm tra số dòng bị ảnh hưởng.
+        <pre><code>UPDATE workshops
+SET seats_left = seats_left - 1
+WHERE id = 7 AND seats_left &gt; 0;
+-- rows affected = 1: thành công; 0: hết chỗ</code></pre></li>
+      <li><b>Cách 2: khóa dòng.</b> <code>SELECT ... FOR UPDATE</code> khóa dòng đến hết giao dịch, người thứ hai phải đợi rồi thấy giá trị mới.
+        <pre><code>BEGIN;
+SELECT seats_left FROM workshops WHERE id = 7 FOR UPDATE;
+-- ứng dụng kiểm tra seats_left &gt; 0
+UPDATE workshops SET seats_left = seats_left - 1 WHERE id = 7;
+INSERT INTO bookings(workshop_id, user_id) VALUES (7, 101);
+COMMIT;</code></pre></li>
+      <li><b>Cách 3: ràng buộc của database.</b> Nếu mỗi chỗ là một dòng (ghế số 12), dùng <code>UNIQUE (workshop_id, seat_no)</code>: lần chèn thứ hai bị lỗi vi phạm unique. Với khoảng thời gian chồng nhau, dùng exclusion constraint (xem <a href="#t-7-6">7.6 Đặt lịch</a>).</li>
+      <li><b>Cách 4: optimistic locking.</b> Thêm cột <code>version</code>; chỉ ghi khi version chưa đổi.
+        <pre><code>UPDATE profiles
+SET name = 'An', version = version + 1
+WHERE id = 5 AND version = 3;
+-- 0 dòng bị ảnh hưởng: có người sửa trước,
+-- báo xung đột hoặc đọc lại rồi thử lại</code></pre></li>
+      <li><b>Đánh đổi:</b> cách 1 đơn giản và nhanh nhất; cách 2 chặn người khác (giữ khóa lâu thì giảm thông lượng, có nguy cơ deadlock nếu khóa nhiều dòng sai thứ tự); cách 3 là lưới an toàn mạnh nhất vì không phụ thuộc code ứng dụng; cách 4 hợp khi xung đột hiếm và người dùng sửa dữ liệu lâu (form chỉnh sửa).</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> khi có thể, đẩy kiểm tra vào một câu lệnh nguyên tử hoặc một ràng buộc của database thay vì kiểm tra trong code rồi ghi sau. Nếu hệ thống phân tán qua nhiều database, bài toán khác đi, xem <a href="#t-2-5">2.5 Giao dịch phân tán</a>.</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Nghĩ rằng đã dùng transaction thì an toàn. Ở Read Committed, đọc rồi ghi trong ứng dụng vẫn mất cập nhật.</li>
+      <li>Tạo index cho mọi cột, làm ghi chậm và tốn dung lượng.</li>
+      <li>Index <code>(a, b)</code> nhưng truy vấn chỉ lọc <code>b</code>. Hoặc bọc cột trong hàm (<code>WHERE lower(email) = ...</code>) làm index thường không dùng được.</li>
+      <li>Giữ transaction mở lâu (chờ gọi API ngoài trong lúc đang giữ khóa) làm tắc nghẽn và gây deadlock.</li>
+      <li>Giả định mức isolation giống nhau giữa các database: cùng tên "Repeatable Read" nhưng hành vi khác nhau giữa PostgreSQL và MySQL.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên làm vậy</p>
+    <ul>
+      <li>Không cần Serializable cho mọi giao dịch: nó đắt và sinh lỗi phải thử lại. Dùng cho các luồng nhỏ, quan trọng và phải có retry.</li>
+      <li>Không thêm index cho bảng vài nghìn dòng: quét tuần tự có khi nhanh hơn.</li>
+      <li>Không chọn LSM chỉ vì nghe "ghi nhanh" khi khối lượng của bạn là vài trăm ghi mỗi giây và cần truy vấn linh hoạt.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>B-tree giữ khóa đã sắp xếp: tìm theo khóa và khoảng nhanh, mỗi index làm ghi tốn thêm.</li>
+      <li>Composite index chỉ dùng tốt theo tiền tố từ trái; covering index tránh đọc bảng.</li>
+      <li>LSM đổi đọc phức tạp hơn và write amplification do compaction lấy thông lượng ghi cao.</li>
+      <li>Mặc định: PostgreSQL Read Committed, InnoDB Repeatable Read; lost update và write skew vẫn có thể xảy ra nếu bạn không tự chặn.</li>
+      <li>Ưu tiên cập nhật nguyên tử có điều kiện, ràng buộc unique hoặc exclusion trước các cơ chế khóa phức tạp.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Index <code>(shop_id, status, created_at)</code> hỗ trợ truy vấn nào: (a) <code>WHERE shop_id=1 AND status='paid'</code>, (b) <code>WHERE status='paid'</code>, (c) <code>WHERE shop_id=1 ORDER BY status</code>?</p><details class="ans"><summary>Xem đáp án</summary><p>(a) có, dùng hai cột trái nhất. (b) gần như không, vì bỏ qua cột trái nhất. (c) có thể dùng index để lọc theo shop_id, và các dòng trong cùng shop_id đã sắp theo status nên có thể tránh bước sort.</p></details></li>
+      <li><p>Vì sao LSM-tree ghi nhanh nhưng vẫn có write amplification?</p><details class="ans"><summary>Xem đáp án</summary><p>Ghi vào memtable và flush là tuần tự nên nhanh. Nhưng compaction đọc và ghi lại cùng dữ liệu qua nhiều tầng SSTable để giữ dữ liệu có thứ tự và dọn bản cũ, nên mỗi byte logic bị ghi ra đĩa nhiều lần.</p></details></li>
+      <li><p>Hai giao dịch cùng chạy <code>UPDATE accounts SET balance = balance - 100 WHERE id = 1</code>. Có mất cập nhật không?</p><details class="ans"><summary>Xem đáp án</summary><p>Không. Giá trị mới được tính từ giá trị mới nhất trong chính câu lệnh, giao dịch thứ hai phải đợi khóa dòng của giao dịch đầu rồi tính tiếp. Lost update xảy ra khi ứng dụng đọc giá trị ra, tính ở code rồi ghi lại giá trị tuyệt đối.</p></details></li>
+      <li><p>Phỏng vấn: "Hai người cùng đặt phòng khách sạn cuối cùng. Bạn chặn double booking thế nào?"</p><details class="ans"><summary>Xem đáp án</summary><p>Đưa kiểm tra vào database: UPDATE có điều kiện (<code>WHERE available &gt; 0</code>) và kiểm tra số dòng bị ảnh hưởng, hoặc ràng buộc unique/exclusion để cái thứ hai bị từ chối. Có thể dùng SELECT FOR UPDATE hoặc optimistic locking với cột version. Nêu đánh đổi: khóa chặn nhau, optimistic cần retry, ràng buộc là lưới an toàn cuối cùng.</p></details></li>
+    </ol>
+  </details>
+</section>

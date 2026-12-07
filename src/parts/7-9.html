@@ -1,0 +1,221 @@
+<section class="topic" id="t-7-9">
+  <header class="t-head">
+    <p class="t-num">7.9</p>
+    <h3>Case: Theo dõi vị trí xe giao hàng</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: thiết kế luồng thu vị trí tài xế tải cao, tìm tài xế gần nhất, đẩy vị trí tới khách theo thời gian thực, và tính được tải ghi, bộ nhớ, dung lượng lịch sử.</p>
+    <p class="t-meta"><span class="pill">70 phút</span><span class="pill case">Thực chiến</span></p>
+  </header>
+
+  <p class="why">Đây là bài toán dữ liệu có đặc điểm riêng: ghi rất nhiều, mỗi bản ghi nhỏ, giá trị mới nhất mới quan trọng, và nguồn dữ liệu là điện thoại với mạng chập chờn và pin hạn chế. Cách tách "vị trí hiện tại" khỏi "lịch sử" là chìa khóa. Mục này đi theo 5 bước của <a href="#t-7-1">7.1 Quy trình thiết kế hệ thống 5 bước</a>.</p>
+
+  <h4>Bước 1. Làm rõ yêu cầu</h4>
+  <ul>
+    <li><b>Chức năng:</b> tài xế gửi vị trí khi đang online; hệ thống tìm tài xế rảnh gần một điểm lấy hàng để mời nhận đơn; khách theo dõi tài xế di chuyển trên bản đồ; lưu lịch sử để xem lại hành trình và giải quyết khiếu nại.</li>
+    <li><b>Phi chức năng:</b> vị trí hiển thị cho khách trễ không quá khoảng 5 giây; tìm tài xế gần nhất trong khoảng 1 đến 2 giây; chịu được mạng di động mất kết nối và gửi lại; tiết kiệm pin; vị trí là dữ liệu cá nhân nên cần kiểm soát truy cập và thời hạn lưu (xem <a href="#t-6-4">6.4 Dữ liệu cá nhân, tuân thủ và audit</a>).</li>
+    <li><b>Giả định:</b> khoảng 50.000 tài xế online cùng lúc ở giờ cao điểm trải trên vài thành phố; mỗi tài xế gửi vị trí mỗi 4 giây.</li>
+  </ul>
+
+  <h4>Bước 2. Ước lượng</h4>
+  <ul>
+    <li><b>Ghi:</b> 50.000 / 4 = 12.500 cập nhật mỗi giây. Mỗi cập nhật khoảng 100 byte (mã tài xế, vĩ độ, kinh độ, thời gian, tốc độ, hướng, độ chính xác): 12.500 x 100 B = khoảng 1,25 MB/s vào.</li>
+    <li><b>Vị trí hiện tại:</b> chỉ cần một bản ghi cho mỗi tài xế: 50.000 x khoảng 100 B = khoảng 5 MB. Rất nhỏ; thứ đáng lo là số lượng ghi mỗi giây, không phải dung lượng.</li>
+    <li><b>Lịch sử:</b> giả sử trung bình 25.000 tài xế online x 12 giờ mỗi ngày, mỗi giờ 3.600 / 4 = 900 điểm: 25.000 x 12 x 900 = 270 triệu điểm mỗi ngày. Mỗi điểm khoảng 40 byte thô: khoảng 11 GB mỗi ngày. Giữ 90 ngày thô: khoảng 1 TB; kho cột hoặc time-series nén thường giảm vài lần.</li>
+    <li><b>Đẩy tới khách:</b> giả sử 30.000 đơn đang giao có khách đang mở màn hình theo dõi, mỗi khách nhận một cập nhật mỗi 4 giây: 30.000 / 4 = 7.500 tin mỗi giây ra.</li>
+    <li><b>Tìm tài xế:</b> giả sử đỉnh 10 đơn mỗi giây, mỗi đơn một truy vấn gần nhất: 10 truy vấn mỗi giây. Nhẹ hơn nhiều so với luồng ghi.</li>
+  </ul>
+  <p>12.500 ghi mỗi giây không phải con số mà một PostgreSQL thông thường muốn nhận cho một bảng cập nhật liên tục kèm index không gian. Nhưng với Redis (khoảng 100.000 thao tác mỗi giây cho một node với thao tác đơn giản, xem <a href="#t-1-3">1.3 Ước lượng nhanh</a>) thì thoải mái.</p>
+
+  <h4>Bước 3. Thiết kế tổng thể</h4>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 760 335" role="img" aria-label="Luồng vị trí: app tài xế gửi tới ingest service, ghi vị trí mới nhất vào Redis và phát vào location stream, từ đó ghi lịch sử và đẩy tới app khách qua WebSocket">
+      <g class="n" transform="translate(10,140)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-mobile" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Driver app</text>
+      </g>
+      <g class="n hl" transform="translate(170,140)">
+        <rect width="165" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Ingest service</text>
+      </g>
+      <g class="n" transform="translate(380,30)">
+        <rect width="172" height="52" rx="10"/>
+        <use href="#i-cache" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Redis GEO</text>
+        <text class="sub" x="44" y="42">vị trí mới nhất</text>
+      </g>
+      <g class="n" transform="translate(380,140)">
+        <rect width="172" height="52" rx="10"/>
+        <use href="#i-log" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Location stream</text>
+      </g>
+      <g class="n alt" transform="translate(610,50)">
+        <rect width="146" height="52" rx="10"/>
+        <use href="#i-chart" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Kho lịch sử</text>
+        <text class="sub" x="44" y="42">time-series</text>
+      </g>
+      <g class="n" transform="translate(610,140)">
+        <rect width="146" height="52" rx="10"/>
+        <use href="#i-event" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Push service</text>
+      </g>
+      <g class="n" transform="translate(610,240)">
+        <rect width="146" height="52" rx="10"/>
+        <use href="#i-client" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Customer app</text>
+      </g>
+      <path class="e hl" d="M140 166 H170" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M335 150 L380 70" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M335 166 H380" marker-end="url(#ah)"/>
+      <path class="e dash" d="M552 156 L610 86" marker-end="url(#ah)"/>
+      <path class="e dash" d="M552 166 H610" marker-end="url(#ah)"/>
+      <path class="e" d="M683 192 V240" marker-end="url(#ah)"/>
+      <text class="el" x="693" y="222">WebSocket</text>
+      <g class="badge" transform="translate(358,110)"><circle r="11"/><text y="4">1</text></g>
+      <g class="badge" transform="translate(358,166)"><circle r="11"/><text y="4">2</text></g>
+      <g class="badge" transform="translate(581,121)"><circle r="11"/><text y="4">3</text></g>
+      <text x="10" y="326">1: GEOADD ghi đè vị trí. 2: phát vào stream theo khóa driver_id. 3: hai consumer độc lập.</text>
+    </svg>
+    </div>
+    <figcaption>Vị trí hiện tại (Redis) tách khỏi lịch sử (time-series); stream là điểm phân nhánh để thêm consumer mà không đụng đường ghi.</figcaption>
+  </figure>
+  <p>Mỗi cập nhật đi hai nhánh. Nhánh nóng ghi đè vị trí mới nhất của tài xế vào Redis để phục vụ tìm kiếm tức thì. Nhánh còn lại đẩy cùng sự kiện vào stream (Kafka chẳng hạn, khóa theo <code>driver_id</code> để các điểm của một tài xế giữ đúng thứ tự trong một partition, xem <a href="#t-3-3">3.3 Message queue và event streaming</a>). Từ stream, một consumer ghi lịch sử theo lô, một consumer khác đẩy tới app khách. Có thể thêm consumer phát hiện bất thường mà không sửa đường ghi.</p>
+
+  <h4>Bước 4. Đi sâu</h4>
+  <p><b>Điểm khó 1: vị trí hiện tại trong Redis GEO.</b> Redis có lệnh địa lý xây trên sorted set, mã hóa tọa độ thành một điểm số geohash 52 bit:</p>
+  <pre><code>GEOADD drivers:hcm 106.7009 10.7769 "d:123"
+-- ghi đè vị trí của d:123 (cùng member thì cập nhật)
+
+GEOSEARCH drivers:hcm FROMLONLAT 106.70 10.78
+  BYRADIUS 3 km ASC COUNT 20 WITHDIST
+-- 20 tài xế gần nhất trong bán kính 3 km, kèm khoảng cách</code></pre>
+  <p><code>GEOSEARCH</code> có từ Redis 6.2 (trước đó dùng <code>GEORADIUS</code>). Vì sorted set không có TTL cho từng phần tử, tài xế mất kết nối vẫn nằm trong tập. Cách xử lý: giữ thêm một sorted set <code>lastseen</code> với điểm số là thời gian nhận cuối; job định kỳ xóa phần tử quá 30 giây khỏi cả hai tập (<code>ZREM</code>), hoặc lọc theo <code>lastseen</code> khi đọc. Chia khóa theo thành phố hoặc vùng (<code>drivers:hcm</code>, <code>drivers:hn</code>): một khóa nằm trọn trên một node, và mỗi thành phố chỉ vài chục nghìn phần tử nên dễ dàng. Redis mất dữ liệu khi sập thì cũng không sao: mỗi tài xế gửi lại vị trí sau 4 giây, tập hợp tự hồi phục. Đây là loại dữ liệu có thể tái tạo (ephemeral), nên không cần bền vững.</p>
+  <p><b>Điểm khó 2: tìm tài xế gần nhất.</b> Redis GEO tìm theo đường chim bay (khoảng cách địa cầu), mà đường thật có thể dài gấp nhiều lần (sông, cầu, đường một chiều). Quy trình hai bước: Redis lọc nhanh khoảng 20 ứng viên trong bán kính 3 km, sau đó dịch vụ định tuyến (routing) tính thời gian đến nơi (ETA) theo đường thật cho vài ứng viên đầu để xếp hạng. Lọc theo trạng thái (rảnh) và ưu tiên điểm chất lượng của tài xế là bước kế.</p>
+  <p>Một cách khác là tự dựng lưới geohash: chia bản đồ thành ô, tên ô là chuỗi geohash. Độ dài 5 ký tự cho ô khoảng 4,9 km x 4,9 km; 6 ký tự khoảng 1,2 km x 0,6 km; 7 ký tự khoảng 150 m x 150 m. Lưu tài xế trong tập theo ô và tìm ô chứa điểm cần tìm cộng 8 ô lân cận (vì hai điểm gần nhau có thể rơi vào hai ô khác tiền tố, lỗi ở ranh giới ô). Bản chất đây cũng là những gì Redis GEO làm. Với dữ liệu cần lưu lâu và truy vấn không gian phức tạp hơn (đa giác, khu vực phục vụ) thì PostGIS là lựa chọn (xem <a href="#t-3-5">3.5 Tìm kiếm và dữ liệu địa lý</a>), nhưng đừng dùng nó cho luồng ghi 12.500 mỗi giây.</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 760 260" role="img" aria-label="Luồng điều phối: đơn hàng vào dispatch, Redis lọc ứng viên gần, routing xếp hạng theo ETA, đề nghị gửi cho tài xế">
+      <g class="n" transform="translate(10,40)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-client" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Customer app</text>
+      </g>
+      <g class="n hl" transform="translate(210,40)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Dispatch service</text>
+      </g>
+      <g class="n" transform="translate(440,40)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-cache" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Redis GEO</text>
+        <text class="sub" x="44" y="42">GEOSEARCH 3 km</text>
+      </g>
+      <g class="n" transform="translate(620,40)">
+        <rect width="135" height="52" rx="10"/>
+        <use href="#i-mobile" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Driver app</text>
+      </g>
+      <g class="n alt" transform="translate(210,170)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-pin" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Routing / ETA</text>
+      </g>
+      <path class="e" d="M160 66 H210" marker-end="url(#ah)"/>
+      <path class="e hl" d="M390 66 H440" marker-start="url(#ah-s)" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M300 92 V170" marker-start="url(#ah-s)" marker-end="url(#ah)"/>
+      <path class="e" d="M360 92 V120 H687 V92" marker-end="url(#ah)"/>
+      <g class="badge" transform="translate(185,66)"><circle r="11"/><text y="4">1</text></g>
+      <g class="badge" transform="translate(415,66)"><circle r="11"/><text y="4">2</text></g>
+      <g class="badge" transform="translate(300,131)"><circle r="11"/><text y="4">3</text></g>
+      <text x="420" y="145">4. gửi đề nghị cho tài xế, chờ 15 giây</text>
+      <text x="420" y="168">5. tài xế nhận: đổi trạng thái sang BUSY</text>
+      <text class="sub" x="420" y="186">(cập nhật nguyên tử, tránh một tài xế nhận hai đơn)</text>
+      <text x="10" y="248">Redis lọc theo đường chim bay; routing xếp hạng lại theo đường thật; sau đó mới mời.</text>
+    </svg>
+    </div>
+    <figcaption>Điều phối là hai tầng lọc: thô và nhanh bằng Redis GEO, rồi chính xác hơn bằng ETA đường thật cho số ít ứng viên.</figcaption>
+  </figure>
+  <p>Tránh một tài xế nhận hai đơn cùng lúc: chuyển trạng thái tài xế từ <code>AVAILABLE</code> sang <code>OFFERED</code> hoặc <code>BUSY</code> bằng một thao tác nguyên tử (script Lua trên Redis, hoặc <code>UPDATE ... WHERE status = 'AVAILABLE'</code> ở DB, xem <a href="#t-1-4">1.4 Bên trong database</a>). Mời lần lượt từng tài xế với thời hạn 15 giây (giả định), không mời đồng loạt nhiều người cho cùng một đơn nếu không muốn xử lý chuyện nhiều người cùng nhận.</p>
+
+  <p><b>Điểm khó 3: đẩy vị trí tới khách.</b> Khách mở màn hình theo dõi thì app mở một kết nối WebSocket và đăng ký theo mã đơn (xem <a href="#t-3-6">3.6 Thời gian thực: polling, SSE, WebSocket</a>). Push service lấy sự kiện từ stream, tra tài xế đang giao đơn nào, và gửi vị trí vào kết nối của khách đó. 30.000 khách nhận mỗi 4 giây là 7.500 tin mỗi giây, trải trên vài node gateway; phân vùng theo mã đơn. Chỉ gửi cho khách đang mở màn hình, dừng khi khách rời. Phía app làm mượt: nội suy chuyển động giữa hai điểm thay vì nhảy cách 4 giây. Khi WebSocket đứt, app thử nối lại và lấy vị trí mới nhất bằng một lệnh gọi thường.</p>
+
+  <p><b>Điểm khó 4: thực tế của điện thoại.</b> GPS và radio là phần ngốn pin lớn. Nhiều cách giảm: lấy mẫu thích ứng (đang chạy nhanh thì 4 giây, đứng yên thì 20 đến 30 giây); chỉ gửi khi đã di chuyển quá một ngưỡng (ví dụ 10 mét); nén tải gửi (định dạng nhị phân như Protobuf thay vì JSON); khi chưa có đơn, gửi gộp theo lô. Mạng di động hay mất sóng ở hầm gửi xe, thang máy: app giữ hàng đợi cục bộ các điểm kèm thời gian đo, gửi bù khi có mạng. Vì thế server phải chịu được điểm đến muộn, đến sai thứ tự và đến trùng: dùng thời gian đo trên thiết bị để so với điểm đã lưu, bỏ điểm cũ hơn khi cập nhật vị trí hiện tại (nhưng vẫn ghi vào lịch sử), loại trùng theo (driver_id, thời gian), và không tin thời gian của thiết bị tuyệt đối (xem <a href="#t-2-4">2.4 Thời gian, thứ tự và idempotency</a>).</p>
+
+  <p><b>Lịch sử.</b> Ghi theo lô (ví dụ gộp mỗi 1 đến 5 giây) vào kho time-series hoặc kho cột (TimescaleDB, ClickHouse), phân vùng theo ngày để xóa dữ liệu cũ bằng cách bỏ cả partition. Giữ dữ liệu thô 90 ngày (giả định, theo chính sách), sau đó rút gọn hoặc xóa.</p>
+
+  <h4>Bước 5. Đánh đổi, nút cổ chai và mở rộng 10 lần</h4>
+  <ul>
+    <li><b>Tách hiện tại và lịch sử:</b> hai thứ có hình dạng truy cập khác nhau (ghi đè theo khóa và tìm theo không gian, so với chỉ thêm vào và quét theo thời gian) nên dùng hai kho khác nhau (xem <a href="#t-1-5">1.5 Chọn database</a>). Cái giá là hai nơi phải nhất quán nhau ở mức cuối cùng, chấp nhận được.</li>
+    <li><b>Redis không bền vững:</b> mất vị trí hiện tại trong vài giây khi sập, tự lành. Nếu cần chịu lỗi tốt hơn, dùng replica; tránh dựa vào Redis làm nguồn sự thật.</li>
+    <li><b>Tăng 10 lần</b> (500.000 tài xế, 125.000 ghi mỗi giây): chia Redis theo vùng nhỏ hơn (thành phố, rồi quận hoặc ô geohash) và trải trên cluster; tăng partition của stream; ingest service là stateless nên mở rộng ngang; giảm tần suất khi tài xế rảnh; cân nhắc gộp nhiều điểm trong một request. Điểm nóng: thành phố lớn giờ cao điểm.</li>
+    <li><b>Quyền riêng tư:</b> chỉ khách của đơn đó được thấy vị trí tài xế và chỉ trong thời gian giao. Kiểm tra quyền ở push service, không chỉ ở app (xem <a href="#t-6-1">6.1 Xác thực và phân quyền</a>).</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Mở rộng: (1) khách muốn xem đường đi mà tài xế đã chạy (không chỉ chấm vị trí hiện tại), (2) vận hành muốn cảnh báo khi tài xế đang giao đơn mà đứng yên bất thường (quá 5 phút).</p>
+    <ol class="steps">
+      <li><b>Đường đã chạy:</b> truy vấn lịch sử theo khoảng thời gian của chuyến (từ lúc nhận đơn đến hiện tại), lọc theo <code>driver_id</code>. Chuyến 40 phút, mỗi 4 giây là 600 điểm. Gửi 600 điểm tới app khách mỗi lần là lãng phí: rút gọn đường (thuật toán Douglas-Peucker, hoặc đơn giản lấy mỗi 20 giây) còn khoảng 100 điểm, mã hóa gọn (polyline) cỡ vài KB. Khi đang xem trực tiếp, app chỉ nối thêm điểm mới nhận qua WebSocket; chỉ tải lại đường đầy đủ khi vừa mở màn hình hoặc nối lại.</li>
+      <li><b>Làm đẹp (tùy chọn):</b> GPS nhiễu, đường vẽ có thể cắt qua nhà dân; map matching (khớp đường) chỉnh các điểm về mạng đường thực, nhưng tốn tính toán nên chỉ làm cho hành trình đã xong hoặc khi cần.</li>
+      <li><b>Đứng yên bất thường:</b> GPS khi đứng yên vẫn dao động vài mét đến vài chục mét, nên không thể so sánh "tọa độ bằng nhau". Giữ cho mỗi tài xế một điểm neo trong Redis: nếu điểm mới nằm trong bán kính 30 m quanh điểm neo thì tài xế vẫn "đứng yên", nếu ra ngoài thì đặt lại neo.
+        <pre><code>function onPoint(d, p) {            // consumer từ stream
+  const a = state.get(d.id);        // {lat, lng, since}
+  if (!a || haversine(a, p) &gt; 30) {
+    state.set(d.id, {lat: p.lat, lng: p.lng, since: p.ts});
+    return;
+  }
+  const idle = p.ts - a.since;      // mili giây
+  if (idle &gt; 5 * 60000 &amp;&amp; d.status === "DELIVERING"
+      &amp;&amp; !inGeofence(p, d.pickup, d.dropoff)) {
+    alertOnce(d.id, d.orderId);     // chống báo lặp
+  }
+}</code></pre></li>
+      <li><b>Giảm báo động giả:</b> loại các vùng mà đứng yên là bình thường: đang ở quán chờ món (vùng quanh điểm lấy hàng), đang ở nhà khách (quanh điểm giao), kẹt xe (tốc độ nền thấp nhưng vẫn có dịch chuyển), tín hiệu GPS xấu (độ chính xác báo cáo kém). Trạng thái 50.000 tài xế x khoảng 100 byte là 5 MB, nằm gọn trong bộ nhớ của consumer.</li>
+      <li><b>Đánh đổi:</b> ngưỡng 5 phút và 30 mét cần chỉnh theo dữ liệu thực; quá nhạy thì vận hành bị ngập cảnh báo, quá lỏng thì bỏ sót. Đo tỷ lệ cảnh báo đúng để điều chỉnh.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> cả hai tính năng mới đều là consumer mới trên cùng stream hoặc truy vấn trên kho lịch sử, không phải sửa đường ghi nóng. Đó là lợi ích của việc tách nhánh ngay từ đầu.</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Ghi mỗi điểm vị trí trực tiếp vào bảng PostgreSQL có index không gian: 12.500 ghi mỗi giây làm DB quá tải.</li>
+      <li>Quên dọn tài xế offline khỏi tập Redis GEO: tìm ra tài xế "ma" đã tắt app.</li>
+      <li>Dùng khoảng cách đường chim bay để chọn tài xế mà không kiểm tra ETA đường thật.</li>
+      <li>Quên ranh giới ô geohash: chỉ tìm trong một ô bỏ sót tài xế ngay bên kia ranh giới.</li>
+      <li>Tin thời gian máy điện thoại và bỏ qua điểm đến muộn: vị trí hiện tại bị ghi đè bằng điểm cũ.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên làm vậy</p>
+    <ul>
+      <li>Nếu chỉ có vài trăm tài xế (cập nhật dưới 100 mỗi giây): một bảng PostgreSQL với PostGIS và index GiST là đủ, chưa cần Redis hay Kafka.</li>
+      <li>Nếu khách chỉ cần thấy vị trí cập nhật mỗi 15 đến 30 giây: polling đơn giản hơn WebSocket và đủ dùng (xem <a href="#t-3-6">3.6</a>).</li>
+      <li>Không cần lưu lịch sử chi tiết cho mọi tài xế nếu không có nhu cầu nghiệp vụ hay pháp lý: lưu ít hơn là giảm chi phí và rủi ro dữ liệu cá nhân.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>50.000 tài xế mỗi 4 giây là 12.500 ghi mỗi giây; luồng ghi, không phải dung lượng, là bài toán chính.</li>
+      <li>Tách vị trí hiện tại (Redis GEO, ghi đè) khỏi lịch sử (time-series, chỉ thêm vào).</li>
+      <li>Tìm gần nhất hai tầng: Redis lọc thô, ETA đường thật xếp hạng lại; chuyển trạng thái tài xế nguyên tử.</li>
+      <li>Điện thoại: lấy mẫu thích ứng, gộp lô, hàng đợi offline; server chịu được điểm trễ, sai thứ tự và trùng.</li>
+      <li>Stream là điểm phân nhánh để thêm tính năng mà không động vào đường ghi.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Có 80.000 tài xế, mỗi 5 giây một cập nhật. Số ghi mỗi giây là bao nhiêu?</p><details class="ans"><summary>Xem đáp án</summary><p>80.000 / 5 = 16.000 ghi mỗi giây.</p></details></li>
+      <li><p>Vì sao không nên lưu cả "vị trí hiện tại" và "lịch sử" trong cùng một bảng PostgreSQL ở quy mô này?</p><details class="ans"><summary>Xem đáp án</summary><p>Vị trí hiện tại là ghi đè theo khóa với tần suất rất cao và cần tìm theo không gian nhanh; lịch sử là chỉ thêm vào, rất lớn, truy vấn theo thời gian. Gộp một bảng làm bảng phình, index nóng, ghi quá tải. Tách hai kho phù hợp với hai hình dạng truy cập.</p></details></li>
+      <li><p>Redis GEO sập và mất hết dữ liệu. Hệ thống có mất vị trí vĩnh viễn không?</p><details class="ans"><summary>Xem đáp án</summary><p>Không. Vị trí hiện tại tự hồi phục sau vài giây khi các tài xế gửi cập nhật kế tiếp (mỗi 4 giây). Lịch sử nằm ở kho khác, không phụ thuộc Redis. Trong lúc đó, tìm kiếm tài xế gần nhất có thể thiếu kết quả vài giây.</p></details></li>
+      <li><p>Phỏng vấn: "Thiết kế tính năng hiển thị vị trí tài xế trên bản đồ cho khách theo thời gian thực."</p><details class="ans"><summary>Xem đáp án</summary><p>Ước lượng tần suất cập nhật và số khách xem. Luồng: app tài xế gửi vị trí, ingest ghi Redis và phát vào stream, push service lấy từ stream và đẩy qua WebSocket tới khách đúng của đơn đó; kiểm tra quyền. App khách nội suy cho mượt, nối lại và lấy vị trí mới nhất khi đứt kết nối. Nêu đánh đổi: tần suất so với pin và băng thông, WebSocket so với polling, chấp nhận độ trễ vài giây.</p></details></li>
+    </ol>
+  </details>
+</section>

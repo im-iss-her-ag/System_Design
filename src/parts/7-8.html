@@ -1,0 +1,268 @@
+<section class="topic" id="t-7-8">
+  <header class="t-head">
+    <p class="t-num">7.8</p>
+    <h3>Case: Flash sale thương mại điện tử</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: thiết kế hệ thống chịu đợt tăng tải đột biến 0h00 ngày 12/12 mà không bán lố hàng: CDN, hàng chờ, rate limit, giữ chỗ kho bằng Redis, tạo đơn bất đồng bộ, hết hạn thanh toán, đối soát và giảm tải có kiểm soát.</p>
+    <p class="t-meta"><span class="pill">80 phút</span><span class="pill case">Thực chiến</span></p>
+  </header>
+
+  <p class="why">Flash sale là bài kiểm tra khắc nghiệt nhất cho một hệ thống bán hàng: hàng triệu người cùng bấm một nút trong vài giây, số hàng thì có hạn, và hai lỗi tệ nhất là sập trang hoặc bán nhiều hơn số hàng đang có. Mọi kỹ thuật bạn học ở ngày 3 và ngày 5 gặp nhau ở đây.</p>
+
+  <p>Mục này đi theo 5 bước của <a href="#t-7-1">7.1 Quy trình thiết kế hệ thống 5 bước</a>. Kiến thức nền: <a href="#t-3-2">3.2 Caching</a>, <a href="#t-3-3">3.3 Message queue</a>, <a href="#t-3-7">3.7 Rate limiting</a>, <a href="#t-2-4">2.4 Idempotency</a>, <a href="#t-5-2">5.2 Mẫu chịu lỗi</a>.</p>
+
+  <h4>Bước 1. Làm rõ yêu cầu</h4>
+  <p><b>Chức năng:</b> xem trang chương trình và danh sách sản phẩm giá sốc; xem chi tiết; bấm mua và giữ hàng; thanh toán trong thời hạn; nhận xác nhận đơn.</p>
+  <p><b>Phi chức năng và quy tắc nghiệp vụ:</b></p>
+  <ul>
+    <li><b>Không bán quá số hàng (oversell):</b> đây là ràng buộc cứng. Bán thiếu (hàng còn nhưng báo hết) chấp nhận được tạm thời, bán lố thì không.</li>
+    <li>Công bằng ở mức hợp lý: người vào trước có cơ hội, nhưng không cần thứ tự tuyệt đối đến từng mili giây.</li>
+    <li>Hệ thống không sập; tệ nhất là một số người phải chờ hoặc nhận thông báo "hết hàng" nhanh chóng.</li>
+    <li>Không tạo đơn trùng khi người dùng bấm nhiều lần hoặc mạng thử lại.</li>
+    <li>Hàng đã giữ mà không thanh toán thì phải được trả lại để bán tiếp.</li>
+  </ul>
+
+  <h4>Bước 2. Ước lượng</h4>
+  <p>Các con số dưới đây là giả định để tính toán, không phải số đo của một công ty nào. Khi làm thật bạn dùng số từ đợt sale trước và từ load test.</p>
+  <ul>
+    <li><b>Người dùng:</b> 1.000.000 người chờ sẵn lúc 0h00; 10.000 sản phẩm giá sốc, trung bình 20 đơn vị mỗi sản phẩm, tổng 200.000 đơn vị hàng. Cầu gấp 5 lần cung, và sản phẩm hot hết hàng trong vài giây.</li>
+    <li><b>Đỉnh yêu cầu:</b> giả sử mỗi người gửi khoảng 3 yêu cầu trong 10 giây đầu (mở trang, làm mới, bấm mua): 3.000.000 / 10 = khoảng 300.000 yêu cầu mỗi giây ở biên.</li>
+    <li><b>Băng thông tĩnh:</b> nếu một trang nặng 1,5 MB (ảnh, JS) và 1.000.000 người tải: 1,5 TB. Dồn vào 60 giây là khoảng 200 Gbps (1,5 TB x 8 / 60). Máy chủ gốc không thể gánh; bắt buộc phải qua CDN.</li>
+    <li><b>Phần động thật sự:</b> nếu CDN và hàng chờ khiến phần "mua" tới được hệ thống gốc tối đa 20.000 yêu cầu mỗi giây (mức đã đo trong load test), thì 1.000.000 người được xử lý hết trong 50 giây.</li>
+    <li><b>Đơn tạo ra:</b> tối đa 200.000 (số hàng). Nếu DB ghi bền được 2.000 đơn mỗi giây thì cần 100 giây để tạo hết; hàng đợi hấp thụ chênh lệch: ở đỉnh hàng đợi có thể chứa khoảng 180.000 tin, mỗi tin khoảng 0,5 KB là chừng 90 MB, rất nhỏ.</li>
+    <li><b>Redis:</b> 20.000 lệnh Lua mỗi giây nằm trong khả năng một node (cỡ vài chục nghìn đến khoảng 100.000 thao tác mỗi giây tùy cấu hình; hãy đo thực tế).</li>
+  </ul>
+  <p>Kết luận từ số: 300.000 yêu cầu mỗi giây ở biên nhưng chỉ 20.000 mỗi giây được phép chạm vào đường mua, và chỉ 2.000 mỗi giây chạm vào DB ghi. Thiết kế là một chuỗi bộ lọc, mỗi tầng giảm tải cho tầng sau gần 10 lần.</p>
+
+  <h4>Bước 3. Thiết kế tổng thể</h4>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 390" role="img" aria-label="Đường đi của flash sale: người dùng qua CDN và hàng chờ, cổng chống bot và rate limit, API giữ chỗ trừ kho trong Redis, hàng đợi, worker tạo đơn vào DB, thanh toán, và job trả kho khi hết hạn">
+      <g class="n" transform="translate(16,30)">
+        <rect width="110" height="52" rx="10"/>
+        <use href="#i-users" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">1 triệu</text>
+      </g>
+      <g class="n" transform="translate(156,30)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-cdn" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">CDN + hàng chờ</text>
+        <text class="sub" x="44" y="42">trang tĩnh, vé vào</text>
+      </g>
+      <g class="n" transform="translate(376,30)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-shield" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">WAF, rate limit</text>
+        <text class="sub" x="44" y="42">chặn bot</text>
+      </g>
+      <g class="n" transform="translate(586,30)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Flash API</text>
+        <text class="sub" x="44" y="42">stateless</text>
+      </g>
+
+      <g class="n hl" transform="translate(576,160)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-cache" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Redis</text>
+        <text class="sub" x="44" y="42">Lua trừ kho</text>
+      </g>
+      <g class="n" transform="translate(376,160)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-queue" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Hàng đợi</text>
+        <text class="sub" x="44" y="42">làm mượt tải ghi</text>
+      </g>
+      <g class="n" transform="translate(156,160)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Order worker</text>
+        <text class="sub" x="44" y="42">idempotent</text>
+      </g>
+
+      <g class="n" transform="translate(156,300)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">PostgreSQL</text>
+        <text class="sub" x="44" y="42">nguồn sự thật</text>
+      </g>
+      <g class="n alt" transform="translate(376,300)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-coin" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Thanh toán</text>
+        <text class="sub" x="44" y="42">callback</text>
+      </g>
+      <g class="n" transform="translate(566,300)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-clock" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Hết hạn</text>
+        <text class="sub" x="44" y="42">trả kho về Redis</text>
+      </g>
+
+      <path class="e" d="M126 56 H156" marker-end="url(#ah)"/>
+      <path class="e" d="M346 56 H376" marker-end="url(#ah)"/>
+      <path class="e hl" d="M556 56 H586" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M646 82 V160" marker-end="url(#ah-hl)"/>
+      <path class="e dash" d="M576 186 H556" marker-end="url(#ah)"/>
+      <path class="e dash" d="M376 186 H346" marker-end="url(#ah)"/>
+      <path class="e" d="M251 212 V300" marker-end="url(#ah)"/>
+      <path class="e dash" d="M346 212 L420 300" marker-end="url(#ah)"/>
+      <path class="e dash" d="M536 326 H566" marker-end="url(#ah)"/>
+      <path class="e dash" d="M636 300 V212" marker-end="url(#ah)"/>
+
+      <g class="badge" transform="translate(141,70)"><circle r="11"/><text y="4">1</text></g>
+      <g class="badge" transform="translate(361,70)"><circle r="11"/><text y="4">2</text></g>
+      <g class="badge" transform="translate(661,122)"><circle r="11"/><text y="4">3</text></g>
+      <g class="badge" transform="translate(361,200)"><circle r="11"/><text y="4">4</text></g>
+      <g class="badge" transform="translate(236,262)"><circle r="11"/><text y="4">5</text></g>
+      <g class="badge" transform="translate(551,350)"><circle r="11"/><text y="4">6</text></g>
+    </svg>
+    </div>
+    <figcaption>Đường đi của một lượt mua: (1) CDN và hàng chờ, (2) chặn bot và rate limit, (3) trừ kho nguyên tử trong Redis, (4) hàng đợi, (5) tạo đơn trong DB, (6) hết hạn thì trả kho.</figcaption>
+  </figure>
+  <p>Mỗi tầng có một việc rõ ràng:</p>
+  <ol class="steps">
+    <li><b>Phần tĩnh qua CDN:</b> HTML, JS, CSS, ảnh, và cả danh sách sản phẩm giá sốc (JSON công khai, cache vài giây) được phục vụ từ CDN; origin gần như không thấy lưu lượng này. Trang không chứa dữ liệu theo từng người. Xem <a href="#t-3-2">3.2 Caching toàn tập</a>.</li>
+    <li><b>Hàng chờ ảo (virtual waiting room):</b> thay vì để 1.000.000 người đồng thời dội vào API, người dùng vào một phòng chờ (chạy ở rìa CDN), nhận một vé có chữ ký và vị trí. Hệ thống cho vào theo tốc độ đã đo (ví dụ 20.000 người mỗi giây). Người dùng thấy "bạn đang ở vị trí X" thay vì lỗi 503. Đây là cách biến tải đột biến thành tải có kiểm soát.</li>
+    <li><b>Rate limit và chống bot:</b> theo tài khoản, thiết bị và IP (xem <a href="#t-3-7">3.7 Thiết kế API và rate limiting</a>), kèm WAF, và thách thức (CAPTCHA hoặc bằng chứng công việc) ở cổng vào hàng chờ chứ không phải ở nút mua. Chỉ chấp nhận yêu cầu mua kèm vé hợp lệ.</li>
+    <li><b>Giữ chỗ bằng Redis nguyên tử:</b> tồn kho của chương trình nằm trong Redis; bước "giữ hàng" là một lệnh Lua trừ kho và trả kết quả, không có race condition. Sau đó API tạo một tin "OrderRequested" vào hàng đợi, trả cho người dùng "đã giữ chỗ, hãy thanh toán trong 10 phút".</li>
+    <li><b>Tạo đơn bất đồng bộ:</b> worker đọc hàng đợi và ghi đơn vào PostgreSQL với tốc độ DB chịu được (<a href="#t-3-3">3.3 Message queue và event streaming</a>).</li>
+    <li><b>Thanh toán và hết hạn:</b> đơn ở trạng thái <code>PENDING_PAYMENT</code> với <code>expires_at</code>. Có thanh toán thì chuyển <code>PAID</code>; quá hạn thì chuyển <code>EXPIRED</code> và trả kho về Redis.</li>
+  </ol>
+
+  <h4>Bước 4. Đi sâu vào các điểm khó</h4>
+  <h5>4a. Trừ kho nguyên tử và chống bán lố</h5>
+  <p>Cách ngây thơ "đọc tồn kho, nếu còn thì trừ" gồm hai lệnh nên hai người cùng đọc thấy "còn 1" rồi cùng trừ. Redis xử lý lệnh tuần tự trên một luồng, và một script Lua chạy trọn vẹn không bị xen vào, nên kiểm tra và trừ là một bước nguyên tử.</p>
+<pre><code>-- KEYS[1] = stock:{sku}    ARGV[1] = so luong muon mua
+local s = tonumber(redis.call('GET', KEYS[1]))
+if s == nil or s &lt; tonumber(ARGV[1]) then
+  return 0                       -- het hang
+end
+redis.call('DECRBY', KEYS[1], ARGV[1])
+return 1                         -- giu cho thanh cong</code></pre>
+  <p>Cách tương đương không cần Lua: <code>DECRBY</code> rồi kiểm tra kết quả; nếu âm thì <code>INCRBY</code> trả lại và báo hết hàng. Mỗi sản phẩm có một khóa riêng nên 10.000 sản phẩm tự phân tán trên các shard. Sản phẩm cực hot gây hot key (xem <a href="#t-3-2">3.2</a>): có thể chia kho thành vài khóa con (stock:{sku}:0 đến :3) và chọn ngẫu nhiên một khóa con còn hàng.</p>
+  <p>Redis chỉ là lớp cổng nhanh, không phải nguồn sự thật. Redis nhân bản bất đồng bộ nên nếu node chính chết, những lần trừ kho chưa kịp sao chép có thể bị mất, dẫn tới Redis nghĩ còn hàng hơn thực tế. Vì thế DB phải có chốt chặn cuối cùng: khi tạo đơn, worker chạy <code>UPDATE inventory SET sold = sold + :q WHERE sku = :s AND sold + :q &lt;= total</code> (cập nhật có điều kiện). Nếu không cập nhật được dòng nào thì hủy đơn, trả kho và báo người dùng. Redis lọc 99% yêu cầu; DB đảm bảo không bán lố tuyệt đối.</p>
+
+  <h5>4b. Idempotency</h5>
+  <p>Người dùng bấm hai lần, app thử lại khi mạng chập chờn, hàng đợi giao tin hai lần. Mỗi lượt mua mang một khóa <code>purchase_id</code> (sinh ở client hoặc cấp cùng vé). API lưu <code>SET purchase:{id} NX</code> trước khi trừ kho; trùng thì trả kết quả cũ. Worker tạo đơn có ràng buộc duy nhất <code>UNIQUE (purchase_id)</code> nên xử lý lại tin không sinh đơn thứ hai. Xem <a href="#t-2-4">2.4 Thời gian, thứ tự và idempotency</a>.</p>
+
+  <h5>4c. Hết hạn thanh toán và trả kho</h5>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 290" role="img" aria-label="Vòng đời giữ chỗ: còn hàng, giữ chỗ, đã thanh toán hoặc hết hạn rồi trả kho">
+      <g class="n" transform="translate(16,60)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-cache" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Còn hàng</text>
+        <text class="sub" x="44" y="42">stock &gt; 0</text>
+      </g>
+      <g class="n hl" transform="translate(216,60)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-lock" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Đã giữ chỗ</text>
+        <text class="sub" x="44" y="42">PENDING, 10 phút</text>
+      </g>
+      <g class="n" transform="translate(476,60)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-check" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Đã thanh toán</text>
+        <text class="sub" x="44" y="42">PAID, chốt vào DB</text>
+      </g>
+      <g class="n bad" transform="translate(216,190)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-x" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Hết hạn</text>
+        <text class="sub" x="44" y="42">EXPIRED</text>
+      </g>
+
+      <path class="e hl" d="M156 86 H216" marker-end="url(#ah-hl)"/>
+      <text class="el" x="164" y="78">DECR</text>
+      <path class="e hl" d="M386 86 H476" marker-end="url(#ah-hl)"/>
+      <text class="el" x="394" y="78">thanh toán OK</text>
+      <path class="e" d="M301 112 V190" marker-end="url(#ah)"/>
+      <text class="el" x="312" y="156">quá 10 phút</text>
+      <path class="e dash" d="M216 216 H86 V112" marker-end="url(#ah)"/>
+      <text class="el" x="98" y="208">INCRBY: trả kho</text>
+      <text class="el" x="16" y="272">Mỗi lần chuyển trạng thái chốt bằng UPDATE có điều kiện trong DB, nên trả kho đúng một lần.</text>
+    </svg>
+    </div>
+    <figcaption>Hàng giữ mà không thanh toán được trả về kho; trạng thái trong DB là chốt để mỗi lượt trả chỉ xảy ra một lần.</figcaption>
+  </figure>
+  <p>Cơ chế phát hiện hết hạn nên dựa vào DB chứ không dựa vào sự kiện hết hạn khóa của Redis (có thể bị mất). Một job quét mỗi vài giây chạy <code>UPDATE orders SET status='EXPIRED' WHERE status='PENDING_PAYMENT' AND expires_at &lt; now() RETURNING sku, qty</code> rồi <code>INCRBY</code> trả lại kho Redis cho các dòng vừa đổi trạng thái. Việc chuyển trạng thái trong DB là cổng một lần: chỉ dòng nào thực sự chuyển từ PENDING sang EXPIRED mới được trả kho, nên chạy job hai lần cũng không trả kho hai lần. Tương tự, callback thanh toán đến muộn sau khi đơn đã hết hạn phải được xử lý bằng hoàn tiền hoặc giữ chỗ lại nếu còn hàng, không được bỏ qua âm thầm.</p>
+
+  <h5>4d. Đối soát Redis với DB</h5>
+  <p>Mỗi vài phút một job kiểm tra bất biến: <code>Redis còn lại + đang giữ chỗ + đã bán = tổng ban đầu</code> cho từng sản phẩm. Lệch thì cảnh báo và điều tra trước; chỉ khi chắc chắn Redis sai mới nạp lại số còn lại từ DB, và phải tính cả các lượt giữ chỗ đang nằm trong hàng đợi chưa kịp ghi vào DB, nếu không sẽ bán lại phần hàng đã giữ. Cuối chương trình đối soát toàn bộ: số đơn PAID, hoàn tiền, và tồn kho thật.</p>
+
+  <h5>4e. Kiểm thử tải và làm nóng</h5>
+  <ul>
+    <li><b>Load test:</b> chạy mô phỏng với phân phối thực tế, gồm cả độ lệch (vài sản phẩm hot nhận phần lớn lượt mua), tới ít nhất 1,5 đến 2 lần đỉnh dự kiến; đo giới hạn của từng tầng (con số 20.000 và 2.000 ở trên phải đến từ đây). Kiểm thử cả kịch bản lỗi: giết một node Redis, làm chậm cổng thanh toán.</li>
+    <li><b>Làm nóng (pre-warm):</b> nạp kho vào Redis, đẩy trang và ảnh lên CDN, mở sẵn connection pool, tăng số instance trước giờ G vì tự co giãn không đủ nhanh cho đợt tăng trong vài giây (xem <a href="#t-5-6">5.6 Hiệu năng và mở rộng</a>), khởi động JIT. Đóng băng deploy trước sự kiện.</li>
+    <li><b>Diễn tập:</b> có runbook và người trực, ai quyết định bật chế độ giảm tải.</li>
+  </ul>
+
+  <h5>4f. Giảm tải có kiểm soát (graceful degradation)</h5>
+  <p>Khi vượt dự kiến, hãy chọn cách suy giảm thay vì sập: tắt gợi ý sản phẩm, đánh giá, và các tính năng không thiết yếu bằng cờ tính năng (<a href="#t-5-4">5.4 Triển khai an toàn</a>); phục vụ trang tĩnh dự phòng; trả nhanh "hết hàng" từ bộ đếm cục bộ thay vì gọi Redis khi sản phẩm đã hết; từ chối sớm (load shedding) với mã 429 hoặc 503 kèm thời gian thử lại; cách ly tài nguyên (cụm riêng cho chương trình, DB và Redis riêng để sự cố không lan sang cửa hàng thường ngày). Dùng circuit breaker cho cổng thanh toán: khi nó chậm, người dùng được hướng dẫn thử lại sau thay vì làm treo các worker.</p>
+
+  <h4>Bước 5. Đánh đổi, điểm nghẽn và mở rộng 10 lần</h4>
+  <ul>
+    <li><b>Nhất quán và tốc độ:</b> Redis nhanh nhưng bất đồng bộ nhân bản; đánh đổi bằng DB là chốt chặn cuối. Có thể có người thấy "giữ chỗ thành công" rồi bị hủy do DB từ chối: rất hiếm, và đó là lựa chọn đúng so với bán lố.</li>
+    <li><b>Công bằng:</b> hàng chờ cho công bằng tương đối, nhưng bot vẫn là cuộc đua. Có thể kết hợp bốc thăm trong cửa sổ đầu thay vì ai nhanh nhất thắng.</li>
+    <li><b>Điểm nghẽn:</b> hot key của vài sản phẩm, tốc độ ghi DB, cổng thanh toán, và băng thông CDN.</li>
+    <li><b>Lên 10 lần (10 triệu người chờ, 2 triệu đơn vị hàng):</b> cần nhiều node Redis theo sản phẩm, chia kho hot thành khóa con, DB ghi shard theo mã đơn hoặc tách bảng đơn của chương trình (xem <a href="#t-2-1">2.1 Partitioning và sharding</a>), hàng đợi nhiều partition, cổng vào hàng chờ phân tán theo vùng, và đàm phán trước giới hạn tốc độ với cổng thanh toán.</li>
+    <li><b>Chi phí:</b> hạ tầng dựng cho đỉnh vài phút; thuê theo nhu cầu rồi thu lại sau sự kiện (xem <a href="#t-6-3">6.3 Chi phí và FinOps</a>).</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ: biến thể để bạn tự làm</h4>
+    <p class="ask">Chương trình mới giới hạn mỗi người chỉ mua tối đa 1 đơn vị của mỗi sản phẩm giá sốc, và công ty muốn chặn các tool đặt hàng tự động (bot) đang chiếm phần lớn hàng ở các đợt sale trước. Hãy bổ sung thiết kế.</p>
+    <ol class="steps">
+      <li><b>Làm rõ yêu cầu:</b> "mỗi người" xác định thế nào: tài khoản, số điện thoại đã xác minh, thiết bị? Một người tạo nhiều tài khoản thì sao? Chấp nhận bao nhiêu bot lọt qua? Có cho phép mua hộ người thân không?</li>
+      <li><b>Ước lượng:</b> bộ nhớ cho tập người đã mua: 200.000 đơn vị tổng, mỗi phần tử trong Redis SET khoảng vài chục byte, tổng chỉ vài chục MB. Nếu bot chiếm 30% lượt yêu cầu ở đỉnh 300.000 mỗi giây thì cần chặn khoảng 90.000 mỗi giây ngay ở rìa, trước khi tới Flash API.</li>
+      <li><b>Gợi ý thiết kế:</b> mở rộng script Lua: kiểm tra <code>SISMEMBER bought:{sku} userId</code> (đã mua thì trả mã "trùng"), nếu chưa thì trừ kho và <code>SADD</code> userId trong cùng một script; hai khóa phải cùng hash tag <code>{sku}</code> để cùng slot khi dùng Redis Cluster. Ràng buộc <code>UNIQUE (user_id, sku, campaign_id)</code> trong DB là chốt cuối. Chống bot nhiều lớp: yêu cầu tài khoản đã xác minh số điện thoại và có lịch sử, thách thức ở hàng chờ, vé có chữ ký gắn với tài khoản và hết hạn nhanh, rate limit theo thiết bị và IP, phát hiện hành vi bất thường (bấm quá nhanh, cùng dấu vân tay thiết bị nhiều tài khoản), hạ ưu tiên thay vì chặn thẳng để bot khó dò.</li>
+      <li><b>Đánh đổi để tự thảo luận:</b> chống bot không thể tuyệt đối: người dùng thật bị làm phiền (CAPTCHA), dấu vân tay thiết bị có vấn đề về quyền riêng tư (<a href="#t-6-4">6.4 Dữ liệu cá nhân, tuân thủ và audit</a>), và mua hộ hợp pháp bị chặn nhầm. Hãy quyết định mức chấp nhận dương tính giả.</li>
+    </ol>
+    <p class="result"><b>Kết luận mong đợi:</b> giới hạn một sản phẩm mỗi người là một bất biến cần được thi hành nguyên tử cùng với trừ kho (Lua) và chốt bằng ràng buộc duy nhất trong DB; chống bot là nhiều lớp giảm xác suất chứ không phải một công tắc.</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Đọc tồn kho rồi trừ bằng hai bước: bán lố do race condition.</li>
+      <li>Coi Redis là nguồn sự thật duy nhất mà không có chốt chặn trong DB và đối soát.</li>
+      <li>Tạo đơn đồng bộ vào DB cho cả 20.000 yêu cầu mỗi giây: DB sập trước khi hết hàng.</li>
+      <li>Giữ hàng nhưng không có hạn: hàng bị "chết" trong giỏ của người bỏ đi.</li>
+      <li>Dựa vào tự co giãn để chịu đợt tăng trong vài giây: instance mới chưa kịp sẵn sàng.</li>
+      <li>Trang chi tiết chứa dữ liệu theo người dùng nên không cache được ở CDN.</li>
+      <li>Callback thanh toán không idempotent: một giao dịch tạo hai lần cập nhật.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Hàng chờ ảo, Redis, hàng đợi: không cần cho chương trình vài trăm đơn mỗi phút; một bảng tồn kho với <code>UPDATE ... WHERE stock &gt;= q</code> và vài server đã đủ.</li>
+      <li>Cache giá trị tồn kho ở CDN: tồn kho đổi từng mili giây, chỉ cache các phần tĩnh.</li>
+      <li>Không dựng hạ tầng phức tạp cho sự kiện một năm một lần nếu có thể thuê tạm hoặc giảm quy mô: cân nhắc đơn giản hóa chương trình (số lượng hàng ít, bốc thăm) thay vì xây hệ thống cho 1.000.000 người cùng lúc.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Thiết kế như chuỗi bộ lọc: CDN, hàng chờ, rate limit, Redis, hàng đợi, DB; mỗi tầng giảm tải cho tầng sau.</li>
+      <li>Chống bán lố bằng trừ kho nguyên tử trong Redis cộng cập nhật có điều kiện trong DB làm chốt cuối.</li>
+      <li>Tạo đơn bất đồng bộ qua hàng đợi, mọi bước idempotent.</li>
+      <li>Hàng giữ phải có hạn; trả kho một lần nhờ chuyển trạng thái trong DB; đối soát Redis với DB định kỳ.</li>
+      <li>Load test, làm nóng trước giờ G, và chuẩn bị sẵn các nấc giảm tải có kiểm soát.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao script Lua trong Redis ngăn được bán lố còn "GET rồi DECR" thì không?</p><details class="ans"><summary>Xem đáp án</summary><p>Hai lệnh riêng cho phép hai yêu cầu cùng đọc "còn 1" rồi cùng trừ. Script Lua chạy trọn vẹn trên luồng đơn của Redis không bị xen vào, nên kiểm tra và trừ là một thao tác nguyên tử.</p></details></li>
+      <li><p>Redis chết và failover sang replica chậm vài giây. Làm sao vẫn không bán lố?</p><details class="ans"><summary>Xem đáp án</summary><p>Replica có thể chưa nhận các lần trừ kho cuối, nên Redis thấy còn nhiều hàng hơn thực tế. Chốt chặn cuối là cập nhật có điều kiện trong DB khi tạo đơn (<code>sold + q &lt;= total</code>); đơn nào không qua được bị hủy và trả kho. Cộng với đối soát định kỳ.</p></details></li>
+      <li><p>Phỏng vấn: 1 triệu người cùng vào lúc 0h00, hệ thống chịu được 20.000 yêu cầu mua mỗi giây. Bạn làm gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Phục vụ phần tĩnh qua CDN; dùng hàng chờ ảo để cho người dùng vào theo tốc độ khoảng 20.000 mỗi giây (xử lý hết sau khoảng 50 giây); rate limit và chống bot; trừ kho bằng Lua trong Redis; tạo đơn bất đồng bộ qua hàng đợi theo tốc độ DB chịu được; idempotency; giữ chỗ có hạn; load test và giảm tải có kiểm soát.</p></details></li>
+      <li><p>Vì sao job trả kho nên dựa vào trạng thái trong DB thay vì sự kiện hết hạn khóa của Redis?</p><details class="ans"><summary>Xem đáp án</summary><p>Sự kiện hết hạn khóa của Redis không đảm bảo giao (có thể mất khi mất kết nối hoặc failover). Trạng thái trong DB bền vững, và UPDATE có điều kiện từ PENDING sang EXPIRED chỉ thành công một lần nên trả kho đúng một lần dù job chạy lặp.</p></details></li>
+    </ol>
+  </details>
+</section>

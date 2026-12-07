@@ -1,0 +1,153 @@
+<section class="topic" id="t-7-1">
+  <header class="t-head">
+    <p class="t-num">7.1</p>
+    <h3>Quy trình thiết kế hệ thống 5 bước</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: có một quy trình lặp lại được để thiết kế bất kỳ hệ thống nào, cả trong phỏng vấn 45 phút lẫn khi viết design doc ở công ty.</p>
+    <p class="t-meta"><span class="pill">45 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Người thiết kế kém thường nhảy ngay vào "dùng Kafka và microservices" khi chưa biết hệ thống cần làm gì, cho bao nhiêu người. Quy trình 5 bước buộc bạn đi từ vấn đề đến giải pháp, và giúp người nghe luôn biết bạn đang ở đâu.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 180" role="img" aria-label="Lộ trình 5 bước thiết kế hệ thống kèm ngân sách thời gian 45 phút: yêu cầu 5, ước lượng 5, thiết kế tổng thể 10, đi sâu 15, đánh đổi 10 phút">
+      <g class="n" transform="translate(12,24)">
+        <rect width="120" height="52" rx="10"/>
+        <text x="60" y="27" text-anchor="middle">1. Yêu cầu</text>
+        <text class="sub" x="60" y="42" text-anchor="middle">FR, NFR, phạm vi</text>
+      </g>
+      <g class="n" transform="translate(156,24)">
+        <rect width="120" height="52" rx="10"/>
+        <text x="60" y="27" text-anchor="middle">2. Ước lượng</text>
+        <text class="sub" x="60" y="42" text-anchor="middle">QPS, GB, mạng</text>
+      </g>
+      <g class="n" transform="translate(300,24)">
+        <rect width="120" height="52" rx="10"/>
+        <text x="60" y="27" text-anchor="middle">3. Thiết kế</text>
+        <text class="sub" x="60" y="42" text-anchor="middle">sơ đồ + API</text>
+      </g>
+      <g class="n hl" transform="translate(444,24)">
+        <rect width="120" height="52" rx="10"/>
+        <text x="60" y="27" text-anchor="middle">4. Đi sâu</text>
+        <text class="sub" x="60" y="42" text-anchor="middle">2-3 điểm khó</text>
+      </g>
+      <g class="n" transform="translate(588,24)">
+        <rect width="120" height="52" rx="10"/>
+        <text x="60" y="27" text-anchor="middle">5. Đánh đổi</text>
+        <text class="sub" x="60" y="42" text-anchor="middle">nghẽn, 10x</text>
+      </g>
+      <path class="e hl" d="M132 50 H156" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M276 50 H300" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M420 50 H444" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M564 50 H588" marker-end="url(#ah-hl)"/>
+      <text class="tick" x="12" y="108">Ngân sách 45 phút</text>
+      <rect class="bar" x="12" y="116" width="76" height="16"/>
+      <rect class="bar" x="90" y="116" width="76" height="16"/>
+      <rect class="bar" x="168" y="116" width="154" height="16"/>
+      <rect class="bar hl" x="324" y="116" width="232" height="16"/>
+      <rect class="bar" x="558" y="116" width="150" height="16"/>
+      <text class="tick" x="50" y="152" text-anchor="middle">5 phút</text>
+      <text class="tick" x="128" y="152" text-anchor="middle">5 phút</text>
+      <text class="tick" x="245" y="152" text-anchor="middle">10 phút</text>
+      <text class="tick" x="440" y="152" text-anchor="middle">15 phút</text>
+      <text class="tick" x="633" y="152" text-anchor="middle">10 phút</text>
+    </svg>
+    </div>
+    <figcaption>Năm bước đi theo một lộ trình; bước 4 (đi sâu) chiếm nhiều thời gian nhất vì đó là nơi thể hiện chiều sâu.</figcaption>
+  </figure>
+
+  <h4>Bước 1. Làm rõ yêu cầu</h4>
+  <p>Đừng giả định. Hỏi để thu hẹp bài toán. Gợi ý danh sách câu hỏi:</p>
+  <ul>
+    <li><b>Chức năng (FR):</b> người dùng làm được gì? Ba đến năm tính năng cốt lõi là gì, cái gì nằm ngoài phạm vi?</li>
+    <li><b>Quy mô:</b> bao nhiêu người dùng, bao nhiêu hoạt động mỗi ngày? Tăng trưởng thế nào? Có đỉnh theo giờ hoặc theo sự kiện không?</li>
+    <li><b>Tỷ lệ đọc/ghi</b> và kích thước dữ liệu mỗi bản ghi.</li>
+    <li><b>Độ trễ</b> chấp nhận được (p99), và thao tác nào cần nhanh nhất.</li>
+    <li><b>Nhất quán:</b> chỗ nào tuyệt đối không được sai (tiền, tồn kho, số ghế), chỗ nào chấp nhận trễ vài giây.</li>
+    <li><b>Độ sẵn sàng:</b> mục tiêu SLO, mất dữ liệu có chấp nhận được không (RPO/RTO). Xem <a href="#t-5-1">5.1 Tính sẵn sàng</a>.</li>
+    <li><b>Ràng buộc:</b> ngân sách, đội ngũ, công nghệ có sẵn, tuân thủ, nhiều quốc gia hay chỉ Việt Nam, web hay app.</li>
+  </ul>
+  <p>Kết quả: một danh sách ngắn các yêu cầu chức năng và phi chức năng (NFR), được người phỏng vấn gật đầu.</p>
+
+  <h4>Bước 2. Ước lượng</h4>
+  <p>Biến yêu cầu thành con số: QPS trung bình và đỉnh, dung lượng lưu trữ, băng thông, kích thước bộ nhớ cache. Mục đích không phải độ chính xác mà là biết hệ thống thuộc cỡ nào: một máy hay phải sharding? Xem <a href="#t-1-3">1.3 Ước lượng nhanh bằng con số</a>. Ghi rõ giả định, làm tròn, và nói to phép tính.</p>
+
+  <h4>Bước 3. Thiết kế tổng thể</h4>
+  <p>Vẽ sơ đồ đơn giản nhất đáp ứng yêu cầu: client, load balancer, các service chính, nơi lưu dữ liệu, cache, queue. Định nghĩa API chính (vài endpoint) và mô hình dữ liệu (bảng, khóa chính, chỉ mục chính). Đi theo luồng của một request điển hình từ đầu đến cuối. Chưa tối ưu; đây là bản chạy được.</p>
+
+  <h4>Bước 4. Đi sâu vào 2 đến 3 điểm khó</h4>
+  <p>Chọn những chỗ khó nhất hoặc rủi ro nhất của bài toán và giải kỹ: nhất quán khi tranh chấp tài nguyên, xử lý đỉnh tải, mô hình dữ liệu cho truy vấn chính, thuật toán cốt lõi. Với mỗi điểm: nêu vấn đề, hai ba phương án, chọn một và nói vì sao. Người phỏng vấn thường dẫn bạn vào đây; chủ động chọn trước nếu họ không nói.</p>
+
+  <h4>Bước 5. Đánh đổi, điểm nghẽn, mở rộng 10 lần</h4>
+  <p>Tự phản biện thiết kế: điểm nào là SPOF, điểm nào nghẽn đầu tiên khi tải tăng 10 lần và xử lý thế nào, cái gì ta đã đổi lấy cái gì, giám sát và vận hành ra sao, sau này sẽ phát triển theo hướng nào. Tự nói ra điểm yếu của mình là tín hiệu của người có kinh nghiệm.</p>
+
+  <h4>Lỗi thường gặp</h4>
+  <ul>
+    <li>Không hỏi gì mà vẽ ngay; hoặc hỏi quá lâu rồi hết thời gian.</li>
+    <li>Không có con số nào, chọn công nghệ theo thời thượng thay vì theo yêu cầu.</li>
+    <li>Thiết kế quá phức tạp cho tải nhỏ (xem lại ước lượng).</li>
+    <li>Liệt kê công nghệ mà không giải thích vì sao và đánh đổi gì.</li>
+    <li>Bỏ qua lỗi: không nói điều gì xảy ra khi một thành phần chết.</li>
+    <li>Nói một mình; không kiểm tra xem người nghe còn theo kịp không.</li>
+  </ul>
+
+  <h4>Cùng quy trình ở nơi làm việc</h4>
+  <p>Design doc (tài liệu thiết kế) là bản viết của đúng quy trình này: bối cảnh và mục tiêu (và non-goals, những thứ cố ý không làm), yêu cầu, ước lượng, thiết kế đề xuất, các phương án khác đã xem xét, rủi ro, kế hoạch triển khai, câu hỏi còn mở. Khác biệt: thời gian dài hơn, có dữ liệu thật, và được đồng nghiệp review. Cách ghi quyết định xem <a href="#t-7-2">7.2 Ghi lại kiến trúc: C4 model và ADR</a>.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Thiết kế hệ thống đặt vé xem phim cho một chuỗi rạp ở Việt Nam. Áp dụng 5 bước một cách ngắn gọn.</p>
+    <ol class="steps">
+      <li><b>Yêu cầu:</b> chức năng: xem danh sách phim và suất chiếu, chọn ghế, giữ ghế tạm (ví dụ 8 phút), thanh toán, nhận vé QR. Phi chức năng: tuyệt đối không bán trùng một ghế; chịu được đỉnh khi mở bán phim lớn; 99,95% khả dụng; xem suất chiếu dưới 300 ms. Ngoài phạm vi: bán đồ ăn, chương trình thành viên.</li>
+      <li><b>Ước lượng:</b> 100 rạp × 8 phòng × 6 suất × 150 ghế = 720.000 ghế mỗi ngày; giả sử bán khoảng 250.000 vé/ngày, trung bình dưới 3 lượt đặt mỗi giây, nhỏ. Đỉnh mở bán phim lớn: 20.000 người vào trong một phút, mỗi người khoảng 10 request: 200.000 / 60 ≈ 3.300 RPS, chủ yếu là đọc sơ đồ ghế. Đỉnh đặt thành công chỉ là một phần nhỏ.</li>
+      <li><b>Thiết kế tổng thể:</b> CDN và cache cho danh mục phim; Catalog service (đọc nhiều, cache tốt); Seat/Booking service trên PostgreSQL (nguồn sự thật của ghế); Payment qua cổng bên thứ ba với idempotency key; hàng đợi cho gửi vé và thông báo. Mô hình dữ liệu: bảng <code>seats(showtime_id, seat_no, status, hold_until)</code>.</li>
+      <li><b>Đi sâu:</b> (a) <i>Không bán trùng ghế:</i> dùng cập nhật có điều kiện nguyên tử, rowcount phải bằng số ghế yêu cầu. (b) <i>Hết hạn giữ ghế và thanh toán:</i> thanh toán đến muộn sau khi giữ ghế hết hạn: xử lý bằng Saga và hoàn tiền (<a href="#t-2-5">2.5 Giao dịch phân tán</a>). (c) <i>Đỉnh tải:</i> phòng chờ ảo (waiting room) xếp hàng người vào, rate limit (<a href="#t-3-7">3.7</a>), cập nhật sơ đồ ghế bằng SSE (<a href="#t-3-6">3.6</a>).</li>
+      <li><b>Đánh đổi và 10 lần:</b> giữ ghế bằng khóa dòng DB đơn giản và đúng, đổi lấy tranh chấp ở suất hot; cache sơ đồ ghế TTL ngắn có thể cho thấy ghế đã bán, nhưng bước giữ ghế vẫn kiểm tra lại. Tăng 10 lần: phân vùng theo rạp hoặc suất chiếu (các suất độc lập nhau nên chia tốt), replica đọc, tăng cường phòng chờ.</li>
+    </ol>
+<pre><code>UPDATE seats
+SET status = 'HELD', held_by = :user, hold_until = now() + interval '8 minutes'
+WHERE showtime_id = :show AND seat_no = ANY(:seats)
+  AND (status = 'AVAILABLE' OR (status = 'HELD' AND hold_until &lt; now()));
+-- rowcount phải = số ghế yêu cầu, nếu không thì ROLLBACK</code></pre>
+    <p class="result"><b>Kết luận:</b> tải trung bình nhỏ, nên không cần sharding; khó khăn thật là tính đúng đắn khi tranh chấp ghế và đỉnh ngắn khi mở bán. Quy trình giúp bạn tập trung vào đúng hai điểm đó.</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Dành 30 phút cho bước 3 và không còn thời gian đi sâu.</li>
+      <li>Ước lượng xong rồi quên dùng con số để ra quyết định.</li>
+      <li>Chọn điểm đi sâu là phần dễ (CRUD) thay vì phần khó thật của bài.</li>
+      <li>Phản ứng phòng thủ khi bị chất vấn, thay vì coi đó là gợi ý về hướng cần đào.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Đừng áp quy trình máy móc: với thay đổi nhỏ trong hệ thống có sẵn, một đoạn mô tả ngắn là đủ, không cần cả design doc.</li>
+      <li>Nếu người phỏng vấn muốn đi sâu ngay vào một phần, hãy linh hoạt thay vì bám cứng thời gian biểu.</li>
+      <li>Đừng thiết kế cho 10 lần tải khi chưa có người dùng; ghi lại đường tiến hóa là đủ.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Năm bước: yêu cầu, ước lượng, thiết kế tổng thể, đi sâu, đánh đổi và mở rộng 10 lần.</li>
+      <li>Hỏi trước, đếm trước, vẽ sau; con số quyết định thiết kế.</li>
+      <li>Dành nhiều thời gian nhất cho 2 đến 3 điểm khó thật.</li>
+      <li>Tự nêu điểm yếu, điểm nghẽn và đánh đổi của mình.</li>
+      <li>Ở công ty, cùng quy trình đó viết thành design doc và được review.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Nêu ba câu hỏi bạn luôn hỏi ở bước làm rõ yêu cầu.</p><details class="ans"><summary>Xem đáp án</summary><p>Ví dụ: quy mô người dùng và đỉnh tải; yêu cầu nhất quán ở chỗ nào (tiền, tồn kho); mục tiêu độ trễ và độ sẵn sàng. Các câu này quyết định lựa chọn công nghệ.</p></details></li>
+      <li><p>Vì sao ước lượng không cần chính xác?</p><details class="ans"><summary>Xem đáp án</summary><p>Cần biết cỡ độ lớn (một máy hay nhiều máy, GB hay TB) để chọn kiến trúc; sai số vài lần không đổi quyết định trong đa số trường hợp.</p></details></li>
+      <li><p>Trong bài đặt vé xem phim, vì sao tải trung bình nhỏ mà vẫn khó?</p><details class="ans"><summary>Xem đáp án</summary><p>Đỉnh khi mở bán rất cao và tập trung vào cùng một suất chiếu, kèm yêu cầu không bán trùng ghế, nên khó ở tranh chấp và đỉnh tải chứ không ở khối lượng trung bình.</p></details></li>
+      <li><p>Phỏng vấn: bạn còn 10 phút và thiết kế mới xong sơ đồ tổng thể. Làm gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Chọn ngay một điểm khó nhất, đi sâu ngắn gọn (vấn đề, phương án, lựa chọn), rồi dành vài phút cuối nêu điểm nghẽn và cách mở rộng. Thà đi sâu một chỗ tốt còn hơn lướt qua tất cả.</p></details></li>
+    </ol>
+  </details>
+</section>

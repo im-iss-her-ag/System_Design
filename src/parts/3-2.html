@@ -1,0 +1,184 @@
+<section class="topic" id="t-3-2">
+  <header class="t-head">
+    <p class="t-num">3.2</p>
+    <h3>Caching toàn tập</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: chọn đúng chiến lược cache, vô hiệu hóa cache mà không làm dữ liệu sai, và chống cache stampede, hot key, penetration, avalanche.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Cache là cách rẻ nhất để giảm độ trễ và giảm tải cho database. Nhưng cache cũng là nguồn gây lỗi "dữ liệu cũ" và sự cố dây chuyền số một: dùng sai còn nguy hiểm hơn không dùng.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <p>Cache là bản sao tạm thời của dữ liệu, đặt ở nơi truy cập nhanh hơn nguồn gốc (source of truth). Đọc từ RAM nhanh hơn đọc từ đĩa hoặc qua truy vấn SQL cỡ vài mili giây đến vài chục mili giây; xem con số cụ thể ở <a href="#t-1-3">1.3 Ước lượng nhanh bằng con số</a>. Cái giá phải trả: bản sao có thể lệch so với nguồn gốc.</p>
+  <dl class="terms">
+    <dt>Hit / miss (trúng / trượt)</dt><dd>Hit là tìm thấy trong cache. Miss là không thấy nên phải đọc nguồn gốc.</dd>
+    <dt>Hit ratio (tỷ lệ trúng)</dt><dd>hit / (hit + miss). Con số quyết định hiệu quả. Tải xuống database = tổng QPS x (1 - hit ratio). Từ 90% lên 99% giảm tải DB 10 lần, không phải 10%.</dd>
+    <dt>TTL (time to live)</dt><dd>Thời gian sống của một mục cache. Hết TTL thì mục bị coi là hết hạn.</dd>
+    <dt>Eviction (loại bỏ)</dt><dd>Khi cache đầy, chọn mục nào để vứt.</dd>
+    <dt>Invalidation (vô hiệu hóa)</dt><dd>Chủ động xóa hoặc đổi mục cache khi dữ liệu gốc thay đổi.</dd>
+  </dl>
+
+  <h4>Cache nhiều tầng</h4>
+  <p>Một request càng được trả lời sớm trên đường đi thì càng rẻ. Mỗi tầng có độ trễ, dung lượng, và độ "cũ" chấp nhận được khác nhau.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 372" role="img" aria-label="Các tầng cache từ trình duyệt, CDN, bộ nhớ trong process, Redis đến database; request đi xuống tầng sau chỉ khi trượt">
+      <g class="n" transform="translate(40,20)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-client" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Browser</text>
+      </g>
+      <g class="n" transform="translate(40,90)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-cdn" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">CDN</text>
+      </g>
+      <g class="n" transform="translate(40,160)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">In-process</text>
+        <text class="sub" x="44" y="42">RAM của app server</text>
+      </g>
+      <g class="n hl" transform="translate(40,230)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-cache" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Redis</text>
+      </g>
+      <g class="n" transform="translate(40,300)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">PostgreSQL</text>
+      </g>
+
+      <path class="e" d="M140 72 V90" marker-end="url(#ah)"/>
+      <path class="e" d="M140 142 V160" marker-end="url(#ah)"/>
+      <path class="e" d="M140 212 V230" marker-end="url(#ah)"/>
+      <path class="e" d="M140 282 V300" marker-end="url(#ah)"/>
+      <text class="el" x="152" y="85">trượt</text>
+      <text class="el" x="152" y="155">trượt</text>
+      <text class="el" x="152" y="225">trượt</text>
+      <text class="el" x="152" y="295">trượt</text>
+
+      <text x="290" y="42">Cache-Control; trúng thì không tốn request nào</text>
+      <text x="290" y="112">Gần người dùng; ảnh, JS, trang công khai</text>
+      <text x="290" y="177">Rất nhanh, nhưng mỗi server một bản riêng</text>
+      <text class="sub" x="290" y="194">Dùng TTL ngắn (1 đến 5 giây) cho khóa nóng</text>
+      <text x="290" y="252">Dùng chung cho mọi server, vài trăm micro giây</text>
+      <text x="290" y="322">Nguồn gốc sự thật, chậm nhất, đắt nhất</text>
+    </svg>
+    </div>
+    <figcaption>Cache nhiều tầng: càng gần người dùng càng nhanh nhưng càng khó vô hiệu hóa; chỉ khi mọi tầng trượt mới tới database.</figcaption>
+  </figure>
+
+  <h4>Năm chiến lược đọc và ghi</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Chiến lược</th><th>Cách hoạt động</th><th>Ưu</th><th>Nhược</th><th>Dùng khi</th></tr></thead>
+    <tbody>
+      <tr><td>Cache-aside</td><td>App đọc cache; trượt thì tự đọc DB và ghi vào cache. Khi ghi: sửa DB rồi xóa cache</td><td>Đơn giản, cache hỏng thì app vẫn chạy</td><td>Request đầu tiên luôn chậm; có cửa sổ lệch dữ liệu</td><td>Mặc định cho phần lớn ứng dụng</td></tr>
+      <tr><td>Read-through</td><td>App chỉ nói chuyện với cache; cache tự nạp từ DB khi trượt</td><td>Code app gọn, logic nạp ở một chỗ</td><td>Cần thư viện hoặc cache hỗ trợ</td><td>Cache có sẵn loader (ví dụ Caffeine)</td></tr>
+      <tr><td>Write-through</td><td>Ghi vào cache, cache ghi đồng bộ xuống DB mới trả về</td><td>Cache luôn mới, đọc sau ghi nhất quán</td><td>Ghi chậm hơn; cache chứa cả dữ liệu ít đọc</td><td>Đọc nhiều, ghi vừa, cần nhất quán</td></tr>
+      <tr><td>Write-behind (write-back)</td><td>Ghi vào cache rồi trả về ngay; cache ghi xuống DB bất đồng bộ theo lô</td><td>Ghi rất nhanh, gom lô giảm tải DB</td><td>Cache chết trước khi flush thì mất dữ liệu</td><td>Dữ liệu chịu được mất chút (đếm lượt xem, like)</td></tr>
+      <tr><td>Write-around</td><td>Ghi thẳng DB, bỏ qua cache; cache chỉ nạp khi có đọc</td><td>Không làm bẩn cache bằng dữ liệu ít đọc</td><td>Đọc ngay sau ghi sẽ trượt</td><td>Dữ liệu ghi nhiều, ít được đọc lại (log, lịch sử)</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Eviction</h4>
+  <ul>
+    <li><b>LRU (least recently used):</b> bỏ mục lâu rồi chưa được dùng. Hợp khi dữ liệu "mới dùng thì sẽ dùng lại".</li>
+    <li><b>LFU (least frequently used):</b> bỏ mục ít được dùng nhất theo tần suất. Chịu được một lượt quét lớn (scan) không làm trôi mất các mục nóng, nhưng phản ứng chậm khi độ nóng thay đổi.</li>
+    <li><b>TTL:</b> hết hạn theo thời gian, độc lập với việc cache đầy. Là lưới an toàn cho mọi chiến lược: dù invalidation có bug, dữ liệu sai cũng chỉ tồn tại tối đa bằng TTL.</li>
+  </ul>
+  <p>Redis cấu hình bằng <code>maxmemory</code> và <code>maxmemory-policy</code> (ví dụ <code>allkeys-lru</code>, <code>allkeys-lfu</code>, <code>volatile-ttl</code>). Hãy luôn đặt giới hạn bộ nhớ, nếu không Redis sẽ ăn hết RAM.</p>
+
+  <h4>Vô hiệu hóa cache</h4>
+  <p>Câu đùa nổi tiếng: chỉ có hai việc khó trong khoa học máy tính là đặt tên và vô hiệu hóa cache. Ba cách thực dụng:</p>
+  <ul>
+    <li><b>Xóa sau khi ghi (delete-after-write):</b> sửa DB rồi <code>DEL</code> khóa. Nên xóa thay vì ghi đè giá trị mới, vì hai ghi đồng thời có thể làm cache giữ giá trị cũ hơn. Vẫn còn một cửa sổ nhỏ: reader A đọc DB (giá trị cũ), writer sửa DB và xóa cache, rồi A mới ghi giá trị cũ vào cache. Xác suất thấp, được che bằng TTL; muốn chặt hơn thì xóa thêm lần nữa sau một khoảng trễ ngắn (delayed double delete) hoặc dùng khóa có version.</li>
+    <li><b>Khóa có phiên bản (versioned key):</b> <code>product:123:v57</code>. Mỗi lần dữ liệu đổi, tăng version nên không bao giờ phải xóa, khóa cũ tự hết hạn. Cần một nơi nhỏ lưu version hiện tại. Rất hợp với tài nguyên tĩnh (<code>app.3f9a.js</code>).</li>
+    <li><b>Dựa trên sự kiện:</b> service sở hữu dữ liệu phát sự kiện "giá đã đổi" (qua <a href="#t-3-3">3.3 Message queue và event streaming</a> hoặc CDC, xem <a href="#t-2-5">2.5 Giao dịch phân tán</a>), mọi consumer tự xóa cache của mình. Phù hợp khi nhiều service cùng cache một loại dữ liệu.</li>
+  </ul>
+
+  <h4>Các sự cố cache kinh điển</h4>
+  <dl class="terms">
+    <dt>Cache stampede (thundering herd)</dt><dd>Một khóa nóng hết hạn; hàng nghìn request cùng trượt và cùng đổ về DB để tính lại. Cách chống: <b>single-flight</b> (chỉ một request giữ khóa <code>SET lock NX PX</code> đi nạp lại, các request khác chờ ngắn hoặc dùng giá trị cũ); <b>early refresh</b> (làm mới trước khi hết hạn, ví dụ khi còn dưới 10% TTL, hoặc làm mới xác suất); <b>TTL jitter</b> (cộng ngẫu nhiên, ví dụ TTL 300 giây cộng 0 đến 30 giây, để các khóa không hết hạn cùng lúc).</dd>
+    <dt>Hot key (khóa nóng)</dt><dd>Một khóa nhận lượng đọc vượt khả năng của một node Redis (một khóa chỉ nằm trên một shard). Chống: thêm cache in-process TTL 1 đến 5 giây ở app; hoặc nhân bản khóa (<code>price:123#0</code> đến <code>#9</code>, đọc ngẫu nhiên một bản).</dd>
+    <dt>Cache penetration (xuyên cache)</dt><dd>Request cho dữ liệu không tồn tại (ID bậy, tấn công dò) luôn trượt và luôn chạm DB. Chống: cache cả kết quả "không có" (null) với TTL ngắn như 30 đến 60 giây; hoặc Bloom filter chứa tập ID hợp lệ để chặn từ đầu; kết hợp validate đầu vào và rate limit (<a href="#t-3-7">3.7 Thiết kế API và rate limiting</a>).</dd>
+    <dt>Cache avalanche (tuyết lở)</dt><dd>Rất nhiều khóa hết hạn cùng lúc, hoặc cả cụm Redis chết, khiến toàn bộ tải đổ vào DB. Chống: TTL jitter, Redis có replica và failover, cache in-process làm lớp đệm, và giới hạn đồng thời khi gọi DB để DB sập không kéo theo cả hệ thống (xem <a href="#t-5-2">5.2 Mẫu chịu lỗi</a>).</dd>
+  </dl>
+
+<pre><code>async function getProduct(id) {
+  const key = `product:${id}`;
+  const hit = await redis.get(key);
+  if (hit) return JSON.parse(hit);
+
+  // single-flight: chi 1 request di nap lai
+  const got = await redis.set(`lock:${key}`, "1", "NX", "PX", 3000);
+  if (!got) {
+    await sleep(50);                 // cho ngan roi doc lai
+    return getProduct(id);           // that ra nen gioi han so lan thu
+  }
+  try {
+    const row = await db.findProduct(id);       // null neu khong ton tai
+    const ttl = 300 + Math.floor(Math.random() * 30); // jitter
+    await redis.set(key, JSON.stringify(row), "EX", row ? ttl : 30);
+    return row;
+  } finally {
+    await redis.del(`lock:${key}`);
+  }
+}</code></pre>
+
+  <h4>Đánh đổi nhất quán</h4>
+  <p>Cache gần như luôn đổi tính nhất quán mạnh lấy tốc độ: có một khoảng thời gian người dùng thấy dữ liệu cũ. Câu hỏi đúng không phải "có cache hay không" mà là "dữ liệu nào chấp nhận cũ bao lâu". Mô tả sản phẩm cũ 5 phút thì không sao. Số dư tài khoản hay số lượng tồn kho lúc thanh toán thì không được. Xem thêm các mô hình ở <a href="#t-2-2">2.2 CAP, PACELC và các mô hình nhất quán</a>.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Trang chi tiết sản phẩm của một sàn thương mại điện tử nhận khoảng 50.000 request/giây trong flash sale 12/12, tập trung vào vài trăm sản phẩm. Giá phải đúng: không được hiển thị giá cũ khi đã đổi giá, và lúc đặt hàng phải tính theo giá thật.</p>
+    <ol class="steps">
+      <li><b>Làm rõ yêu cầu:</b> trang gồm phần tĩnh (mô tả, ảnh), phần ít đổi (giá, khuyến mãi) và phần đổi nhanh (số lượng còn lại). Đúng của "giá" nghĩa là: giá hiển thị trễ tối đa vài giây sau khi đổi, và giá lúc thanh toán luôn lấy từ nguồn gốc.</li>
+      <li><b>Ước lượng:</b> nếu mọi request chạm DB với truy vấn 5 ms, 50.000 QPS cần khoảng 250 giây CPU truy vấn mỗi giây, nghĩa là hàng trăm core chỉ riêng cho việc đọc. Với cache hit ratio 99%, DB chỉ nhận 50.000 x 0,01 = 500 QPS, dễ dàng. Ảnh và JS (chiếm đa số byte) đã nằm ở CDN, không đi vào con số này.</li>
+      <li><b>Thiết kế:</b> CDN cache ảnh, JS, và HTML/JSON công khai ngắn hạn. App cache in-process 2 giây cho khóa nóng, Redis cache-aside cho dữ liệu sản phẩm với TTL 5 phút cộng jitter. Khi nhân viên đổi giá: ghi DB, phát sự kiện, consumer xóa khóa Redis và gửi purge cho CDN. Single-flight cho các khóa hết hạn. Số lượng còn lại không đọc từ cache sản phẩm mà đọc từ khóa riêng được cập nhật nguyên tử (xem <a href="#t-7-8">7.8 Case: Flash sale</a>). Bước đặt hàng đọc giá từ DB, không tin giá cache.</li>
+      <li><b>Đánh đổi:</b> giá hiển thị có thể cũ tối đa khoảng 2 giây (TTL in-process) nếu sự kiện bị trễ; chấp nhận được vì thanh toán kiểm tra lại. Đổi lại DB chỉ chịu vài trăm QPS. Chi phí: phải vận hành Redis và luồng sự kiện xóa cache.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> cache nhiều tầng cho phần đọc, xóa chủ động qua sự kiện cộng TTL làm lưới an toàn, và luôn xác nhận giá từ nguồn gốc ở bước đặt hàng.</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Cache không có TTL: một lần xóa sót là dữ liệu sai vĩnh viễn.</li>
+      <li>Cache cả dữ liệu theo từng người dùng ở CDN công khai (ví dụ trang có tên người dùng), làm lộ dữ liệu của người này cho người khác. Dùng <code>Cache-Control: private</code> hoặc không cache.</li>
+      <li>Coi cache là nơi lưu duy nhất. Cache có thể bị mất bất cứ lúc nào; nguồn gốc phải ở nơi khác.</li>
+      <li>Khởi động lại Redis (cache lạnh) giữa giờ cao điểm làm DB bị đổ tải. Cần làm nóng (warm-up) trước.</li>
+      <li>Cache đối tượng lớn rồi chỉ dùng một trường, tốn băng thông và RAM.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Dữ liệu cần nhất quán tuyệt đối tại thời điểm đọc: số dư để quyết định chuyển tiền, tồn kho lúc trừ kho. Đọc nguồn gốc, có khóa hoặc giao dịch.</li>
+      <li>Dữ liệu ít được đọc lại (hit ratio thấp): cache chỉ thêm độ phức tạp.</li>
+      <li>Truy vấn chậm vì thiếu index: sửa index trước (<a href="#t-1-4">1.4 Bên trong database</a>), rồi mới nghĩ tới cache.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Cache-aside là mặc định; ghi vào DB rồi xóa cache, và luôn đặt TTL.</li>
+      <li>Hit ratio 99% nghĩa là DB chỉ nhận 1% tải; đo nó thay vì đoán.</li>
+      <li>Stampede, hot key, penetration, avalanche đều có thuốc riêng: single-flight, cache cục bộ, cache null/Bloom filter, TTL jitter.</li>
+      <li>Quyết định theo từng loại dữ liệu: chấp nhận cũ bao lâu.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao nên xóa khóa cache sau khi ghi DB thay vì ghi đè giá trị mới vào cache?</p><details class="ans"><summary>Xem đáp án</summary><p>Hai ghi đồng thời có thể đến cache theo thứ tự ngược với DB, để lại giá trị cũ hơn trong cache. Xóa thì lần đọc kế tiếp sẽ nạp lại giá trị hiện hành từ DB. Vẫn còn cửa sổ race nhỏ, nên cần TTL làm lưới an toàn.</p></details></li>
+      <li><p>Phân biệt cache stampede và cache avalanche.</p><details class="ans"><summary>Xem đáp án</summary><p>Stampede: một khóa nóng hết hạn, nhiều request cùng tính lại. Avalanche: rất nhiều khóa hết hạn cùng lúc hoặc cả cache sập, tải đổ lên DB diện rộng. Thuốc chung là TTL jitter; riêng stampede dùng single-flight.</p></details></li>
+      <li><p>Phỏng vấn: Hệ thống bị tấn công bằng hàng loạt ID sản phẩm không tồn tại và DB quá tải. Bạn xử lý thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Đây là cache penetration. Cache kết quả null với TTL ngắn, dùng Bloom filter chứa các ID hợp lệ để chặn sớm (chấp nhận false positive, không có false negative), validate định dạng ID, và rate limit theo IP hoặc key.</p></details></li>
+      <li><p>Tính tải DB: 40.000 QPS, hit ratio 95% và 99,5%.</p><details class="ans"><summary>Xem đáp án</summary><p>95%: 40.000 x 0,05 = 2.000 QPS. 99,5%: 40.000 x 0,005 = 200 QPS. Thêm 4,5 điểm phần trăm hit ratio giảm tải DB 10 lần.</p></details></li>
+    </ol>
+  </details>
+</section>

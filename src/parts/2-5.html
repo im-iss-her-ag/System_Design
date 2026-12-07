@@ -1,0 +1,211 @@
+<section class="topic" id="t-2-5">
+  <header class="t-head">
+    <p class="t-num">2.5</p>
+    <h3>Giao dịch phân tán: 2PC, Saga, Outbox, CDC</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: giải thích vì sao không có ACID xuyên service, chọn giữa 2PC và Saga, và dùng outbox để vừa ghi dữ liệu vừa phát sự kiện mà không lệch.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill adv">Nâng cao</span></p>
+  </header>
+
+  <p class="why">Khi một nghiệp vụ như "đặt hàng" đi qua nhiều service, mỗi service có database riêng, không còn một transaction bao trọn tất cả. Nếu không xử lý, lỗi giữa chừng để lại tiền đã trừ mà hàng không giữ, hoặc đơn có mà sự kiện không bao giờ được phát.</p>
+
+  <h4>Vì sao không còn ACID xuyên service</h4>
+  <p>Transaction ACID chỉ có hiệu lực trong một database. Khi dữ liệu tách ở nhiều database (mỗi service sở hữu dữ liệu của mình, xem <a href="#t-4-1">4.1 Monolith, Modular Monolith, Microservices</a>), hoặc khi một bước là API của bên thứ ba (cổng thanh toán, hãng vận chuyển) không tham gia được vào transaction của bạn, ta phải dùng những cách khác để giữ dữ liệu nhất quán.</p>
+
+  <h4>Two-phase commit (2PC)</h4>
+  <p>2PC dùng một coordinator điều phối các participant. Pha 1 (prepare): coordinator hỏi mọi participant "bạn commit được không?"; mỗi participant ghi chuẩn bị xuống đĩa, giữ khóa và trả lời có hoặc không. Pha 2 (commit/abort): nếu tất cả đều "có" thì coordinator ra lệnh commit, nếu không thì abort. Nó cho tính nguyên tử thật sự. Nhưng:</p>
+  <ul>
+    <li><b>Blocking:</b> nếu coordinator chết sau khi participant đã trả lời "có" và trước khi gửi quyết định, các participant ở trạng thái nghi ngờ (in-doubt), phải giữ khóa và chờ coordinator hồi phục. Dữ liệu bị khóa.</li>
+    <li><b>Chậm:</b> ít nhất hai lượt mạng và nhiều lần ghi xuống đĩa, giữ khóa suốt thời gian đó.</li>
+    <li><b>Ràng buộc:</b> mọi participant phải hỗ trợ giao thức (ví dụ XA). Cổng thanh toán và API bên ngoài thì không.</li>
+  </ul>
+  <p>Vì vậy 2PC có chỗ đứng trong một hệ thống đồng nhất do bạn kiểm soát (một số database phân tán dùng nó nội bộ), nhưng hiếm khi là lựa chọn cho nghiệp vụ xuyên nhiều service độc lập.</p>
+
+  <h4>Saga</h4>
+  <p>Saga là chuỗi giao dịch cục bộ: mỗi bước là một transaction ACID trong một service. Với mỗi bước có một giao dịch bù trừ (compensating transaction) để hoàn tác về mặt nghiệp vụ nếu bước sau thất bại: nhả tồn kho, hoàn tiền. Bù trừ không xóa lịch sử mà thêm một hành động ngược lại. Có hai cách tổ chức:</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Kiểu</th><th>Cách hoạt động</th><th>Ưu</th><th>Nhược</th></tr></thead>
+    <tbody>
+      <tr><td>Orchestration</td><td>Một orchestrator gọi từng service theo thứ tự và quyết định bù trừ khi lỗi</td><td>Luồng nằm một chỗ, dễ đọc, dễ theo dõi và thêm bước</td><td>Orchestrator là thành phần thêm, có nguy cơ thành nơi tập trung logic</td></tr>
+      <tr><td>Choreography</td><td>Mỗi service phát sự kiện, service khác lắng nghe và phản ứng; không có điều phối viên</td><td>Lỏng lẻo, không có điểm trung tâm</td><td>Luồng nằm rải rác, khó hiểu và khó debug khi có nhiều bước hoặc vòng lặp sự kiện</td></tr>
+    </tbody>
+  </table></div>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 290" role="img" aria-label="Saga đặt hàng: giữ tồn kho, thu tiền, tạo vận đơn; vận đơn lỗi thì bù trừ bằng hoàn tiền rồi nhả tồn kho">
+      <rect class="zone" x="10" y="10" width="700" height="110" rx="14"/>
+      <text class="zl" x="26" y="32">Chiều thuận: các giao dịch cục bộ</text>
+      <rect class="zone" x="10" y="140" width="700" height="110" rx="14"/>
+      <text class="zl" x="26" y="162">Bù trừ: chạy ngược khi có lỗi</text>
+
+      <g class="n" transform="translate(20,48)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Giữ tồn kho</text>
+        <text class="sub" x="44" y="42">Inventory</text>
+      </g>
+      <g class="n" transform="translate(265,48)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-coin" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Thu tiền</text>
+        <text class="sub" x="44" y="42">Payment</text>
+      </g>
+      <g class="n bad" transform="translate(510,48)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-x" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Tạo vận đơn</text>
+        <text class="sub" x="44" y="42">Shipping: lỗi</text>
+      </g>
+      <path class="e hl" d="M210 74 H265" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M455 74 H510" marker-end="url(#ah-hl)"/>
+      <g class="badge" transform="translate(20,48)"><circle r="11"/><text y="4">1</text></g>
+      <g class="badge" transform="translate(265,48)"><circle r="11"/><text y="4">2</text></g>
+      <g class="badge" transform="translate(510,48)"><circle r="11"/><text y="4">3</text></g>
+
+      <g class="n" transform="translate(265,178)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-coin" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Hoàn tiền</text>
+        <text class="sub" x="44" y="42">bù cho bước 2</text>
+      </g>
+      <g class="n" transform="translate(20,178)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Nhả tồn kho</text>
+        <text class="sub" x="44" y="42">bù cho bước 1</text>
+      </g>
+      <path class="e bad" d="M605 100 V204 H455" marker-end="url(#ah-bad)"/>
+      <text class="el" x="615" y="165">lỗi: bù trừ</text>
+      <path class="e bad" d="M265 204 H210" marker-end="url(#ah-bad)"/>
+      <g class="badge" transform="translate(265,178)"><circle r="11"/><text y="4">4</text></g>
+      <g class="badge" transform="translate(20,178)"><circle r="11"/><text y="4">5</text></g>
+      <text x="10" y="277">Orchestrator ghi trạng thái saga vào DB để tiếp tục đúng chỗ sau khi bị crash.</text>
+    </svg>
+    </div>
+    <figcaption>Saga không có rollback tự động: bước 3 lỗi thì chạy các giao dịch bù trừ của bước 2 rồi bước 1.</figcaption>
+  </figure>
+  <p>Điều cần chấp nhận khi dùng Saga: nó thiếu tính cô lập (isolation). Giữa bước 1 và bước 3, các service khác có thể thấy trạng thái trung gian (hàng đã bị giữ, đơn chưa xác nhận). Đối phó bằng trạng thái rõ ràng như <code>PENDING</code> và khóa mang tính nghiệp vụ (semantic lock), ví dụ giữ chỗ có thời hạn. Giao dịch bù trừ phải idempotent và được thử lại đến khi thành công (xem <a href="#t-2-4">2.4 Thời gian, thứ tự và idempotency</a>). Có bước không thể bù trừ (đã gửi email, đã giao hàng) nên nên đặt chúng ở cuối, sau khi các bước có thể lỗi đã qua.</p>
+
+  <h4>Dual-write và transactional outbox</h4>
+  <p>Dual-write là ghi vào DB rồi gửi sự kiện lên broker trong cùng một đoạn code. Hai thao tác này không nguyên tử: ghi DB xong mà process chết trước khi gửi thì mất sự kiện; gửi trước rồi ghi DB lỗi thì có sự kiện cho một đơn không tồn tại. Đảo thứ tự cũng không cứu được.</p>
+  <p>Transactional outbox giải quyết bằng cách ghi sự kiện vào một bảng <code>outbox</code> trong cùng transaction với dữ liệu nghiệp vụ. Một tiến trình riêng (relay) đọc bảng này và đẩy lên broker, rồi đánh dấu đã gửi. Vì relay có thể gửi trùng (gửi xong chết trước khi đánh dấu), kết quả là at-least-once, nên consumer phải idempotent.</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 760 330" role="img" aria-label="Transactional outbox: API ghi orders và outbox trong một transaction, relay đọc outbox và đẩy lên broker, consumer nhận">
+      <rect class="zone" x="190" y="20" width="250" height="205" rx="14"/>
+      <text class="zl" x="206" y="44">Một transaction</text>
+      <g class="n" transform="translate(20,105)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Order API</text>
+      </g>
+      <g class="n" transform="translate(210,56)">
+        <rect width="210" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">orders</text>
+        <text class="sub" x="44" y="42">status = PENDING</text>
+      </g>
+      <g class="n hl" transform="translate(210,150)">
+        <rect width="210" height="52" rx="10"/>
+        <use href="#i-log" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">outbox</text>
+        <text class="sub" x="44" y="42">event OrderCreated</text>
+      </g>
+      <path class="e hl" d="M150 131 H190" marker-end="url(#ah-hl)"/>
+      <g class="badge" transform="translate(170,131)"><circle r="11"/><text y="4">1</text></g>
+      <g class="n" transform="translate(170,260)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Relay / CDC</text>
+      </g>
+      <g class="n" transform="translate(380,260)">
+        <rect width="165" height="52" rx="10"/>
+        <use href="#i-queue" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Message broker</text>
+      </g>
+      <g class="n" transform="translate(610,260)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Consumer</text>
+      </g>
+      <path class="e" d="M250 202 V260" marker-end="url(#ah)"/>
+      <text class="el" x="260" y="240">2. đọc outbox</text>
+      <path class="e" d="M310 286 H380" marker-end="url(#ah)"/>
+      <text class="el" x="345" y="278" text-anchor="middle">3. đẩy</text>
+      <path class="e dash" d="M545 286 H610" marker-end="url(#ah)"/>
+      <text class="el" x="578" y="278" text-anchor="middle">4. giao</text>
+      <text x="470" y="62">Giao dịch DB đảm bảo: hoặc có cả đơn</text>
+      <text x="470" y="82">lẫn event, hoặc không có gì.</text>
+      <text x="470" y="112">Relay giao ít nhất một lần,</text>
+      <text x="470" y="132">nên consumer phải idempotent.</text>
+    </svg>
+    </div>
+    <figcaption>Outbox biến "ghi DB và phát sự kiện" thành một transaction duy nhất, việc phát được thực hiện sau đó bởi relay.</figcaption>
+  </figure>
+  <pre><code>BEGIN;
+INSERT INTO orders(id, user_id, status, total)
+VALUES (:id, :uid, 'PENDING', :total);
+INSERT INTO outbox(id, aggregate_id, type, payload)
+VALUES (gen_random_uuid(), :id, 'OrderCreated', :json);
+COMMIT;
+
+-- relay (polling):
+SELECT id, type, payload FROM outbox
+WHERE published_at IS NULL ORDER BY created_at
+LIMIT 100 FOR UPDATE SKIP LOCKED;
+-- gửi lên broker, rồi:
+UPDATE outbox SET published_at = now() WHERE id = ANY(:ids);</code></pre>
+  <p><b>CDC (change data capture)</b> là cách đọc outbox không cần polling: một công cụ như Debezium đọc trực tiếp nhật ký giao dịch của DB (WAL của PostgreSQL, binlog của MySQL) và phát mỗi thay đổi thành một sự kiện. Ưu: độ trễ thấp, không tạo tải truy vấn định kỳ. Nhược: thêm hạ tầng; ở PostgreSQL phải theo dõi replication slot, vì slot không được tiêu thụ sẽ làm WAL phình đầy đĩa. CDC còn dùng để đồng bộ search index và cache (xem <a href="#t-3-5">3.5</a>, <a href="#t-3-2">3.2</a>). Khi dùng nhiều relay song song, thứ tự giữa các sự kiện của cùng một aggregate có thể đảo; hãy giữ thứ tự theo key như đã nói ở 2.4.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Đặt hàng gồm 3 bước ở 3 service: trừ kho (Inventory), thu tiền (Payment), tạo vận đơn với hãng vận chuyển (Shipping). Ngày 12/12 có khoảng 200 đơn/giây ở đỉnh. Hãng vận chuyển thỉnh thoảng timeout. Thiết kế saga, đặc biệt khi bước 3 lỗi.</p>
+    <ol class="steps">
+      <li><b>Chọn kiểu:</b> orchestration, vì chỉ có 3 bước tuần tự và cần theo dõi từng đơn đang ở đâu. Trạng thái đơn: <code>PENDING</code> → <code>STOCK_RESERVED</code> → <code>PAID</code> → <code>CONFIRMED</code>, hoặc <code>CANCELLED</code>. Mỗi chuyển trạng thái ghi vào DB của orchestrator cùng với sự kiện outbox. 200 đơn/giây x vài chuyển trạng thái là vài trăm đến một nghìn ghi mỗi giây: một PostgreSQL đủ.</li>
+      <li><b>Thứ tự bước:</b> giữ kho trước (bù trừ rẻ, chỉ nhả lại). Thu tiền kế tiếp. Nếu cổng thanh toán hỗ trợ ủy quyền rồi chốt (authorize then capture), thì ở bước 2 chỉ ủy quyền (giữ tiền), và chốt thu tiền sau khi vận đơn thành công. Khi đó bù trừ cho thanh toán là hủy ủy quyền, rẻ hơn hoàn tiền sau khi đã thu.</li>
+      <li><b>Bước 3 lỗi:</b> trước hết phân loại. Lỗi tạm thời (timeout): thử lại với backoff, ví dụ 3 lần trong khoảng 1 phút, vận đơn dùng idempotency key theo mã đơn để thử lại không tạo hai vận đơn. Lỗi vĩnh viễn (địa chỉ không phục vụ) hoặc hết số lần thử: bù trừ ngược: (4) hủy ủy quyền hoặc hoàn tiền, (5) nhả tồn kho, rồi đặt <code>CANCELLED</code> và báo khách.</li>
+      <li><b>Bù trừ phải đáng tin:</b> mỗi lệnh bù trừ idempotent (hoàn tiền theo mã giao dịch gốc, nhả kho theo mã đơn) và được thử lại vô hạn với backoff; nếu vẫn kẹt thì đưa vào hàng chờ xử lý tay cho vận hành.</li>
+      <li><b>Chống kẹt:</b> hàng đã giữ có thời hạn (ví dụ 15 phút). Một bộ quét định kỳ tìm các saga treo quá hạn ở trạng thái trung gian và đẩy chúng tiếp hoặc bù trừ.</li>
+      <li><b>Đánh đổi:</b> khách có thể thấy đơn "đang xử lý" trong vài giây; có cửa sổ nhỏ mà hàng đã giữ nhưng đơn rồi bị hủy (khách khác hụt mất hàng tạm thời). Đổi lại không phải khóa tài nguyên xuyên service và hệ thống chịu được lỗi của từng service.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> thiết kế saga bắt đầu từ câu hỏi "bước nào có thể lỗi, và bù trừ nó ra sao". Dùng trạng thái rõ ràng, outbox cho mọi sự kiện, và idempotency cho cả bước thuận lẫn bù trừ.</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Dual-write (ghi DB rồi gửi message trong cùng code không có outbox): sự cố đúng lúc là lệch dữ liệu.</li>
+      <li>Giao dịch bù trừ không idempotent hoặc có thể thất bại vĩnh viễn mà không có kế hoạch xử lý.</li>
+      <li>Bỏ qua trạng thái trung gian: người dùng thấy dữ liệu nửa vời mà không có trạng thái PENDING hay thời hạn.</li>
+      <li>Choreography cho luồng nhiều bước: mất dấu luồng, khó biết đơn đang kẹt ở đâu.</li>
+      <li>Dùng 2PC giữa các service độc lập và bên thứ ba, kéo theo khóa và blocking.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Nếu các bước nằm trong cùng một database, hãy dùng transaction thường. Đừng chia service rồi mới phải dựng saga.</li>
+      <li>Modular monolith với một database (xem <a href="#t-4-1">4.1</a>) loại bỏ gần hết nhu cầu giao dịch phân tán.</li>
+      <li>Không dùng outbox khi mất vài sự kiện là chấp nhận được (log, metric).</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>ACID chỉ nằm trong một database; xuyên service phải chọn cách khác.</li>
+      <li>2PC cho nguyên tử nhưng blocking khi coordinator chết và không dùng được với bên thứ ba.</li>
+      <li>Saga là chuỗi giao dịch cục bộ cộng bù trừ; thiếu isolation nên cần trạng thái trung gian rõ ràng.</li>
+      <li>Outbox ghi sự kiện cùng transaction với dữ liệu, relay hoặc CDC phát sau; consumer phải idempotent.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao 2PC bị coi là blocking?</p><details class="ans"><summary>Xem đáp án</summary><p>Nếu coordinator chết sau khi participant đã trả lời "có" (đã prepare và giữ khóa) mà chưa gửi quyết định, participant không thể tự quyết định commit hay abort, phải giữ khóa chờ coordinator hồi phục.</p></details></li>
+      <li><p>Dual-write có vấn đề gì, và outbox sửa nó thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Ghi DB và gửi message không nguyên tử: crash giữa hai bước làm mất sự kiện hoặc gửi sự kiện ma. Outbox ghi sự kiện vào bảng trong cùng transaction với dữ liệu nên hoặc cả hai có hoặc cả hai không; relay gửi sau đó, at-least-once.</p></details></li>
+      <li><p>Vì sao nên đặt bước không thể bù trừ (gửi email xác nhận) ở cuối saga?</p><details class="ans"><summary>Xem đáp án</summary><p>Nếu bước đó chạy sớm mà bước sau lỗi thì không thể rút lại. Đặt cuối, khi mọi bước có thể lỗi đã thành công, sẽ không phải hoàn tác nó.</p></details></li>
+      <li><p>Phỏng vấn: "Orchestration hay choreography cho luồng đặt hàng? Tại sao?"</p><details class="ans"><summary>Xem đáp án</summary><p>Với luồng vài bước tuần tự cần theo dõi và xử lý lỗi rõ ràng thì orchestration: luồng ở một chỗ, dễ quan sát. Choreography hợp khi phản ứng đơn giản, ít bước, các service thật sự độc lập (ví dụ gửi thông báo sau khi đơn tạo xong). Nêu đánh đổi: orchestrator thêm một thành phần, choreography khó theo dõi khi luồng phức tạp.</p></details></li>
+    </ol>
+  </details>
+</section>

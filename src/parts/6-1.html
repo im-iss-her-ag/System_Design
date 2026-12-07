@@ -1,0 +1,146 @@
+<section class="topic" id="t-6-1">
+  <header class="t-head">
+    <p class="t-num">6.1</p>
+    <h3>Xác thực và phân quyền</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: chọn giữa session và JWT, hiểu luồng OAuth 2.0 Authorization Code với PKCE, chọn mô hình phân quyền và quyết định nơi thực thi kiểm tra quyền.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Phần lớn lỗ hổng nghiêm trọng của ứng dụng web nằm ở việc kiểm tra quyền thiếu hoặc sai (broken access control). Đăng nhập chỉ là cổng vào; mỗi request sau đó vẫn phải được kiểm tra "ai đang hỏi, họ được làm gì với đúng đối tượng này".</p>
+
+  <h4>Authentication và authorization</h4>
+  <dl class="terms">
+    <dt>Authentication (authn, xác thực)</dt><dd>Bạn là ai. Mật khẩu, OTP, passkey, chứng chỉ.</dd>
+    <dt>Authorization (authz, phân quyền)</dt><dd>Bạn được làm gì. Kiểm tra trên từng thao tác và từng đối tượng: user A có xem được đơn hàng của user B không.</dd>
+    <dt>Identity provider (IdP)</dt><dd>Dịch vụ chuyên quản lý danh tính và đăng nhập (Keycloak, Auth0, Azure AD...). Các ứng dụng tin vào IdP thay vì tự giữ mật khẩu.</dd>
+  </dl>
+
+  <h4>Session cookie và JWT</h4>
+  <p>Session: server lưu trạng thái đăng nhập (thường trong Redis), trình duyệt giữ một session id ngẫu nhiên trong cookie. JWT (JSON Web Token): một chuỗi có chữ ký mang sẵn các claim (sub, exp, role...), server chỉ cần kiểm tra chữ ký, không cần tra cứu.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Tiêu chí</th><th>Session cookie</th><th>JWT (access token)</th></tr></thead>
+    <tbody>
+      <tr><td>Thu hồi</td><td>Dễ: xóa session trong store</td><td>Khó: hợp lệ tới khi hết hạn; cần blocklist hoặc token sống ngắn</td></tr>
+      <tr><td>Kích thước</td><td>Nhỏ (id ngẫu nhiên)</td><td>Lớn hơn, đi theo mỗi request</td></tr>
+      <tr><td>Truy vấn lưu trữ</td><td>Mỗi request tra session store</td><td>Không cần, tiện cho nhiều service</td></tr>
+      <tr><td>XSS</td><td>Cookie HttpOnly: script không đọc được</td><td>Lưu ở localStorage thì script độc đọc được; cân nhắc cookie HttpOnly</td></tr>
+      <tr><td>CSRF</td><td>Cần chống: SameSite, token CSRF</td><td>Header Authorization thì không bị CSRF; để trong cookie thì có</td></tr>
+    </tbody>
+  </table></div>
+  <p>Hướng thực tế: web truyền thống dùng session cookie (HttpOnly, Secure, SameSite=Lax hoặc Strict) vì đơn giản và thu hồi tức thì. JWT hợp với truyền danh tính giữa các service và API cho mobile, nhưng phải sống ngắn. Đừng dùng JWT chỉ vì "hiện đại"; chi phí là mất khả năng thu hồi ngay.</p>
+
+  <h4>Access token, refresh token và rotation</h4>
+  <p>Access token sống ngắn (ví dụ 5 đến 15 phút) để giới hạn thiệt hại khi bị lộ. Refresh token sống dài hơn, dùng để xin access token mới mà không bắt người dùng đăng nhập lại. Refresh token rotation: mỗi lần dùng, server cấp refresh token mới và vô hiệu cái cũ. Nếu một token cũ bị dùng lại, đó là dấu hiệu bị đánh cắp: thu hồi cả chuỗi token và buộc đăng nhập lại. Refresh token lưu ở nơi an toàn: Keychain/Keystore trên mobile, cookie HttpOnly trên web.</p>
+
+  <h4>OAuth 2.0, PKCE, OpenID Connect và SSO</h4>
+  <p>OAuth 2.0 là khung ủy quyền: cho ứng dụng truy cập tài nguyên thay mặt người dùng mà không đưa mật khẩu. Luồng khuyến nghị cho web, SPA và mobile là Authorization Code kết hợp PKCE (Proof Key for Code Exchange). Client sinh một chuỗi bí mật ngẫu nhiên <code>code_verifier</code>, gửi kèm bản băm <code>code_challenge = BASE64URL(SHA256(code_verifier))</code>; khi đổi code lấy token phải đưa verifier gốc. Kẻ chặn được code không có verifier nên vô dụng. Không dùng implicit flow (token trả thẳng qua URL).</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 400" role="img" aria-label="Sơ đồ tuần tự OAuth 2.0 Authorization Code với PKCE giữa ứng dụng, authorization server và API">
+      <g class="n" transform="translate(35,10)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-client" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Ứng dụng</text>
+        <text class="sub" x="44" y="42">web hoặc mobile</text>
+      </g>
+      <g class="n hl" transform="translate(275,10)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-key" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Auth Server</text>
+        <text class="sub" x="44" y="42">IdP, OIDC</text>
+      </g>
+      <g class="n" transform="translate(515,10)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">API</text>
+        <text class="sub" x="44" y="42">resource server</text>
+      </g>
+      <path class="e dash" d="M120 62 V385"/>
+      <path class="e dash" d="M360 62 V385"/>
+      <path class="e dash" d="M600 62 V385"/>
+
+      <path class="e" d="M120 100 H360" marker-end="url(#ah)"/>
+      <text class="el" x="240" y="92" text-anchor="middle">1. /authorize + code_challenge</text>
+      <text class="el" x="372" y="140">2. người dùng đăng nhập, đồng ý</text>
+      <path class="e" d="M360 180 H120" marker-end="url(#ah)"/>
+      <text class="el" x="240" y="172" text-anchor="middle">3. redirect kèm code</text>
+      <path class="e hl" d="M120 220 H360" marker-end="url(#ah-hl)"/>
+      <text class="el" x="240" y="212" text-anchor="middle">4. code + code_verifier</text>
+      <path class="e" d="M360 260 H120" marker-end="url(#ah)"/>
+      <text class="el" x="240" y="252" text-anchor="middle">5. access, refresh, id_token</text>
+      <path class="e hl" d="M120 310 H600" marker-end="url(#ah-hl)"/>
+      <text class="el" x="240" y="302" text-anchor="middle">6. Bearer access_token</text>
+      <path class="e" d="M600 355 H120" marker-end="url(#ah)"/>
+      <text class="el" x="480" y="347" text-anchor="middle">7. dữ liệu</text>
+    </svg>
+    </div>
+    <figcaption>PKCE: code_challenge đi trước, code_verifier đi sau; chỉ bên khởi tạo luồng mới đổi được code lấy token.</figcaption>
+  </figure>
+  <p>OpenID Connect (OIDC) là lớp danh tính xây trên OAuth 2.0: thêm <code>id_token</code> (một JWT nói "người dùng này là ai") và endpoint userinfo. OAuth trả lời "ủy quyền", OIDC trả lời "xác thực". SSO (single sign-on) là hệ quả: đăng nhập một lần ở IdP, nhiều ứng dụng tin vào IdP đó.</p>
+
+  <h4>RBAC, ABAC, ReBAC</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Mô hình</th><th>Quyết định dựa trên</th><th>Mạnh</th><th>Yếu</th></tr></thead>
+    <tbody>
+      <tr><td>RBAC</td><td>Vai trò của người dùng (admin, kế toán)</td><td>Đơn giản, dễ kiểm toán</td><td>Bùng nổ vai trò khi quy tắc phức tạp</td></tr>
+      <tr><td>ABAC</td><td>Thuộc tính của người dùng, tài nguyên, ngữ cảnh (giờ, IP)</td><td>Linh hoạt, quy tắc tinh</td><td>Khó đọc, khó gỡ lỗi</td></tr>
+      <tr><td>ReBAC</td><td>Quan hệ giữa các đối tượng (chủ sở hữu, thành viên nhóm, folder cha)</td><td>Hợp chia sẻ kiểu tài liệu, tổ chức lồng nhau</td><td>Cần hệ thống chuyên dụng (kiểu Zanzibar như OpenFGA, SpiceDB)</td></tr>
+    </tbody>
+  </table></div>
+  <p>Bắt đầu bằng RBAC, thêm điều kiện sở hữu ("chỉ đơn của chính mình"), rồi lên ABAC hoặc ReBAC khi thật sự cần.</p>
+
+  <h4>Service-to-service và nơi thực thi</h4>
+  <p>Giữa các service nội bộ: mTLS (hai bên cùng xuất trình chứng chỉ, kiểu service mesh), service account với danh tính workload, và token ngắn hạn do hệ thống cấp, thay cho secret tĩnh dùng chung. Ở API gateway (<a href="#t-3-1">3.1 Load balancer, reverse proxy, API gateway</a>), thực hiện xác thực: kiểm tra chữ ký, hạn dùng, rate limit. Quyền theo nghiệp vụ ("đơn này của ai") phải kiểm tra trong service sở hữu dữ liệu, vì chỉ nó biết ngữ cảnh. Không giả định "đã qua gateway nên an toàn": mạng nội bộ cũng có thể bị xâm nhập (xem <a href="#t-6-2">6.2 Kiến trúc bảo mật</a>).</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Một công ty có web admin cho nhân viên, app khách hàng (iOS/Android) và API cho đối tác tích hợp. Thiết kế xác thực và phân quyền.</p>
+    <ol class="steps">
+      <li><b>Web admin:</b> đăng nhập SSO qua IdP của công ty bằng OIDC, bắt buộc MFA. Backend dùng session cookie HttpOnly, Secure, SameSite, hết hạn ngắn, thu hồi tức thì khi nhân viên nghỉ việc. Phân quyền RBAC (vai trò: hỗ trợ, kế toán, quản trị) cộng ghi audit log mọi thao tác nhạy cảm.</li>
+      <li><b>App khách hàng:</b> Authorization Code + PKCE (mobile là public client, không giữ được client secret). Access token 10 phút, refresh token xoay vòng lưu ở Keychain/Keystore. Quy tắc quyền: khách chỉ truy cập dữ liệu có <code>owner_id</code> trùng <code>sub</code> trong token.</li>
+      <li><b>Đối tác:</b> OAuth 2.0 client credentials (máy gọi máy): mỗi đối tác một client id, secret xoay vòng định kỳ, token ngắn hạn kèm scope hạn chế (ví dụ chỉ <code>orders:read</code>). Tùy mức rủi ro thêm mTLS hoặc IP allowlist; rate limit riêng cho từng đối tác (<a href="#t-3-7">3.7 Thiết kế API và rate limiting</a>).</li>
+      <li><b>Thực thi:</b> gateway xác thực token và áp rate limit; mỗi service kiểm tra lại quyền theo đối tượng. Service nội bộ gọi nhau bằng mTLS và token ngắn hạn.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> ba nhóm người dùng, ba luồng khác nhau theo mức rủi ro và loại client, nhưng cùng một IdP và cùng nguyên tắc: token ngắn hạn, thu hồi được, kiểm tra quyền ở đúng tầng sở hữu dữ liệu.</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>IDOR: API nhận <code>/orders/123</code> và trả về mà không kiểm tra đơn đó thuộc ai.</li>
+      <li>Tin vào claim phía client hoặc không kiểm tra thuật toán, chữ ký, <code>exp</code>, <code>aud</code>, <code>iss</code> của JWT.</li>
+      <li>Lưu JWT dài hạn trong localStorage.</li>
+      <li>Tự viết mật khẩu hash, OAuth server: dùng thư viện và IdP đã được kiểm chứng; hash mật khẩu bằng thuật toán chậm chuyên dụng (argon2, bcrypt).</li>
+      <li>Chỉ kiểm tra quyền ở giao diện (ẩn nút) mà không kiểm tra ở server.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không cần OAuth/OIDC đầy đủ cho một ứng dụng nội bộ nhỏ có một loại người dùng: session cookie truyền thống là đủ.</li>
+      <li>Không dùng ABAC/ReBAC khi vài vai trò đủ giải quyết; độ phức tạp chính sách tự nó là rủi ro.</li>
+      <li>Không dùng JWT làm session nếu bạn cần đăng xuất và thu hồi tức thì mà không muốn dựng blocklist.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Authn là "bạn là ai", authz là "bạn được làm gì với đối tượng này"; kiểm tra authz trên mọi request.</li>
+      <li>Session dễ thu hồi, JWT tiện nhưng phải sống ngắn; chọn theo nhu cầu thu hồi.</li>
+      <li>Authorization Code + PKCE cho web/mobile; refresh token xoay vòng và phát hiện dùng lại.</li>
+      <li>Bắt đầu RBAC, thêm kiểm tra sở hữu, chỉ lên ABAC/ReBAC khi cần.</li>
+      <li>Gateway xác thực; service sở hữu dữ liệu quyết định quyền nghiệp vụ.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>PKCE chống loại tấn công nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Chặn authorization code bị đánh cắp (ví dụ app độc trên cùng thiết bị bắt redirect). Không có code_verifier thì code không đổi được thành token.</p></details></li>
+      <li><p>Nhân viên bị sa thải lúc 9:00. Access token JWT 15 phút của họ vẫn hợp lệ đến 9:14. Cách giảm rủi ro?</p><details class="ans"><summary>Xem đáp án</summary><p>Rút ngắn thời hạn access token, thu hồi refresh token, dùng blocklist cho các thao tác nhạy cảm, hoặc dùng session phía server cho web admin để thu hồi tức thì.</p></details></li>
+      <li><p>Vì sao phải kiểm tra quyền trong service chứ không chỉ ở gateway?</p><details class="ans"><summary>Xem đáp án</summary><p>Gateway không biết quy tắc nghiệp vụ theo từng đối tượng, và các service có thể bị gọi trực tiếp từ mạng nội bộ. Kiểm tra ở nơi sở hữu dữ liệu là lớp bảo vệ cuối.</p></details></li>
+      <li><p>Phỏng vấn: thiết kế đăng nhập cho app di động ngân hàng. Bạn chú ý những gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Authorization Code + PKCE, token ngắn hạn, refresh token xoay vòng lưu ở Keychain/Keystore gắn thiết bị, MFA hoặc sinh trắc học cho thao tác nhạy cảm, phát hiện thiết bị lạ, giới hạn số lần thử, và audit log.</p></details></li>
+    </ol>
+  </details>
+</section>

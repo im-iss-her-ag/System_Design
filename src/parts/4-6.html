@@ -1,0 +1,170 @@
+<section class="topic" id="t-4-6">
+  <header class="t-head">
+    <p class="t-num">4.6</p>
+    <h3>Xử lý dữ liệu: batch, stream, OLTP và OLAP</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: phân biệt tải giao dịch và tải phân tích, hiểu vì sao lưu trữ dạng cột nhanh cho báo cáo, chọn giữa batch và stream, và đưa dữ liệu sang kho phân tích mà không làm chậm hệ thống bán hàng.</p>
+    <p class="t-meta"><span class="pill">50 phút</span><span class="pill adv">Nâng cao</span></p>
+  </header>
+
+  <p class="why">Sớm hay muộn sẽ có người hỏi "doanh thu hôm nay là bao nhiêu, chia theo tỉnh và danh mục". Chạy câu hỏi đó trực tiếp trên database đang bán hàng là cách nhanh nhất để làm chậm cả hệ thống đúng vào giờ cao điểm. Mục này giải thích vì sao, và đường đi đúng.</p>
+
+  <h4>OLTP và OLAP</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Tiêu chí</th><th>OLTP (xử lý giao dịch)</th><th>OLAP (xử lý phân tích)</th></tr></thead>
+    <tbody>
+      <tr><td>Mục đích</td><td>Chạy nghiệp vụ: đặt hàng, thanh toán</td><td>Trả lời câu hỏi kinh doanh: báo cáo, dashboard</td></tr>
+      <tr><td>Truy vấn</td><td>Rất nhiều truy vấn nhỏ, theo khóa, đọc hoặc ghi vài dòng</td><td>Ít truy vấn nhưng nặng, quét và gom hàng triệu dòng</td></tr>
+      <tr><td>Dữ liệu</td><td>Hiện tại, chuẩn hóa</td><td>Lịch sử, thường phi chuẩn hóa (star schema)</td></tr>
+      <tr><td>Yêu cầu</td><td>Độ trễ mili giây, ACID, đồng thời cao</td><td>Thông lượng quét lớn, độ trễ giây tới phút chấp nhận được</td></tr>
+      <tr><td>Công nghệ điển hình</td><td>PostgreSQL, MySQL</td><td>Data warehouse cột (ClickHouse, BigQuery, Snowflake, Redshift...)</td></tr>
+    </tbody>
+  </table></div>
+  <p>Hai tải này cạnh tranh nhau về tài nguyên và về cách tối ưu: index và lưu theo dòng tốt cho OLTP, nhưng chính chúng làm quét lớn chậm. Xem lại cách chọn database ở <a href="#t-1-5">1.5 Chọn database và mô hình hóa dữ liệu</a>.</p>
+
+  <h4>Lưu trữ theo dòng và theo cột</h4>
+  <p><b>Row store (theo dòng)</b> lưu các cột của một bản ghi liền nhau: đọc hoặc ghi cả một đơn hàng chỉ cần một lần truy cập, hợp OLTP. <b>Column store (theo cột)</b> lưu từng cột liền nhau: truy vấn <code>SUM(total)</code> chỉ đọc cột <code>total</code>, bỏ qua mọi cột khác. Ba lợi ích: đọc ít dữ liệu hơn nhiều; nén tốt hơn vì các giá trị cùng cột giống nhau (ví dụ cột tỉnh chỉ có 63 giá trị); và xử lý theo lô (vectorized) tận dụng CPU. Đổi lại, ghi lẻ từng dòng và sửa từng dòng kém hiệu quả, nên kho cột thường nạp theo lô.</p>
+
+  <h4>ETL và ELT</h4>
+  <ul>
+    <li><b>ETL (Extract, Transform, Load):</b> lấy dữ liệu từ nguồn, biến đổi ở một máy chủ trung gian, rồi mới nạp vào kho. Kho nhận dữ liệu đã sạch. Phù hợp khi cần che giấu dữ liệu nhạy cảm trước khi vào kho.</li>
+    <li><b>ELT (Extract, Load, Transform):</b> nạp dữ liệu thô vào kho trước, biến đổi bằng SQL ngay trong kho (công cụ như dbt). Tận dụng sức mạnh của kho cột, giữ được dữ liệu thô để biến đổi lại khi logic đổi. Là cách phổ biến hiện nay.</li>
+  </ul>
+
+  <h4>Batch và stream</h4>
+  <p><b>Batch:</b> xử lý một tập dữ liệu hữu hạn theo lịch (mỗi đêm, mỗi giờ). Đơn giản, dễ làm đúng, dễ chạy lại, hiệu quả; độ trễ bằng chu kỳ. <b>Stream:</b> xử lý dữ liệu liên tục ngay khi đến (Kafka cộng Flink, Spark Structured Streaming, Kafka Streams). Độ trễ giây, nhưng khó hơn: phải xử lý sự kiện đến muộn, trùng, sai thứ tự, và trạng thái của phép tính. Hai khái niệm cần biết: <i>event time</i> (thời điểm xảy ra thật) khác <i>processing time</i> (thời điểm hệ thống xử lý); và <i>watermark</i> (ngưỡng "tôi tin rằng mọi sự kiện trước thời điểm này đã đến") để quyết định khi nào đóng một cửa sổ thời gian (ví dụ mỗi phút). Sự kiện đến sau watermark là "muộn" và cần chính sách riêng (bỏ, hoặc sửa kết quả cũ). Nền tảng về log sự kiện ở <a href="#t-3-3">3.3 Message queue và event streaming</a>; về thời gian và thứ tự ở <a href="#t-2-4">2.4 Thời gian, thứ tự và idempotency</a>.</p>
+
+  <h4>Lambda và Kappa</h4>
+  <p><b>Lambda architecture:</b> chạy song song hai đường cho cùng dữ liệu: batch layer tính lại toàn bộ định kỳ cho kết quả chính xác, speed layer (stream) cho kết quả gần realtime nhưng xấp xỉ; serving layer gộp hai kết quả. Ưu: vừa đúng vừa nhanh. Nhược: phải viết và duy trì <i>hai bộ code</i> cho cùng một logic, rất dễ lệch kết quả. <b>Kappa architecture:</b> chỉ có đường stream; log sự kiện giữ đủ lâu (hoặc đầy đủ), khi cần tính lại thì replay log từ đầu với logic mới. Một bộ code, đơn giản hơn, nhưng đòi hỏi hệ thống stream đủ mạnh và log lưu trữ lâu.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 310" role="img" aria-label="Lambda có hai đường batch và speed gộp ở serving layer; Kappa chỉ có một đường stream và tính lại bằng replay log">
+      <rect class="zone" x="8" y="8" width="704" height="160" rx="14"/>
+      <text class="zl" x="22" y="26">Lambda: hai đường tính</text>
+      <rect class="zone" x="8" y="184" width="704" height="116" rx="14"/>
+      <text class="zl" x="22" y="202">Kappa: một đường tính</text>
+
+      <g class="n" transform="translate(16,66)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-log" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Event log</text>
+      </g>
+      <g class="n" transform="translate(200,34)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-calendar" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Batch layer</text>
+        <text class="sub" x="44" y="42">tính lại, chính xác</text>
+      </g>
+      <g class="n" transform="translate(200,98)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-event" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Speed layer</text>
+        <text class="sub" x="44" y="42">stream, gần realtime</text>
+      </g>
+      <g class="n hl" transform="translate(470,66)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-chart" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Serving layer</text>
+        <text class="sub" x="44" y="42">gộp hai kết quả</text>
+      </g>
+      <path class="e" d="M146 84 L200 60" marker-end="url(#ah)"/>
+      <path class="e" d="M146 100 L200 124" marker-end="url(#ah)"/>
+      <path class="e" d="M390 60 L470 84" marker-end="url(#ah)"/>
+      <path class="e" d="M390 124 L470 100" marker-end="url(#ah)"/>
+
+      <g class="n" transform="translate(16,222)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-log" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Event log</text>
+      </g>
+      <g class="n" transform="translate(200,222)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-event" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Stream processor</text>
+        <text class="sub" x="44" y="42">một bộ code</text>
+      </g>
+      <g class="n hl" transform="translate(470,222)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-chart" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Serving layer</text>
+        <text class="sub" x="44" y="42">đọc một nguồn</text>
+      </g>
+      <path class="e" d="M146 248 H200" marker-end="url(#ah)"/>
+      <path class="e" d="M390 248 H470" marker-end="url(#ah)"/>
+      <path class="e dash" d="M295 222 V212 H81 V222" marker-end="url(#ah)"/>
+      <text class="el" x="170" y="206">đổi logic thì replay</text>
+    </svg>
+    </div>
+    <figcaption>Lambda duy trì hai bộ code cho cùng một kết quả; Kappa dùng một đường stream và tính lại bằng cách phát lại log.</figcaption>
+  </figure>
+
+  <h4>Data warehouse, data lake, lakehouse</h4>
+  <ul>
+    <li><b>Data warehouse:</b> kho dữ liệu có cấu trúc, dạng cột, tối ưu cho SQL phân tích; dữ liệu đã làm sạch, có schema.</li>
+    <li><b>Data lake:</b> kho chứa mọi loại dữ liệu thô (log, JSON, ảnh) trên object storage rẻ (<a href="#t-3-4">3.4 Lưu trữ file và object storage</a>), cấu trúc áp dụng khi đọc. Linh hoạt, rẻ, nhưng dễ thành "đầm lầy" nếu không quản trị.</li>
+    <li><b>Lakehouse:</b> đặt lớp bảng có giao dịch và schema (các định dạng bảng mở như Iceberg, Delta, Hudi) lên trên data lake để dùng một nơi cho cả phân tích SQL và xử lý dữ liệu lớn.</li>
+  </ul>
+
+  <h4>CDC đưa dữ liệu vào kho</h4>
+  <p>Cách đưa dữ liệu từ OLTP sang OLAP tốt nhất hiện nay là CDC (change data capture): đọc log thay đổi của database (WAL của Postgres, binlog của MySQL), nên không phải truy vấn bảng nguồn, không cần cột <code>updated_at</code>, bắt được cả xóa, và độ trễ chỉ vài giây. Thay đổi đi qua Kafka rồi nạp vào kho. Xem cơ chế ở <a href="#t-2-5">2.5 Giao dịch phân tán: 2PC, Saga, Outbox, CDC</a>. Lưu ý: schema của bảng nguồn thay đổi sẽ ảnh hưởng đường ống, cần quản lý tương thích.</p>
+
+  <h4>Không chạy báo cáo nặng trên database chính</h4>
+  <ul>
+    <li>Truy vấn quét hàng triệu dòng tranh CPU, bộ nhớ và I/O với giao dịch của khách; cache buffer của database bị quét "xả" mất các trang nóng.</li>
+    <li>Truy vấn chạy lâu giữ một snapshot cũ, làm VACUUM của Postgres không dọn được dòng chết, gây phình bảng (bloat) và chậm dần.</li>
+    <li>Read replica (<a href="#t-1-6">1.6 Replication</a>) là bước đầu rẻ, nhưng vẫn là row store và truy vấn dài có thể xung đột với việc áp dụng log, gây lag. Chỉ nên dùng cho nhu cầu nhỏ.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Sếp muốn dashboard doanh thu gần realtime (trễ dưới 1 đến 2 phút), chia theo giờ, tỉnh, danh mục, cho 90 ngày gần nhất, nhưng tuyệt đối không được làm chậm database bán hàng. Hệ thống có khoảng 100.000 đơn mỗi ngày, trung bình 3 dòng hàng mỗi đơn, doanh thu khoảng 35 tỷ đồng mỗi ngày.</p>
+    <ol class="steps">
+      <li><b>Làm rõ yêu cầu:</b> số liệu gần realtime nhưng chấp nhận sai lệch nhỏ tạm thời; con số cuối ngày phải khớp chính xác với kế toán; không thêm tải đáng kể lên OLTP.</li>
+      <li><b>Ước lượng:</b> 90 ngày x 100.000 x 3 = 27 triệu dòng hàng. Quét trên bảng row store (mỗi dòng khoảng 200 byte) đọc khoảng 27.000.000 x 200 B = 5,4 GB; ở cột thì chỉ cột doanh thu 8 byte, 27.000.000 x 8 B khoảng 216 MB trước khi nén, nhỏ hơn khoảng 25 lần. Lượng thay đổi cần chuyển: khoảng 4 dòng thay đổi mỗi đơn (đơn, dòng hàng, thanh toán, đổi trạng thái), tức khoảng 400.000 sự kiện mỗi ngày, trung bình 5 sự kiện mỗi giây; ngày 12/12 có thể gấp 50 lần là khoảng 250 mỗi giây: rất nhẹ cho CDC và Kafka.</li>
+      <li><b>Thiết kế:</b> CDC đọc WAL của Postgres sang Kafka. Một job stream gom theo cửa sổ 1 phút (theo event time, có watermark vài phút) tính doanh thu theo giờ, tỉnh, danh mục, nạp vào kho cột. Đơn hủy hoặc hoàn tiền tạo bản ghi điều chỉnh âm. Mỗi đêm chạy một job batch tính lại toàn bộ ngày hôm trước từ dữ liệu thô để sửa các lệch (sự kiện muộn, trùng) và đối soát với kế toán. Dashboard chỉ đọc kho cột. Mỗi bản ghi có <code>event_id</code> để khử trùng.</li>
+      <li><b>Đánh đổi:</b> thêm Kafka, job stream, kho cột: nhiều thành phần và chi phí; số liệu gần realtime có thể bị điều chỉnh nhẹ sau đêm; cần giám sát độ trễ của đường ống. Đổi lại OLTP gần như không bị ảnh hưởng.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> CDC, stream gom theo phút vào kho cột cho dashboard nhanh; batch đêm sửa và đối soát (một dạng Lambda gọn). Nếu chỉ cần dashboard cập nhật mỗi 15 phút, chỉ một job batch nhỏ cũng đủ và đơn giản hơn nhiều.</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Chạy báo cáo nặng trực tiếp trên database chính hoặc trên replica đang phục vụ đọc của ứng dụng.</li>
+      <li>Hai bộ code batch và stream cho cùng một con số (Lambda) nhưng không có kiểm tra lệch.</li>
+      <li>Dùng processing time thay vì event time: số liệu sai khi đường ống bị trễ.</li>
+      <li>Quên sự kiện trùng và muộn: doanh thu bị đếm hai lần.</li>
+      <li>Đường ống CDC gãy âm thầm khi schema nguồn đổi; không có cảnh báo độ trễ.</li>
+      <li>Biến data lake thành bãi rác không có catalog, không ai biết dữ liệu nào đáng tin.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Dữ liệu nhỏ (vài chục triệu dòng) và vài báo cáo: một read replica Postgres cộng index và bảng tổng hợp đã đủ, chưa cần kho riêng.</li>
+      <li>Stream cho báo cáo chỉ cần xem mỗi ngày: batch đơn giản hơn, rẻ hơn và dễ đúng hơn.</li>
+      <li>Lakehouse và data lake khi đội chưa có người quản trị dữ liệu: bắt đầu bằng một kho cột managed.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>OLTP phục vụ giao dịch nhỏ nhanh; OLAP phục vụ quét lớn: tách ra hai hệ thống.</li>
+      <li>Lưu theo cột đọc ít dữ liệu và nén tốt, vì vậy nhanh cho phân tích.</li>
+      <li>ELT nạp thô rồi biến đổi trong kho; batch đơn giản, stream cho độ trễ thấp nhưng phức tạp hơn.</li>
+      <li>Kappa gọn hơn Lambda vì một bộ code, nhưng cần log và stream engine mạnh.</li>
+      <li>CDC là cách đưa dữ liệu sang kho mà không đụng vào bảng nguồn; không chạy báo cáo nặng trên DB chính.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao <code>SELECT SUM(total) FROM order_items</code> nhanh hơn trên kho cột?</p><details class="ans"><summary>Xem đáp án</summary><p>Kho cột chỉ đọc cột <code>total</code> chứ không đọc cả dòng; dữ liệu cùng cột nén tốt và xử lý theo lô, nên đọc ít byte hơn nhiều.</p></details></li>
+      <li><p>Event time và processing time khác nhau thế nào, vì sao quan trọng?</p><details class="ans"><summary>Xem đáp án</summary><p>Event time là lúc sự kiện thực sự xảy ra, processing time là lúc hệ thống xử lý nó. Khi đường ống trễ hoặc sự kiện đến muộn, gom theo processing time làm doanh thu rơi nhầm vào giờ khác.</p></details></li>
+      <li><p>Phỏng vấn: Thiết kế dashboard doanh thu gần realtime mà không ảnh hưởng database bán hàng.</p><details class="ans"><summary>Xem đáp án</summary><p>CDC từ WAL sang Kafka, stream gom theo cửa sổ vào kho cột, dashboard đọc kho; batch đêm tính lại và đối soát; khử trùng bằng event_id; xử lý hoàn tiền bằng bản ghi điều chỉnh; giám sát độ trễ đường ống.</p></details></li>
+      <li><p>Nhược điểm chính của Lambda architecture là gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Phải viết và duy trì hai bộ code (batch và stream) cho cùng một logic nên dễ lệch kết quả giữa hai đường. Kappa khắc phục bằng một đường stream và replay log khi cần tính lại.</p></details></li>
+    </ol>
+  </details>
+</section>

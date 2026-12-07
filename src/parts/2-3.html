@@ -1,0 +1,187 @@
+<section class="topic" id="t-2-3">
+  <header class="t-head">
+    <p class="t-num">2.3</p>
+    <h3>Đồng thuận, bầu leader và distributed lock</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: hiểu vì sao cần đồng thuận, nắm cách Raft bầu leader và nhân bản log, và dùng distributed lock mà không dính các cạm bẫy kinh điển.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill adv">Nâng cao</span></p>
+  </header>
+
+  <p class="why">Mỗi khi hệ thống cần "chỉ một bên được làm việc này" (một leader, một người giữ khóa, một bản cấu hình đúng), nhiều node phải thống nhất với nhau trong khi node có thể chết và mạng có thể đứt. Làm sai chỗ này gây ra những lỗi hiếm nhưng thảm họa: hai leader, tiền bị trừ hai lần.</p>
+
+  <h4>Đồng thuận là gì và vì sao khó</h4>
+  <p>Đồng thuận (consensus) là việc một nhóm node thống nhất về một giá trị (ai là leader, thứ tự các thao tác trong log) sao cho: mọi node không lỗi cùng đồng ý một giá trị, giá trị đó do một node đề xuất, và quyết định đã chốt thì không đổi. Khó vì không thể phân biệt chắc chắn node chết với node chỉ chậm hoặc bị cô lập mạng. Kết quả bất khả thi FLP nói rằng trong mô hình mạng bất đồng bộ thuần túy, không có thuật toán xác định nào đảm bảo kết thúc nếu có thể có node chết. Thực tế các thuật toán như Raft và Paxos dùng timeout để vượt qua: chúng luôn an toàn (không bao giờ chốt giá trị sai) và chỉ có thể tạm thời mất tiến triển.</p>
+  <p>Quorum: cần đa số node đồng ý. Để chịu được f node chết, cần ít nhất 2f + 1 node, vì đa số là f + 1. Cụm 3 node chịu được 1 node chết; cụm 5 node chịu được 2; cụm 4 node vẫn chỉ chịu được 1 (đa số của 4 là 3), nên người ta dùng số node lẻ. Hai đa số bất kỳ luôn giao nhau ít nhất một node, nhờ đó hai nhóm bị chia cắt không thể cùng chốt hai giá trị khác nhau.</p>
+
+  <h4>Raft trong một phút</h4>
+  <p>Raft chia vai ba loại: leader, follower, candidate. Thời gian chia thành các term, đánh số tăng dần; mỗi term có tối đa một leader.</p>
+  <ul>
+    <li><b>Bầu leader:</b> follower không nghe được heartbeat của leader quá một khoảng (election timeout, chọn ngẫu nhiên, cỡ vài trăm mili giây trong bài báo gốc) sẽ tăng term, thành candidate và xin phiếu (RequestVote). Nhận được phiếu của đa số thì thành leader. Mỗi node chỉ bỏ một phiếu mỗi term, và không bỏ cho candidate có log kém cập nhật hơn log của mình. Nhờ vậy leader mới luôn chứa mọi bản ghi đã commit.</li>
+    <li><b>Nhân bản log:</b> client gửi lệnh tới leader, leader thêm vào log của mình, gửi cho follower bằng AppendEntries. Khi đa số node đã ghi, mục log được commit, leader áp dụng vào state machine và trả lời client. Follower áp dụng sau theo cùng thứ tự.</li>
+    <li><b>Leader chết:</b> follower hết hạn timeout, bầu lại với term mới. Leader cũ nếu còn sống thấy term cao hơn sẽ tự hạ xuống follower.</li>
+  </ul>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 300" role="img" aria-label="Raft nhân bản log: client ghi vào leader, leader gửi AppendEntries cho hai follower, khi đa số xác nhận thì commit và trả lời client">
+      <g class="n" transform="translate(20,125)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-client" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Client</text>
+      </g>
+      <g class="n hl" transform="translate(230,125)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Leader</text>
+        <text class="sub" x="44" y="42">term 3, log: [x=5]</text>
+      </g>
+      <g class="n" transform="translate(520,30)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Follower 1</text>
+        <text class="sub" x="44" y="42">log: [x=5]</text>
+      </g>
+      <g class="n" transform="translate(520,220)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Follower 2</text>
+        <text class="sub" x="44" y="42">chậm, chưa nhận</text>
+      </g>
+      <path class="e hl" d="M150 145 H230" marker-end="url(#ah-hl)"/>
+      <text class="el" x="190" y="137" text-anchor="middle">1. ghi</text>
+      <path class="e" d="M410 140 L520 66" marker-start="url(#ah-s)" marker-end="url(#ah)"/>
+      <text class="el" x="412" y="84">2. gửi log</text>
+      <text class="el" x="470" y="125">3. ack</text>
+      <path class="e dash" d="M410 162 L520 236" marker-end="url(#ah)"/>
+      <text class="el" x="412" y="226">2. gửi log</text>
+      <path class="e hl" d="M230 168 H150" marker-end="url(#ah-hl)"/>
+      <text class="el" x="190" y="190" text-anchor="middle">5. trả lời</text>
+      <text x="230" y="205">4. commit khi đa số xác nhận</text>
+      <text class="sub" x="230" y="222">(2 trên 3 node: leader và follower 1)</text>
+      <text x="20" y="288">Leader chết: follower hết timeout, tăng term, xin phiếu; đủ đa số thì thành leader mới.</text>
+    </svg>
+    </div>
+    <figcaption>Raft chỉ cần đa số node xác nhận để commit, nên một follower chậm hoặc chết không chặn hệ thống.</figcaption>
+  </figure>
+
+  <h4>Dùng đồng thuận ở đâu</h4>
+  <p>Bạn hiếm khi tự cài đặt Raft hay Paxos. Bạn dùng các hệ thống đã cài sẵn: etcd (Raft, lưu trạng thái của Kubernetes), Consul (Raft, service discovery và key-value), ZooKeeper (giao thức ZAB, dùng nhiều trong hệ Hadoop và Kafka đời cũ). Dùng chúng cho dữ liệu nhỏ và quan trọng: cấu hình, bầu leader, khóa, đăng ký service. Không dùng chúng làm database chính: mọi ghi phải qua leader và chờ đa số, nên thông lượng giới hạn và dung lượng nhỏ.</p>
+
+  <h4>Distributed lock và cạm bẫy</h4>
+  <p>Khóa phân tán cho phép nhiều tiến trình, ở nhiều máy, loại trừ lẫn nhau. Kiểu đơn giản trên Redis: <code>SET lock:job1 &lt;token&gt; NX PX 30000</code> (chỉ đặt nếu chưa tồn tại, tự hết hạn sau 30 giây), và khi giải phóng chỉ xóa nếu token vẫn là của mình (kiểm tra và xóa bằng một script Lua để nguyên tử). Hết hạn tự động (lease) là cần thiết để khóa không giữ mãi khi tiến trình chết. Nhưng chính lease sinh ra các lỗi:</p>
+  <ul>
+    <li><b>Lease hết hạn khi việc chưa xong:</b> việc chạy 40 giây trong khi lease 30 giây, khóa tự nhả, tiến trình thứ hai vào làm cùng lúc.</li>
+    <li><b>Tiến trình bị đóng băng:</b> tiến trình A lấy khóa, bị dừng lâu (GC pause, VM bị tạm dừng, swap) vượt lease; B lấy khóa; A tỉnh dậy và vẫn tin mình đang giữ khóa, rồi ghi đè. Không kiểm tra đồng hồ nào ngay trước khi ghi có thể ngăn lỗi này, vì pause có thể xảy ra giữa lúc kiểm tra và lúc ghi.</li>
+    <li><b>Đồng hồ lệch:</b> lease dựa vào thời gian, mà đồng hồ có thể nhảy hoặc chạy lệch, xem <a href="#t-2-4">2.4 Thời gian, thứ tự và idempotency</a>.</li>
+    <li><b>Redis failover:</b> Redis nhân bản bất đồng bộ; nếu master chết trước khi khóa được sao chép, replica lên làm master không có khóa, và hai bên cùng giữ khóa.</li>
+  </ul>
+  <p><b>Fencing token</b> là cách chặn lỗi đóng băng: mỗi lần cấp khóa, dịch vụ khóa trả về một số tăng dần (33, 34...). Mỗi lần ghi vào tài nguyên, client gửi kèm số này; tài nguyên nhớ số lớn nhất đã thấy và từ chối số cũ hơn. Như vậy A tỉnh dậy với token 33 bị từ chối vì tài nguyên đã thấy 34. Điều kiện: chính tài nguyên phải kiểm tra token. etcd (revision) và ZooKeeper (zxid hoặc znode version) cung cấp số tăng dần đáng tin cậy; một khóa Redis đơn lẻ thì không có bảo đảm tương đương.</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 310" role="img" aria-label="Fencing token: client A bị treo giữ token 33, client B lấy token 34, storage từ chối ghi với token 33">
+      <path class="e bad" d="M85 60 V20 H615 V130" marker-end="url(#ah-bad)"/>
+      <text class="el" x="350" y="14" text-anchor="middle">A tỉnh dậy, ghi kèm token 33: bị từ chối</text>
+      <g class="n bad" transform="translate(20,60)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-client" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Client A</text>
+        <text class="sub" x="44" y="42">bị treo (GC)</text>
+      </g>
+      <g class="n" transform="translate(20,200)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-client" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Client B</text>
+        <text class="sub" x="44" y="42">lấy khóa sau</text>
+      </g>
+      <g class="n hl" transform="translate(260,130)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-lock" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Lock service</text>
+      </g>
+      <g class="n" transform="translate(520,130)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-storage" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Storage</text>
+        <text class="sub" x="44" y="42">nhớ token lớn nhất: 34</text>
+      </g>
+      <path class="e" d="M150 86 L260 140" marker-end="url(#ah)"/>
+      <text class="el" x="158" y="76">token 33</text>
+      <path class="e" d="M150 226 L260 172" marker-end="url(#ah)"/>
+      <text class="el" x="158" y="248">token 34</text>
+      <path class="e hl" d="M85 252 V290 H615 V182" marker-end="url(#ah-hl)"/>
+      <text class="el" x="350" y="284" text-anchor="middle">B ghi kèm token 34: chấp nhận</text>
+    </svg>
+    </div>
+    <figcaption>Tài nguyên từ chối token cũ, nên tiến trình bị treo không thể ghi đè dù nó vẫn tin mình đang giữ khóa.</figcaption>
+  </figure>
+  <p>Phân biệt hai mục đích: khóa "để tránh làm việc thừa" (efficiency, ví dụ hai worker cùng gửi một email, hậu quả nhỏ) thì Redis đơn giản là đủ. Khóa "để đảm bảo đúng" (correctness, ví dụ ghi vào một tài nguyên dùng chung) thì cần dịch vụ đồng thuận và fencing token, hoặc tốt hơn là thiết kế để không cần khóa.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Ứng dụng chạy 3 instance sau load balancer. Có job chốt báo cáo doanh thu lúc 00:05 mỗi ngày, mỗi instance đều có cron nội bộ nên job chạy 3 lần. Job chỉ được thực thi một lần mỗi ngày. Chọn giải pháp.</p>
+    <div class="scroll"><table>
+      <thead><tr><th>Phương án</th><th>Cách làm</th><th>Ưu</th><th>Nhược</th></tr></thead>
+      <tbody>
+        <tr><td>Leader election</td><td>Các instance bầu leader qua etcd hoặc Kubernetes Lease; chỉ leader chạy cron</td><td>Chuẩn cho nhiều job nền</td><td>Thêm thành phần; leader chết thì có khoảng trống đến khi bầu lại</td></tr>
+        <tr><td>DB advisory lock</td><td>Instance gọi <code>pg_try_advisory_xact_lock</code>; ai lấy được thì chạy</td><td>Không thêm hạ tầng nếu đã có PostgreSQL</td><td>Giữ một kết nối và transaction suốt thời gian chạy; khóa cấp session hỏng khi dùng connection pool kiểu transaction</td></tr>
+        <tr><td>Scheduler riêng</td><td>Kubernetes CronJob hoặc một service lập lịch tạo job, ứng dụng không có cron</td><td>Tách rời trách nhiệm, dễ quan sát</td><td>Scheduler là điểm đơn lỗi nếu không được nhân bản đúng cách</td></tr>
+        <tr><td>Job idempotent + claim</td><td>Mỗi instance cố ghi một dòng "đã nhận job ngày này"; chỉ bên ghi thành công mới chạy; job viết sao cho chạy lại vẫn đúng</td><td>Đơn giản, bền, chịu được lỗi trùng lặp</td><td>Cần xử lý trường hợp bên nhận chết giữa chừng</td></tr>
+      </tbody>
+    </table></div>
+    <ol class="steps">
+      <li><b>Làm rõ yêu cầu:</b> chạy đúng một lần hay "ít nhất một lần và kết quả đúng nếu chạy lặp"? Cái sau dễ đạt hơn nhiều và thường là đủ.</li>
+      <li><b>Thiết kế được chọn:</b> job idempotent cộng claim trong DB, vì hệ thống đã có PostgreSQL và 3 instance không cần thêm hạ tầng.
+        <pre><code>INSERT INTO job_runs(job_name, run_date, owner, heartbeat)
+VALUES ('daily_report', CURRENT_DATE, :instance, now())
+ON CONFLICT (job_name, run_date) DO NOTHING;
+-- 1 dòng bị ảnh hưởng: nhận được job, chạy.
+-- 0 dòng: instance khác đã nhận, bỏ qua.</code></pre></li>
+      <li><b>Nếu bên nhận chết giữa chừng:</b> trong lúc chạy, instance cập nhật <code>heartbeat</code> mỗi 30 giây. Instance khác định kỳ thử tiếp quản nếu heartbeat cũ hơn 5 phút:
+        <pre><code>UPDATE job_runs SET owner = :instance, heartbeat = now()
+WHERE job_name = 'daily_report' AND run_date = CURRENT_DATE
+  AND status = 'running'
+  AND heartbeat &lt; now() - interval '5 minutes';</code></pre>
+        Vì job idempotent (ghi kết quả bằng upsert theo ngày, không cộng dồn), việc hai bên cùng chạy chồng nhau trong lúc tiếp quản chỉ tốn tài nguyên chứ không làm sai dữ liệu. Đây là cách dùng đồng thuận của DB thay vì tự dựng khóa.</li>
+      <li><b>Đánh đổi:</b> phương án này không tránh được việc chạy chồng nhau, mà làm cho chồng nhau vô hại. Nếu job không thể idempotent (gửi tiền ra ngoài), cần fencing token hoặc khóa mạnh hơn, và idempotency key ở hệ thống đích (xem 2.4).</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> ưu tiên thiết kế để việc chạy trùng là vô hại, rồi thêm một cơ chế claim để giảm trùng. Khóa phân tán nên là tối ưu, không phải căn cứ duy nhất của tính đúng đắn.</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Tin rằng khóa Redis đảm bảo loại trừ tuyệt đối. Lease hết hạn, pause hoặc failover đều có thể làm hai bên cùng giữ khóa.</li>
+      <li>Giải phóng khóa bằng <code>DEL</code> không kiểm tra token: xóa nhầm khóa của người khác đã lấy sau khi lease của bạn hết.</li>
+      <li>Dùng số node chẵn cho cụm đồng thuận: tốn thêm node mà không tăng khả năng chịu lỗi.</li>
+      <li>Đặt cụm đồng thuận trải trên các vùng xa nhau: mỗi lần ghi chịu RTT liên vùng.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Khi có thể dùng một ràng buộc của database (unique, UPDATE có điều kiện) thay vì khóa phân tán: đơn giản và đúng hơn, xem <a href="#t-1-4">1.4 Bên trong database</a>.</li>
+      <li>Không tự cài đặt Raft hay Paxos cho sản phẩm: dùng etcd, ZooKeeper, Consul hoặc dịch vụ managed.</li>
+      <li>Không đưa dữ liệu lớn hoặc ghi tần suất cao vào etcd hay ZooKeeper.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Đồng thuận cần đa số: chịu f node chết cần 2f + 1 node, dùng số node lẻ.</li>
+      <li>Raft: bầu leader theo term và phiếu đa số, commit khi đa số node đã ghi log.</li>
+      <li>Dùng etcd, ZooKeeper, Consul cho dữ liệu nhỏ và quan trọng, không làm database chính.</li>
+      <li>Khóa có lease có thể bị hai bên cùng giữ; fencing token do tài nguyên kiểm tra mới thực sự an toàn.</li>
+      <li>Thiết kế job idempotent để chạy trùng là vô hại.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Cụm 5 node chịu được tối đa bao nhiêu node chết mà vẫn ghi được? Cụm 6 node thì sao?</p><details class="ans"><summary>Xem đáp án</summary><p>Cụm 5: đa số là 3, nên chịu được 2 node chết. Cụm 6: đa số là 4, chỉ chịu được 2 node chết, tức không hơn cụm 5, nên số chẵn không có lợi.</p></details></li>
+      <li><p>Vì sao một Raft follower có log cũ không thể trở thành leader?</p><details class="ans"><summary>Xem đáp án</summary><p>Các node bỏ phiếu từ chối candidate có log kém cập nhật hơn log của chính mình. Vì entry đã commit nằm trên đa số node, candidate thiếu entry đó không thể thu được đa số phiếu.</p></details></li>
+      <li><p>Giải thích vì sao fencing token giải quyết được trường hợp tiến trình bị GC pause giữ khóa hết hạn.</p><details class="ans"><summary>Xem đáp án</summary><p>Mỗi lần cấp khóa có một số tăng dần. Tài nguyên nhớ số lớn nhất đã thấy và từ chối số nhỏ hơn. Tiến trình bị treo khi tỉnh dậy gửi token cũ nên bị từ chối, dù nó vẫn tin mình giữ khóa.</p></details></li>
+      <li><p>Phỏng vấn: "Thiết kế để một job chạy đúng một lần mỗi ngày trên nhiều instance."</p><details class="ans"><summary>Xem đáp án</summary><p>Thực tế đạt "đúng một lần" tuyệt đối rất khó; thiết kế cho "ít nhất một lần và chạy lặp vẫn đúng". Dùng claim bằng ràng buộc unique (job_name, ngày) trong DB hoặc leader election, thêm heartbeat để tiếp quản khi bên nhận chết, và viết job idempotent. Nêu rõ khi job có tác dụng phụ không thể lặp lại thì cần idempotency key hoặc fencing ở hệ thống đích.</p></details></li>
+    </ol>
+  </details>
+</section>

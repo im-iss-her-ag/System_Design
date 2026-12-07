@@ -1,0 +1,160 @@
+<section class="topic" id="t-4-4">
+  <header class="t-head">
+    <p class="t-num">4.4</p>
+    <h3>Domain-Driven Design</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: chia hệ thống thành bounded context theo ngôn ngữ nghiệp vụ, vẽ context map, và dùng entity, value object, aggregate để bảo vệ quy tắc nghiệp vụ.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill adv">Nâng cao</span></p>
+  </header>
+
+  <p class="why">Phần lớn hệ thống phức tạp không vì công nghệ mà vì nghiệp vụ. DDD (Domain-Driven Design, thiết kế hướng miền) cho bạn cách chia nghiệp vụ thành các phần có ranh giới rõ, và đó cũng chính là cách tìm ra ranh giới service đúng.</p>
+
+  <h4>Thiết kế chiến lược</h4>
+  <dl class="terms">
+    <dt>Domain (miền) và subdomain</dt><dd>Domain là lĩnh vực kinh doanh bạn đang giải quyết (thương mại điện tử, giao đồ ăn). Nó chia thành các subdomain: <b>core</b> (lợi thế cạnh tranh, tự làm và đầu tư nhiều nhất, ví dụ thuật toán gợi ý hoặc định giá), <b>supporting</b> (cần thiết nhưng không phải khác biệt, tự làm đơn giản), <b>generic</b> (bài toán ai cũng có: thanh toán, gửi email, đăng nhập; nên mua hoặc dùng sẵn).</dd>
+    <dt>Bounded context (ngữ cảnh giới hạn)</dt><dd>Ranh giới trong đó một mô hình và một thuật ngữ có nghĩa nhất quán. Ngoài ranh giới, cùng một từ có thể mang nghĩa khác. Đây là khái niệm quan trọng nhất của DDD.</dd>
+    <dt>Ubiquitous language (ngôn ngữ chung)</dt><dd>Bộ từ vựng thống nhất giữa dev và người nghiệp vụ trong một bounded context, dùng cả trong cuộc họp lẫn trong tên class. Nếu nghiệp vụ nói "hủy đơn" mà code gọi <code>setStatus(9)</code>, bạn đang mất thông tin.</dd>
+  </dl>
+  <p>Cùng một chữ "Sản phẩm" trong một sàn thương mại điện tử có ít nhất ba nghĩa. Catalog: mô tả, hình ảnh, danh mục, SEO. Inventory: SKU, số lượng tồn ở từng kho, số đã giữ chỗ. Order: dòng hàng với tên và giá tại thời điểm mua. Ép cả ba vào một class <code>Product</code> khổng lồ khiến mọi thay đổi của một đội làm ảnh hưởng ba đội kia. Tách ra ba context, mỗi nơi một mô hình nhỏ, tối ưu cho mục đích của nó.</p>
+
+  <h4>Context map: các context nói chuyện với nhau thế nào</h4>
+  <p>Context map mô tả quan hệ giữa các context, quan trọng vì nó chỉ ra ai phụ thuộc ai (upstream là bên cung cấp, downstream là bên dùng) và mức độ phối hợp cần có:</p>
+  <ul>
+    <li><b>Published language:</b> upstream công bố một định dạng chung, ổn định (ví dụ schema sự kiện <code>ProductPublished</code>) mà nhiều bên dùng. Hợp với event (<a href="#t-4-2">4.2 Event-driven, CQRS và Event Sourcing</a>).</li>
+    <li><b>Customer–Supplier:</b> upstream (supplier) lắng nghe nhu cầu downstream (customer), hai bên cùng lên kế hoạch. Có quan hệ đàm phán thực sự giữa hai đội.</li>
+    <li><b>Shared kernel:</b> hai context dùng chung một phần mô hình nhỏ (ví dụ mã SKU, kiểu tiền tệ) và cùng chịu trách nhiệm. Dùng tiết kiệm, vì nó buộc hai đội phối hợp chặt.</li>
+    <li><b>Anti-corruption layer (ACL):</b> lớp dịch ở phía downstream để mô hình lạ (hệ thống cũ, cổng thanh toán, đối tác) không làm bẩn mô hình của bạn. Xem thêm ở <a href="#t-7-3">7.3 Cải tạo hệ thống cũ</a>.</li>
+    <li><b>Conformist:</b> downstream chấp nhận mô hình của upstream y nguyên vì không có quyền thương lượng.</li>
+  </ul>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 250" role="img" aria-label="Context map của sàn thương mại điện tử: Catalog, Order, Inventory và cổng thanh toán bên ngoài, với các quan hệ published language, customer-supplier, shared kernel và ACL">
+      <g class="n" transform="translate(20,30)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-service" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Catalog</text>
+        <text class="sub" x="44" y="42">SP: mô tả, ảnh</text>
+      </g>
+      <g class="n hl" transform="translate(310,30)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-service" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Order</text>
+        <text class="sub" x="44" y="42">SP: dòng hàng + giá</text>
+      </g>
+      <g class="n" transform="translate(310,170)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-service" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Inventory</text>
+        <text class="sub" x="44" y="42">SP: SKU, số tồn</text>
+      </g>
+      <g class="n alt" transform="translate(540,30)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-coin" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Cổng thanh toán</text>
+        <text class="sub" x="44" y="42">bên thứ ba</text>
+      </g>
+
+      <path class="e" d="M170 56 H310" marker-end="url(#ah)"/>
+      <text class="el" x="182" y="48">Published language</text>
+      <path class="e" d="M395 170 V82" marker-end="url(#ah)"/>
+      <text class="el" x="408" y="130">Customer–Supplier</text>
+      <path class="e dash" d="M95 82 V196 H310"/>
+      <text class="el" x="108" y="188">Shared kernel: SKU</text>
+      <path class="e" d="M540 56 H480" marker-end="url(#ah)"/>
+      <text class="el" x="496" y="48">ACL</text>
+      <text class="el" x="20" y="242">Mũi tên đi từ upstream sang downstream; đường đứt là quan hệ hai chiều.</text>
+    </svg>
+    </div>
+    <figcaption>Cùng một "Sản phẩm" mang ba nghĩa trong ba context; context map ghi rõ chúng liên hệ nhau bằng quan hệ nào.</figcaption>
+  </figure>
+  <p>Cách tìm bounded context trong thực tế: gom các khái niệm hay đổi cùng nhau, lắng nghe nơi một từ bắt đầu mang nghĩa khác, và chạy event storming (workshop dán các sự kiện nghiệp vụ lên tường theo trình tự cùng người nghiệp vụ). Mỗi context thường khớp với một đội và một module hoặc service; đó là mối liên hệ với <a href="#t-4-1">4.1 Monolith, Modular Monolith, Microservices</a>. Ranh giới tốt là ranh giới nghiệp vụ, không phải ranh giới tầng kỹ thuật.</p>
+
+  <h4>Thiết kế chiến thuật</h4>
+  <dl class="terms">
+    <dt>Entity</dt><dd>Đối tượng có danh tính, tồn tại theo thời gian dù thuộc tính đổi: <code>Order</code> mã 123 vẫn là đơn đó khi đổi địa chỉ.</dd>
+    <dt>Value object</dt><dd>Đối tượng không có danh tính, được định nghĩa bởi giá trị và bất biến: <code>Money(150000, VND)</code>, <code>Address</code>, khoảng ngày. Hai Money cùng giá trị là như nhau. Dùng nó thay cho số trần để mang theo quy tắc (không âm, cùng đơn vị tiền).</dd>
+    <dt>Aggregate và aggregate root</dt><dd>Một cụm entity và value object được xem như một đơn vị nhất quán. Chỉ có một cửa vào là aggregate root (ví dụ <code>Order</code>, còn <code>OrderLine</code> nằm trong). Mọi thay đổi đi qua root để bảo vệ bất biến (invariant), ví dụ "đơn đã đặt không được thêm dòng hàng".</dd>
+    <dt>Domain event</dt><dd>Sự kiện nghiệp vụ aggregate phát ra khi có điều quan trọng xảy ra: <code>OrderPlaced</code>. Các context khác phản ứng với nó.</dd>
+    <dt>Repository</dt><dd>Giao diện giống một "bộ sưu tập" aggregate: <code>findById</code>, <code>save</code>. Che giấu cách lưu trữ; chính là output port của <a href="#t-4-3">4.3 Kiến trúc bên trong code</a>.</dd>
+  </dl>
+
+<pre><code>class Money {
+  private constructor(readonly vnd: number) {}
+  static of(vnd: number) {
+    if (!Number.isInteger(vnd) || vnd &lt; 0) throw new Error("Số tiền không hợp lệ");
+    return new Money(vnd);
+  }
+  add(o: Money) { return Money.of(this.vnd + o.vnd); }
+}
+
+class Order { // aggregate root
+  private lines: { productId: string; qty: number; price: Money }[] = [];
+  private status: "Draft" | "Placed" = "Draft";
+  readonly events: object[] = [];
+  constructor(readonly id: string, readonly customerId: string) {}
+
+  addLine(productId: string, qty: number, price: Money) {
+    if (this.status !== "Draft") throw new Error("Đơn đã đặt, không thêm được");
+    if (qty &lt;= 0) throw new Error("Số lượng phải &gt; 0");
+    this.lines.push({ productId, qty, price }); // tham chiếu sản phẩm bằng id
+  }
+  place() {
+    if (this.lines.length === 0) throw new Error("Đơn rỗng");
+    this.status = "Placed";
+    this.events.push({ type: "OrderPlaced", orderId: this.id });
+  }
+}</code></pre>
+  <p>Quy tắc thiết kế aggregate: (1) giữ aggregate nhỏ; (2) một giao dịch chỉ sửa một aggregate; (3) aggregate này tham chiếu aggregate khác bằng ID, không giữ nguyên đối tượng; (4) nhất quán giữa các aggregate là nhất quán cuối cùng qua domain event. Đây là lý do <code>Order</code> ở trên chỉ giữ <code>productId</code> chứ không giữ cả <code>Product</code>. Khi quy tắc xuyên nhiều aggregate hoặc nhiều context, dùng Saga, xem <a href="#t-2-5">2.5 Giao dịch phân tán</a>.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Sàn thương mại điện tử đang có một bảng <code>products</code> với khoảng 40 cột, bốn đội (nội dung, kho, bán hàng, thanh toán) cùng sửa; mỗi lần đổi một cột lại gãy chỗ khác. Hãy chia bounded context.</p>
+    <ol class="steps">
+      <li><b>Làm rõ yêu cầu:</b> liệt kê từng đội dùng "sản phẩm" để làm gì. Nội dung: tên, mô tả, ảnh, danh mục, SEO. Kho: SKU, biến thể (màu, size), vị trí kho, số tồn, số giữ chỗ. Bán hàng: giá, khuyến mãi. Đơn hàng: sản phẩm nào, bao nhiêu, giá lúc mua.</li>
+      <li><b>Ước lượng:</b> trong 40 cột, giả sử khoảng 15 cột chỉ đội nội dung quan tâm, 10 cột chỉ đội kho, 8 cột về giá, 7 cột còn lại là định danh và cờ chung. Nghĩa là phần lớn cột chỉ có một chủ, và chỉ phần định danh (ID, SKU) là chung thật sự.</li>
+      <li><b>Thiết kế:</b> Catalog (core đối với trải nghiệm mua sắm): Product với nội dung, phát <code>ProductPublished</code> (published language). Inventory (supporting): SKU và tồn kho, giữ chỗ; quan hệ customer–supplier với Order. Order (core): <code>OrderLine</code> chụp lại tên và giá tại lúc đặt (snapshot) để đổi giá sau không làm sai đơn cũ. Pricing có thể là context riêng. Cổng thanh toán là generic, mua và đặt sau ACL. Shared kernel nhỏ: định dạng SKU và kiểu Money.</li>
+      <li><b>Đánh đổi:</b> dữ liệu sản phẩm bị sao chép sang nhiều context (có thể cũ), cần sự kiện để đồng bộ; đổi lại mỗi đội thay đổi mô hình của mình độc lập. Chi phí chia sớm sai: ranh giới cắt sai sẽ khó sửa, nên bắt đầu thành các module trong một monolith.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> 4 context (Catalog, Inventory, Order, Pricing) cộng cổng thanh toán sau ACL; "Sản phẩm" có một mô hình nhỏ ở mỗi nơi, nối với nhau bằng ID và sự kiện. Mỗi context là ứng viên cho một module, rồi có thể thành một service khi có lý do.</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Làm DDD chiến thuật (entity, repository) mà bỏ qua chiến lược (ngôn ngữ, ranh giới): được nhiều lớp nhưng không giải quyết nỗi đau thật.</li>
+      <li>Aggregate quá lớn (Order chứa cả Customer, Product): khóa nhiều, ghi chậm, xung đột đồng thời.</li>
+      <li>Domain model thiếu hành vi (anemic): entity chỉ có getter và setter, logic nằm ở service.</li>
+      <li>Dùng DDD đầy đủ cho cả subdomain generic: lãng phí; hãy mua hoặc làm đơn giản.</li>
+      <li>Một bounded context chia cho nhiều đội hoặc một đội ôm quá nhiều context.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Ứng dụng CRUD mà nghiệp vụ gần như không có quy tắc: DDD chiến thuật chỉ thêm lớp.</li>
+      <li>Không có người nghiệp vụ để cùng xây ngôn ngữ chung: nửa giá trị của DDD không có.</li>
+      <li>Prototype hoặc sản phẩm đang khám phá, nghiệp vụ chưa ổn định: dùng chiến lược nhẹ (ngôn ngữ và ranh giới) trước, đừng mô hình hóa quá sớm.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Bounded context là ranh giới của một mô hình và một ngôn ngữ; cùng từ có thể khác nghĩa ở context khác.</li>
+      <li>Đầu tư vào core subdomain, mua hoặc làm đơn giản generic và supporting.</li>
+      <li>Context map ghi rõ quan hệ: published language, customer–supplier, shared kernel, ACL.</li>
+      <li>Aggregate là biên nhất quán: nhỏ, qua root, một giao dịch một aggregate, tham chiếu bằng ID.</li>
+      <li>Ranh giới bounded context là điểm bắt đầu tốt nhất cho ranh giới module hoặc service.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Tại sao không nên có một class <code>Product</code> dùng chung cho toàn hệ thống?</p><details class="ans"><summary>Xem đáp án</summary><p>Mỗi context cần một góc nhìn khác nhau (nội dung, tồn kho, dòng hàng), một class chung gom mọi thuộc tính khiến thay đổi của đội này ảnh hưởng đội khác. Tách thành mô hình nhỏ theo context, nối nhau bằng ID và sự kiện.</p></details></li>
+      <li><p>Value object và entity khác nhau thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Entity có danh tính và có thể đổi thuộc tính mà vẫn là chính nó. Value object được định nghĩa bởi giá trị, bất biến, hai đối tượng cùng giá trị là như nhau (ví dụ Money).</p></details></li>
+      <li><p>Phỏng vấn: Hai aggregate cần cùng cập nhật khi đặt hàng (Order và Inventory). Làm sao?</p><details class="ans"><summary>Xem đáp án</summary><p>Một giao dịch chỉ sửa một aggregate. Order phát <code>OrderPlaced</code>, Inventory phản ứng bằng cách giữ chỗ, và nếu thất bại thì có sự kiện bù để hủy đơn (Saga). Nhất quán giữa chúng là nhất quán cuối cùng.</p></details></li>
+      <li><p>Anti-corruption layer dùng để làm gì và ở phía nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Ở phía downstream, dịch mô hình của hệ thống ngoài hoặc hệ thống cũ sang mô hình của bạn để không đưa khái niệm lạ vào lõi nghiệp vụ.</p></details></li>
+    </ol>
+  </details>
+</section>

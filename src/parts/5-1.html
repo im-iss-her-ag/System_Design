@@ -1,0 +1,161 @@
+<section class="topic" id="t-5-1">
+  <header class="t-head">
+    <p class="t-num">5.1</p>
+    <h3>Tính sẵn sàng: SLA, SLO, SLI và error budget</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: đọc đúng "số 9", phân biệt SLI/SLO/SLA, tính availability của một chuỗi thành phần và dùng error budget để quyết định tốc độ phát hành.</p>
+    <p class="t-meta"><span class="pill">45 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Mọi hệ thống đều hỏng. Câu hỏi của architect không phải "làm sao để không hỏng" mà là "được phép hỏng bao lâu, và ta trả bao nhiêu tiền để giảm con số đó". Nếu không có con số, "hệ thống phải ổn định" chỉ là một mong muốn.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <p>Availability (tính sẵn sàng) là tỷ lệ thời gian, hoặc tỷ lệ request, mà hệ thống phục vụ đúng. Người ta nói nó bằng "số 9": 99,9% là "ba số 9". Mỗi số 9 thêm vào làm thời gian được phép hỏng giảm 10 lần, và chi phí thường tăng nhiều hơn 10 lần.</p>
+  <dl class="terms">
+    <dt>SLI (Service Level Indicator)</dt><dd>Chỉ số đo được. Ví dụ: tỷ lệ request trả về mã 2xx/3xx trong vòng 500 ms. Nó là một con số, chưa phải cam kết.</dd>
+    <dt>SLO (Service Level Objective)</dt><dd>Mục tiêu nội bộ cho SLI trong một cửa sổ thời gian. Ví dụ: "99,9% request thành công trong 30 ngày".</dd>
+    <dt>SLA (Service Level Agreement)</dt><dd>Hợp đồng với khách hàng, có hệ quả pháp lý hoặc tiền (hoàn tiền, credit) khi vi phạm. SLA luôn lỏng hơn SLO để có khoảng đệm.</dd>
+    <dt>Error budget</dt><dd>Phần "được phép hỏng" = 100% − SLO. SLO 99,9% nghĩa là ngân sách lỗi 0,1%.</dd>
+    <dt>SPOF (Single Point of Failure)</dt><dd>Thành phần mà nếu chết thì cả hệ thống chết, vì không có bản dự phòng.</dd>
+  </dl>
+
+  <h4>Bảng "số 9"</h4>
+  <p>Một năm có 8.760 giờ, một tháng trung bình khoảng 730 giờ. Downtime cho phép = (1 − availability) × thời gian.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Availability</th><th>Downtime / năm</th><th>Downtime / tháng</th><th>Ý nghĩa thực tế</th></tr></thead>
+    <tbody>
+      <tr><td>99%</td><td>3,65 ngày</td><td>7,3 giờ</td><td>Hệ thống nội bộ, batch job</td></tr>
+      <tr><td>99,9%</td><td>8,76 giờ</td><td>43,8 phút</td><td>Web/API thông thường</td></tr>
+      <tr><td>99,95%</td><td>4,38 giờ</td><td>21,9 phút</td><td>Dịch vụ cho khách trả tiền</td></tr>
+      <tr><td>99,99%</td><td>52,6 phút</td><td>4,38 phút</td><td>Thanh toán, lõi giao dịch</td></tr>
+      <tr><td>99,999%</td><td>5,26 phút</td><td>26,3 giây</td><td>Viễn thông, cực đắt</td></tr>
+    </tbody>
+  </table></div>
+  <p>Với 99,99%, một lần deploy lỗi kéo dài 10 phút đã vượt ngân sách của cả năm. Con người không phản ứng kịp trong 4 phút, nên mức này buộc phải có tự động hóa (failover, rollback tự động).</p>
+
+  <h4>Error budget điều khiển tốc độ phát hành</h4>
+  <p>Giả sử SLO là 99,9% trong 30 ngày. Ngân sách là 43,2 phút lỗi (30 × 24 × 60 × 0,001). Mỗi sự cố, mỗi lần deploy hỏng đều "tiêu" ngân sách. Quy tắc thường dùng:</p>
+  <ul>
+    <li>Còn nhiều ngân sách: team được phát hành nhanh, thử nghiệm mạnh tay.</li>
+    <li>Gần hết hoặc đã hết: dừng tính năng mới, dành sprint cho độ ổn định (test, tự động hóa, giảm nợ kỹ thuật).</li>
+  </ul>
+  <p>Cách này biến tranh cãi "dev muốn ra tính năng, ops muốn ổn định" thành một con số cả hai bên cùng nhìn. Lưu ý: SLO 100% là sai. Nó không khả thi, và nó cấm mọi thay đổi.</p>
+
+  <h4>Availability của hệ thống ghép</h4>
+  <p>Hai công thức nền tảng, giả định các thành phần hỏng độc lập:</p>
+  <ul>
+    <li><b>Nối tiếp</b> (request phải đi qua cả hai): A = a₁ × a₂ × ... Càng nhiều mắt xích càng kém. Hai thành phần 99,9% nối tiếp cho 99,8%.</li>
+    <li><b>Song song</b> (một trong n bản sao sống là đủ): A = 1 − (1 − a)ⁿ. Hai bản 99,9% cho 1 − 0,001² = 99,9999%.</li>
+  </ul>
+  <p>Giả định "độc lập" là chỗ dễ sai. Hai instance cùng chạy một bản code lỗi, cùng một rack, cùng một AZ (availability zone, khu vực lỗi độc lập) sẽ hỏng cùng nhau. Dự phòng chỉ có giá trị khi tách miền lỗi. Ngoài ra bản sao có đổi sang bản dự phòng (failover) mất thời gian và có thể thất bại, nên con số thực tế thấp hơn công thức.</p>
+  <p>N+1 là cách dự phòng phổ biến: cần N instance để chịu tải, chạy N+1 để mất một con vẫn đủ. Cần kiểm tra thật: nếu 2 API đang mỗi con chạy 70% CPU thì mất một con, con còn lại quá tải, "dự phòng" chỉ là trên giấy.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 250" role="img" aria-label="Chuỗi LB, hai API song song, DB chính và replica, rồi cổng thanh toán đơn lẻ; cổng thanh toán là mắt xích yếu nhất">
+      <rect class="zone" x="165" y="24" width="140" height="206" rx="14"/>
+      <text class="zl" x="177" y="44">2 API song song</text>
+      <rect class="zone" x="335" y="24" width="170" height="206" rx="14"/>
+      <text class="zl" x="347" y="44">DB (failover)</text>
+
+      <g class="n" transform="translate(20,104)">
+        <rect width="110" height="52" rx="10"/>
+        <use href="#i-lb" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">LB</text>
+        <text class="sub" x="44" y="42">99,99%</text>
+      </g>
+      <g class="n" transform="translate(180,60)">
+        <rect width="110" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">API 1</text>
+        <text class="sub" x="44" y="42">99,9%</text>
+      </g>
+      <g class="n" transform="translate(180,148)">
+        <rect width="110" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">API 2</text>
+        <text class="sub" x="44" y="42">99,9%</text>
+      </g>
+      <g class="n" transform="translate(350,60)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">DB chính</text>
+        <text class="sub" x="44" y="42">cặp: 99,99%</text>
+      </g>
+      <g class="n" transform="translate(350,148)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">DB replica</text>
+        <text class="sub" x="44" y="42">sẵn sàng thay</text>
+      </g>
+      <g class="n bad" transform="translate(540,104)">
+        <rect width="168" height="52" rx="10"/>
+        <use href="#i-coin" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Cổng thanh toán</text>
+        <text class="sub" x="44" y="42">99,9% (bên thứ ba)</text>
+      </g>
+
+      <path class="e" d="M130 122 L180 86" marker-end="url(#ah)"/>
+      <path class="e" d="M130 138 L180 174" marker-end="url(#ah)"/>
+      <path class="e" d="M290 86 H350" marker-end="url(#ah)"/>
+      <path class="e" d="M290 174 L350 100" marker-end="url(#ah)"/>
+      <path class="e dash" d="M420 112 V148" marker-end="url(#ah)"/>
+      <text class="el" x="430" y="134">sao chép</text>
+      <path class="e hl" d="M490 86 L540 122" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M490 174 L540 138" marker-end="url(#ah-hl)"/>
+    </svg>
+    </div>
+    <figcaption>Cặp API và cặp DB có dự phòng nên gần như không đóng góp lỗi; cổng thanh toán đơn lẻ mới là mắt xích kéo availability cả chuỗi xuống.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Một web bán hàng có chuỗi: LB (99,99%) → 2 API (mỗi con 99,9%) → DB chính + replica (cặp tính chung 99,99% sau khi tính cả failover) → cổng thanh toán bên thứ ba (99,9%). Tính availability của luồng thanh toán và đề xuất cách cải thiện.</p>
+    <ol class="steps">
+      <li><b>Cặp API:</b> 1 − (0,001)² = 0,999999, tức 99,9999%.</li>
+      <li><b>Nối tiếp cả chuỗi:</b> 0,9999 × 0,999999 × 0,9999 × 0,999 ≈ 0,99880, tức 99,88%.</li>
+      <li><b>Downtime:</b> (1 − 0,9988) × 8.760 ≈ 10,5 giờ mỗi năm, khoảng 53 phút mỗi tháng. Nếu SLO cam kết là 99,95%, ta đã vi phạm ngay từ thiết kế.</li>
+      <li><b>Mắt xích yếu nhất:</b> cổng thanh toán đóng góp 0,1% trong tổng 0,12% lỗi, tức hơn 80%. Thêm API thứ ba hầu như không đổi gì.</li>
+      <li><b>Cải thiện:</b> tích hợp hai nhà cung cấp thanh toán (mỗi bên 99,9%, độc lập): 1 − 0,001² = 99,9999%. Tổng mới ≈ 0,99980 (99,98%), khoảng 1,8 giờ mỗi năm. Nếu chưa thể có nhà cung cấp thứ hai, dùng hàng đợi cho đơn "chờ thanh toán" và degrade nhẹ nhàng (xem <a href="#t-5-2">5.2 Mẫu chịu lỗi</a>).</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> độ sẵn sàng của chuỗi bị quyết định bởi mắt xích đơn lẻ kém nhất. Đầu tư vào dự phòng ở chỗ đó, không phải ở chỗ đã dự phòng sẵn. Thực tế còn phải cộng thêm lỗi do deploy và lỗi cấu hình, thứ mà công thức không thấy.</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Tính availability theo uptime của server thay vì theo trải nghiệm người dùng. Server "sống" nhưng trả 500 vẫn là downtime. SLI nên đo ở request.</li>
+      <li>Quên phụ thuộc bên ngoài: SLO của bạn không thể cao hơn tích các SLO của dependency không có dự phòng.</li>
+      <li>Coi dự phòng là miễn phí. Hai bản sao cần đồng bộ dữ liệu, failover chưa từng được thử thì sẽ hỏng đúng lúc cần.</li>
+      <li>Đặt SLA bằng đúng SLO. Không còn khoảng đệm, mỗi lần vượt SLO là mất tiền.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Đừng nhắm 99,99% cho công cụ nội bộ hay trang tĩnh chạy ban đêm. Mỗi số 9 thêm là tiền và độ phức tạp.</li>
+      <li>Giai đoạn startup chưa có người dùng thật: chọn SLO thoáng (99,5%) và học trước đã.</li>
+      <li>Error budget cứng nhắc không hợp khi chưa có dữ liệu đo tin cậy; hãy đo SLI vài tuần trước khi gắn chính sách.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>SLI là số đo, SLO là mục tiêu nội bộ, SLA là hợp đồng và luôn lỏng hơn SLO.</li>
+      <li>99,9% là 8,76 giờ/năm (43,8 phút/tháng); 99,99% là 52,6 phút/năm; 99,999% là 5,26 phút/năm.</li>
+      <li>Nối tiếp thì nhân (kém đi), song song thì 1 − (1 − a)ⁿ (tốt lên), với điều kiện các bản sao lỗi độc lập.</li>
+      <li>Error budget = 100% − SLO; nó quyết định lúc nào ra tính năng, lúc nào ưu tiên ổn định.</li>
+      <li>Loại SPOF theo thứ tự: mắt xích yếu nhất trước.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>SLO 99,95% trong 30 ngày cho ngân sách lỗi bao nhiêu phút?</p><details class="ans"><summary>Xem đáp án</summary><p>30 × 24 × 60 = 43.200 phút. Nhân 0,0005 được 21,6 phút.</p></details></li>
+      <li><p>Ba dịch vụ nối tiếp, mỗi cái 99,9%. Tổng availability?</p><details class="ans"><summary>Xem đáp án</summary><p>0,999³ ≈ 0,997, tức khoảng 99,7%, tương đương khoảng 26 giờ downtime mỗi năm.</p></details></li>
+      <li><p>Vì sao công thức 1 − (1 − a)ⁿ có thể đánh giá quá cao độ sẵn sàng thực tế?</p><details class="ans"><summary>Xem đáp án</summary><p>Nó giả định lỗi độc lập và failover tức thì, hoàn hảo. Thực tế các bản sao thường chung miền lỗi (cùng AZ, cùng code, cùng cấu hình) và failover mất thời gian hoặc thất bại.</p></details></li>
+      <li><p>Phỏng vấn: team nói "chúng tôi cần 100% uptime". Bạn trả lời thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Hỏi lại cái giá và hậu quả của từng mức downtime, rồi đề xuất SLO cụ thể (ví dụ 99,95%) gắn với SLI đo ở người dùng và error budget. 100% không khả thi và cấm mọi thay đổi, vì mỗi lần deploy đều có rủi ro.</p></details></li>
+    </ol>
+  </details>
+</section>

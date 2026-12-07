@@ -1,0 +1,190 @@
+<section class="topic" id="t-4-3">
+  <header class="t-head">
+    <p class="t-num">4.3</p>
+    <h3>Kiến trúc bên trong code: Layered, Clean, Hexagonal</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: tổ chức code sao cho nghiệp vụ không phụ thuộc framework hay database, hiểu dependency rule và port/adapter, và biết khi nào những thứ này là thừa.</p>
+    <p class="t-meta"><span class="pill">50 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Hai mục trước nói về cách chia hệ thống ra nhiều phần chạy riêng. Mục này nói về cách tổ chức code bên trong một phần. Mục tiêu thực dụng: đổi cổng thanh toán, đổi database, đổi framework, mà không phải đụng vào quy tắc nghiệp vụ, và test được nghiệp vụ mà không cần dựng hạ tầng.</p>
+
+  <h4>Layered architecture (kiến trúc phân tầng)</h4>
+  <p>Chia code thành các tầng xếp chồng, mỗi tầng chỉ gọi tầng ngay bên dưới: <b>Presentation</b> (controller, API) gọi <b>Business</b> (service, quy tắc) gọi <b>Data access</b> (repository, ORM) gọi database. Dễ hiểu, hầu như framework nào cũng gợi ý sẵn cấu trúc này.</p>
+  <p>Điểm yếu: phụ thuộc đi từ trên xuống nên tầng nghiệp vụ phụ thuộc vào tầng dữ liệu. Service import entity của ORM, dùng cú pháp truy vấn của một database cụ thể, ném lỗi của driver. Hệ quả: không thể test nghiệp vụ nếu không có DB; đổi database hay ORM là sửa cả tầng nghiệp vụ; và quy tắc nghiệp vụ dần rải sang controller và câu SQL. Phân tầng vẫn tốt cho ứng dụng nhỏ, miễn là bạn kỷ luật (không để controller gọi thẳng DB, không để logic trong controller).</p>
+
+  <h4>Dependency rule và Clean Architecture</h4>
+  <p>Clean Architecture (Robert C. Martin) vẽ các vòng đồng tâm: trong cùng là <b>Entities</b> (quy tắc nghiệp vụ cốt lõi), kế đến là <b>Use cases</b> (quy trình ứng dụng), rồi <b>Interface adapters</b> (controller, presenter, gateway), ngoài cùng là <b>Frameworks và drivers</b> (web framework, DB, thư viện). Một luật duy nhất làm nên nó: <b>phụ thuộc mã nguồn chỉ được hướng vào trong</b>. Vòng trong không biết gì về vòng ngoài.</p>
+  <p>Làm sao use case gọi được database khi nó không được biết database? Bằng <i>dependency inversion (đảo ngược phụ thuộc)</i>: use case định nghĩa một interface (<code>OrderRepository</code>) thuộc về vòng trong; vòng ngoài (adapter Postgres) cài đặt interface đó. Lúc chạy, use case gọi xuống DB, nhưng trong mã nguồn mũi tên phụ thuộc chỉ vào trong.</p>
+
+  <h4>Hexagonal: ports và adapters</h4>
+  <p>Kiến trúc lục giác (Alistair Cockburn) cùng ý tưởng, đặt tên khác. Lõi ứng dụng được bao quanh bởi các <b>port</b> (interface do lõi định nghĩa) và các <b>adapter</b> (mã nối port với thế giới bên ngoài). Có hai phía:</p>
+  <ul>
+    <li><b>Driving (primary) adapter, phía vào:</b> thứ gọi lõi: REST controller, consumer của queue, lệnh CLI, job định kỳ, test. Chúng gọi các input port (use case).</li>
+    <li><b>Driven (secondary) adapter, phía ra:</b> thứ lõi gọi: database, cổng thanh toán, gửi email, object storage. Lõi định nghĩa output port, adapter cài đặt.</li>
+  </ul>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 300" role="img" aria-label="Kiến trúc hexagonal: adapter phía vào và phía ra đều phụ thuộc vào lõi nghiệp vụ thông qua port">
+      <rect class="zone" x="230" y="14" width="260" height="276" rx="14"/>
+      <text class="zl" x="244" y="34">Lõi: không biết hạ tầng</text>
+
+      <text class="el" x="16" y="34">Adapter phía vào</text>
+      <text class="el" x="524" y="34">Adapter phía ra</text>
+
+      <g class="n" transform="translate(16,50)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-gateway" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">REST controller</text>
+      </g>
+      <g class="n" transform="translate(16,130)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-queue" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Queue consumer</text>
+      </g>
+      <g class="n" transform="translate(16,210)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-clock" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Cron job, test</text>
+      </g>
+
+      <g class="n hl" transform="translate(250,56)">
+        <rect width="220" height="52" rx="10"/>
+        <use href="#i-service" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Use case</text>
+        <text class="sub" x="44" y="42">PlaceOrder (input port)</text>
+      </g>
+      <g class="n" transform="translate(250,130)">
+        <rect width="220" height="52" rx="10"/>
+        <use href="#i-layers" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Domain</text>
+        <text class="sub" x="44" y="42">Order, Money, quy tắc</text>
+      </g>
+      <g class="n alt" transform="translate(250,204)">
+        <rect width="220" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Output port</text>
+        <text class="sub" x="44" y="42">OrderRepo, PaymentGateway</text>
+      </g>
+
+      <g class="n" transform="translate(524,50)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Postgres adapter</text>
+      </g>
+      <g class="n" transform="translate(524,130)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-coin" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Payment adapter</text>
+      </g>
+      <g class="n" transform="translate(524,210)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-mail" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Email adapter</text>
+      </g>
+
+      <path class="e hl" d="M196 76 L230 76" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M196 156 L230 156" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M196 236 L230 236" marker-end="url(#ah-hl)"/>
+      <path class="e dash" d="M524 76 L490 76" marker-end="url(#ah)"/>
+      <path class="e dash" d="M524 156 L490 156" marker-end="url(#ah)"/>
+      <path class="e dash" d="M524 236 L490 236" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Mũi tên là chiều phụ thuộc mã nguồn: mọi adapter đều trỏ vào lõi; lõi không import bất cứ thứ gì từ adapter.</figcaption>
+  </figure>
+
+  <h4>Khả năng kiểm thử</h4>
+  <p>Đây là lợi ích thấy ngay. Use case chỉ phụ thuộc interface nên test bằng bản giả (fake) trong bộ nhớ: <code>InMemoryOrderRepository</code>, <code>FakePaymentGateway</code>. Hàng trăm test nghiệp vụ chạy trong vài trăm mili giây, không cần Docker hay mạng. Chỉ adapter mới cần test tích hợp với hệ thống thật (DB thật, sandbox của cổng thanh toán), số lượng ít hơn nhiều theo kim tự tháp test.</p>
+
+  <h4>Cấu trúc thư mục và ví dụ code</h4>
+<pre><code>src/
+  domain/            # thuần nghiệp vụ, không import framework
+    Order.ts  Money.ts
+  application/       # use case + khai báo port
+    PlaceOrder.ts
+    ports/ OrderRepository.ts  PaymentGateway.ts
+  infrastructure/    # adapter phía ra
+    persistence/ PostgresOrderRepository.ts
+    payment/     VnpayGateway.ts
+  interfaces/        # adapter phía vào
+    http/ OrderController.ts
+  main.ts            # nơi duy nhất lắp ráp (composition root)</code></pre>
+<pre><code>// application/ports: lõi tự định nghĩa thứ nó cần
+export interface PaymentGateway {
+  charge(orderId: string, amountVnd: number): Promise&lt;{ ok: boolean; ref: string }&gt;;
+}
+export interface OrderRepository {
+  save(order: Order): Promise&lt;void&gt;;
+}
+
+// application/PlaceOrder.ts: không import gì từ infrastructure
+export class PlaceOrder {
+  constructor(private repo: OrderRepository, private pay: PaymentGateway) {}
+  async execute(cmd: { orderId: string; items: Item[] }) {
+    const order = Order.create(cmd.orderId, cmd.items); // quy tắc nằm trong domain
+    const r = await this.pay.charge(order.id, order.total.vnd);
+    if (!r.ok) throw new PaymentFailed(order.id);
+    order.markPaid(r.ref);
+    await this.repo.save(order);
+  }
+}
+
+// main.ts: chọn adapter ở một chỗ duy nhất
+new PlaceOrder(new PostgresOrderRepository(pool), new VnpayGateway(cfg));</code></pre>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Một ứng dụng bán hàng đang dùng cổng thanh toán A và MySQL. Quý sau công ty phải thêm cổng thanh toán B (đối tác mới) và chuyển từ MySQL sang PostgreSQL để dùng tính năng mới. Yêu cầu: không sửa quy tắc nghiệp vụ.</p>
+    <ol class="steps">
+      <li><b>Làm rõ yêu cầu:</b> hai thay đổi hạ tầng độc lập; nghiệp vụ (tính tổng, kiểm tra tồn kho, quy tắc hoàn tiền) giữ nguyên; có thể chạy song song hai cổng trong thời gian chuyển.</li>
+      <li><b>Ước lượng:</b> giả sử codebase có 120 file, trong đó 25 file là domain và use case, 6 file là adapter database, 4 file adapter thanh toán. Nếu nghiệp vụ gọi thẳng ORM và SDK cổng thanh toán rải rác thì phải rà cả 25 file cộng phần ngoại vi. Với port và adapter, thay đổi nằm trong khoảng 10 file adapter cộng cấu hình lắp ráp.</li>
+      <li><b>Thiết kế:</b> use case chỉ biết <code>PaymentGateway</code> và <code>OrderRepository</code>. Viết <code>GatewayBAdapter</code> và <code>PostgresOrderRepository</code> cài đặt cùng interface. Chạy lại bộ test hợp đồng (contract test) dùng chung cho mọi adapter để chắc hành vi giống nhau. Chọn cổng theo cấu hình hoặc cờ tính năng; chuyển DB bằng quy trình riêng (sao chép dữ liệu, dual-run, chuyển đọc rồi chuyển ghi), xem <a href="#t-5-4">5.4 Triển khai an toàn</a>.</li>
+      <li><b>Đánh đổi:</b> bạn trả trước bằng nhiều interface, nhiều file, một lớp ánh xạ giữa entity miền và bảng. Đổi lại thay đổi hạ tầng có phạm vi hẹp. Interface phải đủ trừu tượng: nếu <code>PaymentGateway</code> lộ ra khái niệm riêng của cổng A (mã lỗi, URL redirect) thì cổng B vẫn buộc phải sửa lõi.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> định nghĩa port theo ngôn ngữ nghiệp vụ, viết adapter mới, lắp ráp ở composition root. Thay cổng và đổi DB là thay adapter, không phải viết lại nghiệp vụ. Khi tích hợp với hệ thống ngoài có mô hình khác, thêm anti-corruption layer, xem <a href="#t-7-3">7.3 Cải tạo hệ thống cũ</a>.</p>
+  </div>
+
+  <h4>Liên hệ với các mục khác</h4>
+  <p>Các lớp domain trong sơ đồ chính là nơi áp dụng thiết kế hướng miền, xem <a href="#t-4-4">4.4 Domain-Driven Design</a>. Còn ở cấp hệ thống, ranh giới giữa các khối chạy riêng thuộc về <a href="#t-4-1">4.1 Monolith, Modular Monolith, Microservices</a>; hexagonal bên trong từng module là cách giữ cho mỗi module dễ tách sau này.</p>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Over-engineering: tạo interface và lớp cho mọi thứ khi chỉ có một cài đặt và không có kế hoạch thay: CRUD đơn giản bị bọc qua 6 lớp.</li>
+      <li>Domain entity gắn annotation ORM và JSON, nên "lõi" vẫn phụ thuộc framework. Chấp nhận ở quy mô nhỏ, nhưng hãy biết đó là sự thỏa hiệp.</li>
+      <li>Port thiết kế theo công nghệ (<code>MySqlQueryRunner</code>) thay vì theo nhu cầu nghiệp vụ (<code>OrderRepository</code>).</li>
+      <li>Use case chỉ là lớp chuyển tiếp rỗng (anemic) trong khi logic nằm ở controller hoặc ở tiện ích tĩnh.</li>
+      <li>Chia thư mục theo tầng kỹ thuật cho cả hệ thống lớn; nên chia theo module nghiệp vụ trước, rồi mới theo tầng trong module.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Ứng dụng CRUD nhỏ, script nội bộ, prototype: phân tầng đơn giản (hoặc không phân tầng) là đủ và nhanh hơn.</li>
+      <li>Khi nghiệp vụ gần như không có quy tắc, chỉ lưu và đọc dữ liệu: lõi miền sẽ rỗng, kiến trúc sạch chỉ thêm nghi lễ.</li>
+      <li>Hãy áp dụng dần: bắt đầu bằng việc tách interface cho các phụ thuộc hay đổi hoặc khó test (thanh toán, email, thời gian), không phải mọi thứ.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Phân tầng thuần khiến nghiệp vụ phụ thuộc dữ liệu; Clean và Hexagonal đảo lại: hạ tầng phụ thuộc nghiệp vụ.</li>
+      <li>Dependency rule: phụ thuộc mã nguồn chỉ hướng vào trong; đạt được nhờ đảo ngược phụ thuộc bằng interface.</li>
+      <li>Port do lõi định nghĩa theo ngôn ngữ nghiệp vụ; adapter cài đặt và nối với hạ tầng.</li>
+      <li>Lợi ích chính: test nghiệp vụ không cần hạ tầng và đổi công nghệ ở phạm vi hẹp.</li>
+      <li>Đừng áp dụng cho phần chỉ là CRUD; chi phí là nghi lễ và nhiều file.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Phát biểu dependency rule và cách đạt được khi use case cần ghi DB.</p><details class="ans"><summary>Xem đáp án</summary><p>Phụ thuộc mã nguồn chỉ hướng vào vòng trong. Use case định nghĩa interface repository; adapter ở vòng ngoài cài đặt nó; use case không import gì từ adapter (đảo ngược phụ thuộc).</p></details></li>
+      <li><p>Driving adapter và driven adapter khác nhau thế nào? Cho ví dụ.</p><details class="ans"><summary>Xem đáp án</summary><p>Driving gọi vào lõi (REST controller, queue consumer, test). Driven được lõi gọi ra ngoài qua output port (adapter Postgres, cổng thanh toán, gửi email).</p></details></li>
+      <li><p>Phỏng vấn: Làm sao thiết kế để đổi cổng thanh toán mà không sửa logic đặt hàng?</p><details class="ans"><summary>Xem đáp án</summary><p>Định nghĩa port PaymentGateway theo ngôn ngữ nghiệp vụ (charge, refund) trong lõi, mỗi cổng là một adapter. Chọn adapter ở composition root bằng cấu hình. Dùng contract test chung cho các adapter, và giữ chi tiết riêng của từng cổng nằm trong adapter.</p></details></li>
+      <li><p>Dấu hiệu nào cho thấy bạn đang over-engineering?</p><details class="ans"><summary>Xem đáp án</summary><p>Interface chỉ có một cài đặt và không có lý do thay, use case chỉ chuyển tiếp một lời gọi, một thay đổi nhỏ cần sửa nhiều file ở nhiều lớp mà không có lợi ích về test hay thay thế.</p></details></li>
+    </ol>
+  </details>
+</section>

@@ -1,0 +1,154 @@
+<section class="topic" id="t-2-4">
+  <header class="t-head">
+    <p class="t-num">2.4</p>
+    <h3>Thời gian, thứ tự và idempotency</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: hiểu vì sao đồng hồ không dùng được để sắp xếp sự kiện giữa nhiều máy, phân biệt các mức đảm bảo giao message, và thiết kế xử lý idempotent để thử lại không gây hại.</p>
+    <p class="t-meta"><span class="pill">50 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Mạng không đáng tin: message có thể mất, đến trễ, đến hai lần. Cách an toàn duy nhất để chịu được điều đó là thử lại, và thử lại chỉ an toàn khi thao tác idempotent. Đây là nền tảng của mọi hệ thống thanh toán và xử lý sự kiện.</p>
+
+  <h4>Đồng hồ không đáng tin</h4>
+  <p>Mỗi máy có đồng hồ riêng dựa trên bộ dao động tinh thể, trôi lệch cỡ vài chục ppm (phần triệu), tức vài giây mỗi ngày nếu không chỉnh. NTP (Network Time Protocol) đồng bộ định kỳ với máy chủ thời gian, thường đạt độ lệch cỡ vài đến vài chục mili giây qua Internet, tốt hơn trong mạng nội bộ, nhưng không bao giờ bằng không. NTP còn có thể chỉnh đồng hồ bằng cách nhảy (step), nên giờ hệ thống có thể bị lùi lại.</p>
+  <ul>
+    <li><b>Wall clock</b> (giờ trên tường, <code>Date.now()</code>): so sánh với thế giới bên ngoài, nhưng có thể nhảy và lệch giữa các máy.</li>
+    <li><b>Monotonic clock</b>: chỉ tăng, dùng để đo khoảng thời gian trên một máy (timeout, độ trễ). Giá trị của nó không có nghĩa khi so sánh giữa hai máy.</li>
+  </ul>
+  <p>Hệ quả: không sắp xếp sự kiện giữa các máy bằng timestamp. Nếu máy A lệch nhanh 200 ms so với máy B, một ghi xảy ra sau ở B có thể mang timestamp nhỏ hơn và bị "last write wins" loại bỏ nhầm. Một số hệ thống tránh được vấn đề này bằng phần cứng đặc biệt: Spanner của Google dùng TrueTime, trả về một khoảng [sớm nhất, muộn nhất] cho độ bất định của thời gian và chờ hết khoảng đó trước khi commit. Với phần lớn chúng ta, hãy dùng cách khác.</p>
+
+  <h4>Thứ tự không cần đồng hồ</h4>
+  <p><b>Lamport clock</b> là bộ đếm logic: mỗi node giữ một số; mỗi sự kiện cục bộ tăng 1; khi gửi message thì đính kèm số hiện tại; khi nhận thì đặt số của mình bằng max(số của mình, số nhận được) + 1. Tính chất: nếu sự kiện a xảy ra trước b (có quan hệ nhân quả) thì L(a) &lt; L(b). Nhưng chiều ngược lại không đúng: L(a) &lt; L(b) không chứng tỏ a xảy ra trước b, nên Lamport clock không phát hiện được hai sự kiện đồng thời.</p>
+  <p><b>Vector clock</b> giữ một mảng bộ đếm, mỗi node một ô. Hai vector so sánh được: a trước b nếu mọi ô của a nhỏ hơn hoặc bằng ô tương ứng của b và có ít nhất một ô nhỏ hơn. Nếu không bên nào trước bên nào thì hai sự kiện đồng thời (concurrent), tức một xung đột cần xử lý. Cái giá: kích thước vector tăng theo số node. Nhiều hệ thống kiểu Dynamo dùng ý tưởng này để phát hiện ghi xung đột (xem <a href="#t-1-6">1.6 Replication</a> về xung đột ghi).</p>
+
+  <h4>Các mức đảm bảo giao message</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Mức</th><th>Cách làm</th><th>Hệ quả</th><th>Dùng khi</th></tr></thead>
+    <tbody>
+      <tr><td>At-most-once (nhiều nhất một lần)</td><td>Gửi, không thử lại</td><td>Có thể mất message, không bao giờ trùng</td><td>Số liệu mất một ít cũng được: metrics, log không quan trọng</td></tr>
+      <tr><td>At-least-once (ít nhất một lần)</td><td>Gửi và thử lại tới khi nhận được ack</td><td>Không mất, nhưng có thể trùng</td><td>Mặc định của hầu hết hệ thống queue và webhook</td></tr>
+      <tr><td>Exactly-once (đúng một lần)</td><td>At-least-once cộng xử lý idempotent (loại trùng)</td><td>Tác dụng cuối cùng chỉ xảy ra một lần</td><td>Thanh toán, số dư, đơn hàng</td></tr>
+    </tbody>
+  </table></div>
+  <p>Qua mạng không đáng tin, bên gửi không thể phân biệt "message mất" với "message đến nhưng ack mất", nên không thể có giao message đúng một lần theo nghĩa tuyệt đối. "Exactly-once" thực chất là hiệu ứng: giao ít nhất một lần, rồi bên nhận loại bỏ trùng. Một số hệ thống quảng cáo "exactly-once semantics" (ví dụ Kafka với idempotent producer và transaction), nhưng đảm bảo đó chỉ trong phạm vi chính hệ thống đó; tác dụng phụ bên ngoài (gọi API, gửi email, cộng tiền trong DB khác) vẫn cần xử lý idempotent riêng. Xem <a href="#t-3-3">3.3 Message queue và event streaming</a>.</p>
+
+  <h4>Idempotency trong thực tế</h4>
+  <p>Một thao tác idempotent là thao tác chạy một lần hay nhiều lần đều cho cùng kết quả cuối. <code>SET balance = 100</code>, <code>PUT</code>, <code>DELETE</code> thường tự nhiên idempotent. <code>balance = balance + 100</code> và <code>POST /orders</code> thì không. Các công cụ để làm cho thao tác không idempotent trở nên idempotent:</p>
+  <dl class="terms">
+    <dt>Idempotency key</dt><dd>Client sinh một mã duy nhất cho mỗi ý định (một lần bấm "thanh toán"), gửi kèm mọi lần thử lại. Server lưu mã cùng kết quả; gặp lại cùng mã thì trả kết quả đã lưu thay vì làm lại. Nếu cùng mã nhưng nội dung khác thì báo lỗi. Có thời hạn lưu (ví dụ 24 giờ đến vài ngày).</dd>
+    <dt>Dedup table (bảng loại trùng)</dt><dd>Bảng ghi lại ID các message đã xử lý, với ràng buộc unique. Ghi vào bảng này cùng transaction với tác dụng thật, để "đã xử lý" và "đã tác dụng" luôn đi đôi với nhau.</dd>
+    <dt>Idempotent consumer</dt><dd>Consumer xử lý message sao cho nhận trùng không đổi kết quả: loại trùng bằng ID, hoặc dùng thao tác tự nhiên idempotent (upsert, chuyển trạng thái có điều kiện).</dd>
+    <dt>Thứ tự theo key</dt><dd>Hệ thống như Kafka chỉ đảm bảo thứ tự trong một partition. Chọn key (ví dụ account_id) để mọi message của một tài khoản vào cùng partition và được xử lý tuần tự. Không có thứ tự toàn cục giữa các partition. Gắn số phiên bản hoặc số thứ tự vào sự kiện để bỏ qua sự kiện cũ đến muộn.</dd>
+  </dl>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 290" role="img" aria-label="Webhook gửi hai lần cùng event E1: API ghi event_id vào bảng loại trùng cùng transaction với cộng tiền, lần hai bị ràng buộc unique chặn">
+      <rect class="zone" x="470" y="20" width="240" height="235" rx="14"/>
+      <text class="zl" x="486" y="42">PostgreSQL, 1 transaction</text>
+      <g class="n alt" transform="translate(10,114)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-coin" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Cổng thanh toán</text>
+      </g>
+      <g class="n hl" transform="translate(260,114)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Webhook API</text>
+      </g>
+      <g class="n" transform="translate(490,60)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">payment_events</text>
+        <text class="sub" x="44" y="42">UNIQUE(provider, event_id)</text>
+      </g>
+      <g class="n" transform="translate(490,170)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">wallets</text>
+        <text class="sub" x="44" y="42">balance += 100.000</text>
+      </g>
+      <path class="e" d="M190 126 H260" marker-end="url(#ah)"/>
+      <text class="el" x="225" y="118" text-anchor="middle">E1 lần 1</text>
+      <path class="e dash" d="M190 154 H260" marker-end="url(#ah)"/>
+      <text class="el" x="225" y="176" text-anchor="middle">E1 lần 2</text>
+      <path class="e hl" d="M410 126 L490 86" marker-end="url(#ah-hl)"/>
+      <text class="el" x="415" y="98">INSERT</text>
+      <path class="e" d="M410 154 L490 196" marker-end="url(#ah)"/>
+      <text class="el" x="415" y="214">UPDATE</text>
+      <text x="10" y="280">Lần 2: INSERT trùng event_id nên bị bỏ qua, không cộng tiền lần nữa.</text>
+    </svg>
+    </div>
+    <figcaption>Ghi event_id vào bảng có ràng buộc unique cùng transaction với tác dụng thật; message trùng không thể cộng tiền hai lần.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Cổng thanh toán gọi webhook <code>payment.succeeded</code> báo khách đã nạp 100.000 đ vào ví. Vì cổng không nhận được phản hồi 200 trong thời gian ngắn (server của ta chậm), nó gửi lại cùng sự kiện lần hai. Hệ thống hiện cộng tiền hai lần. Hãy thiết kế cách sửa.</p>
+    <ol class="steps">
+      <li><b>Làm rõ yêu cầu:</b> cổng thanh toán đảm bảo at-least-once, nghĩa là trùng là bình thường chứ không phải lỗi. Có hai lần gọi có thể đến đồng thời (race) lẫn lệch nhau vài giây. Cổng gửi kèm <code>event_id</code> ổn định giữa các lần gửi lại.</li>
+      <li><b>Thiết kế:</b> bảng loại trùng với khóa chính, ghi cùng transaction với việc cộng tiền:
+        <pre><code>CREATE TABLE payment_events (
+  provider   text NOT NULL,
+  event_id   text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (provider, event_id)
+);
+
+BEGIN;
+INSERT INTO payment_events(provider, event_id)
+VALUES ('gateway_x', :event_id)
+ON CONFLICT DO NOTHING;
+-- 0 dòng bị ảnh hưởng: đã xử lý, ROLLBACK và trả 200
+UPDATE wallets SET balance = balance + :amount
+WHERE user_id = :uid;
+INSERT INTO wallet_ledger(user_id, amount, ref)
+VALUES (:uid, :amount, :event_id);
+COMMIT;</code></pre></li>
+      <li><b>Hai lần gửi đồng thời:</b> PostgreSQL xử lý chèn trùng khóa chính bằng cách cho lần chèn thứ hai chờ transaction đầu; khi đầu commit thì lần hai gặp xung đột và <code>DO NOTHING</code>. Chỉ một transaction cộng tiền.</li>
+      <li><b>Thêm một lớp ở trạng thái đơn:</b> dùng chuyển trạng thái có điều kiện, <code>UPDATE orders SET status='paid' WHERE id=:oid AND status='pending'</code>, và chỉ cộng tiền khi dòng được cập nhật. Đây là idempotency theo máy trạng thái.</li>
+      <li><b>Thêm kiểm tra:</b> xác thực chữ ký webhook (HMAC), đối chiếu số tiền với đơn, trả 200 nhanh (xử lý nặng đẩy sang queue, xem <a href="#t-3-3">3.3</a>). Dọn bảng <code>payment_events</code> theo tuổi khi cổng chỉ gửi lại trong một khoảng giới hạn (ví dụ giữ 30 ngày).</li>
+      <li><b>Đánh đổi:</b> thêm một lần ghi cho mỗi webhook (rẻ ở quy mô vài trăm sự kiện mỗi giây). Nếu cổng không cung cấp event_id ổn định thì phải tự dựng khóa từ nội dung (mã giao dịch của cổng), kém an toàn hơn.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> coi trùng lặp là chuyện bình thường. Ràng buộc unique trong cùng transaction với tác dụng thật là cách đơn giản và chắc nhất để đạt "exactly-once" ở mức hiệu ứng.</p>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Kiểm tra "đã xử lý chưa" bằng SELECT rồi mới ghi: hai request đồng thời cùng thấy "chưa" rồi cùng xử lý. Phải dựa vào ràng buộc unique, không phải kiểm tra trong code.</li>
+      <li>Ghi bảng loại trùng ở transaction khác với tác dụng thật: crash giữa hai bước làm mất hoặc lặp.</li>
+      <li>Sắp xếp sự kiện hoặc chọn "bản mới nhất" theo timestamp của các máy khác nhau.</li>
+      <li>Dùng thời gian hiện tại của server làm idempotency key, vì mỗi lần thử lại sinh khóa khác.</li>
+      <li>Tin rằng queue "exactly-once" nên không cần idempotent ở consumer.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG cần đầu tư</p>
+    <ul>
+      <li>Với thao tác tự nhiên idempotent (đặt trạng thái, ghi đè theo khóa) không cần bảng loại trùng.</li>
+      <li>Với số liệu xấp xỉ (lượt xem, log) at-most-once hoặc at-least-once không loại trùng thường đủ.</li>
+      <li>Không cần vector clock nếu có thể tránh xung đột bằng cách để một leader quyết định thứ tự.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Đồng hồ giữa các máy lệch và có thể nhảy; không sắp xếp sự kiện giữa các máy bằng wall clock.</li>
+      <li>Lamport clock cho thứ tự nhân quả; vector clock thêm khả năng phát hiện sự kiện đồng thời.</li>
+      <li>Exactly-once thực tế là at-least-once cộng xử lý idempotent.</li>
+      <li>Loại trùng bằng ràng buộc unique, ghi cùng transaction với tác dụng.</li>
+      <li>Thứ tự chỉ đảm bảo theo key (partition); thiết kế quanh điều đó.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Máy A lệch nhanh 300 ms so với máy B. Vì sao "ghi sau thắng" dựa trên timestamp có thể sai?</p><details class="ans"><summary>Xem đáp án</summary><p>Một ghi xảy ra sau ở B có thể mang timestamp nhỏ hơn ghi cũ ở A (vì A chạy nhanh 300 ms), nên bị xem là cũ và bị loại, mất dữ liệu mới.</p></details></li>
+      <li><p>Hai vector clock [3, 1] và [2, 2]. Quan hệ giữa chúng?</p><details class="ans"><summary>Xem đáp án</summary><p>Đồng thời (concurrent): ô đầu 3 lớn hơn 2 nhưng ô hai 1 nhỏ hơn 2, nên không bên nào trước bên nào.</p></details></li>
+      <li><p>Vì sao "kiểm tra SELECT rồi INSERT" không đủ để loại trùng webhook?</p><details class="ans"><summary>Xem đáp án</summary><p>Hai request đồng thời có thể cùng SELECT ra "chưa có" rồi cùng xử lý. Ràng buộc unique làm database chọn đúng một bên thắng một cách nguyên tử.</p></details></li>
+      <li><p>Phỏng vấn: "Làm sao đảm bảo đơn hàng không bị tạo hai lần khi người dùng bấm đúp hoặc mạng chập chờn phải thử lại?"</p><details class="ans"><summary>Xem đáp án</summary><p>Client sinh idempotency key cho mỗi lần đặt hàng và gửi trong header, kể cả khi thử lại. Server có bảng lưu key (unique) cùng kết quả; gặp key đã có thì trả kết quả cũ. Ghi key trong cùng transaction với việc tạo đơn. Vô hiệu hóa nút sau khi bấm là hỗ trợ giao diện, không thay thế được kiểm soát ở server.</p></details></li>
+    </ol>
+  </details>
+</section>
