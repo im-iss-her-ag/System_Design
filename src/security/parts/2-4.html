@@ -1,0 +1,244 @@
+<section class="topic" id="t-2-4">
+  <header class="t-head">
+    <p class="t-num">2.4</p>
+    <h3>Lỗi kiểm soát truy cập và logic nghiệp vụ</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: nhận ra IDOR và leo thang quyền, kiểm thử chúng bằng hai tài khoản, phân tích race condition trong logic nghiệp vụ và sửa bằng câu UPDATE nguyên tử có điều kiện.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Broken Access Control đứng đầu OWASP Top 10 bản 2021 (hãy đối chiếu owasp.org cho bản 2025). Không có công cụ nào tự biết "ai được xem đơn hàng nào": đây là lỗi của logic và phải được thiết kế, viết, và kiểm thử có chủ ý. Lỗi logic nghiệp vụ cũng cùng nhóm, vì scanner không hiểu quy tắc kinh doanh của bạn.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <dl class="terms">
+    <dt>Xác thực và phân quyền</dt><dd>Xác thực (authentication) trả lời "bạn là ai". Phân quyền (authorization) trả lời "bạn được làm gì, với đối tượng nào". Có đăng nhập chưa có nghĩa là được xem mọi thứ. Mô hình RBAC và ABAC xem <a href="../backend/index.html#t-4-3">Backend 4.3 Phân quyền: RBAC, ABAC và lỗi IDOR</a>.</dd>
+    <dt>IDOR (insecure direct object reference)</dt><dd>API nhận mã đối tượng từ client (<code>/orders/1002</code>) và trả về mà không kiểm tra đối tượng đó có thuộc người đang gọi không. Cùng loại với BOLA (broken object level authorization) trong OWASP API Security Top 10.</dd>
+    <dt>Leo thang quyền theo chiều ngang</dt><dd>Người dùng thường truy cập dữ liệu của người dùng thường khác (đơn hàng của người khác).</dd>
+    <dt>Leo thang quyền theo chiều dọc</dt><dd>Người dùng thường làm được việc của vai trò cao hơn (gọi API quản trị, tự đổi <code>role</code> của mình).</dd>
+    <dt>Lỗi logic nghiệp vụ</dt><dd>Mọi kiểm tra kỹ thuật đều đúng nhưng quy tắc kinh doanh có kẽ hở: mã giảm giá dùng nhiều lần, số lượng âm làm tổng tiền giảm, bỏ qua một bước trong quy trình, và race condition.</dd>
+  </dl>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="So sánh API chỉ kiểm tra đã đăng nhập nên trả đơn của người khác, với API kiểm tra chủ sở hữu nên từ chối">
+      <rect class="zone" x="10" y="10" width="700" height="120" rx="14"/>
+      <text class="zl" x="26" y="32">Lỗi: chỉ kiểm tra đã đăng nhập</text>
+      <g class="n" transform="translate(20,56)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-user" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Người dùng A</text>
+      </g>
+      <g class="n" transform="translate(250,56)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">API đơn hàng</text>
+        <text class="sub" x="44" y="42">không kiểm tra chủ</text>
+      </g>
+      <g class="n bad" transform="translate(510,56)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Đơn #1002 của B</text>
+      </g>
+      <path class="e" d="M180 82 H250" marker-end="url(#ah)"/>
+      <text class="el" x="215" y="74" text-anchor="middle">#1002</text>
+      <path class="e bad" d="M440 82 H510" marker-end="url(#ah-bad)"/>
+      <text class="el" x="475" y="74" text-anchor="middle">đọc</text>
+
+      <rect class="zone" x="10" y="140" width="700" height="120" rx="14"/>
+      <text class="zl" x="26" y="162">Đúng: kiểm tra đối tượng thuộc người gọi</text>
+      <g class="n" transform="translate(20,186)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-user" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Người dùng A</text>
+      </g>
+      <g class="n hl" transform="translate(250,186)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">API đơn hàng</text>
+        <text class="sub" x="44" y="42">kiểm tra chủ đơn</text>
+      </g>
+      <g class="n" transform="translate(510,186)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Bảng orders</text>
+      </g>
+      <path class="e" d="M180 200 H250" marker-end="url(#ah)"/>
+      <text class="el" x="215" y="194" text-anchor="middle">#1002</text>
+      <path class="e hl" d="M440 200 H510" marker-end="url(#ah-hl)"/>
+      <text class="el" x="475" y="194" text-anchor="middle">lọc chủ</text>
+      <path class="e dash" d="M250 224 H180" marker-end="url(#ah)"/>
+      <text class="el" x="215" y="244" text-anchor="middle">404</text>
+    </svg>
+    </div>
+    <figcaption>IDOR: chỉ khác nhau ở một điều kiện trong truy vấn; thiếu điều kiện chủ sở hữu là kẻ khác đọc được dữ liệu bằng cách đổi con số trong URL.</figcaption>
+  </figure>
+
+  <h4>Cách sửa trong code: kiểm tra quyền trên từng đối tượng</h4>
+  <p>Nguyên tắc: <b>kiểm tra ở server, trên từng request, cho từng đối tượng</b>; <b>mặc định từ chối</b> và chỉ mở cho vai trò được liệt kê. Không dựa vào việc ẩn nút hay giấu URL ở giao diện. Cách gọn nhất là đưa điều kiện chủ sở hữu vào chính truy vấn, vừa đúng vừa không lộ việc đơn có tồn tại hay không:</p>
+<pre><code>app.get("/orders/:id", requireAuth, async (req, res) =&gt; {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id)) return res.status(400).json({ error: "invalid_id" });
+
+  const { rows } = await db.query(
+    "SELECT id, status, total_vnd FROM orders WHERE id = $1 AND user_id = $2",
+    [id, req.user.id],                      // req.user lấy từ phiên, không từ client
+  );
+  if (rows.length === 0) return res.status(404).json({ error: "not_found" });   // 404 cho cả "không có" và "không phải của bạn"
+  res.json(rows[0]);
+});
+
+// API quản trị: mặc định từ chối, chỉ vai trò được liệt kê mới qua
+// giả định req.user đã được khai báo kiểu (augment Express.Request) và gán bởi requireAuth
+const requireRole = (...roles: string[]) =&gt; (req: Request, res: Response, next: NextFunction) =&gt;
+  roles.includes(req.user?.role ?? "") ? next() : res.status(403).json({ error: "forbidden" });
+
+app.delete("/admin/users/:id", requireAuth, requireRole("admin"), deleteUserHandler);</code></pre>
+  <p>Dùng ID không đoán được (UUID) làm lớp bổ sung để khó dò, nhưng không thay cho kiểm tra quyền: ID lộ ra trong log, email, chia sẻ liên kết. Tương tự, đừng cho client tự gửi các trường như <code>role</code> hay <code>isAdmin</code> rồi ghi vào database (mass assignment): chỉ ghi các trường nằm trong danh sách cho phép. Ôn thêm ở <a href="#t-2-1">2.1 Web bị tấn công thế nào</a>.</p>
+
+  <h4>Race condition trong logic nghiệp vụ</h4>
+  <p>Mẫu lỗi: <b>kiểm tra rồi mới hành động</b> (check-then-act) không nguyên tử. Hai request chạy gần đồng thời cùng đọc số dư 100, cùng thấy "đủ điểm", cùng cấp quà, rồi cùng ghi. Quy tắc "mỗi điểm chỉ dùng một lần" bị phá vì giữa lúc đọc và lúc ghi, dữ liệu đã đổi. Cùng cơ chế áp dụng cho rút tiền, mã giảm giá dùng một lần, tồn kho, đổi điểm.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 248" role="img" aria-label="Timeline race condition: hai request cùng đọc số dư 100, cùng thấy đủ điểm, và cùng cấp voucher">
+      <rect class="zone" x="90" y="14" width="430" height="190" rx="14"/>
+      <text class="zl" x="106" y="36">Cùng thấy số dư 100</text>
+      <text x="20" y="90">Request A</text>
+      <text x="20" y="160">Request B</text>
+      <g class="n" transform="translate(100,60)">
+        <rect width="110" height="52" rx="10"/>
+        <text x="55" y="31" text-anchor="middle">1. đọc 100</text>
+      </g>
+      <g class="n" transform="translate(230,60)">
+        <rect width="110" height="52" rx="10"/>
+        <text x="55" y="31" text-anchor="middle">2. đủ điểm</text>
+      </g>
+      <g class="n" transform="translate(360,60)">
+        <rect width="110" height="52" rx="10"/>
+        <text x="55" y="31" text-anchor="middle">3. cấp, ghi 0</text>
+      </g>
+      <g class="n" transform="translate(140,130)">
+        <rect width="110" height="52" rx="10"/>
+        <text x="55" y="31" text-anchor="middle">1. đọc 100</text>
+      </g>
+      <g class="n" transform="translate(270,130)">
+        <rect width="110" height="52" rx="10"/>
+        <text x="55" y="31" text-anchor="middle">2. đủ điểm</text>
+      </g>
+      <g class="n" transform="translate(400,130)">
+        <rect width="110" height="52" rx="10"/>
+        <text x="55" y="31" text-anchor="middle">3. cấp, ghi 0</text>
+      </g>
+      <g class="n bad" transform="translate(565,95)">
+        <rect width="145" height="52" rx="10"/>
+        <text x="72" y="31" text-anchor="middle">Cấp 2 voucher</text>
+      </g>
+      <path class="e bad" d="M470 86 L565 108" marker-end="url(#ah-bad)"/>
+      <path class="e bad" d="M510 156 L565 134" marker-end="url(#ah-bad)"/>
+      <line class="axis" x1="100" y1="222" x2="520" y2="222"/>
+      <text class="tick" x="100" y="238">thời gian</text>
+    </svg>
+    </div>
+    <figcaption>Race condition: bước đọc và bước ghi tách rời nên hai request cùng đi qua bước kiểm tra trước khi một trong hai kịp trừ điểm.</figcaption>
+  </figure>
+
+  <p><b>Cách sửa:</b> gộp kiểm tra và trừ thành một câu lệnh nguyên tử có điều kiện. Database xử lý hai câu <code>UPDATE</code> cùng một dòng tuần tự: câu thứ hai đợi câu đầu commit rồi đánh giá lại điều kiện trên giá trị mới.</p>
+<pre><code>// cost lấy từ bảng rewards ở server, không nhận từ client
+export async function redeem(userId: number, rewardId: number, cost: number) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const upd = await client.query(
+      "UPDATE wallets SET points = points - $2 WHERE user_id = $1 AND points &gt;= $2 RETURNING points",
+      [userId, cost],
+    );
+    if (upd.rowCount === 0) {                   // không đủ điểm, hoặc request khác đã trừ trước
+      await client.query("ROLLBACK");
+      return { ok: false as const, reason: "insufficient_points" };
+    }
+    await client.query(
+      "INSERT INTO redemptions (user_id, reward_id, cost) VALUES ($1, $2, $3)",
+      [userId, rewardId, cost],
+    );
+    await client.query("COMMIT");
+    return { ok: true as const, balance: upd.rows[0].points as number };
+  } catch (e) {
+    await client.query("ROLLBACK");
+    throw e;
+  } finally {
+    client.release();
+  }
+}</code></pre>
+  <p>Thêm lớp bảo vệ cuối ở database: <code>CHECK (points &gt;= 0)</code>. Các mẫu tương tự: mã giảm giá <code>UPDATE coupons SET used = used + 1 WHERE code = $1 AND used &lt; max_uses</code> kèm ràng buộc <code>UNIQUE (coupon_id, user_id)</code>; khóa dòng bằng <code>SELECT ... FOR UPDATE</code> khi logic phức tạp hơn một câu lệnh; khóa idempotency cho thao tác trả tiền. Chi tiết transaction ở <a href="../backend/index.html#t-2-4">Backend 2.4 Transaction trong code ứng dụng</a>.</p>
+
+  <h4>Cách phát hiện</h4>
+  <ul>
+    <li><b>Kiểm thử bằng hai tài khoản:</b> tạo A và B; dùng phiên của A gọi mọi endpoint có ID với đối tượng của B, và gọi endpoint quản trị bằng tài khoản thường. Kỳ vọng 403 hoặc 404. Biến việc này thành test tự động: <code>expect(res.status).toBe(404)</code> khi A đọc đơn của B.</li>
+    <li><b>Kiểm thử đồng thời:</b> gửi cùng một yêu cầu 20 lần song song trên môi trường test và đối chiếu số dư với số lần thành công.</li>
+    <li><b>Log và giám sát:</b> ghi lại mọi lần bị từ chối quyền; cảnh báo một tài khoản bị từ chối liên tục hoặc đọc dãy ID liên tiếp (dò IDOR); đối soát định kỳ tổng điểm cấp ra so với tổng điểm bị trừ.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Ví điểm thưởng: người dùng có 100 điểm, một voucher giá 100 điểm. Code hiện tại đọc số dư, kiểm tra đủ rồi cấp voucher và ghi <code>points = số_dư - 100</code>. Kẻ gian gửi 20 request song song và nhận nhiều hơn một voucher. Phân tích và sửa.</p>
+    <ol class="steps">
+      <li><b>Phân tích:</b> hai request gần như đồng thời đọc cùng giá trị 100 nên cả hai qua kiểm tra. Mỗi lần ghi <code>points = 0</code> nên số dư không bao giờ âm, che mất dấu vết: chỉ đối soát voucher đã cấp với điểm đã trừ mới thấy. Số voucher thành công phụ thuộc thời điểm; có thể là 2, có thể là nhiều hơn.</li>
+      <li><b>Nguyên nhân gốc:</b> kiểm tra (đọc) và hành động (ghi) là hai bước tách rời, không nguyên tử.</li>
+      <li><b>Sửa:</b> thay bằng <code>UPDATE wallets SET points = points - $2 WHERE user_id = $1 AND points &gt;= $2</code> trong cùng transaction với việc ghi <code>redemptions</code>. Request thứ hai thấy 0 dòng bị ảnh hưởng và từ chối.</li>
+      <li><b>Thêm lớp:</b> <code>CHECK (points &gt;= 0)</code>; giá voucher lấy từ bảng ở server; <code>Idempotency-Key</code> để client retry không trừ hai lần; job đối soát hằng ngày.</li>
+      <li><b>Test:</b> bắn 20 request đồng thời, kỳ vọng đúng 1 thành công và 19 trả lỗi "không đủ điểm".</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> với bất kỳ quy tắc "chỉ một lần" hay "không vượt quá", hãy đẩy điều kiện vào chính câu lệnh ghi hoặc vào ràng buộc database, đừng kiểm tra ở tầng ứng dụng rồi mới ghi.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: tài khoản PortSwigger Web Security Academy, Docker. Khoảng 60 phút. Chỉ thử trên lab hoặc database của bạn.</p>
+    <ol>
+      <li>Trong Web Security Academy, chủ đề Access control: làm các lab "Unprotected admin functionality" và "User ID controlled by request parameter". Với mỗi lab, ghi lại thông tin mà server đã tin từ client.</li>
+      <li>Chạy PostgreSQL thử: <code>docker run --rm --name pgt -e POSTGRES_PASSWORD=pw -d postgres:16</code>, rồi mở hai terminal, mỗi terminal chạy <code>docker exec -it pgt psql -U postgres</code>.</li>
+      <li>Ở terminal 1 tạo bảng: <pre><code>CREATE TABLE wallets(user_id int PRIMARY KEY, points int NOT NULL CHECK (points &gt;= 0));
+INSERT INTO wallets VALUES (1, 100);</code></pre></li>
+      <li>Mẫu lỗi: ở cả hai terminal chạy <code>BEGIN; SELECT points FROM wallets WHERE user_id = 1;</code>. Cả hai thấy 100, tức cả hai "đủ điểm". Chạy <code>ROLLBACK;</code> ở cả hai.</li>
+      <li>Mẫu đúng: terminal 1 chạy <code>BEGIN; UPDATE wallets SET points = points - 100 WHERE user_id = 1 AND points &gt;= 100;</code> (chưa commit). Terminal 2 chạy cùng câu UPDATE: nó treo. Quay lại terminal 1 chạy <code>COMMIT;</code>.</li>
+      <li><b>Kết quả mong đợi:</b> terminal 1 báo <code>UPDATE 1</code>; terminal 2 sau khi terminal 1 commit báo <code>UPDATE 0</code> vì điều kiện <code>points &gt;= 100</code> không còn đúng. Dọn dẹp bằng <code>docker stop pgt</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Chỉ ẩn nút hay menu quản trị ở giao diện, API vẫn mở.</li>
+      <li>Kiểm tra quyền ở danh sách (GET /orders) nhưng quên ở chi tiết, sửa, xóa (GET, PUT, DELETE /orders/:id).</li>
+      <li>Tin ID trong body hoặc header do client gửi thay vì lấy từ phiên.</li>
+      <li>Chống race chỉ bằng "disable nút sau khi bấm" ở giao diện.</li>
+      <li>Khóa ở bộ nhớ của một tiến trình trong khi chạy nhiều instance: khóa phải ở database hoặc kho dùng chung.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>UUID thay cho kiểm tra quyền: nó chỉ khó đoán hơn, không phải kiểm soát truy cập.</li>
+      <li><code>SELECT ... FOR UPDATE</code> khóa dòng cho thao tác phức tạp có thể gây nghẽn và deadlock ở tải cao; với phép trừ đơn giản, một câu UPDATE có điều kiện nhẹ hơn.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Kiểm tra quyền ở server, trên từng đối tượng, mặc định từ chối.</li>
+      <li>IDOR sửa bằng điều kiện chủ sở hữu trong truy vấn; UUID chỉ là lớp bổ sung.</li>
+      <li>Race condition là check-then-act không nguyên tử; sửa bằng UPDATE có điều kiện, ràng buộc database, khóa dòng.</li>
+      <li>Kiểm thử bằng hai tài khoản và bằng request song song.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao trả 404 thay vì 403 khi người dùng xin đơn không phải của mình?</p><details class="ans"><summary>Xem đáp án</summary><p>403 xác nhận đơn đó tồn tại, giúp kẻ tấn công dò ID. 404 cho cả hai trường hợp không để lộ thông tin.</p></details></li>
+      <li><p>Sự khác nhau giữa leo thang quyền ngang và dọc?</p><details class="ans"><summary>Xem đáp án</summary><p>Ngang: truy cập dữ liệu của người dùng cùng cấp (đơn của người khác). Dọc: làm được việc của vai trò cao hơn (gọi API quản trị).</p></details></li>
+      <li><p>Vì sao <code>UPDATE ... WHERE points &gt;= $2</code> chặn được race mà <code>SELECT</code> rồi <code>UPDATE</code> thì không?</p><details class="ans"><summary>Xem đáp án</summary><p>Câu UPDATE có điều kiện kiểm tra và trừ trong một thao tác nguyên tử trên dòng; request đến sau đợi, rồi đánh giá lại điều kiện trên giá trị mới. Còn SELECT và UPDATE tách rời cho phép hai request cùng thấy giá trị cũ.</p></details></li>
+      <li><p>Phỏng vấn: bạn kiểm thử IDOR trong một API mới thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Tạo hai tài khoản cùng vai trò; dùng phiên của A gọi mọi endpoint nhận ID với đối tượng của B (đọc, sửa, xóa) và kỳ vọng 403 hoặc 404; thử gọi endpoint quản trị bằng tài khoản thường; thêm vào bộ test tự động.</p></details></li>
+    </ol>
+  </details>
+</section>

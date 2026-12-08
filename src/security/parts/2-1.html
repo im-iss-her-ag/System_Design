@@ -1,0 +1,164 @@
+<section class="topic" id="t-2-1">
+  <header class="t-head">
+    <p class="t-num">2.1</p>
+    <h3>Web bị tấn công thế nào: OWASP Top 10 và proxy chặn bắt</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: đọc được OWASP Top 10, dùng proxy chặn bắt để xem và sửa request trên lab, và áp nguyên tắc "không tin client" khi viết code server.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Mọi thứ trình duyệt gửi lên đều do người dùng kiểm soát được: form, header, cookie, kể cả các trường ẩn và các giới hạn kiểm tra bằng JavaScript. Kẻ tấn công không dùng trình duyệt như người dùng bình thường; họ đứng giữa. Bạn cần nhìn ứng dụng của mình đúng từ góc đó.</p>
+
+  <h4>OWASP Top 10</h4>
+  <p>OWASP là tổ chức phi lợi nhuận về bảo mật ứng dụng. <b>OWASP Top 10</b> là danh sách 10 nhóm rủi ro web phổ biến nhất, xếp theo dữ liệu thực tế và đóng góp của cộng đồng. Roadmap này dùng bản <b>2021</b> làm nền. OWASP đã công bố bản cập nhật 2025; hãy đối chiếu owasp.org để xem thứ tự và tên mới. Các nhóm quen thuộc vẫn là xương sống của lỗi web nên nền tảng học ở đây không bị lỗi thời.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Mã (2021)</th><th>Nhóm rủi ro</th><th>Ý chính</th><th>Học ở</th></tr></thead>
+    <tbody>
+      <tr><td>A01</td><td>Broken Access Control</td><td>Làm được việc ngoài quyền của mình</td><td><a href="#t-2-4">2.4</a></td></tr>
+      <tr><td>A02</td><td>Cryptographic Failures</td><td>Không mã hóa hoặc mã hóa sai dữ liệu nhạy cảm</td><td><a href="#t-1-4">1.4</a></td></tr>
+      <tr><td>A03</td><td>Injection</td><td>Dữ liệu người dùng bị hiểu như lệnh</td><td><a href="#t-2-2">2.2</a>, <a href="#t-2-3">2.3</a></td></tr>
+      <tr><td>A04</td><td>Insecure Design</td><td>Thiết kế thiếu kiểm soát ngay từ đầu</td><td><a href="#t-3-1">3.1</a></td></tr>
+      <tr><td>A05</td><td>Security Misconfiguration</td><td>Cấu hình mặc định, dịch vụ thừa</td><td><a href="#t-4-1">4.1</a></td></tr>
+      <tr><td>A06</td><td>Vulnerable and Outdated Components</td><td>Thư viện có lỗ hổng đã biết</td><td><a href="#t-3-3">3.3</a></td></tr>
+      <tr><td>A07</td><td>Identification and Authentication Failures</td><td>Xác thực và quản lý phiên yếu</td><td><a href="#t-1-5">1.5</a>, <a href="#t-2-6">2.6</a></td></tr>
+      <tr><td>A08</td><td>Software and Data Integrity Failures</td><td>Tin cập nhật, pipeline, dữ liệu không kiểm chứng</td><td><a href="#t-3-3">3.3</a></td></tr>
+      <tr><td>A09</td><td>Security Logging and Monitoring Failures</td><td>Không phát hiện được tấn công</td><td><a href="#t-5-1">5.1</a></td></tr>
+      <tr><td>A10</td><td>Server-Side Request Forgery</td><td>Server bị lừa gọi tới nơi kẻ tấn công chọn</td><td><a href="#t-2-5">2.5</a></td></tr>
+    </tbody>
+  </table></div>
+  <p>Top 10 là bản đồ nhận thức, không phải checklist đầy đủ. Danh sách kiểm tra chi tiết hơn là OWASP ASVS (xem <a href="#t-3-1">3.1 Secure SDLC và threat modeling</a>).</p>
+
+  <h4>Proxy chặn bắt</h4>
+  <p>Proxy chặn bắt (intercepting proxy) là một chương trình đứng giữa trình duyệt và server, cho phép bạn dừng từng request, xem, sửa rồi mới gửi đi; ngược lại với response. Hai công cụ phổ biến: <b>Burp Suite Community</b> và <b>ZAP</b> (miễn phí, mã nguồn mở). Chúng không "bẻ khóa" gì cả: chúng chỉ cho bạn thấy và chỉnh dữ liệu mà trình duyệt của chính bạn vốn đã gửi. Đó là lý do chúng giúp cả người tấn công lẫn người phòng thủ hiểu một ứng dụng.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 240" role="img" aria-label="Trình duyệt gửi request qua proxy chặn bắt, người kiểm thử sửa request rồi proxy chuyển tới server và trả response ngược lại">
+      <g class="n" transform="translate(20,40)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-client" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Trình duyệt</text>
+      </g>
+      <g class="n hl" transform="translate(270,40)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-eye" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Burp hoặc ZAP</text>
+      </g>
+      <g class="n" transform="translate(520,40)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Server</text>
+      </g>
+      <path class="e" d="M200 66 H270" marker-end="url(#ah)"/>
+      <path class="e hl" d="M450 66 H520" marker-end="url(#ah-hl)"/>
+      <path class="e dash" d="M520 82 H450" marker-end="url(#ah)"/>
+      <g class="badge" transform="translate(235,40)"><circle r="11"/><text y="4">1</text></g>
+      <g class="badge" transform="translate(485,40)"><circle r="11"/><text y="4">3</text></g>
+      <g class="badge" transform="translate(485,104)"><circle r="11"/><text y="4">4</text></g>
+      <text x="20" y="150">1. Trình duyệt gửi request tới cổng của proxy (ví dụ 127.0.0.1:8080).</text>
+      <text x="20" y="172">2. Proxy giữ request lại: bạn xem và sửa header, tham số, body.</text>
+      <text x="20" y="194">3. Chỉ request đã sửa mới tới server; server không biết nó bị sửa.</text>
+      <text x="20" y="216">4. Server trả response, proxy cho xem rồi chuyển lại trình duyệt.</text>
+    </svg>
+    </div>
+    <figcaption>Proxy đứng giữa trình duyệt và server: mọi giới hạn chỉ nằm ở phía trình duyệt đều có thể bị bỏ qua.</figcaption>
+  </figure>
+
+  <h4>Không tin client</h4>
+  <p>Hệ quả trực tiếp: kiểm tra bằng JavaScript (ô <code>maxlength</code>, nút bị làm xám, trường ẩn <code>price</code>, giá trị trong cookie hay token không ký) chỉ để trải nghiệm tốt hơn, không phải kiểm soát bảo mật. <b>Mọi kiểm tra bảo mật phải lặp lại ở server</b>: xác thực, phân quyền, validate kiểu và phạm vi, và tính các giá trị nhạy cảm (giá, tổng tiền, quyền) từ dữ liệu của server chứ không nhận từ client. Quy tắc phân loại: nếu server cần tin vào một giá trị do client gửi để đưa ra quyết định có ảnh hưởng tới tiền, quyền hoặc dữ liệu của người khác, đó là lỗi thiết kế. Danh sách kiểm tra phía backend xem <a href="../backend/index.html#t-4-4">Backend 4.4 Checklist bảo mật cho backend developer</a>.</p>
+
+  <h4>Cách sửa trong code</h4>
+  <p>Ví dụ lỗi kinh điển: API nhận cả đơn giá từ client. Phiên bản an toàn chỉ nhận mã sản phẩm và số lượng, lấy giá từ database, validate số lượng, lấy người dùng từ phiên đăng nhập và tính tổng bằng số nguyên (đồng):</p>
+<pre><code>import { z } from "zod";
+
+const Body = z.object({
+  items: z.array(z.object({
+    productId: z.number().int().positive(),
+    quantity: z.number().int().min(1).max(20),
+  })).min(1).max(50),
+});
+
+app.post("/orders", requireAuth, async (req, res) =&gt; {
+  const parsed = Body.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "invalid_request" });
+  const ids = [...new Set(parsed.data.items.map((i) =&gt; i.productId))];
+  const { rows } = await db.query(
+    "SELECT id, price_vnd FROM products WHERE id = ANY($1::bigint[]) AND active",
+    [ids],
+  );
+  const price = new Map(rows.map((r) =&gt; [Number(r.id), Number(r.price_vnd)]));
+  if (price.size !== ids.length) return res.status(400).json({ error: "unknown_product" });
+  const total = parsed.data.items.reduce((s, i) =&gt; s + price.get(i.productId)! * i.quantity, 0);
+  const order = await createOrder(req.user.id, parsed.data.items, total);   // userId lấy từ phiên, không từ body
+  res.status(201).json(order);
+});</code></pre>
+  <p>Chú ý ba điểm: không có trường giá hay <code>userId</code> trong body; số lượng bị chặn ở 1 đến 20 (âm hoặc quá lớn bị từ chối); giá lấy từ database. Chi tiết validate xem <a href="../backend/index.html#t-3-2">Backend 3.2 Validation, serialization và hợp đồng API</a> nếu bạn cần ôn lại.</p>
+
+  <h4>Cách phát hiện</h4>
+  <ul>
+    <li>Khi review code: tìm mọi chỗ server dùng một giá trị lấy từ body, header, cookie để quyết định giá, quyền hoặc định danh.</li>
+    <li>Khi kiểm thử: dùng proxy sửa từng tham số (giá, số lượng, id, vai trò) và xem server có từ chối không.</li>
+    <li>Trong log: số lượng bất thường (âm, rất lớn), đơn có tổng bằng 0 hoặc âm, lỗi validate dồn dập từ một tài khoản.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Trên lab, bạn dùng proxy chặn request thêm hàng vào giỏ và đổi <code>quantity</code> từ 1 thành -5, hoặc đổi giá nếu request có trường giá. Vì sao kiểm tra ở FE không ngăn được, và phải sửa thế nào ở server?</p>
+    <ol class="steps">
+      <li><b>Vì sao FE không đủ:</b> nút "-" có thể bị chặn ở 1 trong giao diện, nhưng request tới server không đi qua giao diện. Proxy (hoặc <code>curl</code>) gửi trực tiếp giá trị bất kỳ.</li>
+      <li><b>Điều server không được làm:</b> nhận <code>price</code> hoặc <code>total</code> từ client; tin <code>quantity</code> mà không kiểm tra miền giá trị.</li>
+      <li><b>Sửa:</b> schema validate (số nguyên từ 1 đến 20), giá từ bảng <code>products</code>, tổng tính ở server, người dùng lấy từ phiên; thêm test: gửi số lượng 0, -5, 21, chuỗi, thiếu trường, sản phẩm không tồn tại phải nhận 400.</li>
+      <li><b>Lớp bổ sung:</b> ràng buộc <code>CHECK (quantity &gt; 0)</code> ở database để lỗi logic ở tầng trên không ghi được dữ liệu sai.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> FE chỉ để dễ dùng; ranh giới tin cậy nằm ở server. Dữ liệu từ client chỉ là yêu cầu, không phải sự thật.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker, Burp Suite Community (hoặc ZAP), khoảng 50 phút. Chỉ làm trên OWASP Juice Shop chạy trên máy bạn; không dùng proxy để thử trên website khác.</p>
+    <ol>
+      <li>Chạy Juice Shop chỉ trên localhost: <pre><code>docker run --rm -p 127.0.0.1:3000:3000 bkimminich/juice-shop</code></pre></li>
+      <li>Mở Burp, vào tab Proxy và bấm mở trình duyệt tích hợp (Open browser). Trình duyệt này đã cấu hình sẵn proxy, nên không cần chỉnh cấu hình hay cài chứng chỉ cho lab HTTP. Nếu dùng trình duyệt riêng, đặt proxy là <code>127.0.0.1:8080</code> và lưu ý nhiều trình duyệt mặc định không đi qua proxy với <code>localhost</code>.</li>
+      <li>Trong trình duyệt đó vào <code>http://localhost:3000</code>, đăng ký tài khoản thử, đăng nhập, thêm một sản phẩm vào giỏ.</li>
+      <li>Bật Intercept, thêm một sản phẩm nữa. Khi request bị giữ lại, đọc phần body JSON (thường có <code>ProductId</code>, <code>BasketId</code>, <code>quantity</code>), đổi một giá trị, bấm Forward. Quan sát giỏ hàng và response.</li>
+      <li>Thử có chủ ý trên lab: đổi <code>quantity</code> sang giá trị ngoài miền hợp lý (âm hoặc rất lớn) và ghi lại cách server phản ứng. Xem Score Board của Juice Shop để biết thử thách nào liên quan.</li>
+      <li><b>Kết quả mong đợi:</b> bạn thấy request đi qua proxy, sửa được giá trị trước khi tới server, và hiểu vì sao server (không phải giao diện) phải là nơi từ chối giá trị sai. Tắt Intercept và đóng container khi xong.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Validate kỹ ở FE rồi "tin" server không cần validate lại.</li>
+      <li>Nhận <code>userId</code>, <code>role</code>, <code>isAdmin</code>, <code>price</code> từ body.</li>
+      <li>Cho rằng ứng dụng mobile hay SPA "người dùng không đụng vào request": proxy hoạt động với cả hai.</li>
+      <li>Dùng proxy với dữ liệu thật của người khác hoặc trên website không phải của mình.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không dùng Top 10 như danh sách kiểm tra duy nhất: nó là bản đồ nhận thức, không đủ chi tiết cho kiểm thử hay yêu cầu.</li>
+      <li>Không bật scanner tự động của proxy lên hệ thống không có phép; ngay cả khi có phép, hãy xin quy tắc về tốc độ và thời gian.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>OWASP Top 10 (bản 2021 làm nền, có bản 2025 để đối chiếu) là bản đồ nhóm rủi ro web.</li>
+      <li>Proxy chặn bắt cho bạn thấy và sửa mọi thứ trình duyệt gửi đi.</li>
+      <li>Kiểm tra ở FE chỉ để tiện dùng; mọi kiểm soát bảo mật phải ở server.</li>
+      <li>Giá, quyền, định danh lấy từ dữ liệu của server hoặc phiên, không lấy từ body.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Một form dùng <code>maxlength="10"</code>. Vì sao server vẫn phải kiểm tra độ dài?</p><details class="ans"><summary>Xem đáp án</summary><p>Thuộc tính này chỉ có ở trình duyệt. Request gửi qua proxy hoặc <code>curl</code> bỏ qua nó hoàn toàn, nên server phải tự kiểm tra.</p></details></li>
+      <li><p>API tạo đơn nhận <code>{"items":[...], "userId": 7}</code>. Vấn đề là gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Client chọn được <code>userId</code> nên có thể tạo đơn thay người khác. Định danh phải lấy từ phiên đăng nhập ở server.</p></details></li>
+      <li><p>Nhóm nào của OWASP Top 10 2021 đứng đầu và ý nghĩa của nó?</p><details class="ans"><summary>Xem đáp án</summary><p>A01 Broken Access Control: người dùng làm được việc ngoài quyền của họ, ví dụ xem hoặc sửa dữ liệu của người khác. Xem mục 2.4. Hãy kiểm tra owasp.org để biết thứ hạng trong bản 2025.</p></details></li>
+      <li><p>Phỏng vấn: bạn kiểm thử một chức năng thanh toán mới thế nào bằng proxy?</p><details class="ans"><summary>Xem đáp án</summary><p>Trên môi trường test của mình: chặn request, thử từng tham số (số lượng âm hoặc rất lớn, giá, id đơn hàng người khác, thiếu trường, sai kiểu), kiểm tra server từ chối ở đúng chỗ và không để lộ thông tin trong thông báo lỗi; ghi các trường hợp thành test tự động.</p></details></li>
+    </ol>
+  </details>
+</section>

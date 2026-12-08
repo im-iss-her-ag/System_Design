@@ -1,0 +1,177 @@
+<section class="topic" id="t-1-2">
+  <header class="t-head">
+    <p class="t-num">1.2</p>
+    <h3>Mạng dưới góc nhìn bảo mật</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: gắn các kiểu tấn công mạng vào đúng tầng, hiểu quét cổng và ARP, DNS bị giả mạo ở mức khái niệm, biết TLS bảo vệ gì và không bảo vệ gì, và đọc được gói tin bằng Wireshark.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Mọi tấn công vào ứng dụng web đều đi qua mạng. Biết ai nhìn thấy gì trên đường đi giúp bạn trả lời đúng câu hỏi "có cần mã hóa không, và mã hóa cái gì".</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <p>Kiến thức nền về TCP/IP, DNS, HTTP đã có ở <a href="../system-design/index.html#t-1-2">System Design 1.2 Mạng máy tính cho người làm kiến trúc</a>. Mục này chỉ nhìn lại dưới góc phòng thủ. Mô hình TCP/IP có bốn tầng; mỗi tầng có kiểu tấn công đặc trưng và biện pháp tương ứng.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 320" role="img" aria-label="Bốn tầng mạng từ liên kết đến ứng dụng, mỗi tầng có kiểu tấn công đặc trưng và biện pháp phòng thủ">
+      <text class="zl" x="240" y="30">Tấn công thường gặp</text>
+      <text class="zl" x="480" y="30">Phòng thủ</text>
+
+      <g class="n" transform="translate(20,44)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-code" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Ứng dụng</text>
+        <text class="sub" x="44" y="42">HTTP, DNS, TLS</text>
+      </g>
+      <g class="n" transform="translate(20,116)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-layers" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Giao vận</text>
+        <text class="sub" x="44" y="42">TCP, UDP, cổng</text>
+      </g>
+      <g class="n" transform="translate(20,188)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-network" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Mạng</text>
+        <text class="sub" x="44" y="42">địa chỉ IP, định tuyến</text>
+      </g>
+      <g class="n" transform="translate(20,260)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-antenna" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Liên kết</text>
+        <text class="sub" x="44" y="42">Ethernet, Wi-Fi, ARP</text>
+      </g>
+
+      <text x="240" y="66">Nghe lén HTTP, DNS giả mạo</text>
+      <text x="240" y="84">Lợi dụng lỗi của dịch vụ</text>
+      <text x="240" y="138">Quét cổng, SYN flood</text>
+      <text x="240" y="156">Dò dịch vụ đang mở</text>
+      <text x="240" y="210">Giả mạo địa chỉ IP nguồn</text>
+      <text x="240" y="228">DDoS làm nghẽn băng thông</text>
+      <text x="240" y="282">ARP spoofing, AP giả</text>
+      <text x="240" y="300">Nghe lén trong cùng mạng</text>
+
+      <text x="480" y="66">HTTPS, DNSSEC, DoH/DoT</text>
+      <text x="480" y="84">Vá lỗi, xác thực</text>
+      <text x="480" y="138">Firewall mặc định chặn</text>
+      <text x="480" y="156">SYN cookie, rate limit</text>
+      <text x="480" y="210">Lọc gói giả mạo ở biên</text>
+      <text x="480" y="228">CDN, dịch vụ chống DDoS</text>
+      <text x="480" y="282">WPA3, DAI, phân vùng mạng</text>
+      <text x="480" y="300">VPN, không tin mạng chung</text>
+    </svg>
+    </div>
+    <figcaption>Mỗi tầng mạng có kiểu tấn công riêng; một biện pháp ở tầng này không thay được biện pháp ở tầng khác.</figcaption>
+  </figure>
+
+  <h4>Cổng và dịch vụ phổ biến</h4>
+  <p>Một dịch vụ lắng nghe trên một cổng (port). Cổng càng "nổi tiếng" thì càng bị quét nhiều. Nhớ các cổng dưới đây vì mỗi cái thường là một lỗi cấu hình kinh điển khi mở ra internet.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Cổng</th><th>Dịch vụ</th><th>Ghi chú phòng thủ</th></tr></thead>
+    <tbody>
+      <tr><td>22</td><td>SSH</td><td>Chỉ dùng khóa, giới hạn IP</td></tr>
+      <tr><td>80, 443</td><td>HTTP, HTTPS</td><td>Chuyển 80 sang 443</td></tr>
+      <tr><td>53</td><td>DNS</td><td>Không để resolver mở cho mọi người</td></tr>
+      <tr><td>3389</td><td>RDP (Windows)</td><td>Không mở ra internet; đặt sau VPN</td></tr>
+      <tr><td>445</td><td>SMB (chia sẻ file)</td><td>Không mở ra internet</td></tr>
+      <tr><td>5432, 3306</td><td>PostgreSQL, MySQL</td><td>Chỉ nghe trong mạng nội bộ</td></tr>
+      <tr><td>6379, 27017, 9200</td><td>Redis, MongoDB, Elasticsearch</td><td>Mặc định ngày xưa không mật khẩu; không bao giờ mở ra internet</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Bắt tay TCP và nguyên lý quét cổng</h4>
+  <p>TCP mở kết nối bằng ba bước: client gửi <code>SYN</code>, server trả <code>SYN-ACK</code>, client trả <code>ACK</code>. Quét cổng khai thác chính hành vi trả lời này: gửi <code>SYN</code> tới một cổng rồi nhìn phản hồi.</p>
+  <ul>
+    <li><code>SYN-ACK</code>: cổng mở, có dịch vụ lắng nghe.</li>
+    <li><code>RST</code>: cổng đóng, máy có đó nhưng không có dịch vụ.</li>
+    <li>Không phản hồi: thường do firewall chặn (filtered).</li>
+  </ul>
+  <p>Hiểu cơ chế này cho thấy hai điều phòng thủ: (1) quét cổng không phải "tấn công" mà là bước thăm dò, vì thế điều quan trọng là bạn không để dịch vụ không cần thiết lắng nghe; (2) firewall mặc định chặn (default deny) khiến mọi cổng không được liệt kê đều "im lặng". Quét cổng chủ động chỉ được làm trên máy của bạn hoặc khi có phép, xem <a href="#t-6-2">6.2 Trinh sát và quét</a>.</p>
+
+  <h4>ARP và DNS: giả mạo ở mức khái niệm</h4>
+  <p><b>ARP</b> (Address Resolution Protocol) giúp máy trong cùng mạng LAN hỏi "địa chỉ IP này ứng với địa chỉ MAC nào?". ARP không có xác thực: máy nào trả lời cũng được tin. Vì vậy một máy độc hại trong cùng mạng có thể trả lời sai để kéo lưu lượng của nạn nhân đi qua mình (ARP spoofing) và trở thành kẻ đứng giữa (man-in-the-middle). Cách chống: switch có Dynamic ARP Inspection, tách mạng khách khỏi mạng nội bộ, và quan trọng nhất là mã hóa đầu cuối bằng TLS để kẻ đứng giữa có kéo được lưu lượng cũng không đọc hoặc sửa được.</p>
+  <p><b>DNS</b> dịch tên miền thành địa chỉ IP, mặc định không mã hóa và không xác thực. Nếu câu trả lời bị giả (cache poisoning, hoặc mạng Wi-Fi giả trả DNS sai), người dùng bị dẫn tới máy khác. Ba lớp giảm rủi ro: <b>DNSSEC</b> ký bản ghi để resolver kiểm tra tính toàn vẹn (không che nội dung truy vấn); <b>DoH/DoT</b> (DNS over HTTPS/TLS) mã hóa truy vấn giữa máy bạn và resolver, giấu truy vấn khỏi người cùng mạng; và <b>TLS với chứng chỉ hợp lệ</b>, vì dù bị dẫn tới máy giả, máy đó không có chứng chỉ hợp lệ cho tên miền thật nên trình duyệt cảnh báo.</p>
+
+  <h4>TLS bảo vệ gì, không bảo vệ gì</h4>
+  <p>TLS mã hóa và xác thực dữ liệu giữa client và server. Bảng dưới là những gì người cùng mạng (hoặc nhà mạng) quan sát được.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Thông tin</th><th>HTTP</th><th>HTTPS</th></tr></thead>
+    <tbody>
+      <tr><td>Đường dẫn, query string, header, cookie, nội dung</td><td>Đọc và sửa được</td><td>Mã hóa</td></tr>
+      <tr><td>Địa chỉ IP đích, cổng</td><td>Thấy</td><td>Thấy</td></tr>
+      <tr><td>Tên miền đích (qua DNS thường và SNI)</td><td>Thấy</td><td>Thường thấy; Encrypted Client Hello đang được triển khai để giấu SNI</td></tr>
+      <tr><td>Thời điểm, kích thước, tần suất gói</td><td>Thấy</td><td>Thấy (có thể suy ra hành vi)</td></tr>
+    </tbody>
+  </table></div>
+  <p>Điểm cần nhớ: TLS không chống lỗi ở tầng ứng dụng. Một API có IDOR vẫn bị khai thác qua HTTPS bình thường, vì kẻ tấn công cũng là một client hợp lệ của TLS.</p>
+
+  <h4>VPN và phân vùng mạng</h4>
+  <p><b>VPN</b> tạo đường hầm mã hóa từ máy bạn tới một điểm khác, nên người cùng Wi-Fi không đọc được lưu lượng bên trong. Nó chuyển niềm tin từ mạng cục bộ sang nhà cung cấp VPN; nó không làm bạn ẩn danh và không bảo vệ bạn khỏi malware hay phishing. <b>Phân vùng mạng</b> (segmentation) chia hệ thống thành các vùng (web, ứng dụng, dữ liệu, quản trị) với luật firewall giữa các vùng, để kẻ chiếm được một máy không đi lan sang máy khác. Xem thêm <a href="#t-4-1">4.1 Hardening server và mạng</a>.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Bạn dùng Wi-Fi quán cà phê, cùng mạng có khoảng 40 thiết bị lạ. Một người trong số đó chạy công cụ bắt gói. Họ thấy gì khi bạn (a) mở một trang HTTP đăng nhập, (b) mở trang HTTPS, (c) dùng DNS mặc định của quán? Đề xuất biện pháp.</p>
+    <ol class="steps">
+      <li><b>(a) HTTP:</b> thấy toàn bộ: URL, cookie phiên, tên đăng nhập và mật khẩu gửi trong body. Họ cũng có thể chèn nội dung vào trang trả về.</li>
+      <li><b>(b) HTTPS:</b> chỉ thấy bạn đang kết nối tới IP nào, tên miền (qua SNI), và lượng dữ liệu. Không đọc hay sửa được nội dung.</li>
+      <li><b>(c) DNS thường:</b> thấy mọi tên miền bạn tra cứu, kể cả với trang HTTPS. Một mạng độc hại còn có thể trả bản ghi giả.</li>
+      <li><b>Biện pháp:</b> chỉ dùng HTTPS (bật HSTS ở phía server); bật DoH trong trình duyệt hoặc hệ điều hành; dùng VPN tin cậy khi phải dùng mạng công cộng cho việc nhạy cảm; tắt tự động kết nối Wi-Fi; dùng MFA (xem <a href="#t-1-5">1.5 Xác thực và danh tính</a>) để mật khẩu bị lộ cũng chưa đủ để vào tài khoản; hotspot điện thoại cá nhân là lựa chọn đơn giản nhất.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> với HTTP, người cùng mạng thấy tất cả; với HTTPS họ chỉ thấy metadata; DNS thường làm lộ tên miền. Phòng thủ tốt là cộng của HTTPS, DNS mã hóa và MFA.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Wireshark, Python 3, OpenSSL, curl. Khoảng 45 phút. Chỉ bắt gói trên máy của chính bạn, trên giao diện loopback, không bắt lưu lượng của người khác.</p>
+    <ol>
+      <li>Mở Wireshark, chọn giao diện loopback (<code>lo</code> trên Linux) và bắt đầu capture.</li>
+      <li>HTTP: chạy máy chủ thử và gửi một yêu cầu chứa một "mật khẩu" giả.
+<pre><code>python3 -m http.server 8000 --bind 127.0.0.1
+curl "http://127.0.0.1:8000/?password=matkhau123"</code></pre></li>
+      <li>Trong Wireshark, lọc <code>tcp.port == 8000</code> rồi chuột phải gói đầu tiên có dòng GET, chọn Follow, TCP Stream. Bạn đọc được nguyên văn request, gồm <code>matkhau123</code>.</li>
+      <li>HTTPS: tạo chứng chỉ tự ký dùng thử và chạy máy chủ TLS.
+<pre><code>openssl req -x509 -newkey rsa:2048 -nodes -keyout k.pem -out c.pem -days 1 -subj "/CN=localhost"
+openssl s_server -accept 8443 -cert c.pem -key k.pem -www
+curl -k "https://localhost:8443/?password=matkhau123"</code></pre></li>
+      <li>Lọc <code>tcp.port == 8443</code>. Tìm gói Client Hello và mở phần Extension server_name để thấy <code>localhost</code>. Follow TCP Stream: phần còn lại là dữ liệu mã hóa, không có <code>matkhau123</code>.</li>
+      <li><b>Kết quả mong đợi:</b> ở cổng 8000 bạn đọc rõ đường dẫn và mật khẩu; ở cổng 8443 bạn chỉ thấy bắt tay TLS, tên server trong Client Hello, và dữ liệu không đọc được. Nhớ dừng hai máy chủ thử bằng Ctrl+C.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Dùng <code>curl -k</code> hay tắt kiểm tra chứng chỉ trong code "cho tiện" rồi để lên production: mất hẳn khả năng chống kẻ đứng giữa.</li>
+      <li>Nghĩ "mạng nội bộ thì an toàn": một máy bị chiếm trong LAN là đủ để nghe lén lưu lượng không mã hóa giữa các dịch vụ.</li>
+      <li>Đổi cổng SSH sang cổng lạ rồi coi như bảo mật: chỉ giảm nhiễu trong log, không ngăn được kẻ quét toàn dải cổng.</li>
+      <li>Tin VPN là ẩn danh tuyệt đối.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Chứng chỉ tự ký và <code>-k</code> chỉ dùng cho lab như trên; môi trường thật dùng chứng chỉ từ CA tin cậy (xem <a href="#t-1-4">1.4 Mật mã học ứng dụng</a>).</li>
+      <li>VPN không thay cho việc vá lỗi và phân quyền: nó chỉ đổi nơi đặt niềm tin.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Mỗi tầng mạng có tấn công riêng; HTTPS không cứu được lỗi tầng ứng dụng.</li>
+      <li>Cổng mở là bề mặt tấn công: chỉ mở cái cần, firewall mặc định chặn.</li>
+      <li>ARP và DNS thường không xác thực; TLS với chứng chỉ hợp lệ là lớp chống chung.</li>
+      <li>TLS giấu nội dung nhưng không giấu IP, thời điểm, kích thước, và thường cả tên miền.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Khi gửi SYN tới một cổng và nhận RST, bạn kết luận gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Máy tồn tại và không chặn gói, nhưng không có dịch vụ lắng nghe ở cổng đó (cổng đóng). Không phản hồi thường nghĩa là firewall chặn.</p></details></li>
+      <li><p>Kẻ đứng giữa nhờ ARP spoofing có đọc được nội dung HTTPS không? Vì sao?</p><details class="ans"><summary>Xem đáp án</summary><p>Không đọc được nội dung, vì TLS mã hóa giữa client và server và client kiểm tra chứng chỉ. Họ vẫn thấy metadata như IP đích, kích thước, thời điểm.</p></details></li>
+      <li><p>DNSSEC và DoH khác nhau thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>DNSSEC ký bản ghi để đảm bảo toàn vẹn và nguồn gốc câu trả lời, không mã hóa truy vấn. DoH mã hóa truy vấn giữa máy bạn và resolver nên người cùng mạng không thấy bạn tra tên miền nào, nhưng không tự chứng minh bản ghi là đúng.</p></details></li>
+      <li><p>Phỏng vấn: một API chạy HTTPS vẫn bị đọc dữ liệu của người khác. TLS có lỗi không?</p><details class="ans"><summary>Xem đáp án</summary><p>Không. TLS chỉ bảo vệ đường truyền. Lỗi nằm ở tầng ứng dụng (thiếu kiểm tra quyền, ví dụ IDOR). Kẻ tấn công là một client TLS hợp lệ.</p></details></li>
+    </ol>
+  </details>
+</section>

@@ -1,0 +1,183 @@
+<section class="topic" id="t-1-3">
+  <header class="t-head">
+    <p class="t-num">1.3</p>
+    <h3>Hệ điều hành cho người làm bảo mật</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: đọc được quyền file trên Linux, tìm file SUID, đọc log đăng nhập SSH, hiểu luồng xác thực SSH bằng khóa, và biết những sự kiện đăng nhập quan trọng trên Windows.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Phần lớn server chạy Linux, phần lớn máy văn phòng chạy Windows. Khi một ứng dụng bị chiếm, thiệt hại bị chặn hay lan rộng phụ thuộc vào quyền ở mức hệ điều hành. Và khi có sự cố, log của hệ điều hành là nơi đầu tiên bạn tìm câu trả lời.</p>
+
+  <h4>Linux: người dùng, quyền, SUID, sudo</h4>
+  <p>Mỗi file có một chủ (user), một nhóm (group) và quyền cho ba đối tượng: chủ, nhóm, người khác (other). Ba quyền: đọc (r), ghi (w), thực thi (x). Chuỗi <code>-rwxr-x---</code> nghĩa là: chủ đọc, ghi, chạy; nhóm đọc và chạy; người khác không có quyền gì. Dạng số: <code>750</code>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 230" role="img" aria-label="Quyền của file deploy.sh là rwxr-x--- chia cho chủ, nhóm và người khác">
+      <g class="n alt" transform="translate(190,16)">
+        <rect width="340" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">deploy.sh  -rwxr-x---</text>
+        <text class="sub" x="44" y="42">chủ: alice, nhóm: dev</text>
+      </g>
+      <g class="n hl" transform="translate(20,140)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-user" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Chủ (user)</text>
+        <text class="sub" x="44" y="42">rwx: đọc, ghi, chạy</text>
+      </g>
+      <g class="n" transform="translate(260,140)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-users" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Nhóm (group)</text>
+        <text class="sub" x="44" y="42">r-x: đọc, chạy</text>
+      </g>
+      <g class="n bad" transform="translate(500,140)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-x" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Người khác</text>
+        <text class="sub" x="44" y="42">---: không quyền</text>
+      </g>
+      <path class="e" d="M300 68 L130 140" marker-end="url(#ah)"/>
+      <path class="e" d="M360 68 V140" marker-end="url(#ah)"/>
+      <path class="e" d="M420 68 L600 140" marker-end="url(#ah)"/>
+      <text class="el" x="170" y="100" text-anchor="end">rwx</text>
+      <text class="el" x="372" y="110">r-x</text>
+      <text class="el" x="560" y="100">---</text>
+    </svg>
+    </div>
+    <figcaption>Ba nhóm quyền của một file: chủ, nhóm, người khác. Quyền tối thiểu nghĩa là cho mỗi nhóm đúng phần cần.</figcaption>
+  </figure>
+
+  <dl class="terms">
+    <dt>/etc/passwd và /etc/shadow</dt><dd><code>/etc/passwd</code> liệt kê tài khoản và ai cũng đọc được. Hash mật khẩu nằm ở <code>/etc/shadow</code>, chỉ root đọc được.</dd>
+    <dt>sudo</dt><dd>Cho một user chạy lệnh với quyền khác (thường là root) theo cấu hình trong <code>/etc/sudoers</code>, chỉnh bằng <code>visudo</code>. Cấp quyền theo lệnh cụ thể thay vì <code>ALL</code> khi có thể.</dd>
+    <dt>SUID</dt><dd>Bit đặc biệt khiến chương trình chạy với quyền của chủ file thay vì người gọi. <code>passwd</code> cần SUID để ghi vào <code>/etc/shadow</code>. Chương trình SUID thuộc root mà có lỗi hoặc cho phép chạy lệnh tùy ý là đường leo thang đặc quyền kinh điển. Vì vậy danh sách file SUID cần được biết và giữ ngắn.</dd>
+    <dt>Process</dt><dd>Mỗi tiến trình chạy dưới một user. Web server nên chạy bằng tài khoản riêng, ít quyền (không phải root). Xem bằng <code>ps aux</code> và các cổng đang nghe bằng <code>ss -tulpn</code>.</dd>
+    <dt>cron</dt><dd>Lịch chạy tự động. Xem <code>crontab -l</code>, <code>/etc/crontab</code>, <code>/etc/cron.d/</code>. Một script chạy bằng root mà người thường ghi được là một lỗ hổng cấu hình; kẻ chiếm chỗ đứng cũng hay đặt tác vụ cron để duy trì quyền truy cập, nên đây là chỗ cần kiểm tra khi điều tra.</dd>
+  </dl>
+
+  <h4>Log trên Linux</h4>
+  <p>Trên Debian và Ubuntu, sự kiện xác thực nằm ở <code>/var/log/auth.log</code>; trên họ Red Hat là <code>/var/log/secure</code>. Hệ thống dùng systemd có thêm <code>journalctl</code> (ví dụ <code>journalctl -u ssh</code> trên Debian và Ubuntu, <code>-u sshd</code> trên họ Red Hat). Một dòng đăng nhập thất bại có dạng:</p>
+<pre><code>Failed password for invalid user admin from 203.0.113.7 port 51234 ssh2</code></pre>
+  <p>Địa chỉ ví dụ ở đây thuộc dải tài liệu (203.0.113.0/24), không phải máy thật. "invalid user" nghĩa là tên đó không tồn tại trên máy, dấu hiệu của dò mật khẩu hàng loạt.</p>
+
+  <h4>Xác thực SSH bằng khóa</h4>
+  <p>Với khóa, mật khẩu không đi qua mạng và không có gì để đoán. Bạn tạo cặp khóa (<code>ssh-keygen -t ed25519</code>), đặt khóa công khai vào <code>~/.ssh/authorized_keys</code> trên server, khóa riêng giữ trên máy bạn và nên có passphrase. Cơ chế bất đối xứng được giải thích ở <a href="#t-1-4">1.4 Mật mã học ứng dụng</a>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 340" role="img" aria-label="Luồng xác thực SSH bằng khóa: server gửi host key, client đề nghị khóa công khai, server chấp nhận, client gửi chữ ký">
+      <g class="n" transform="translate(20,10)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-client" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Client</text>
+        <text class="sub" x="44" y="42">giữ khóa riêng</text>
+      </g>
+      <g class="n hl" transform="translate(510,10)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">sshd</text>
+        <text class="sub" x="44" y="42">giữ khóa công khai</text>
+      </g>
+      <line class="axis" x1="115" y1="62" x2="115" y2="320"/>
+      <line class="axis" x1="605" y1="62" x2="605" y2="320"/>
+
+      <path class="e" d="M605 100 H115" marker-end="url(#ah)"/>
+      <text class="el" x="360" y="92" text-anchor="middle">1. gửi host key, client đối chiếu known_hosts</text>
+      <path class="e" d="M115 150 H605" marker-end="url(#ah)"/>
+      <text class="el" x="360" y="142" text-anchor="middle">2. đề nghị khóa công khai</text>
+      <path class="e" d="M605 200 H115" marker-end="url(#ah)"/>
+      <text class="el" x="360" y="192" text-anchor="middle">3. khóa có trong authorized_keys, mời ký</text>
+      <path class="e hl" d="M115 250 H605" marker-end="url(#ah-hl)"/>
+      <text class="el" x="360" y="242" text-anchor="middle">4. chữ ký trên dữ liệu phiên</text>
+      <text x="360" y="296" text-anchor="middle">Khóa riêng không rời máy client; server kiểm chữ ký</text>
+      <text x="360" y="314" text-anchor="middle">bằng khóa công khai, đúng thì cho vào.</text>
+    </svg>
+    </div>
+    <figcaption>Xác thực SSH bằng khóa: client chứng minh sở hữu khóa riêng bằng chữ ký, không gửi bí mật nào qua mạng.</figcaption>
+  </figure>
+
+  <p>Cấu hình tối thiểu trong <code>/etc/ssh/sshd_config</code>:</p>
+<pre><code>PasswordAuthentication no
+PermitRootLogin no
+PubkeyAuthentication yes
+AllowUsers deploy</code></pre>
+  <p>Luôn kiểm tra cú pháp bằng <code>sudo sshd -t</code>, giữ nguyên một phiên SSH đang mở và thử đăng nhập bằng khóa trong phiên mới trước khi tải lại dịch vụ, nếu không bạn có thể tự khóa mình ra ngoài. Phần hardening đầy đủ ở <a href="#t-4-1">4.1 Hardening server và mạng</a>, nền tảng Linux cho vận hành ở <a href="../devops/index.html#t-1-2">DevOps 1.2 Linux cho DevOps</a>.</p>
+
+  <h4>Windows: tài khoản, UAC, Event Log, Active Directory</h4>
+  <ul>
+    <li><b>UAC (User Account Control):</b> quản trị viên cũng chạy chương trình với quyền thường, chỉ nâng quyền khi người dùng xác nhận. Giảm thiệt hại khi chạy nhầm chương trình xấu.</li>
+    <li><b>Event Log, nhật ký Security:</b> mã <b>4624</b> là đăng nhập thành công, <b>4625</b> là đăng nhập thất bại. Trường logon type cho biết kiểu đăng nhập, ví dụ 3 là qua mạng, 10 là Remote Desktop. Một chuỗi 4625 dày rồi kèm một 4624 là mẫu điển hình của dò mật khẩu thành công.</li>
+    <li><b>Active Directory (AD):</b> dịch vụ thư mục quản lý người dùng, máy tính, nhóm trong một <b>domain</b> do <b>domain controller</b> điều hành. Xác thực trong domain dùng <b>Kerberos</b>: người dùng lấy vé (ticket) từ domain controller rồi dùng vé đó truy cập dịch vụ, không gửi mật khẩu tới từng dịch vụ. AD tập trung quyền nên chiếm tài khoản quản trị domain là chiếm toàn bộ; vì vậy tách tài khoản quản trị khỏi tài khoản dùng hằng ngày.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask"><code>auth.log</code> của một VPS có 4.000 lần đăng nhập SSH thất bại trong 1 giờ, từ 30 địa chỉ IP khác nhau. Phân tích và đề xuất biện pháp theo thứ tự hiệu quả.</p>
+    <ol class="steps">
+      <li><b>Quy mô:</b> 4.000 / 3.600 giây khoảng 1,1 lần mỗi giây; trung bình 4.000 / 30 khoảng 133 lần mỗi IP mỗi giờ. Đây là dò mật khẩu tự động, không nhắm riêng bạn.</li>
+      <li><b>Đếm theo IP và theo tên:</b>
+<pre><code>grep "Failed password" /var/log/auth.log | awk '{print $(NF-3)}' | sort | uniq -c | sort -rn | head
+grep "Accepted" /var/log/auth.log | tail</code></pre>
+        Dòng thứ hai quan trọng nhất: có <code>Accepted password</code> nào từ IP lạ không? Nếu có, đó là sự cố, chuyển sang <a href="#t-5-3">5.3 Ứng cứu sự cố</a>.</li>
+      <li><b>Biện pháp theo hiệu quả giảm dần:</b> (1) <code>PasswordAuthentication no</code>: dò mật khẩu mất hoàn toàn tác dụng; (2) giới hạn IP được vào cổng 22 bằng firewall hoặc chỉ cho vào qua VPN; (3) <code>fail2ban</code> tạm cấm IP sau vài lần sai, giảm tải và nhiễu nhưng không phải lớp bảo vệ chính; (4) đổi cổng SSH chỉ giảm nhiễu trong log, không ngăn được ai quét toàn dải cổng.</li>
+      <li><b>Cấu hình fail2ban tham khảo</b> (trong <code>/etc/fail2ban/jail.local</code>):
+<pre><code>[sshd]
+enabled  = true
+maxretry = 5
+findtime = 10m
+bantime  = 1h</code></pre></li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> tắt đăng nhập bằng mật khẩu giải quyết tận gốc; các biện pháp còn lại là lớp bổ sung. Kiểm tra trước xem có đăng nhập thành công đáng ngờ nào chưa.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: một máy Linux của bạn (máy ảo hoặc WSL cũng được), quyền sudo, khoảng 30 phút. Chỉ làm trên máy của bạn.</p>
+    <ol>
+      <li>Liệt kê file SUID: <pre><code>find / -perm -4000 -type f 2&gt;/dev/null</code></pre> Bạn sẽ thấy những chương trình quen như <code>passwd</code>, <code>sudo</code>, <code>mount</code>. Với mỗi cái lạ, tra xem nó dùng để làm gì.</li>
+      <li>Xem quyền của một vài file nhạy cảm: <code>ls -l /etc/passwd /etc/shadow</code>. Ghi lại ai đọc được cái nào.</li>
+      <li>Nếu máy có sshd, tạo một lần đăng nhập thất bại: <code>ssh khong_ton_tai@localhost</code> rồi nhập sai mật khẩu.</li>
+      <li>Đọc log: <code>sudo grep "Failed password" /var/log/auth.log | tail</code>, hoặc <code>sudo journalctl -u ssh --since "10 min ago"</code> (đổi <code>ssh</code> thành <code>sshd</code> trên họ Red Hat).</li>
+      <li><b>Kết quả mong đợi:</b> một danh sách SUID ngắn, <code>/etc/shadow</code> không đọc được bởi người thường, và một dòng log "Failed password for invalid user khong_ton_tai" kèm IP <code>127.0.0.1</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li><code>chmod 777</code> để "cho chạy được": mọi người đều ghi được. Tìm đúng user và nhóm thay vì mở rộng.</li>
+      <li>Chạy ứng dụng web bằng root: một lỗi trong ứng dụng thành toàn quyền trên máy.</li>
+      <li>Chỉnh <code>sshd_config</code> từ xa không giữ phiên dự phòng, tự khóa mình.</li>
+      <li>Đặt khóa riêng không passphrase trên máy dùng chung hoặc commit nhầm vào git.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>fail2ban không thay cho tắt đăng nhập bằng mật khẩu, và không hữu ích nếu dịch vụ SSH chỉ nằm sau VPN.</li>
+      <li>Chỉ dựa vào log trên chính máy bị tấn công: kẻ có quyền root có thể xóa. Gửi log ra nơi khác, xem <a href="#t-5-1">5.1 Log bảo mật và SIEM</a>.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Quyền file chia ba nhóm: chủ, nhóm, người khác; chỉ cấp phần cần thiết.</li>
+      <li>SUID, sudo cấu hình rộng, cron ghi được là các đường leo thang quyền; biết và giữ danh sách ngắn.</li>
+      <li>SSH bằng khóa, tắt mật khẩu, tắt đăng nhập root là cấu hình nền tảng.</li>
+      <li>Linux: <code>auth.log</code>, journalctl. Windows: sự kiện 4624 và 4625.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>File có quyền <code>-rw-r-----</code>, chủ alice, nhóm dev. Người dùng bob không thuộc nhóm dev có đọc được không?</p><details class="ans"><summary>Xem đáp án</summary><p>Không. Bob thuộc nhóm "người khác" nên không có quyền nào (ba ký tự cuối là ---).</p></details></li>
+      <li><p>Vì sao <code>passwd</code> cần bit SUID?</p><details class="ans"><summary>Xem đáp án</summary><p>Người dùng thường phải đổi mật khẩu của mình, tức ghi vào <code>/etc/shadow</code> vốn chỉ root ghi được. SUID cho chương trình chạy với quyền root trong phạm vi chức năng của nó.</p></details></li>
+      <li><p>Trong luồng xác thực SSH bằng khóa, thứ gì đi qua mạng và thứ gì không?</p><details class="ans"><summary>Xem đáp án</summary><p>Khóa công khai và chữ ký đi qua mạng. Khóa riêng không bao giờ rời máy client, và không có mật khẩu nào bị gửi đi.</p></details></li>
+      <li><p>Phỏng vấn: server bị 5.000 lượt dò mật khẩu SSH mỗi giờ. Bạn xử lý thế nào và thứ tự ưu tiên?</p><details class="ans"><summary>Xem đáp án</summary><p>Kiểm tra trước có đăng nhập thành công đáng ngờ không; rồi tắt đăng nhập bằng mật khẩu (chỉ dùng khóa); giới hạn IP hoặc đặt sau VPN; thêm fail2ban để giảm nhiễu. Đổi cổng chỉ giảm log rác, không phải biện pháp bảo mật.</p></details></li>
+    </ol>
+  </details>
+</section>

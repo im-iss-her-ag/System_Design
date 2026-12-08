@@ -1,0 +1,232 @@
+<section class="topic" id="t-4-3">
+  <header class="t-head">
+    <p class="t-num">4.3</p>
+    <h3>Bảo mật container và Kubernetes</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: dựng image tối giản, cấu hình pod chạy non-root với filesystem chỉ đọc, áp Pod Security Standards, NetworkPolicy và RBAC tối thiểu, để một pod bị chiếm không kéo theo cả cluster.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Container không phải máy ảo: chúng dùng chung kernel với host. Một container cấu hình lỏng (chạy root, privileged, mount socket của Docker) biến một lỗ hổng ứng dụng thành quyền kiểm soát cả node, rồi cả cluster. Hardening ở đây chủ yếu là các dòng cấu hình đúng.</p>
+
+  <p>Cách vận hành workload (probe, tài nguyên) xem <a href="../devops/index.html#t-4-2">DevOps 4.2 Workload, probe và tài nguyên</a>; mục này chỉ nói góc nhìn bảo mật. Chỉ thực hành trên cluster của bạn (kind, minikube) hoặc cluster bạn có quyền.</p>
+
+  <h4>Các lớp phòng thủ quanh một pod</h4>
+  <p>Không lớp nào đủ một mình. Mục tiêu là khi kẻ tấn công chiếm được một container (ví dụ qua lỗ hổng ứng dụng), mỗi lớp tiếp theo thu hẹp những gì chúng làm được.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 330" role="img" aria-label="Các lớp phòng thủ lồng nhau quanh một pod: cluster với RBAC và audit log, namespace với Pod Security Standards và NetworkPolicy, pod với image tối giản, securityContext, Falco, ServiceAccount và secret">
+      <rect class="zone" x="10" y="10" width="700" height="310" rx="16"/>
+      <text class="zl" x="26" y="34">Cluster: RBAC tối thiểu, audit log, etcd mã hóa</text>
+      <rect class="zone" x="30" y="48" width="660" height="262" rx="14"/>
+      <text class="zl" x="46" y="72">Namespace: Pod Security Standards, NetworkPolicy, ResourceQuota</text>
+      <rect class="zone" x="50" y="86" width="620" height="214" rx="12"/>
+      <text class="zl" x="66" y="110">Pod</text>
+
+      <g class="n" transform="translate(70,126)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-container" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Image tối giản</text>
+        <text class="sub" x="44" y="42">Trivy, pin digest</text>
+      </g>
+      <g class="n hl" transform="translate(270,126)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-lock" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">securityContext</text>
+        <text class="sub" x="44" y="42">non-root, RO FS</text>
+      </g>
+      <g class="n" transform="translate(470,126)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-eye" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Falco lúc chạy</text>
+        <text class="sub" x="44" y="42">phát hiện hành vi lạ</text>
+      </g>
+      <g class="n" transform="translate(70,222)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-id" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">ServiceAccount</text>
+        <text class="sub" x="44" y="42">quyền RBAC tối thiểu</text>
+      </g>
+      <g class="n" transform="translate(270,222)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-key" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Secret</text>
+        <text class="sub" x="44" y="42">mount, ngoài image</text>
+      </g>
+    </svg>
+    </div>
+    <figcaption>Phòng thủ nhiều lớp quanh pod: image sạch, quyền hạn chế bên trong pod, chính sách ở namespace, RBAC và log ở cluster.</figcaption>
+  </figure>
+
+  <h4>Image tối giản</h4>
+  <p>Ít thành phần thì ít lỗ hổng và ít công cụ cho kẻ tấn công (không có shell, không có <code>curl</code>). Dùng multi-stage build và image nền tối giản; ghim theo digest; quét bằng <code>trivy image</code> trong CI (xem <a href="#t-3-2">3.2</a>).</p>
+<pre><code>FROM node:20 AS build
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci
+COPY . .
+RUN npm run build &amp;&amp; npm prune --omit=dev
+
+FROM gcr.io/distroless/nodejs20-debian12:nonroot
+WORKDIR /app
+COPY --from=build /app/dist ./dist
+COPY --from=build /app/node_modules ./node_modules
+CMD ["dist/server.js"]</code></pre>
+
+  <h4>securityContext: chạy non-root, filesystem chỉ đọc, bỏ capabilities</h4>
+  <p>Mặc định, tiến trình trong container có thể chạy root và giữ nhiều Linux capability (quyền chia nhỏ của root). Thu hẹp:</p>
+<pre><code>spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: web
+      image: registry.example.com/web@sha256:REPLACE_WITH_DIGEST
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+      volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+  volumes:
+    - name: tmp
+      emptyDir: {}</code></pre>
+  <p>Hai điều tuyệt đối tránh: <code>privileged: true</code> (container gần như có quyền root trên host) và mount <code>/var/run/docker.sock</code> (ai điều khiển socket điều khiển được mọi container và thường là cả host). Thêm: không dùng <code>hostNetwork</code>, <code>hostPID</code>, <code>hostPath</code> trừ khi bắt buộc.</p>
+
+  <h4>Pod Security Standards</h4>
+  <p>Pod Security Standards (PSS) định ba mức: <code>privileged</code> (không hạn chế), <code>baseline</code> (chặn các cấu hình nguy hiểm rõ ràng), <code>restricted</code> (theo thực hành hardening hiện hành). Pod Security Admission áp dụng chúng qua nhãn trên namespace, ở ba chế độ: <code>enforce</code> (từ chối), <code>audit</code> (ghi log), <code>warn</code> (cảnh báo):</p>
+<pre><code>kubectl label namespace shop \
+  pod-security.kubernetes.io/enforce=restricted \
+  pod-security.kubernetes.io/warn=restricted</code></pre>
+
+  <h4>RBAC, NetworkPolicy và secret</h4>
+  <p>RBAC (role-based access control) quyết định ai gọi được API của Kubernetes. Mỗi workload dùng ServiceAccount riêng với Role tối thiểu, tránh <code>cluster-admin</code> và tránh dấu <code>*</code> trong verbs hay resources. Kiểm tra quyền thực tế: <code>kubectl auth can-i --list --as=system:serviceaccount:shop:web -n shop</code>. Pod không cần gọi API Kubernetes thì tắt token (<code>automountServiceAccountToken: false</code>).</p>
+  <p>NetworkPolicy mặc định cho phép mọi pod nói chuyện với mọi pod. Bắt đầu bằng từ chối tất cả rồi mở từng luồng (cần CNI hỗ trợ NetworkPolicy như Calico hay Cilium; kiểm tra tài liệu của CNI bạn dùng, vì có CNI mặc định không thực thi chính sách):</p>
+<pre><code>apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: shop
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress", "Egress"]</code></pre>
+<pre><code>apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: web-allow
+  namespace: shop
+spec:
+  podSelector:
+    matchLabels:
+      app: web
+  policyTypes: ["Ingress", "Egress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - port: 8080
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: postgres
+      ports:
+        - port: 5432
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP</code></pre>
+  <p>Secret của Kubernetes mặc định chỉ được mã hóa base64, không phải mã hóa: bật mã hóa etcd khi lưu, giới hạn RBAC đọc secret, mount thành file thay vì biến môi trường (dễ lộ qua log và tiến trình con), và cân nhắc kho secret bên ngoài (xem <a href="#t-4-4">4.4</a> và <a href="../devops/index.html#t-4-4">DevOps 4.4</a>).</p>
+
+  <h4>Phát hiện lúc chạy</h4>
+  <p>Falco theo dõi syscall của kernel và cảnh báo theo luật: shell được mở trong container, ghi vào thư mục hệ thống, tiến trình lạ kết nối ra ngoài, đọc file nhạy cảm. Cài đặt theo tài liệu của dự án. Kết hợp với audit log của API server (ai đã gọi gì) và log của NetworkPolicy/CNI nếu có.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Một pod web có lỗ hổng cho phép kẻ tấn công thực thi lệnh trong container. So sánh thiệt hại khi pod chạy privileged với ServiceAccount quyền cao và khi pod đã hardening.</p>
+    <ol class="steps">
+      <li><b>Pod yếu:</b> chạy root, <code>privileged: true</code>, có token ServiceAccount gắn quyền rộng. Kẻ tấn công có thể thoát ra node (truy cập thiết bị, mount filesystem của host), đọc credential của mọi pod khác trên node, và dùng token gọi API Kubernetes để liệt kê secret hoặc tạo pod mới. Không có NetworkPolicy nên tự do chạm database và dịch vụ nội bộ. Hậu quả: từ một lỗi ứng dụng thành kiểm soát cluster.</li>
+      <li><b>Pod đã hardening:</b> non-root, filesystem chỉ đọc, bỏ hết capabilities, không privileged, seccomp mặc định: không ghi được binary mới, không có công cụ, rất khó thoát ra host. Token tắt hoặc chỉ có quyền không đáng kể. NetworkPolicy chỉ cho nói chuyện với database. Falco báo ngay khi shell được mở.</li>
+      <li><b>Thiệt hại còn lại:</b> kẻ tấn công vẫn đọc được dữ liệu mà chính ứng dụng truy cập được và làm hỏng pod đó. Vì thế vẫn cần sửa lỗ hổng ứng dụng và quyền tối thiểu của tài khoản database.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> hardening không ngăn được lỗ hổng ứng dụng nhưng giới hạn bán kính thiệt hại (blast radius) từ cả cluster xuống một pod và dữ liệu nó vốn truy cập được.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker, kind, kubectl, trivy (cài theo tài liệu chính thức). Khoảng 45 phút. Cluster kind chạy trên máy của bạn.</p>
+    <ol>
+      <li>Tạo cluster và namespace với PSS <code>restricted</code>:
+<pre><code>kind create cluster
+kubectl create namespace demo
+kubectl label namespace demo pod-security.kubernetes.io/enforce=restricted</code></pre></li>
+      <li>Thử tạo một pod privileged và thấy nó bị từ chối:
+<pre><code>kubectl apply -n demo -f - &lt;&lt;'EOF'
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad
+spec:
+  containers:
+    - name: c
+      image: nginx
+      securityContext:
+        privileged: true
+EOF</code></pre></li>
+      <li>Tạo pod đạt chuẩn <code>restricted</code>: dùng image <code>nginxinc/nginx-unprivileged</code> và thêm <code>runAsNonRoot</code>, <code>allowPrivilegeEscalation: false</code>, <code>capabilities.drop: ["ALL"]</code>, <code>seccompProfile.type: RuntimeDefault</code> như ví dụ ở trên.</li>
+      <li>Quét cluster: <code>trivy k8s --report=summary</code> (quét context kubectl hiện tại; bản Trivy cũ hơn 0.52 viết <code>trivy k8s --report=summary cluster</code>). Với cluster dựng bằng kubeadm bạn cũng có thể chạy kube-bench theo tài liệu của nó để đối chiếu CIS Kubernetes Benchmark.</li>
+      <li><b>Kết quả mong đợi:</b> pod privileged bị từ chối với thông báo vi phạm PodSecurity; pod hardening được tạo thành công; báo cáo quét cho danh sách cấu hình cần cải thiện.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Gắn <code>cluster-admin</code> cho ServiceAccount của ứng dụng "cho chạy được".</li>
+      <li>Tạo NetworkPolicy trên cluster mà CNI không thực thi: có chính sách nhưng không có hiệu lực.</li>
+      <li>Bật <code>readOnlyRootFilesystem</code> nhưng ứng dụng cần ghi vào <code>/tmp</code> và crash; thêm <code>emptyDir</code> cho đường dẫn cần ghi.</li>
+      <li>Coi secret của Kubernetes là đã mã hóa.</li>
+      <li>Dùng tag <code>latest</code> và không quét lại image sau khi build.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không áp <code>restricted</code> ngay cho namespace hệ thống hay agent cần quyền cao (CNI, giám sát); dùng namespace riêng với mức phù hợp và kiểm soát chặt người triển khai.</li>
+      <li>Nếu chỉ có vài dịch vụ nhỏ, cân nhắc nền tảng container được quản lý thay vì tự vận hành Kubernetes, vì bề mặt cấu hình để làm cứng rất lớn.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Image tối giản, ghim digest, quét trong CI.</li>
+      <li>Non-root, filesystem chỉ đọc, drop ALL capabilities, không privileged, không mount docker.sock.</li>
+      <li>PSS <code>restricted</code> cho namespace ứng dụng; NetworkPolicy từ chối mặc định rồi mở từng luồng.</li>
+      <li>RBAC tối thiểu cho ServiceAccount; secret không nằm trong image; Falco để phát hiện lúc chạy.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao mount <code>/var/run/docker.sock</code> vào container là nguy hiểm?</p><details class="ans"><summary>Xem đáp án</summary><p>Socket cho phép gọi API của Docker daemon, đủ để tạo container mới với quyền cao và mount filesystem của host. Ai kiểm soát container đó gần như kiểm soát cả host.</p></details></li>
+      <li><p><code>readOnlyRootFilesystem: true</code> bảo vệ gì và có tác dụng phụ gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Kẻ tấn công không ghi được binary hay script mới vào filesystem của container. Ứng dụng cần ghi sẽ lỗi, nên cần mount <code>emptyDir</code> cho thư mục cần ghi như <code>/tmp</code>.</p></details></li>
+      <li><p>Khác nhau giữa <code>enforce</code>, <code>audit</code> và <code>warn</code> trong Pod Security Admission?</p><details class="ans"><summary>Xem đáp án</summary><p><code>enforce</code> từ chối pod vi phạm; <code>audit</code> cho phép nhưng ghi sự kiện audit; <code>warn</code> cho phép nhưng trả cảnh báo cho người dùng. Dùng <code>warn</code> và <code>audit</code> trước để thấy tác động rồi mới <code>enforce</code>.</p></details></li>
+      <li><p>Phỏng vấn: một pod bị chiếm lệnh. Bạn muốn giới hạn thiệt hại bằng những biện pháp nào, theo lớp?</p><details class="ans"><summary>Xem đáp án</summary><p>Trong pod: non-root, filesystem chỉ đọc, drop capabilities, không privileged. Quyền: ServiceAccount quyền tối thiểu hoặc tắt token. Mạng: NetworkPolicy từ chối mặc định, chỉ mở tới database. Namespace: PSS restricted. Phát hiện: Falco và audit log. Dữ liệu: tài khoản database quyền tối thiểu, secret không để trong image.</p></details></li>
+    </ol>
+  </details>
+</section>

@@ -1,0 +1,198 @@
+<section class="topic" id="t-2-6">
+  <header class="t-head">
+    <p class="t-num">2.6</p>
+    <h3>Lỗi xác thực và quản lý phiên</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: nhận ra các lỗi thường gặp trong đăng nhập, quên mật khẩu, JWT, phiên và OAuth, biết sửa trong code và phát hiện trong log.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Xác thực là cửa chính của hệ thống. Kẻ tấn công không cần khai thác lỗi tinh vi nếu có thể đoán, dò hoặc xin lại được mật khẩu. Phần lớn vụ chiếm tài khoản đến từ mật khẩu bị lộ ở nơi khác và dùng lại, hoặc từ luồng quên mật khẩu làm ẩu.</p>
+
+  <p>Mục này nói về <b>lỗi</b> và cách sửa. Cách thiết kế đúng (băm mật khẩu, session, JWT, OAuth) nằm ở <a href="../backend/index.html#t-4-1">Backend 4.1 Mật khẩu, session và JWT</a> và <a href="../backend/index.html#t-4-2">Backend 4.2 OAuth 2.0 và OpenID Connect</a>. Chỉ thực hành trên lab hợp pháp hoặc hệ thống của bạn; tấn công dò mật khẩu vào hệ thống không phải của mình là vi phạm pháp luật (Điều 289 Bộ luật Hình sự).</p>
+
+  <h4>Dò mật khẩu và credential stuffing</h4>
+  <p>Brute force thử nhiều mật khẩu trên một tài khoản. Credential stuffing (nhồi thông tin đăng nhập) thử các cặp email và mật khẩu đã lộ từ nơi khác trên nhiều tài khoản, mỗi tài khoản chỉ một hai lần, nên các khóa theo tài khoản không bắt được. Cách chống nhiều lớp:</p>
+  <ul>
+    <li><b>Rate limit theo nhiều khóa:</b> theo IP, theo tài khoản và theo cặp (IP, tài khoản). Dùng Redis như ở <a href="../backend/index.html#t-5-1">Backend 5.1</a>.</li>
+    <li><b>Khóa mềm (soft lock):</b> tăng dần độ trễ hoặc yêu cầu CAPTCHA sau vài lần sai thay vì khóa hẳn tài khoản, vì khóa cứng cho kẻ tấn công cách khóa tài khoản người khác (từ chối dịch vụ).</li>
+    <li><b>Kiểm tra mật khẩu đã lộ</b> khi đăng ký và đổi mật khẩu (xem <a href="#t-1-5">1.5 Xác thực và danh tính</a>), và bật MFA.</li>
+    <li><b>Phát hiện bất thường:</b> nhiều tài khoản khác nhau cùng thất bại từ một dải IP, hoặc tỷ lệ đăng nhập thất bại tăng đột ngột.</li>
+  </ul>
+
+  <h4>Lộ việc tài khoản có tồn tại</h4>
+  <p>Thông báo "Email không tồn tại" và "Sai mật khẩu" cho kẻ tấn công biết danh sách tài khoản hợp lệ (user enumeration). Dùng một thông báo chung cho mọi trường hợp. Chú ý cả <b>thời gian phản hồi</b>: nếu chỉ khi email tồn tại mới băm mật khẩu (chậm), kẻ tấn công đo độ trễ để phân biệt. Cách sửa: luôn thực hiện một phép so sánh băm, với băm giả khi không có người dùng.</p>
+<pre><code>import argon2 from "argon2";
+
+const DUMMY_HASH = await argon2.hash("mat-khau-gia-khong-ai-dung");
+
+export async function login(email: string, password: string) {
+  const user = await findUserByEmail(email.toLowerCase());
+  const ok = await argon2.verify(user?.passwordHash ?? DUMMY_HASH, password);
+  if (!user || !ok) throw new AuthError("Email hoặc mật khẩu không đúng");
+  return user;
+}</code></pre>
+  <p>Luồng đăng ký và quên mật khẩu cũng lộ thông tin nếu báo "email đã dùng". Trả thông báo chung ("Nếu email hợp lệ, chúng tôi đã gửi hướng dẫn") và xử lý phần còn lại qua email.</p>
+
+  <h4>Quên mật khẩu</h4>
+  <p>Các lỗi kinh điển: gửi mật khẩu mới (hoặc cũ) qua email; token sinh từ dữ liệu đoán được (như <code>md5(email)</code>, thời gian, số tăng dần) nên ai cũng tính ra được token của người khác; token không hết hạn, dùng lại được; lưu token thô trong database; không thu hồi phiên cũ sau khi đổi mật khẩu. Thiết kế đúng:</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 290" role="img" aria-label="Luồng đặt lại mật khẩu an toàn: người dùng nhập email, server tạo token ngẫu nhiên và lưu hash, gửi link qua email, người dùng mở link và đặt mật khẩu mới, server kiểm tra rồi thu hồi phiên">
+      <g class="n" transform="translate(20,40)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-user" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Người dùng</text>
+      </g>
+      <g class="n hl" transform="translate(285,40)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">API</text>
+      </g>
+      <g class="n" transform="translate(550,40)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Database</text>
+      </g>
+      <g class="n alt" transform="translate(285,170)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-mail" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Hộp thư</text>
+      </g>
+
+      <path class="e" d="M170 54 H285" marker-end="url(#ah)"/>
+      <text class="el" x="186" y="46">1. nhập email</text>
+      <path class="e" d="M435 54 H550" marker-end="url(#ah)"/>
+      <text class="el" x="452" y="46">2. lưu hash</text>
+      <path class="e dash" d="M360 92 V170" marker-end="url(#ah)"/>
+      <text class="el" x="372" y="136">3. gửi link</text>
+      <path class="e dash" d="M285 196 H95 V92" marker-end="url(#ah)"/>
+      <text class="el" x="150" y="188">4. bấm link</text>
+      <path class="e hl" d="M170 80 H285" marker-end="url(#ah-hl)"/>
+      <text class="el" x="186" y="104">5. mật khẩu</text>
+      <path class="e" d="M435 80 H550" marker-end="url(#ah)"/>
+      <text class="el" x="452" y="104">6. kiểm tra</text>
+
+      <text x="20" y="252">API: token 32 byte ngẫu nhiên, hạn 15 phút, dùng một lần, chỉ lưu hash.</text>
+      <text x="20" y="274">Sau khi đổi mật khẩu: thu hồi mọi phiên và báo email cho chủ tài khoản.</text>
+    </svg>
+    </div>
+    <figcaption>Luồng đặt lại mật khẩu an toàn: token ngẫu nhiên, chỉ lưu hash, có hạn và dùng một lần, đổi xong thì thu hồi phiên.</figcaption>
+  </figure>
+
+<pre><code>import { randomBytes, createHash } from "node:crypto";
+const sha256 = (s: string) =&gt; createHash("sha256").update(s).digest("hex");
+
+app.post("/forgot", async (req, reply) =&gt; {
+  const user = await findUserByEmail(String(req.body.email).toLowerCase());
+  if (user) {
+    const token = randomBytes(32).toString("base64url");
+    await pool.query(
+      `INSERT INTO reset_tokens (user_id, token_hash, expires_at)
+       VALUES ($1, $2, now() + interval '15 minutes')`, [user.id, sha256(token)]);
+    await queue.add("send-reset-mail", { to: user.email, token });   // gửi bất đồng bộ
+  }
+  return reply.code(202).send({ message: "Nếu email hợp lệ, chúng tôi đã gửi hướng dẫn." });
+});</code></pre>
+  <p>Khi người dùng gửi token kèm mật khẩu mới, đánh dấu đã dùng bằng một câu lệnh nguyên tử; nếu không có hàng nào được trả về thì từ chối:</p>
+<pre><code>UPDATE reset_tokens
+SET used_at = now()
+WHERE token_hash = $1 AND used_at IS NULL AND expires_at &gt; now()
+RETURNING user_id;</code></pre>
+  <p>Token đủ entropy (256 bit) nên băm nhanh bằng SHA-256 là đủ; khác với mật khẩu do người dùng chọn, không cần băm chậm. Gửi mail qua hàng đợi để thời gian phản hồi không khác nhau giữa email có và không có tài khoản. Đặt <code>Referrer-Policy: no-referrer</code> cho trang đặt lại để token không rò qua header Referer.</p>
+
+  <h4>JWT dùng sai</h4>
+  <ul>
+    <li><b>Chấp nhận <code>alg: none</code></b> hoặc để token tự chọn thuật toán: thư viện cũ hoặc cấu hình sai cho phép token không chữ ký. Sửa: luôn chỉ định danh sách thuật toán cho phép khi xác minh.</li>
+    <li><b>Nhầm khóa (algorithm confusion):</b> server mong RS256 nhưng chấp nhận HS256 và dùng khóa công khai làm khóa bí mật HMAC. Cũng sửa bằng cách cố định thuật toán.</li>
+    <li><b>Khóa HS256 yếu</b> (chuỗi ngắn, đoán được) có thể bị dò offline. Dùng khóa ngẫu nhiên dài, hoặc cặp khóa bất đối xứng.</li>
+    <li><b>Không kiểm tra <code>exp</code>, <code>iss</code>, <code>aud</code>:</b> token cấp cho dịch vụ khác hoặc đã hết hạn vẫn được nhận.</li>
+    <li><b>Nhét dữ liệu nhạy cảm vào payload:</b> payload chỉ được mã hóa base64url, ai cũng đọc được. Chữ ký bảo đảm toàn vẹn, không bảo đảm bí mật.</li>
+  </ul>
+<pre><code>import { jwtVerify, createRemoteJWKSet } from "jose";
+
+const jwks = createRemoteJWKSet(new URL("https://idp.example.com/.well-known/jwks.json"));
+
+export async function verify(token: string) {
+  const { payload } = await jwtVerify(token, jwks, {
+    algorithms: ["RS256"],
+    issuer: "https://idp.example.com",
+    audience: "shop-api",
+  });
+  return payload;           // exp được kiểm tra tự động
+}</code></pre>
+
+  <h4>Session fixation và OAuth cấu hình sai</h4>
+  <p>Session fixation: kẻ tấn công đặt sẵn session ID cho nạn nhân, nạn nhân đăng nhập, ID đó trở thành phiên đã xác thực. Sửa: <b>cấp session ID mới ngay sau khi đăng nhập</b> (với express-session là <code>req.session.regenerate(...)</code>), đặt cookie <code>HttpOnly</code>, <code>Secure</code>, <code>SameSite</code>, và hủy phiên ở server khi đăng xuất.</p>
+  <p>OAuth: lỗi hay gặp là <code>redirect_uri</code> được so khớp lỏng (chỉ kiểm tra tiền tố hay tên miền), cho phép chuyển mã hoặc token tới địa chỉ do kẻ tấn công kiểm soát. Sửa: <b>so khớp chính xác từng ký tự</b> với danh sách đăng ký, dùng tham số <code>state</code> chống CSRF và PKCE cho public client (chi tiết ở Backend 4.2).</p>
+
+  <h4>Cách phát hiện</h4>
+  <ul>
+    <li>Log mọi sự kiện đăng nhập thành công, thất bại, đổi và đặt lại mật khẩu, đổi email, bật tắt MFA, kèm IP và tài khoản (nhưng không kèm mật khẩu).</li>
+    <li>Cảnh báo khi một IP thất bại với nhiều tài khoản khác nhau, hoặc một tài khoản thất bại từ nhiều IP; khi có nhiều yêu cầu quên mật khẩu bất thường (xem <a href="#t-5-1">5.1 Log bảo mật và SIEM</a>).</li>
+    <li>Kiểm thử: thử đăng nhập email có và không có tài khoản, so sánh nội dung và thời gian phản hồi; thử dùng token đặt lại hai lần; thử gửi JWT với <code>alg: none</code> trên môi trường test.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Một ứng dụng hiện gửi mật khẩu mới qua email khi người dùng bấm "quên mật khẩu", và link xác nhận chứa token là <code>md5(email)</code>. Thiết kế lại.</p>
+    <ol class="steps">
+      <li><b>Chỉ ra lỗi:</b> (a) mật khẩu mới nằm trong email, tồn tại lâu trong hộp thư; (b) ai biết email cũng tính ra token, nên đặt lại được mật khẩu người khác; (c) token không hết hạn; (d) ai bấm vào link cũng khiến mật khẩu bị đổi (kẻ tấn công có thể làm người dùng mất quyền vào tài khoản).</li>
+      <li><b>Token:</b> 32 byte từ CSPRNG (<code>randomBytes</code>), lưu <code>sha256</code>, hạn 15 phút, dùng một lần.</li>
+      <li><b>Luồng:</b> email chỉ chứa link; người dùng tự đặt mật khẩu mới trên trang web; kiểm tra token bằng câu <code>UPDATE ... RETURNING</code> nguyên tử.</li>
+      <li><b>Sau khi đổi:</b> thu hồi mọi phiên và refresh token; gửi email thông báo; yêu cầu MFA lại nếu có.</li>
+      <li><b>Chống lạm dụng:</b> rate limit theo email và IP; phản hồi giống nhau dù email có tồn tại hay không.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> mật khẩu không bao giờ đi qua email; quyền đặt lại chỉ thuộc về người kiểm soát được hộp thư và token chỉ dùng được một lần trong thời gian ngắn.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: tài khoản PortSwigger Web Security Academy, Burp Suite Community hoặc OWASP ZAP. Khoảng 45 phút. Chỉ làm trên lab.</p>
+    <ol>
+      <li>Làm lab "Username enumeration via different responses". Ghi lại sự khác biệt giữa phản hồi của tên đúng và tên sai.</li>
+      <li>Làm lab "Username enumeration via response timing" (có thể cần đọc gợi ý về header giả IP) và quan sát vì sao thời gian phản hồi tiết lộ thông tin.</li>
+      <li>Làm một lab về logic quên mật khẩu (ví dụ "Password reset broken logic") và xác định tham số nào kẻ tấn công đổi được.</li>
+      <li>Viết cho từng lab một dòng sửa lỗi bằng code (thông báo chung, băm giả, kiểm tra token gắn với người dùng).</li>
+      <li><b>Kết quả mong đợi:</b> bạn giải được lab và viết được nguyên nhân gốc cùng cách sửa cho mỗi lỗi.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Khóa cứng tài khoản sau 5 lần sai: kẻ tấn công khóa tài khoản người khác theo ý muốn.</li>
+      <li>Rate limit chỉ theo IP: dễ vượt bằng nhiều IP; chỉ theo tài khoản: không chặn được credential stuffing.</li>
+      <li>Dùng <code>Math.random()</code> hay thời gian để sinh token.</li>
+      <li>Không thu hồi phiên sau khi đổi mật khẩu: kẻ đã chiếm được tài khoản vẫn còn phiên đang chạy.</li>
+      <li>Dùng <code>jwt.decode</code> (chỉ giải mã) thay cho <code>verify</code>.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Đừng tự viết hệ thống xác thực nếu có thể dùng nhà cung cấp danh tính (OIDC) hoặc framework đã được kiểm chứng.</li>
+      <li>Đừng dùng JWT tự chứa cho phiên cần thu hồi tức thì nếu bạn không có danh sách thu hồi; session phía server đơn giản và dễ thu hồi hơn.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Thông báo lỗi và thời gian phản hồi phải giống nhau dù tài khoản có tồn tại hay không.</li>
+      <li>Token đặt lại mật khẩu: ngẫu nhiên, chỉ lưu hash, có hạn, dùng một lần; đổi xong thu hồi phiên.</li>
+      <li>Xác minh JWT với thuật toán, issuer, audience cố định; payload không chứa bí mật.</li>
+      <li>Cấp session ID mới sau đăng nhập; so khớp <code>redirect_uri</code> chính xác.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao credential stuffing khó chặn bằng khóa tài khoản sau N lần sai?</p><details class="ans"><summary>Xem đáp án</summary><p>Mỗi tài khoản chỉ bị thử một hai lần với mật khẩu đã lộ từ nơi khác, không vượt ngưỡng. Cần rate limit theo IP và thiết bị, kiểm tra mật khẩu đã lộ, MFA và phát hiện bất thường trên toàn hệ thống.</p></details></li>
+      <li><p>Vì sao token đặt lại mật khẩu chỉ cần băm SHA-256 mà mật khẩu thì không?</p><details class="ans"><summary>Xem đáp án</summary><p>Token có 256 bit ngẫu nhiên nên không thể dò từng giá trị, băm nhanh là đủ để lộ database không lộ token dùng được. Mật khẩu do người chọn có entropy thấp nên cần băm chậm có salt (Argon2id).</p></details></li>
+      <li><p>Server nhận JWT ký RS256 nhưng không chỉ định thuật toán khi xác minh. Rủi ro là gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Token có thể tự chọn thuật toán: <code>none</code> (không chữ ký) hoặc HS256 dùng khóa công khai làm khóa HMAC. Phải cố định danh sách thuật toán khi gọi verify.</p></details></li>
+      <li><p>Phỏng vấn: một người dùng đổi mật khẩu vì nghi bị lộ nhưng kẻ tấn công vẫn truy cập được. Bạn kiểm tra gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Phiên và refresh token cũ có bị thu hồi khi đổi mật khẩu không; API key hoặc token dài hạn đã cấp; kênh khôi phục (email, số điện thoại) có bị đổi; MFA có bị tắt; nhật ký đăng nhập để xác định thời điểm và IP.</p></details></li>
+    </ol>
+  </details>
+</section>

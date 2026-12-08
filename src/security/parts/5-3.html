@@ -1,0 +1,147 @@
+<section class="topic" id="t-5-3">
+  <header class="t-head">
+    <p class="t-num">5.3</p>
+    <h3>Ứng cứu sự cố</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: nắm vòng đời ứng cứu sự cố theo NIST SP 800-61, biết thứ tự thu bằng chứng, việc nên và không nên làm trong giờ đầu, và viết được một playbook ngắn.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Sự cố bảo mật sớm muộn cũng xảy ra. Điều phân biệt một sự cố được kiểm soát với một thảm họa thường là 60 phút đầu: có kế hoạch sẵn hay đang hoảng loạn, giữ được bằng chứng hay vô tình xóa mất.</p>
+
+  <h4>Vòng đời theo NIST SP 800-61</h4>
+  <p>NIST SP 800-61 là tài liệu hướng dẫn xử lý sự cố được dùng rộng rãi. Bản Rev. 2 chia thành bốn giai đoạn. Bản Rev. 3 (công bố năm 2025) đã sắp xếp lại nội dung theo các chức năng của NIST Cybersecurity Framework 2.0 (Govern, Identify, Protect, Detect, Respond, Recover) thay vì vòng bốn giai đoạn; ý tưởng cốt lõi vẫn giống nhau, nên mục này dùng cấu trúc Rev. 2 vì dễ học và dễ áp vào quy trình thực tế. Khi áp vào tổ chức, hãy đối chiếu bản mới nhất của tài liệu.</p>
+  <dl class="terms">
+    <dt>1. Chuẩn bị (Preparation)</dt><dd>Làm trước khi có sự cố: danh sách người liên hệ và vai trò, playbook, log đã bật, backup đã kiểm tra khôi phục, quyền truy cập khẩn cấp, công cụ thu thập bằng chứng.</dd>
+    <dt>2. Phát hiện và phân tích (Detection and Analysis)</dt><dd>Xác nhận đây có phải sự cố thật không, phạm vi tới đâu, mức nghiêm trọng, hệ thống và dữ liệu nào bị ảnh hưởng. Ghi lại mọi thứ có giờ UTC.</dd>
+    <dt>3. Ngăn chặn, loại bỏ và phục hồi (Containment, Eradication, Recovery)</dt><dd>Ngăn chặn: khóa đường kẻ tấn công đang dùng, tránh lây lan. Loại bỏ: gỡ nguyên nhân gốc (lỗ hổng, tài khoản, backdoor). Phục hồi: đưa hệ thống trở lại hoạt động an toàn và theo dõi chặt.</dd>
+    <dt>4. Hoạt động sau sự cố (Post-Incident Activity)</dt><dd>Họp rút kinh nghiệm không đổ lỗi, ghi nguyên nhân gốc, cập nhật playbook, luật phát hiện và quy trình. Xem cách viết postmortem ở <a href="../devops/index.html#t-6-4">DevOps 6.4 Xử lý sự cố và postmortem</a>.</dd>
+  </dl>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 740 250" role="img" aria-label="Vòng đời ứng cứu sự cố: chuẩn bị, phát hiện và phân tích, ngăn chặn loại bỏ phục hồi, rút kinh nghiệm, rồi quay lại chuẩn bị">
+      <g class="n" transform="translate(60,30)">
+        <rect width="230" height="52" rx="10"/>
+        <use href="#i-clipboard" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">1. Chuẩn bị</text>
+        <text class="sub" x="44" y="42">playbook, log, backup</text>
+      </g>
+      <g class="n" transform="translate(420,30)">
+        <rect width="260" height="52" rx="10"/>
+        <use href="#i-search" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">2. Phát hiện và phân tích</text>
+        <text class="sub" x="44" y="42">xác nhận, phạm vi, mức độ</text>
+      </g>
+      <g class="n hl" transform="translate(420,150)">
+        <rect width="260" height="52" rx="10"/>
+        <use href="#i-shield" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">3. Ngăn chặn, loại bỏ</text>
+        <text class="sub" x="44" y="42">và phục hồi</text>
+      </g>
+      <g class="n" transform="translate(60,150)">
+        <rect width="230" height="52" rx="10"/>
+        <use href="#i-book" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">4. Rút kinh nghiệm</text>
+        <text class="sub" x="44" y="42">nguyên nhân gốc, cải tiến</text>
+      </g>
+
+      <path class="e" d="M290 56 H420" marker-end="url(#ah)"/>
+      <text class="el" x="322" y="48">cảnh báo</text>
+      <path class="e hl" d="M550 82 V150" marker-end="url(#ah-hl)"/>
+      <text class="el" x="562" y="121">xác nhận sự cố</text>
+      <path class="e" d="M420 176 H290" marker-end="url(#ah)"/>
+      <text class="el" x="322" y="168">sau sự cố</text>
+      <path class="e dash" d="M175 150 V82" marker-end="url(#ah)"/>
+      <text class="el" x="187" y="121">cập nhật playbook</text>
+    </svg>
+    </div>
+    <figcaption>Ứng cứu là vòng lặp: bài học của sự cố này trở thành phần chuẩn bị cho sự cố sau.</figcaption>
+  </figure>
+
+  <h4>Thu bằng chứng: dữ liệu dễ mất thì lấy trước</h4>
+  <p>Bằng chứng số (digital evidence) có tuổi thọ khác nhau. Nguyên tắc từ tài liệu RFC 3227 là thu theo thứ tự biến động (order of volatility), từ dễ mất nhất:</p>
+  <ol>
+    <li>Bộ nhớ và trạng thái đang chạy: tiến trình, kết nối mạng, người dùng đang đăng nhập, bảng ARP và định tuyến.</li>
+    <li>File tạm và swap.</li>
+    <li>Đĩa: ảnh đĩa hoặc snapshot.</li>
+    <li>Log từ xa và log thiết bị mạng.</li>
+    <li>Cấu hình, sao lưu, tài liệu.</li>
+  </ol>
+  <p>Mỗi thứ thu về cần được <b>băm</b> (ví dụ <code>sha256sum</code>) ngay lúc thu, ghi vào biên bản ai thu, lúc nào (UTC), từ đâu, và ai giữ tiếp theo. Đó là chuỗi quản lý bằng chứng (chain of custody); nó giúp chứng minh bằng chứng không bị sửa, có ý nghĩa nếu sau này cần đưa cho cơ quan chức năng hoặc dùng trong tranh chấp. Làm việc trên bản sao, giữ bản gốc nguyên vẹn.</p>
+
+  <h4>Liên lạc và pháp lý</h4>
+  <p>Lập một kênh liên lạc riêng cho sự cố, và nếu nghi kẻ tấn công đã vào hệ thống email hay chat nội bộ thì dùng kênh khác ngoài băng tần đó. Xác định sớm người chỉ huy sự cố (incident commander), người làm kỹ thuật, người phụ trách truyền thông, người làm việc với pháp chế và lãnh đạo. Báo cáo cho cơ quan chức năng khi sự cố liên quan dữ liệu cá nhân, hệ thống thuộc diện bắt buộc báo cáo, hoặc có dấu hiệu tội phạm; thời hạn và đầu mối do văn bản pháp luật hiện hành quy định, đối chiếu cùng bộ phận pháp chế. Với dữ liệu cá nhân, xem thêm <a href="#t-7-2">7.2 Case: Ứng phó vụ lộ dữ liệu khách hàng</a> và <a href="../system-design/index.html#t-6-4">System Design 6.4 Dữ liệu cá nhân, tuân thủ và audit</a>.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Cảnh báo cho thấy file <code>/var/www/html/uploads/img_cache.php</code> mới xuất hiện trên server web và có các yêu cầu POST lạ gọi tới nó. Nghi là webshell (đoạn mã cho kẻ tấn công điều khiển server qua web). Hãy xếp các bước theo thứ tự và chỉ ra việc không được làm.</p>
+    <ol class="steps">
+      <li><b>Xác nhận và tổ chức:</b> mở sự cố, chỉ định người chỉ huy, bắt đầu nhật ký có giờ UTC. Chưa chạm vào file.</li>
+      <li><b>Thu dữ liệu dễ mất trước, chỉ đọc, ghi ra ổ ngoài hoặc kho đã chuẩn bị:</b>
+<pre><code>date -u; uptime; w
+ps auxww
+ss -tunap
+sha256sum /var/www/html/uploads/img_cache.php
+stat /var/www/html/uploads/img_cache.php</code></pre>
+      Sau đó tạo snapshot đĩa ở tầng hạ tầng (cloud hoặc hypervisor) và chụp bộ nhớ nếu bạn có công cụ và quy trình đã được duyệt từ trước.</li>
+      <li><b>Ngăn chặn mà không phá bằng chứng:</b> đưa server ra khỏi load balancer, chặn lưu lượng đi ra Internet bằng security group hoặc firewall, giữ máy bật. Chặn IP kẻ tấn công chỉ là biện pháp phụ vì họ đổi IP dễ dàng.</li>
+      <li><b>Xác định phạm vi và đường vào:</b> tìm ai đã gọi file và khi nào, file nào khác mới đổi:
+<pre><code>grep 'POST /uploads/img_cache.php' /var/log/nginx/access.log | awk '{print $1}' | sort | uniq -c | sort -rn | head
+find /var/www -type f -name '*.php' -mtime -7</code></pre>
+      Dòng thời gian từ request đầu tiên tới file này thường chỉ ra lỗ hổng (thường là tính năng upload không kiểm tra, xem <a href="#t-2-5">2.5 SSRF, upload file, path traversal và XXE</a>). Xem nhật ký các server khác để biết có lan không.</li>
+      <li><b>Loại bỏ:</b> không "dọn" server rồi dùng tiếp, vì bạn không chắc đã gỡ hết. Dựng lại từ image sạch, vá lỗ hổng gốc, đổi mọi bí mật mà server có thể đọc (thông tin DB, khóa API, khóa SSH) vì kẻ tấn công có thể đã lấy.</li>
+      <li><b>Phục hồi và theo dõi:</b> đưa server mới vào, tăng mức giám sát trong vài tuần, thêm luật phát hiện file mã thực thi mới xuất hiện trong thư mục upload.</li>
+      <li><b>Rút kinh nghiệm:</b> ghi nguyên nhân gốc, vì sao cảnh báo đến muộn, thay đổi cụ thể và người chịu trách nhiệm.</li>
+    </ol>
+    <p class="result"><b>Không được làm:</b> tắt hoặc khởi động lại máy ngay (mất bộ nhớ và trạng thái kết nối); xóa file webshell (mất bằng chứng và không giải quyết gốc); chạy công cụ "làm sạch" tự động trên bản gốc; dùng chính tài khoản admin đã nghi bị lộ để làm việc; thông báo công khai trước khi nắm được sự việc.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: trình soạn thảo văn bản, 30 phút, và nếu có thể một đồng nghiệp để diễn tập. Không cần máy lab nào.</p>
+    <ol>
+      <li>Tình huống: "tài khoản admin của hệ thống quản trị bị chiếm" (có đăng nhập từ IP lạ, thay đổi cấu hình lúc nửa đêm).</li>
+      <li>Soạn playbook một trang gồm các mục: dấu hiệu nhận biết; người chịu trách nhiệm và cách liên lạc; mức nghiêm trọng; việc làm trong 15 phút đầu (khóa phiên, đổi mật khẩu, thu hồi token, buộc đăng xuất mọi thiết bị, bật lại MFA); bằng chứng cần giữ (log đăng nhập, audit log thay đổi, IP, user agent); cách xác định kẻ tấn công đã làm gì (đối chiếu audit log, tìm tài khoản hoặc khóa API mới tạo); điều kiện để coi là đã xử lý xong; khi nào thông báo khách hàng hoặc cơ quan chức năng.</li>
+      <li>Diễn tập bằng miệng: một người đọc tình huống từng bước ("lúc 02:10 có thay đổi cấu hình, bạn làm gì?"), người kia trả lời theo playbook; ghi lại chỗ nào playbook không trả lời được.</li>
+      <li><b>Kết quả mong đợi:</b> một playbook dùng được và danh sách lỗ hổng của quy trình (thiếu số điện thoại, không biết ai có quyền thu hồi token) để sửa trước khi sự cố thật xảy ra.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Vội "dọn" máy ngay để khôi phục dịch vụ, làm mất bằng chứng và quên nguyên nhân gốc nên bị tấn công lại.</li>
+      <li>Chỉ đổi mật khẩu một tài khoản trong khi kẻ tấn công đã tạo thêm cửa sau (tài khoản, khóa SSH, token).</li>
+      <li>Liên lạc về sự cố trên kênh mà kẻ tấn công có thể đang đọc.</li>
+      <li>Không ghi nhật ký hành động và giờ giấc, nên về sau không dựng lại được diễn biến.</li>
+      <li>Playbook viết xong để trong ngăn kéo, không bao giờ diễn tập.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không dùng quy trình đầy đủ cho mọi cảnh báo: phân loại mức nghiêm trọng, sự kiện nhỏ xử lý bằng thao tác thường lệ.</li>
+      <li>Khi hệ thống đang ngừng hoạt động gây thiệt hại tức thời, quyết định ngăn chặn có thể phải đi trước việc thu bằng chứng đầy đủ. Hãy ghi lại quyết định và lý do, và thu những gì còn thu được.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Bốn giai đoạn: chuẩn bị, phát hiện và phân tích, ngăn chặn loại bỏ phục hồi, rút kinh nghiệm; Rev. 3 sắp xếp lại theo CSF 2.0 nhưng ý tưởng giữ nguyên.</li>
+      <li>Thu bằng chứng dễ mất trước, băm ngay, ghi chuỗi quản lý.</li>
+      <li>Ngăn chặn bằng cô lập chứ không phải tắt máy hay xóa file.</li>
+      <li>Loại bỏ nghĩa là dựng lại từ nguồn sạch và đổi mọi bí mật có thể đã lộ.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao không nên tắt máy ngay khi nghi bị xâm nhập?</p><details class="ans"><summary>Xem đáp án</summary><p>Tắt máy làm mất bộ nhớ, danh sách tiến trình và kết nối đang mở, là các bằng chứng dễ mất nhất. Hãy cô lập mạng và thu dữ liệu trước.</p></details></li>
+      <li><p>Sắp xếp theo độ dễ mất, từ dễ nhất: nội dung ổ đĩa, bộ nhớ RAM, log lưu từ xa.</p><details class="ans"><summary>Xem đáp án</summary><p>RAM, rồi đĩa, rồi log lưu từ xa (log từ xa bền nhất vì nằm ngoài máy bị xâm nhập).</p></details></li>
+      <li><p>Vì sao sau khi gỡ webshell vẫn phải đổi các khóa API và mật khẩu DB?</p><details class="ans"><summary>Xem đáp án</summary><p>Webshell chạy với quyền của ứng dụng nên đọc được mọi cấu hình và bí mật mà ứng dụng dùng; phải coi chúng đã lộ.</p></details></li>
+      <li><p>Phỏng vấn: bạn là người trực nhận cảnh báo lúc 2 giờ sáng cho thấy một server production có tiến trình lạ kết nối ra ngoài. Mô tả 15 phút đầu.</p><details class="ans"><summary>Xem đáp án</summary><p>Xác nhận cảnh báo và mở sự cố, gọi người có quyền quyết định; thu thông tin tiến trình và kết nối (chỉ đọc), chụp snapshot; cô lập máy khỏi mạng thay vì tắt; ghi nhật ký thời gian; chưa xóa gì; xác định các máy khác có dấu hiệu tương tự; báo lãnh đạo theo mức nghiêm trọng.</p></details></li>
+    </ol>
+  </details>
+</section>

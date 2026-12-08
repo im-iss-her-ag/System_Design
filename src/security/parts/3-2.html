@@ -1,0 +1,184 @@
+<section class="topic" id="t-3-2">
+  <header class="t-head">
+    <p class="t-num">3.2</p>
+    <h3>Kiểm thử bảo mật tự động: SAST, DAST, SCA, secret scanning</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: phân biệt SAST, DAST, SCA, quét secret và quét IaC, đặt từng loại đúng chỗ trong pipeline, và ưu tiên xử lý hàng trăm cảnh báo mà không chặn build vô nghĩa.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Review bằng mắt không bắt kịp tốc độ commit, và thư viện bên thứ ba chiếm phần lớn code trong sản phẩm. Công cụ tự động không thay con người nhưng bắt được lớp lỗi lặp đi lặp lại với chi phí gần như bằng không, miễn là bạn đặt đúng chỗ và xử lý cảnh báo có kỷ luật.</p>
+
+  <h4>Năm loại quét</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Loại</th><th>Quét cái gì</th><th>Ví dụ công cụ</th><th>Điểm mạnh</th><th>Điểm yếu</th></tr></thead>
+    <tbody>
+      <tr><td>SAST (static application security testing)</td><td>Mã nguồn, không chạy ứng dụng</td><td>Semgrep, CodeQL</td><td>Nhanh, chỉ đúng dòng code, chạy trên PR</td><td>Nhiều báo sai; khó hiểu logic nghiệp vụ</td></tr>
+      <tr><td>SCA (software composition analysis)</td><td>Thư viện phụ thuộc có lỗ hổng đã biết</td><td>Dependabot, osv-scanner, Trivy, npm audit</td><td>Bắt lỗ hổng đã công bố (CVE) trong gói bạn dùng</td><td>Không biết code có gọi đến hàm lỗi không</td></tr>
+      <tr><td>Secret scanning</td><td>Khóa, token, mật khẩu trong code và lịch sử git</td><td>Gitleaks</td><td>Bắt sai lầm phổ biến nhất, rất rẻ</td><td>Bắt theo mẫu nên sót secret lạ, báo nhầm chuỗi giống secret</td></tr>
+      <tr><td>IaC scanning</td><td>Terraform, Kubernetes YAML, Dockerfile cấu hình sai</td><td>Checkov, Trivy config</td><td>Bắt cấu hình nguy hiểm trước khi triển khai</td><td>Không thấy cấu hình sửa tay trên cloud</td></tr>
+      <tr><td>DAST (dynamic application security testing)</td><td>Ứng dụng đang chạy, qua HTTP</td><td>OWASP ZAP</td><td>Thấy lỗi cấu hình và lỗi chỉ xuất hiện lúc chạy</td><td>Chậm; phủ hẹp nếu không có đăng nhập và đường dẫn đầy đủ</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Đặt ở đâu trong pipeline</h4>
+  <p>Nguyên tắc: càng sớm càng rẻ, nhưng chỉ chặn ở nơi tín hiệu đáng tin. Quét nhanh (vài chục giây) ngay trên máy dev và PR; quét chậm hoặc cần ứng dụng chạy thì để ở nhánh chính hoặc staging. Chi tiết cách dựng pipeline an toàn nằm ở <a href="../devops/index.html#t-3-4">DevOps 3.4 Bảo mật pipeline</a>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 250" role="img" aria-label="Pipeline với các cổng kiểm tra bảo mật: máy dev quét secret, pull request chạy SAST, SCA, secret và IaC, build quét image và tạo SBOM, staging chạy DAST">
+      <g class="n" transform="translate(10,20)">
+        <rect width="148" height="52" rx="10"/>
+        <use href="#i-code" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Máy dev</text>
+      </g>
+      <g class="n hl" transform="translate(190,20)">
+        <rect width="148" height="52" rx="10"/>
+        <use href="#i-branch" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Pull request</text>
+      </g>
+      <g class="n" transform="translate(370,20)">
+        <rect width="148" height="52" rx="10"/>
+        <use href="#i-package" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Build</text>
+      </g>
+      <g class="n" transform="translate(550,20)">
+        <rect width="148" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Staging</text>
+      </g>
+      <path class="e" d="M158 46 H190" marker-end="url(#ah)"/>
+      <path class="e" d="M338 46 H370" marker-end="url(#ah)"/>
+      <path class="e" d="M518 46 H550" marker-end="url(#ah)"/>
+
+      <text class="tick" x="10" y="104">pre-commit hook:</text>
+      <text class="tick" x="10" y="122">gitleaks (nhanh)</text>
+      <text class="tick" x="190" y="104">SAST: Semgrep, CodeQL</text>
+      <text class="tick" x="190" y="122">SCA: osv-scanner, Trivy</text>
+      <text class="tick" x="190" y="140">Secret: gitleaks</text>
+      <text class="tick" x="190" y="158">IaC: Checkov, Trivy</text>
+      <text class="tick" x="370" y="104">Trivy quét image</text>
+      <text class="tick" x="370" y="122">SBOM bằng syft</text>
+      <text class="tick" x="370" y="140">ký image (cosign)</text>
+      <text class="tick" x="550" y="104">DAST: ZAP baseline</text>
+      <text class="tick" x="550" y="122">kiểm thử đăng nhập</text>
+
+      <text x="190" y="200">Chặn: lỗi mới mức cao, secret thật.</text>
+      <text x="190" y="222">Chỉ cảnh báo: phần còn lại, xử lý theo lộ trình.</text>
+    </svg>
+    </div>
+    <figcaption>Các cổng bảo mật rải theo pipeline: quét nhanh ở PR, quét nặng hơn ở build và staging; chỉ chặn với tín hiệu đáng tin.</figcaption>
+  </figure>
+
+  <h4>Lệnh cơ bản (chạy trên repo của bạn)</h4>
+<pre><code># SAST: bộ luật OWASP Top 10 của Semgrep; --error để thoát mã khác 0 khi có phát hiện
+semgrep scan --config p/owasp-top-ten --error .
+
+# Secret scanning trên toàn bộ lịch sử git (bản 8.x; bản mới có thêm lệnh "gitleaks git")
+gitleaks detect --source . -v
+
+# SCA và IaC bằng Trivy trên thư mục dự án
+trivy fs --scanners vuln,secret,misconfig .
+
+# SCA bằng OSV (bản 1.x dùng: osv-scanner -r .)
+osv-scanner scan source -r .
+
+# Quét image sau khi build, chỉ báo lỗi cao và nghiêm trọng, bỏ qua lỗi chưa có bản vá
+trivy image --severity HIGH,CRITICAL --ignore-unfixed myapp:1.0
+
+# IaC
+checkov -d .</code></pre>
+  <p>DAST với ZAP baseline chạy ở chế độ thụ động, phù hợp staging của chính bạn:</p>
+<pre><code>docker run --rm -t ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t https://staging.example.com</code></pre>
+  <p>Chỉ quét hệ thống của bạn hoặc có văn bản cho phép. Quét chủ động (active scan) gửi payload tấn công thật nên không bao giờ chạy trên production hay hệ thống của người khác.</p>
+
+  <h4>Xử lý cảnh báo sai và không chặn mọi thứ</h4>
+  <ul>
+    <li><b>Triển khai dần:</b> bật ở chế độ chỉ báo cáo một đến hai tuần để xem nhiễu, rồi chặn theo bước. Với Semgrep có thể chỉ báo phát hiện mới so với một commit gốc (cờ <code>--baseline-commit</code>), nên nợ cũ không chặn PR mới.</li>
+    <li><b>Tắt có lý do:</b> bỏ qua một phát hiện bằng chú thích ngay tại dòng (<code>// nosemgrep: ten-luat</code>) kèm giải thích, hoặc file bỏ qua của công cụ. Review việc tắt như review code.</li>
+    <li><b>Chỉnh luật theo ngữ cảnh:</b> loại thư mục test và code sinh tự động; tắt luật gây nhiễu thay vì tắt cả công cụ.</li>
+    <li><b>Chặn có chọn lọc:</b> chặn lỗi mới mức cao, secret thật, lỗ hổng nghiêm trọng đang bị khai thác. Còn lại tạo ticket có hạn xử lý.</li>
+    <li><b>Mọi phát hiện về secret là sự cố:</b> secret đã vào git coi như lộ; phải xoay, không chỉ xóa (xem <a href="#t-4-4">4.4 Quản lý secret và mã hóa dữ liệu</a>).</li>
+  </ul>
+<pre><code>name: security
+on: pull_request
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Semgrep
+        run: |
+          pip install semgrep
+          semgrep scan --config p/owasp-top-ten --error .
+      - name: Trivy fs
+        run: |
+          curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
+          trivy fs --scanners vuln,secret --severity HIGH,CRITICAL --exit-code 1 .</code></pre>
+  <p>Bản trên chỉ để minh họa; trong pipeline thật, ghim phiên bản công cụ và cách cài thay vì chạy script tải từ mạng (xem lý do ở <a href="#t-3-3">3.3</a>).</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Lần đầu bật SCA trên một dự án Node, công cụ báo 340 cảnh báo. Cả team hoảng. Ưu tiên thế nào? (Số liệu dưới đây là giả định để minh họa phép lọc.)</p>
+    <ol class="steps">
+      <li><b>Lọc theo phạm vi:</b> loại các gói chỉ dùng khi phát triển (<code>devDependencies</code>, công cụ build) khỏi mức ưu tiên cao: giả sử còn 120 cảnh báo ở gói chạy trên production.</li>
+      <li><b>Lọc theo có bản vá:</b> cảnh báo có bản sửa trong phiên bản tương thích xử lý bằng cập nhật hàng loạt; giả sử 90 trong 120 là loại này.</li>
+      <li><b>Lọc theo khả năng khai thác:</b> thư viện có thực sự gọi hàm bị lỗi không (reachability), lỗi cần điều kiện gì, ứng dụng của bạn có phơi ra đường đó không; xem điểm EPSS (xác suất bị khai thác) và danh sách KEV của CISA (lỗ hổng đã bị khai thác trong thực tế). Giả sử còn 8 cảnh báo thực sự đáng lo, trong đó 1 nằm trong KEV.</li>
+      <li><b>Lộ trình:</b> trong 48 giờ xử lý mục KEV; trong tuần này 8 mục đáng lo; trong tháng này cập nhật hàng loạt phần còn lại và bật Dependabot hoặc Renovate để nợ không tích lại; backlog còn lại có hạn theo mức độ.</li>
+      <li><b>Quy tắc cổng:</b> sau đó chặn PR chỉ khi thêm lỗ hổng mức cao hoặc nghiêm trọng có bản vá, không chặn vì nợ cũ.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> từ 340 xuống vài việc làm ngay, vài chục việc làm hàng loạt, phần còn lại ghi nhận có hạn. Điểm CVSS chỉ là một đầu vào; ngữ cảnh khai thác quyết định thứ tự.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Python 3 (cho Semgrep) hoặc Docker, và gitleaks (cài theo hướng dẫn chính thức). Khoảng 40 phút. Chỉ quét repo của chính bạn.</p>
+    <ol>
+      <li>Cài Semgrep rồi chạy <code>semgrep scan --config p/owasp-top-ten .</code> trong repo của bạn. Đọc ba phát hiện đầu: dòng nào, luật nào, có phải báo sai không.</li>
+      <li>Chạy <code>gitleaks detect --source . -v</code>. Với mỗi phát hiện, xác định là secret thật hay chuỗi giống secret. Nếu là secret thật còn dùng, xoay nó ngay.</li>
+      <li>Chạy <code>trivy fs --scanners vuln,secret,misconfig .</code> và so sánh với <code>osv-scanner scan source -r .</code>: công cụ nào báo cái gì mà công cụ kia không.</li>
+      <li>Thử tắt một báo sai bằng chú thích <code>nosemgrep</code> kèm lý do, rồi chạy lại để thấy phát hiện biến mất.</li>
+      <li><b>Kết quả mong đợi:</b> bạn có một danh sách phát hiện đã phân loại (thật, báo sai, nợ cũ) và biết dòng lệnh nào đưa vào CI.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Bật mọi công cụ với mọi luật rồi chặn build: nhiễu khiến team học cách bỏ qua hoặc tắt hẳn.</li>
+      <li>Coi "không có phát hiện" là "an toàn": công cụ chỉ bắt lớp lỗi đã có luật, không thấy lỗi logic nghiệp vụ hay phân quyền.</li>
+      <li>Chỉ xóa secret khỏi commit mới mà không xoay; bản cũ vẫn trong lịch sử.</li>
+      <li>Chạy DAST chủ động trên production, hoặc trên hệ thống không phải của mình.</li>
+      <li>Không ghim phiên bản công cụ quét, kết quả đổi theo ngày và pipeline gãy khi luật cập nhật.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Đừng thay review code và threat modeling bằng công cụ tự động; chúng bổ sung cho nhau.</li>
+      <li>Đừng chặn merge bằng DAST chậm và dễ nhiễu; để ở staging và báo cáo.</li>
+      <li>Đừng bật công cụ mà không có người chịu trách nhiệm triage; phát hiện không ai đọc là vô ích.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>SAST đọc code, SCA đọc phụ thuộc, secret scanning đọc lịch sử git, IaC scanning đọc cấu hình, DAST thử ứng dụng đang chạy.</li>
+      <li>Quét nhanh ở máy dev và PR, quét nặng ở build và staging.</li>
+      <li>Chỉ chặn với tín hiệu đáng tin; triển khai dần và chỉ chặn lỗi mới.</li>
+      <li>Ưu tiên lỗ hổng bằng phạm vi, bản vá, khả năng bị khai thác (EPSS, KEV), không chỉ điểm CVSS.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>SAST và DAST khác nhau ở đâu, và mỗi loại bỏ sót gì?</p><details class="ans"><summary>Xem đáp án</summary><p>SAST đọc mã nguồn khi chưa chạy: nhanh, chỉ đúng dòng, nhưng không thấy cấu hình lúc chạy và hay báo sai. DAST thử ứng dụng đang chạy qua HTTP: thấy lỗi lúc chạy, nhưng chậm, khó chỉ ra dòng code và phủ hẹp. Cả hai đều không thấy tốt lỗi logic nghiệp vụ.</p></details></li>
+      <li><p>Vì sao SCA báo nhiều cảnh báo mà chỉ ít cái thật sự nguy hiểm?</p><details class="ans"><summary>Xem đáp án</summary><p>Nhiều lỗ hổng nằm ở hàm bạn không gọi, ở gói chỉ dùng khi phát triển, hoặc cần điều kiện mà ứng dụng không có. SCA khớp phiên bản gói với cơ sở dữ liệu lỗ hổng, không phân tích đường gọi.</p></details></li>
+      <li><p>Gitleaks phát hiện một API key trong commit cũ. Việc đầu tiên bạn làm?</p><details class="ans"><summary>Xem đáp án</summary><p>Xoay (thu hồi và cấp lại) key ngay vì nó đã lộ cho bất kỳ ai đọc được repo. Sau đó mới dọn lịch sử git và điều tra xem key có bị dùng không.</p></details></li>
+      <li><p>Phỏng vấn: team muốn chặn build khi có bất kỳ cảnh báo nào. Bạn góp ý gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Chặn mọi cảnh báo sẽ làm nhiễu và bị tắt. Đề xuất chạy ở chế độ báo cáo trước, chỉ chặn lỗi mới mức cao và secret thật, dùng baseline cho nợ cũ, có quy trình tắt báo sai và lộ trình xử lý có hạn cho phần còn lại.</p></details></li>
+    </ol>
+  </details>
+</section>

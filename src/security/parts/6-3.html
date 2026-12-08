@@ -1,0 +1,171 @@
+<section class="topic" id="t-6-3">
+  <header class="t-head">
+    <p class="t-num">6.3</p>
+    <h3>Leo thang đặc quyền và di chuyển ngang</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: hiểu ở mức khái niệm kẻ tấn công làm gì sau khi có chỗ đứng đầu tiên, nhận ra các cấu hình sai cho phép leo thang và di chuyển ngang, và biết cách chặn từng đường cùng cách phát hiện.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Một lỗ hổng ở ứng dụng web thường chỉ cho kẻ tấn công quyền của tiến trình web, rất nhỏ. Thiệt hại lớn xảy ra khi từ đó họ leo lên quyền cao và đi sang các máy khác. Phòng thủ tốt nhất ở đây là làm sao cho chỗ đứng đầu tiên không dẫn đi đâu cả.</p>
+
+  <p>Mục này chỉ mô tả ở mức khái niệm và cấu hình cần kiểm tra. Không có chuỗi khai thác hoàn chỉnh, và mọi lệnh bên dưới là lệnh kiểm tra cấu hình trên máy của chính bạn. Muốn tập tấn công, dùng phòng lab hợp pháp (TryHackMe, Hack The Box).</p>
+
+  <h4>Sau khi có chỗ đứng</h4>
+  <p>Foothold (chỗ đứng đầu tiên) là quyền truy cập ban đầu, thường rất hạn chế: tài khoản <code>www-data</code> của web server, một container, một tài khoản người dùng thường. Kẻ tấn công sau đó thường lặp ba việc, theo thuật ngữ MITRE ATT&amp;CK (xem <a href="#t-5-2">5.2 Phát hiện xâm nhập và MITRE ATT&amp;CK</a>):</p>
+  <dl class="terms">
+    <dt>Khám phá (Discovery)</dt><dd>Tìm hiểu mình đang ở đâu: người dùng nào, quyền gì, máy chạy gì, mạng có những máy nào.</dd>
+    <dt>Leo thang đặc quyền (Privilege Escalation, TA0004)</dt><dd>Chuyển từ quyền thấp lên quyền cao hơn trên cùng một máy, thường là root hoặc quản trị.</dd>
+    <dt>Di chuyển ngang (Lateral Movement, TA0008)</dt><dd>Dùng máy đã chiếm làm bàn đạp sang máy khác, thường bằng thông tin đăng nhập hợp lệ tìm được, để tiến gần dữ liệu có giá trị.</dd>
+  </dl>
+
+  <h4>Leo thang trên Linux: những cấu hình sai thường gặp</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Điểm yếu</th><th>Vì sao nguy hiểm</th><th>Cách chặn</th><th>Cách phát hiện</th></tr></thead>
+    <tbody>
+      <tr><td>Quy tắc sudo quá rộng (T1548.003)</td><td>Cho phép chạy bằng root một chương trình có khả năng sinh ra shell hoặc chạy lệnh khác</td><td>Chỉ cấp đúng lệnh và đối số cần; tránh NOPASSWD rộng; dùng cấu hình NOEXEC khi phù hợp</td><td>Theo dõi <code>/etc/sudoers</code> và log sudo; <code>sudo -l</code> khi tự kiểm tra</td></tr>
+      <tr><td>Nhị phân SUID thừa (T1548.001)</td><td>File chạy với quyền chủ sở hữu (thường root); chương trình nào có lỗi hoặc cho thoát ra shell đều thành đường lên root</td><td>Bỏ bit SUID khỏi mọi file không cần; mount <code>nosuid</code> cho thư mục upload và <code>/tmp</code></td><td>So sánh danh sách SUID với đường chuẩn (baseline)</td></tr>
+      <tr><td>Cron hoặc script ghi được (T1053.003)</td><td>Việc định kỳ chạy bằng root nhưng người khác sửa được file hoặc thư mục chứa nó</td><td>File và thư mục cha thuộc root, không ai khác ghi được</td><td>auditd theo dõi ghi vào thư mục cron và script</td></tr>
+      <tr><td>Kernel hoặc dịch vụ cũ (T1068)</td><td>Lỗ hổng cho phép chạy mã với quyền cao</td><td>Vá đều, bật live patching nếu có, giới hạn bề mặt (container có seccomp, không privileged)</td><td>Quản lý lỗ hổng (<a href="#t-5-5">5.5</a>), EDR</td></tr>
+      <tr><td>Bí mật nằm trong file (T1552.001)</td><td>Mật khẩu trong <code>.env</code>, lịch sử shell, file cấu hình đọc được</td><td>Dùng kho bí mật (<a href="#t-4-4">4.4</a>), quyền file 600, không để trong thư mục web</td><td>Quét bí mật trong mã và trên đĩa</td></tr>
+      <tr><td>Thuộc nhóm docker hoặc mount docker.sock</td><td>Điều khiển Docker daemon gần như tương đương root trên máy chủ</td><td>Không thêm người dùng thường vào nhóm; không mount socket vào container; dùng rootless khi có thể</td><td>Rà soát nhóm và cấu hình container (<a href="#t-4-3">4.3</a>)</td></tr>
+    </tbody>
+  </table></div>
+  <p>Windows có tương tự: dịch vụ chạy với quyền cao nhưng thư mục hoặc cấu hình dịch vụ ghi được bởi người dùng thường, đường dẫn dịch vụ có dấu cách mà không đặt trong ngoặc kép, mật khẩu để trong file cấu hình hoặc script triển khai, và token đặc quyền được cấp quá rộng. Cách phòng giống nhau: quyền tối thiểu cho dịch vụ và file, vá lỗi, không để bí mật trong file.</p>
+
+  <h4>Di chuyển ngang</h4>
+  <p>Hầu như không cần lỗ hổng mới: kẻ tấn công dùng thứ bạn đã đưa sẵn cho họ. Mật khẩu hoặc khóa SSH dùng chung giữa nhiều máy; tài khoản quản trị cục bộ cùng mật khẩu trên mọi máy trạm; khóa SSH không đặt passphrase và để ở thư mục home; ticket hay hash xác thực còn nằm trong bộ nhớ của máy bị chiếm (T1550.002 Pass the Hash là ví dụ: dùng giá trị băm NTLM thay cho mật khẩu để xác thực); mạng phẳng cho mọi máy nói chuyện với nhau. Giao thức dùng để di chuyển thường là SSH, RDP, SMB, WinRM (T1021 Remote Services), tức các kênh quản trị hợp lệ, nên rất khó phân biệt nếu không có baseline.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 740 360" role="img" aria-label="Từ Internet vào web server với quyền www-data, leo thang lên root trong vùng DMZ, rồi di chuyển ngang sang máy chủ cơ sở dữ liệu và máy quản trị ở vùng nội bộ; ba điểm chặn đánh số 1 đến 3">
+      <rect class="zone" x="180" y="50" width="250" height="210" rx="14"/>
+      <text class="zl" x="196" y="72">Vùng DMZ</text>
+      <rect class="zone" x="470" y="50" width="250" height="210" rx="14"/>
+      <text class="zl" x="486" y="72">Vùng nội bộ</text>
+
+      <g class="n alt" transform="translate(20,110)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-cdn" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Internet</text>
+      </g>
+      <g class="n hl" transform="translate(200,100)">
+        <rect width="210" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Web server</text>
+        <text class="sub" x="44" y="42">chạy dưới www-data</text>
+      </g>
+      <g class="n bad" transform="translate(200,190)">
+        <rect width="210" height="52" rx="10"/>
+        <use href="#i-user" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Quyền root</text>
+        <text class="sub" x="44" y="42">sau khi leo thang</text>
+      </g>
+      <g class="n" transform="translate(490,100)">
+        <rect width="210" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Máy chủ DB</text>
+      </g>
+      <g class="n" transform="translate(490,190)">
+        <rect width="210" height="52" rx="10"/>
+        <use href="#i-id" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Máy quản trị</text>
+      </g>
+
+      <path class="e" d="M150 126 H200" marker-end="url(#ah)"/>
+      <text class="el" x="158" y="118">HTTP</text>
+      <path class="e bad" d="M305 152 V190" marker-end="url(#ah-bad)"/>
+      <path class="e bad" d="M410 200 L490 130" marker-end="url(#ah-bad)"/>
+      <path class="e bad" d="M410 218 H490" marker-end="url(#ah-bad)"/>
+
+      <g class="badge" transform="translate(305,171)"><circle r="11"/><text y="4">1</text></g>
+      <g class="badge" transform="translate(450,165)"><circle r="11"/><text y="4">2</text></g>
+      <g class="badge" transform="translate(450,218)"><circle r="11"/><text y="4">3</text></g>
+
+      <text x="20" y="292">1  Quyền tối thiểu: sudo hẹp, bỏ SUID thừa, vá kernel, file cron thuộc root</text>
+      <text x="20" y="314">2  Tường lửa giữa các vùng: DMZ không được SSH hay kết nối DB tùy ý</text>
+      <text x="20" y="336">3  Mật khẩu và khóa riêng từng máy (LAPS, khóa SSH có passphrase), MFA cho quản trị</text>
+    </svg>
+    </div>
+    <figcaption>Mỗi mũi tên đỏ là một cơ hội cho kẻ tấn công và cũng là một điểm chặn: quyền tối thiểu, phân vùng mạng và không dùng chung bí mật.</figcaption>
+  </figure>
+
+  <h4>Phòng thủ nhiều tầng</h4>
+  <ul>
+    <li><b>Quyền tối thiểu:</b> tiến trình web chạy bằng tài khoản riêng, không có shell đăng nhập, không có quyền sudo, chỉ ghi vào thư mục cần ghi. Container không chạy bằng root khi không cần.</li>
+    <li><b>Phân vùng mạng:</b> web server chỉ nói chuyện được với đúng cổng cần của dịch vụ phụ thuộc. Máy trạm không nên vào RDP hay SMB của nhau; quản trị đi qua một máy trung gian có MFA.</li>
+    <li><b>Không dùng chung bí mật:</b> Windows LAPS (Local Administrator Password Solution) đặt mật khẩu quản trị cục bộ ngẫu nhiên, khác nhau cho từng máy và tự xoay. Trên Linux, mỗi máy một khóa dịch vụ, khóa người dùng có passphrase hoặc dùng chứng chỉ ngắn hạn.</li>
+    <li><b>Giám sát:</b> bật auditd hoặc EDR. Hai quy tắc auditd ví dụ (ghi vào khóa <code>-k</code> để tìm lại): theo dõi thay đổi sudo và theo dõi các lần chạy chương trình bởi tài khoản web (UID 33 cho <code>www-data</code> trên Debian và Ubuntu):
+<pre><code>-w /etc/sudoers -p wa -k sudoers_change
+-w /etc/sudoers.d/ -p wa -k sudoers_change
+-a always,exit -F arch=b64 -S execve -F uid=33 -k www_exec</code></pre>
+    Với tài khoản web, hầu như mọi lần chạy <code>sh</code> hay <code>bash</code> đều bất thường: đó là tín hiệu giá trị cao. Cách bật và gửi log xem <a href="#t-5-1">5.1 Log bảo mật và SIEM</a>.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Một webshell chạy dưới <code>www-data</code> trên server Ubuntu. Liệt kê các đường leo thang có thể có nếu server cấu hình sai, và biện pháp chặn từng đường. Máy có 3 người dùng quản trị, 2 cron job của root, 48 nhị phân SUID.</p>
+    <ol class="steps">
+      <li><b>Liệt kê theo bảng ở trên:</b> sudo quá rộng; SUID thừa; cron job của root gọi script ghi được; kernel cũ; mật khẩu trong file cấu hình ứng dụng đọc được bởi www-data; thành viên nhóm docker; khóa SSH của quản trị không passphrase trong thư mục home có quyền quá rộng.</li>
+      <li><b>Đo bề mặt thật bằng kiểm tra:</b> trong 48 SUID, một bản cài chuẩn thường chỉ cần số nhỏ (ví dụ khoảng 15 đến 25 tùy gói); đối chiếu với baseline của máy sạch cùng phiên bản và gỡ phần thừa. Giả sử 48 xuống còn 22, bề mặt giảm 26 nhị phân (54%). Với 2 cron job, kiểm tra từng script và thư mục cha thuộc root và không ai khác ghi được.</li>
+      <li><b>Chặn gốc:</b> sửa sudoers thành lệnh cụ thể; chuyển bí mật sang kho bí mật; vá kernel; bỏ người dùng khỏi nhóm docker; khóa SSH đặt passphrase và giới hạn máy được dùng; đặt tường lửa chặn web server kết nối tới cổng quản trị của các máy khác.</li>
+      <li><b>Chấp nhận rằng chặn không hoàn hảo:</b> bật auditd rule, cảnh báo khi <code>www-data</code> chạy shell, và khi có người dùng root đăng nhập từ máy bất thường. Tiến trình phát hiện này giúp bắt kịp ngay cả khi một biện pháp phòng bị bỏ sót.</li>
+      <li><b>Nếu sự cố thật:</b> không "dọn" máy; chuyển sang quy trình <a href="#t-5-3">5.3 Ứng cứu sự cố</a>, giả định mọi bí mật trên máy đã lộ.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> không cần tìm lỗ hổng 0-day để leo thang: cấu hình thừa quyền và bí mật dùng chung là đường dễ nhất, và cũng là thứ bạn kiểm soát được.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: một máy ảo Linux của chính bạn (Ubuntu hoặc Debian) và một tài khoản người dùng thường; khoảng 45 phút. Sau đó có thể làm tiếp phòng lab Linux privilege escalation trên TryHackMe; chỉ làm trong phòng lab, không trên hệ thống thật.</p>
+    <ol>
+      <li>Đăng nhập bằng tài khoản thường (không phải root) và xem máy trông thế nào từ góc nhìn người đó:
+<pre><code>id
+sudo -l
+find / -perm -4000 -type f 2&gt;/dev/null | sort &gt; suid.txt
+wc -l suid.txt</code></pre></li>
+      <li>Đọc từng dòng trong <code>suid.txt</code>, xác định file nào bạn không nhận ra hoặc không cần; tra gói chứa nó bằng <code>dpkg -S /đường/dẫn</code>.</li>
+      <li>Kiểm tra file bạn ghi được nhưng root có thể chạy: <code>find /etc /usr/local /opt -writable -type f 2&gt;/dev/null | head</code>, và xem thư mục cron: <code>ls -l /etc/cron.d /etc/cron.daily</code>.</li>
+      <li>Kiểm tra quyền đặc biệt của file chạy: <code>getcap -r / 2&gt;/dev/null</code>.</li>
+      <li>Với mỗi điểm yếu tìm được trên máy ảo, sửa (bỏ SUID bằng <code>sudo chmod u-s đường_dẫn</code> nếu chắc không cần, chỉnh quyền file cron) rồi chạy lại.</li>
+      <li><b>Kết quả mong đợi:</b> bạn có danh sách cấu hình thừa quyền của máy, hiểu vì sao từng mục nguy hiểm, và danh sách đã sửa. Bước thêm: thêm hai quy tắc auditd ở trên và xem bản ghi bằng <code>ausearch -k sudoers_change</code> sau khi sửa file sudoers bằng <code>visudo</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Cấp NOPASSWD cho cả nhóm để tiện vận hành rồi quên thu hồi.</li>
+      <li>Dùng chung một mật khẩu quản trị cục bộ cho mọi máy: chiếm một máy là chiếm tất cả.</li>
+      <li>Giả định "mạng nội bộ là an toàn" nên không phân vùng.</li>
+      <li>Chỉ giám sát vòng ngoài (firewall) mà không có log tiến trình và đăng nhập bên trong.</li>
+      <li>Chạy kiểm tra leo thang trên hệ thống không thuộc quyền của bạn.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Đừng siết quyền hàng loạt trên production mà chưa thử: bỏ SUID hay đổi quyền file có thể làm hỏng chức năng. Thử ở staging và có kế hoạch hoàn tác.</li>
+      <li>Đừng dùng các luật phát hiện quá rộng (mọi <code>execve</code> của mọi người dùng) mà không lọc: log tràn và đội trực bỏ qua. Bắt đầu từ tài khoản dịch vụ như www-data.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Chỗ đứng đầu tiên thường nhỏ; thiệt hại lớn đến từ leo thang và di chuyển ngang.</li>
+      <li>Đường dễ nhất là cấu hình thừa quyền (sudo, SUID, cron, bí mật trong file), không phải lỗ hổng hiếm.</li>
+      <li>Chặn bằng quyền tối thiểu, phân vùng mạng, bí mật riêng từng máy (LAPS).</li>
+      <li>Phát hiện bằng log tiến trình: tài khoản web chạy shell là tín hiệu mạnh.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao một file SUID thuộc root có thể nguy hiểm?</p><details class="ans"><summary>Xem đáp án</summary><p>Khi chạy nó nhận quyền của chủ sở hữu (root), nên bất kỳ lỗi hoặc khả năng chạy lệnh khác trong chương trình đó đều có thể bị lợi dụng để lên quyền root.</p></details></li>
+      <li><p>Windows LAPS giải quyết vấn đề gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Mỗi máy có mật khẩu quản trị cục bộ ngẫu nhiên, riêng và tự xoay; chiếm được mật khẩu của một máy không dùng được trên máy khác, nên cản di chuyển ngang.</p></details></li>
+      <li><p>Vì sao việc cron job của root gọi một script mà user thường ghi được là nguy hiểm?</p><details class="ans"><summary>Xem đáp án</summary><p>Người ghi được script có thể đổi nội dung, và lần cron chạy tiếp theo sẽ thực thi nội dung đó với quyền root.</p></details></li>
+      <li><p>Phỏng vấn: bạn thấy log có <code>www-data</code> chạy <code>/bin/sh</code> lúc 03:12. Bạn làm gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Coi là dấu hiệu nghiêm trọng vì web server bình thường không chạy shell. Mở sự cố, thu bằng chứng dễ mất, cô lập máy khỏi mạng thay vì tắt, xem log truy cập web quanh thời điểm đó tìm lỗ hổng nhập vào, kiểm tra các máy khác có thể đã bị chạm tới, theo quy trình ở <a href="#t-5-3">5.3</a>.</p></details></li>
+    </ol>
+  </details>
+</section>

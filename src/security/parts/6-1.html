@@ -1,0 +1,164 @@
+<section class="topic" id="t-6-1">
+  <header class="t-head">
+    <p class="t-num">6.1</p>
+    <h3>Quy trình pentest</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: phân biệt pentest với quét lỗ hổng, red team và bug bounty, hiểu vì sao văn bản ủy quyền và phạm vi là điều kiện tiên quyết, nắm các giai đoạn và cách viết một báo cáo hữu ích.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Pentest (kiểm thử xâm nhập) là cách thuê một người đóng vai kẻ tấn công, có kiểm soát và có ủy quyền, để tìm lỗ hổng trước kẻ thật. Giá trị của nó nằm ở quy trình và báo cáo: làm đúng thì bạn có danh sách việc cần sửa; làm sai thì bạn có thêm một sự cố, hoặc một vụ kiện.</p>
+
+  <h4>Ranh giới pháp lý và đạo đức</h4>
+  <p>Truy cập hệ thống của người khác khi chưa được phép là hành vi có thể bị xử lý hình sự: Bộ luật Hình sự có Điều 289 về tội xâm nhập trái phép vào mạng máy tính, mạng viễn thông hoặc phương tiện điện tử của người khác, và còn Luật An ninh mạng 2018. Điều phân biệt người làm bảo mật với kẻ phạm tội không phải là kỹ thuật, mà là <b>văn bản ủy quyền</b>. Vì vậy mọi thực hành trong tài liệu này chỉ làm trên lab hợp pháp (PortSwigger Web Security Academy, OWASP Juice Shop, DVWA, TryHackMe, Hack The Box), trên máy của chính bạn, hoặc trên hệ thống có văn bản cho phép rõ ràng, và nằm trong đúng phạm vi văn bản đó. Hệ thống đặt ở cloud hay dịch vụ bên thứ ba còn chịu thêm chính sách của nhà cung cấp, cần đọc trước.</p>
+
+  <h4>Bốn thứ dễ bị gọi nhầm tên</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Loại</th><th>Mục tiêu</th><th>Cách làm</th><th>Kết quả</th></tr></thead>
+    <tbody>
+      <tr><td>Quét lỗ hổng (vulnerability scan)</td><td>Liệt kê lỗ hổng đã biết, rộng</td><td>Công cụ tự động, ít can thiệp tay</td><td>Danh sách, có cảnh báo giả, chưa chứng minh khai thác được</td></tr>
+      <tr><td>Pentest</td><td>Chứng minh lỗ hổng khai thác được và tác động</td><td>Người kết hợp công cụ, theo phạm vi và thời gian định trước</td><td>Báo cáo lỗ hổng đã xác minh, có cách sửa</td></tr>
+      <tr><td>Red team</td><td>Kiểm tra khả năng phát hiện và ứng cứu của tổ chức</td><td>Mô phỏng kẻ tấn công thật theo mục tiêu (ví dụ lấy dữ liệu X), thường ít người trong tổ chức biết trước</td><td>Đánh giá khả năng của đội phòng thủ (blue team)</td></tr>
+      <tr><td>Bug bounty</td><td>Thu hút nhiều nhà nghiên cứu tìm lỗi, trả thưởng theo kết quả</td><td>Chương trình công khai hoặc riêng tư, theo chính sách từng chương trình</td><td>Báo cáo lỗi lẻ, không phải đánh giá toàn diện</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Phạm vi và quy tắc tham gia</h4>
+  <p>Trước khi chạm vào hệ thống, hai bên ký một thỏa thuận gồm phạm vi và <b>rules of engagement</b> (RoE, quy tắc tham gia). Tối thiểu cần ghi:</p>
+  <ul>
+    <li><b>Trong phạm vi:</b> tên miền, dải IP, ứng dụng, môi trường (staging hay production), loại tài khoản kiểm thử được cấp.</li>
+    <li><b>Ngoài phạm vi:</b> hệ thống bên thứ ba, hạng mục không được làm (ví dụ tấn công từ chối dịch vụ, tấn công con người như gọi điện giả mạo, sửa hoặc xóa dữ liệu thật).</li>
+    <li><b>Thời gian và nguồn:</b> khung giờ được kiểm thử, địa chỉ IP nguồn của người kiểm thử để đội phòng thủ nhận ra.</li>
+    <li><b>Liên lạc và dừng khẩn cấp:</b> đầu mối hai bên, số điện thoại 24/7, điều kiện dừng ngay (ví dụ hệ thống chậm bất thường, chạm vào dữ liệu nhạy cảm không dự kiến).</li>
+    <li><b>Xử lý dữ liệu:</b> bằng chứng lưu ở đâu, mã hóa thế nào, xóa sau bao lâu, cách xử lý nếu vô tình thấy dữ liệu cá nhân.</li>
+    <li><b>Bảo mật và trách nhiệm:</b> ràng buộc giữ bí mật kết quả, giới hạn trách nhiệm.</li>
+  </ul>
+
+  <h4>Các giai đoạn</h4>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 740 220" role="img" aria-label="Sáu giai đoạn pentest: ủy quyền và phạm vi, trinh sát, quét, khai thác xác minh, sau khai thác, báo cáo và kiểm tra lại">
+      <g class="n hl" transform="translate(20,30)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Ủy quyền, phạm vi</text>
+        <text class="sub" x="44" y="42">RoE, ký văn bản</text>
+      </g>
+      <g class="n" transform="translate(270,30)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-search" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Trinh sát</text>
+        <text class="sub" x="44" y="42">thu thập thông tin</text>
+      </g>
+      <g class="n" transform="translate(520,30)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-network" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Quét, phân tích</text>
+        <text class="sub" x="44" y="42">dịch vụ, lỗ hổng</text>
+      </g>
+      <g class="n" transform="translate(520,140)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-bug" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Khai thác, xác minh</text>
+        <text class="sub" x="44" y="42">chứng minh, không phá</text>
+      </g>
+      <g class="n" transform="translate(270,140)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-layers" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Sau khai thác</text>
+        <text class="sub" x="44" y="42">đo mức ảnh hưởng</text>
+      </g>
+      <g class="n" transform="translate(20,140)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-clipboard" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Báo cáo, retest</text>
+        <text class="sub" x="44" y="42">cách sửa, kiểm tra lại</text>
+      </g>
+
+      <path class="e" d="M220 56 H270" marker-end="url(#ah)"/>
+      <path class="e" d="M470 56 H520" marker-end="url(#ah)"/>
+      <path class="e" d="M620 82 V140" marker-end="url(#ah)"/>
+      <path class="e" d="M520 166 H470" marker-end="url(#ah)"/>
+      <path class="e" d="M270 166 H220" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Pentest bắt đầu bằng văn bản chứ không phải công cụ; giai đoạn cuối cùng, báo cáo, mới là sản phẩm khách hàng nhận được.</figcaption>
+  </figure>
+  <p>Trinh sát và quét xem ở <a href="#t-6-2">6.2 Trinh sát và quét</a>; sau khi có chỗ đứng, tiến trình leo thang và di chuyển ngang xem ở <a href="#t-6-3">6.3</a>. Điểm đáng nhấn ở giai đoạn khai thác: mục tiêu là <b>chứng minh</b> lỗ hổng tồn tại và đo tác động, không phải phá hệ thống. Lấy một bản ghi mẫu để chứng minh đọc được dữ liệu, không tải toàn bộ cơ sở dữ liệu.</p>
+
+  <h4>Phương pháp luận</h4>
+  <ul>
+    <li><b>OWASP Web Security Testing Guide (WSTG):</b> danh mục kiểm thử cho ứng dụng web và API, chia theo nhóm (xác thực, phân quyền, quản lý phiên, validation đầu vào, logic nghiệp vụ...). Dùng làm checklist để không bỏ sót.</li>
+    <li><b>PTES (Penetration Testing Execution Standard):</b> khung bảy phần từ tương tác ban đầu, thu thập thông tin, mô hình mối đe dọa, phân tích lỗ hổng, khai thác, sau khai thác đến báo cáo.</li>
+    <li><b>NIST SP 800-115:</b> hướng dẫn kỹ thuật về kiểm thử và đánh giá an toàn thông tin.</li>
+    <li>Với ứng dụng, OWASP ASVS cho danh sách yêu cầu để so chiếu (xem <a href="#t-7-1">7.1 Case: Đánh giá bảo mật một ứng dụng thương mại điện tử</a>).</li>
+  </ul>
+
+  <h4>Báo cáo: sản phẩm thật của pentest</h4>
+  <p>Một báo cáo tốt có hai đối tượng đọc. <b>Tóm tắt cho lãnh đạo</b> (1 đến 2 trang): phạm vi, phương pháp, các phát hiện chính bằng ngôn ngữ nghiệp vụ, rủi ro tổng thể, việc cần làm đầu tiên. <b>Chi tiết kỹ thuật</b> cho từng phát hiện: tiêu đề; mức độ (ghi cách chấm, ví dụ CVSS kèm vector, xem <a href="#t-5-5">5.5 Quản lý lỗ hổng</a>); vị trí bị ảnh hưởng; mô tả; các bước tái hiện để đội phát triển tự kiểm tra lại; bằng chứng (ảnh chụp, request, response, đã che dữ liệu nhạy cảm); tác động; cách sửa cụ thể; tham chiếu (CWE, OWASP). Cách sửa phải làm được: "dùng truy vấn tham số hóa trong hàm X", không phải "hãy validate đầu vào".</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Một công ty có phần mềm bán hàng gồm web quản lý, API và ứng dụng di động, muốn pentest trong 5 ngày làm việc với 2 người kiểm thử. Soạn phạm vi và kế hoạch.</p>
+    <ol class="steps">
+      <li><b>Phạm vi:</b> trong phạm vi: ứng dụng web và API ở môi trường staging giống production; ứng dụng di động bản phát hành thử nghiệm. Ngoài phạm vi: production, hạ tầng cloud, cổng thanh toán và dịch vụ bên thứ ba, tấn công từ chối dịch vụ, tấn công vào nhân viên. Cấp 2 tài khoản cho mỗi vai trò (khách, nhân viên, quản trị) để kiểm tra phân quyền giữa người dùng cùng vai trò (IDOR) và giữa các vai trò.</li>
+      <li><b>Ước lượng công:</b> 5 ngày x 2 người = 10 người-ngày. Gợi ý chia: chuẩn bị và thu thập thông tin 1; web 3; API 2,5; di động 2; báo cáo 1,5. Tổng 1 + 3 + 2,5 + 2 + 1,5 = 10. Phần báo cáo chiếm 15% là hợp lý.</li>
+      <li><b>Kế hoạch theo ngày:</b> ngày 1 họp khởi động, xác nhận RoE, vẽ bản đồ chức năng, bắt đầu xác thực và quản lý phiên; ngày 2 đến 3 web và phân quyền; ngày 3 đến 4 API (chú ý kiểm soát truy cập ở cấp đối tượng, xem OWASP API Security Top 10 bản 2023); ngày 4 di động (lưu trữ cục bộ, kết nối); ngày 5 gom bằng chứng, trao đổi sơ bộ phát hiện nghiêm trọng, nộp báo cáo nháp.</li>
+      <li><b>Quy tắc vận hành:</b> phát hiện nghiêm trọng (ví dụ lộ dữ liệu khách hàng) báo ngay trong ngày, không chờ báo cáo cuối; thông báo trước khung giờ và IP nguồn cho đội vận hành; dừng khi hệ thống bất ổn.</li>
+      <li><b>Sau pentest:</b> khách sửa trong thời hạn thỏa thuận, kiểm thử lại (retest) các phát hiện đã sửa và cập nhật trạng thái trong báo cáo.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> phạm vi rõ và thời gian ước lượng thực tế quan trọng ngang kỹ năng kỹ thuật; 5 ngày cho ba bề mặt chỉ là mẫu đại diện, không phải bảo đảm "hết lỗi".</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker, trình duyệt, 45 phút. Chỉ thực hiện trên Juice Shop chạy trên máy của bạn, không bao giờ trên hệ thống người khác.</p>
+    <ol>
+      <li>Chạy Juice Shop, chỉ mở trên máy mình:
+<pre><code>docker run --rm -p 127.0.0.1:3000:3000 bkimminich/juice-shop</code></pre>
+      Mở <code>http://localhost:3000</code>.</li>
+      <li>Chọn một lỗi bạn tìm được hoặc từ bài tập ở <a href="#t-2-2">2.2 Injection</a> (ví dụ đăng nhập bằng SQL injection hoặc một lỗi XSS). Ghi lại chính xác các bước tái hiện, request và response.</li>
+      <li>Viết một mục báo cáo theo khung: tiêu đề; mức độ kèm vector CVSS (ví dụ đăng nhập qua SQL injection <code>CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N</code> cho điểm 9,1 Nghiêm trọng, kiểm tra lại bằng máy tính CVSS của FIRST); vị trí; mô tả; các bước tái hiện; tác động; cách sửa (đoạn code đúng); tham chiếu CWE.</li>
+      <li>Thêm đoạn tóm tắt 3 câu cho lãnh đạo, không dùng thuật ngữ kỹ thuật.</li>
+      <li><b>Kết quả mong đợi:</b> một mục báo cáo mà người không tham gia kiểm thử vẫn tái hiện và sửa được. Nhờ một bạn đọc thử và hỏi chỗ nào chưa rõ.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Bắt đầu kiểm thử khi chưa có văn bản ký, hoặc vượt ra ngoài phạm vi vì "chỉ xem thử".</li>
+      <li>Giao báo cáo là bản xuất thẳng từ công cụ quét, nhiều cảnh báo giả, không có cách sửa cụ thể.</li>
+      <li>Kiểm thử trên production không báo trước đội vận hành, gây báo động hoặc sự cố.</li>
+      <li>Lưu bằng chứng chứa dữ liệu cá nhân thật ở nơi không mã hóa, không xóa sau dự án.</li>
+      <li>Coi pentest sạch là bằng chứng hệ thống an toàn: chỉ là kết quả trong phạm vi, thời gian và kỹ năng của lần đó.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Hệ thống chưa qua kiểm tra cơ bản (không có code review, chưa chạy SAST, SCA): pentest sẽ tìm ra những lỗi mà công cụ rẻ hơn tìm được, tốn tiền không đúng chỗ. Làm <a href="#t-3-2">3.2</a> trước.</li>
+      <li>Không dùng pentest thay cho threat modeling ở giai đoạn thiết kế (<a href="#t-3-1">3.1 Secure SDLC và threat modeling</a>): lỗi thiết kế sửa sớm rẻ hơn nhiều.</li>
+      <li>Tuyệt đối không "tự pentest" một hệ thống của người khác để gây ấn tượng hay xin việc.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Văn bản ủy quyền và phạm vi là điều kiện tiên quyết; không có thì đó không phải pentest.</li>
+      <li>Quét lỗ hổng liệt kê, pentest chứng minh, red team đo năng lực phòng thủ, bug bounty thu hút nhiều người tìm lỗi.</li>
+      <li>Khai thác chỉ để chứng minh và đo tác động, không phá hệ thống.</li>
+      <li>Báo cáo có tóm tắt cho lãnh đạo, chi tiết có bước tái hiện, cách sửa làm được và retest.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Pentest khác quét lỗ hổng ở điểm nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Quét lỗ hổng chủ yếu tự động, liệt kê lỗ hổng đã biết và có thể có cảnh báo giả. Pentest do người thực hiện, xác minh khai thác được, đo tác động và cho cách sửa.</p></details></li>
+      <li><p>Kể ba mục bắt buộc phải có trong rules of engagement.</p><details class="ans"><summary>Xem đáp án</summary><p>Ví dụ: phạm vi trong và ngoài; khung thời gian và IP nguồn; đầu mối liên lạc và điều kiện dừng khẩn cấp; cách xử lý dữ liệu và bằng chứng.</p></details></li>
+      <li><p>Vì sao giai đoạn khai thác không nên tải toàn bộ cơ sở dữ liệu để "chứng minh"?</p><details class="ans"><summary>Xem đáp án</summary><p>Chỉ cần một bản ghi mẫu là đủ chứng minh. Lấy nhiều hơn làm tăng rủi ro lộ dữ liệu cá nhân, vi phạm RoE và nghĩa vụ bảo vệ dữ liệu.</p></details></li>
+      <li><p>Phỏng vấn: khách yêu cầu pentest "toàn bộ hệ thống" trong 2 ngày với một người. Bạn phản hồi thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Làm rõ "toàn bộ" gồm những gì, ước lượng công theo bề mặt, nói rõ kết quả chỉ là mẫu đại diện nếu thời gian hạn chế, đề xuất thu hẹp phạm vi vào các luồng rủi ro cao (xác thực, thanh toán, phân quyền) hoặc tăng thời gian, và ghi giới hạn vào báo cáo.</p></details></li>
+    </ol>
+  </details>
+</section>

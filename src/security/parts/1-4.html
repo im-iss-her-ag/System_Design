@@ -1,0 +1,238 @@
+<section class="topic" id="t-1-4">
+  <header class="t-head">
+    <p class="t-num">1.4</p>
+    <h3>Mật mã học ứng dụng</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: phân biệt encoding, hashing và encryption, chọn đúng công cụ (băm, HMAC, AES-GCM, chữ ký số, TLS) cho từng bài toán, và biết những sai lầm khiến mật mã đúng trên giấy vẫn hỏng trong code.</p>
+    <p class="t-meta"><span class="pill">65 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Phần lớn lỗi mật mã không đến từ thuật toán bị phá mà từ việc dùng sai: nhầm base64 với mã hóa, dùng lại nonce, so sánh chữ ký bằng <code>===</code>, tự chế thuật toán. Bạn không cần biết toán bên trong, nhưng cần biết mỗi công cụ bảo đảm điều gì và không bảo đảm điều gì.</p>
+
+  <h4>Encoding, hashing, encryption</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Khái niệm</th><th>Có khóa?</th><th>Đảo ngược được?</th><th>Dùng để</th></tr></thead>
+    <tbody>
+      <tr><td>Encoding (base64, hex, URL-encoding)</td><td>Không</td><td>Có, ai cũng làm được</td><td>Biểu diễn dữ liệu nhị phân thành chữ. Không phải bảo mật</td></tr>
+      <tr><td>Hashing (SHA-256)</td><td>Không</td><td>Không</td><td>Kiểm tra toàn vẹn, định danh nội dung</td></tr>
+      <tr><td>HMAC</td><td>Có (khóa bí mật chung)</td><td>Không</td><td>Xác thực nguồn gốc và toàn vẹn của thông điệp</td></tr>
+      <tr><td>Encryption (AES-GCM)</td><td>Có</td><td>Có, nếu có khóa</td><td>Giữ bí mật dữ liệu</td></tr>
+      <tr><td>Chữ ký số</td><td>Cặp khóa</td><td>Không (là bằng chứng)</td><td>Xác thực người ký, toàn vẹn, chống chối bỏ</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Hàm băm và HMAC</h4>
+  <p>Hàm băm mật mã (SHA-256, SHA-3) biến dữ liệu bất kỳ thành chuỗi độ dài cố định, một chiều, và đổi một bit đầu vào thì đầu ra đổi hoàn toàn. Không dùng MD5 và SHA-1 cho mục đích bảo mật vì đã có tấn công tạo va chạm. Hàm băm thuần không có khóa nên ai cũng tính lại được: nó chứng minh "file này giống file kia", không chứng minh "do ai gửi".</p>
+  <p><b>HMAC</b> trộn thêm khóa bí mật: <code>HMAC-SHA256(khóa, thông điệp)</code>. Chỉ ai có khóa mới tạo hoặc kiểm tra được. Dùng để ký webhook, ký cookie, và làm blind index (xem <a href="#t-4-4">4.4 Quản lý secret và mã hóa dữ liệu</a>). Khi kiểm tra, so sánh bằng hàm thời gian không đổi để không lộ thông tin qua thời gian phản hồi:</p>
+<pre><code>import { createHmac, timingSafeEqual } from "node:crypto";
+
+export function verifyWebhook(secret: string, rawBody: Buffer, signatureHex: string): boolean {
+  const expected = createHmac("sha256", secret).update(rawBody).digest();
+  const given = Buffer.from(signatureHex, "hex");
+  return given.length === expected.length &amp;&amp; timingSafeEqual(given, expected);
+}</code></pre>
+  <p>Ký trên <b>body nguyên văn</b> (raw bytes), không phải JSON đã parse rồi serialize lại. Thêm timestamp vào phần được ký và từ chối thông điệp quá cũ để chống replay (gửi lại thông điệp cũ).</p>
+
+  <h4>Mã hóa đối xứng: AES-GCM</h4>
+  <p>Mã hóa đối xứng dùng cùng một khóa để mã hóa và giải mã, nhanh, dùng cho dữ liệu lớn. Chế độ nên dùng là <b>AEAD</b> (authenticated encryption with associated data) như AES-GCM hoặc ChaCha20-Poly1305: vừa mã hóa vừa có thẻ xác thực (tag), nên bản mã bị sửa dù một bit thì giải mã báo lỗi. Không dùng chế độ ECB (cùng khối bản rõ cho cùng khối bản mã, lộ mẫu) và đừng dùng CBC mà không có xác thực.</p>
+  <p>Điều bắt buộc với AES-GCM: <b>nonce (số dùng một lần, thường 96 bit = 12 byte) không bao giờ được lặp với cùng một khóa</b>. Lặp nonce làm lộ quan hệ giữa các bản rõ và cho phép giả mạo thẻ xác thực, tức hỏng cả bí mật lẫn toàn vẹn. Nonce không cần bí mật; lưu kèm bản mã. Nếu sinh nonce ngẫu nhiên, đừng mã hóa quá nhiều thông điệp với một khóa (NIST giới hạn khoảng 2^32 thông điệp mỗi khóa với nonce ngẫu nhiên 96 bit); xoay khóa định kỳ.</p>
+<pre><code>import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+
+// key: Buffer 32 byte (AES-256). aad: dữ liệu đi kèm được xác thực nhưng không mã hóa
+export function encrypt(key: Buffer, plaintext: Buffer, aad: Buffer): Buffer {
+  const nonce = randomBytes(12);
+  const c = createCipheriv("aes-256-gcm", key, nonce);
+  c.setAAD(aad);
+  const ct = Buffer.concat([c.update(plaintext), c.final()]);
+  return Buffer.concat([nonce, ct, c.getAuthTag()]);          // nonce | bản mã | tag 16 byte
+}
+
+export function decrypt(key: Buffer, blob: Buffer, aad: Buffer): Buffer {
+  const nonce = blob.subarray(0, 12);
+  const tag = blob.subarray(blob.length - 16);
+  const ct = blob.subarray(12, blob.length - 16);
+  const d = createDecipheriv("aes-256-gcm", key, nonce);
+  d.setAAD(aad);
+  d.setAuthTag(tag);
+  return Buffer.concat([d.update(ct), d.final()]);            // ném lỗi nếu dữ liệu bị sửa
+}</code></pre>
+  <p>Dùng <code>aad</code> để buộc bản mã vào ngữ cảnh (ví dụ id người dùng), tránh kẻ tấn công chép bản mã của dòng này sang dòng khác. Khóa phải sinh bằng <code>randomBytes(32)</code> và cất ở KMS hoặc secret manager, không nằm trong code.</p>
+
+  <h4>Bất đối xứng, trao đổi khóa, chữ ký số</h4>
+  <p>Mã hóa bất đối xứng dùng cặp khóa: khóa công khai (cho ai cũng được) và khóa riêng (giữ kín). RSA (nên từ 2048 bit, thực tế hay chọn 3072) và các thuật toán đường cong elliptic (ECC: ECDSA với P-256, Ed25519 cho chữ ký, X25519 cho trao đổi khóa) đều thuộc loại này. Chậm hơn đối xứng nhiều nên chỉ dùng cho hai việc: <b>thỏa thuận khóa</b> (hai bên cùng tính ra một khóa đối xứng qua Diffie-Hellman, không cần gửi khóa) và <b>chữ ký số</b>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="So sánh mã hóa đối xứng dùng một khóa chung và bất đối xứng dùng cặp khóa công khai và riêng">
+      <rect class="zone" x="10" y="10" width="340" height="250" rx="14"/>
+      <text class="zl" x="26" y="34">Đối xứng (AES-GCM)</text>
+      <rect class="zone" x="370" y="10" width="340" height="250" rx="14"/>
+      <text class="zl" x="386" y="34">Bất đối xứng (RSA, ECC)</text>
+
+      <g class="n" transform="translate(30,60)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-user" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Người gửi</text>
+      </g>
+      <g class="n" transform="translate(30,190)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-user" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Người nhận</text>
+      </g>
+      <path class="e hl" d="M105 112 V190" marker-end="url(#ah-hl)"/>
+      <text class="el" x="117" y="156">bản mã</text>
+      <text x="210" y="90">Một khóa K chung,</text>
+      <text x="210" y="108">mã hóa và giải mã.</text>
+      <text x="210" y="188">Nhanh, hợp dữ liệu</text>
+      <text x="210" y="206">lớn. Khó ở chỗ chia</text>
+      <text x="210" y="224">sẻ K an toàn.</text>
+
+      <g class="n" transform="translate(390,60)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-user" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Người gửi</text>
+      </g>
+      <g class="n hl" transform="translate(390,190)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-key" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Người nhận</text>
+      </g>
+      <path class="e hl" d="M465 112 V190" marker-end="url(#ah-hl)"/>
+      <text class="el" x="477" y="156">bản mã</text>
+      <text x="570" y="90">Khóa công khai: mã</text>
+      <text x="570" y="108">hóa, ai cũng có.</text>
+      <text x="570" y="188">Khóa riêng: giải mã,</text>
+      <text x="570" y="206">chỉ người nhận giữ.</text>
+      <text x="570" y="224">Chậm, để trao khóa.</text>
+    </svg>
+    </div>
+    <figcaption>Đối xứng cần chia sẻ trước một khóa; bất đối xứng tách khóa công khai và khóa riêng nên giải quyết được việc thỏa thuận khóa.</figcaption>
+  </figure>
+
+  <p><b>Chữ ký số:</b> người ký băm thông điệp rồi dùng khóa <i>riêng</i> để ký; bất kỳ ai dùng khóa <i>công khai</i> kiểm tra được. Khác với HMAC (cả hai bên cùng giữ một khóa nên không chứng minh được ai trong hai người đã tạo), chữ ký số chỉ người giữ khóa riêng mới tạo được, nên đạt tính chống chối bỏ. Dùng cho: ký bản phát hành phần mềm, ký token JWT bất đối xứng, ký chứng chỉ.</p>
+
+  <h4>Chứng chỉ, PKI và chuỗi tin cậy</h4>
+  <p>Làm sao biết khóa công khai nhận được thật sự của <code>shop.example.vn</code>? Chứng chỉ (certificate) gắn khóa công khai với một danh tính (tên miền) và được một tổ chức cấp chứng chỉ (CA) ký. Hệ điều hành và trình duyệt cài sẵn danh sách root CA đáng tin. Root hiếm khi ký trực tiếp; nó ký intermediate CA, intermediate ký chứng chỉ của website, tạo thành chuỗi.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 300" role="img" aria-label="Chuỗi chứng chỉ: root CA ký intermediate CA, intermediate CA ký chứng chỉ của website">
+      <g class="n alt" transform="translate(30,20)">
+        <rect width="240" height="52" rx="10"/>
+        <use href="#i-shield" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Root CA</text>
+      </g>
+      <g class="n" transform="translate(30,110)">
+        <rect width="240" height="52" rx="10"/>
+        <use href="#i-shield" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Intermediate CA</text>
+      </g>
+      <g class="n hl" transform="translate(30,200)">
+        <rect width="240" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">shop.example.vn</text>
+      </g>
+      <path class="e" d="M150 72 V110" marker-end="url(#ah)"/>
+      <text class="el" x="162" y="96">ký</text>
+      <path class="e" d="M150 162 V200" marker-end="url(#ah)"/>
+      <text class="el" x="162" y="186">ký</text>
+      <text x="310" y="42">Root: cài sẵn trong hệ điều hành,</text>
+      <text x="310" y="60">trình duyệt (kho tin cậy).</text>
+      <text x="310" y="132">Intermediate: server gửi kèm</text>
+      <text x="310" y="150">trong lúc bắt tay.</text>
+      <text x="310" y="222">Chứng chỉ lá: khóa công khai</text>
+      <text x="310" y="240">gắn với tên miền.</text>
+      <text x="30" y="282">Trình duyệt kiểm: chữ ký từng mắt xích, hạn dùng, tên miền khớp.</text>
+    </svg>
+    </div>
+    <figcaption>Chuỗi tin cậy: chứng chỉ của website được tin vì có chuỗi chữ ký dẫn về một root CA mà thiết bị đã tin sẵn.</figcaption>
+  </figure>
+
+  <p>Khi kiểm tra, client xác minh chữ ký của từng mắt xích, thời hạn, và tên miền khớp với trường Subject Alternative Name. Ngoài ra còn có cơ chế thu hồi và Certificate Transparency (nhật ký công khai các chứng chỉ đã cấp, giúp phát hiện chứng chỉ cấp sai). Hệ thống ngày nay ưu tiên chứng chỉ ngắn hạn và tự động gia hạn.</p>
+
+  <h4>TLS 1.3 ở mức khái niệm</h4>
+  <p>TLS 1.3 dùng tất cả các khối trên. Bắt tay gồm các bước chính:</p>
+  <ol>
+    <li><b>ClientHello:</b> client gửi các phiên bản và bộ mã hóa hỗ trợ, tên miền (SNI), và <b>key share</b>: phần công khai của trao đổi khóa ECDHE (ví dụ X25519).</li>
+    <li><b>ServerHello:</b> server chọn bộ mã hóa và gửi key share của mình. Đến đây hai bên cùng tính ra khóa phiên mà chưa từng gửi khóa đó qua mạng. Mọi thông điệp tiếp theo của server đã được mã hóa.</li>
+    <li>Server gửi <b>chứng chỉ</b>, <b>CertificateVerify</b> (chữ ký bằng khóa riêng của server trên toàn bộ bắt tay, chứng minh nó thật sự giữ khóa riêng ứng với chứng chỉ) và <b>Finished</b>.</li>
+    <li>Client kiểm chuỗi chứng chỉ, kiểm chữ ký, gửi <b>Finished</b>. Từ đó dữ liệu ứng dụng đi qua mã hóa AEAD (AES-GCM hoặc ChaCha20-Poly1305).</li>
+  </ol>
+  <p>Ý nghĩa: bắt tay chỉ cần một vòng (1-RTT); khóa phiên là tạm thời (ephemeral) nên lộ khóa riêng của server sau này không giải mã được lưu lượng đã ghi lại (forward secrecy); TLS 1.3 đã bỏ các thuật toán cũ và yếu. Tuy vậy, tên miền trong SNI và địa chỉ IP vẫn thường nhìn thấy, như đã nêu ở <a href="#t-1-2">1.2 Mạng dưới góc nhìn bảo mật</a>.</p>
+
+  <h4>Mật khẩu và nguyên tắc không tự chế</h4>
+  <p>Mật khẩu lưu bằng hàm băm chậm có salt như Argon2id, không phải SHA-256; chi tiết tham số và code ở <a href="../backend/index.html#t-4-1">Backend 4.1 Mật khẩu, session và JWT</a>. Quy tắc chung: dùng thư viện đã được kiểm chứng (module <code>crypto</code> của Node, libsodium, WebCrypto), sinh số ngẫu nhiên bằng <code>crypto.randomBytes</code> (không dùng <code>Math.random</code>), không tự thiết kế thuật toán hay giao thức, và chọn giá trị mặc định an toàn của thư viện.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Chọn đúng công cụ cho 5 tình huống của một hệ thống bán hàng: (1) lưu mật khẩu, (2) ký webhook gửi cho đối tác, (3) mã hóa số CCCD trong database, (4) cho khách xác minh file cài đặt tải về, (5) truyền dữ liệu giữa app và server.</p>
+    <div class="scroll"><table>
+      <thead><tr><th>Tình huống</th><th>Công cụ</th><th>Lý do và lưu ý</th></tr></thead>
+      <tbody>
+        <tr><td>1. Mật khẩu</td><td>Argon2id có salt</td><td>Cố tình chậm để thử đoán đắt; không cần giải ngược</td></tr>
+        <tr><td>2. Ký webhook</td><td>HMAC-SHA256 với secret chung</td><td>So sánh thời gian không đổi, ký body nguyên văn, kèm timestamp chống replay</td></tr>
+        <tr><td>3. CCCD trong DB</td><td>AES-256-GCM, khóa trong KMS</td><td>Cần giải mã lại nên không dùng băm; nonce mới cho mỗi lần mã hóa; tìm theo CCCD bằng blind index HMAC, xem 4.4</td></tr>
+        <tr><td>4. Xác minh file tải</td><td>Chữ ký số (kèm SHA-256)</td><td>Hash đứng cạnh file có thể bị thay cùng file; chữ ký bằng khóa riêng của bạn thì không giả được</td></tr>
+        <tr><td>5. Truyền qua mạng</td><td>TLS 1.3</td><td>Đừng tự mã hóa tầng ứng dụng thay cho TLS; chứng chỉ hợp lệ, không tắt kiểm tra</td></tr>
+      </tbody>
+    </table></div>
+    <p class="result"><b>Kết luận:</b> mỗi tình huống một công cụ khác nhau; câu hỏi đầu tiên luôn là "cần giải ngược không, cần chứng minh ai làm không".</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: OpenSSL (có sẵn trên Linux và macOS), khoảng 20 phút. Làm trong một thư mục tạm của bạn.</p>
+    <ol>
+      <li>Tạo cặp khóa RSA và tách khóa công khai:
+<pre><code>openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out priv.pem
+openssl pkey -in priv.pem -pubout -out pub.pem</code></pre></li>
+      <li>Tạo file và ký: <pre><code>echo "hop dong v1" &gt; msg.txt
+openssl dgst -sha256 -sign priv.pem -out msg.sig msg.txt</code></pre></li>
+      <li>Xác minh bằng khóa công khai: <pre><code>openssl dgst -sha256 -verify pub.pem -signature msg.sig msg.txt</code></pre></li>
+      <li>Sửa file rồi xác minh lại: <pre><code>echo "hop dong v2" &gt; msg.txt
+openssl dgst -sha256 -verify pub.pem -signature msg.sig msg.txt</code></pre></li>
+      <li>So sánh hash: <code>sha256sum msg.txt</code> trước và sau khi sửa một ký tự.</li>
+      <li><b>Kết quả mong đợi:</b> lần xác minh đầu in <code>Verified OK</code>; sau khi sửa file in <code>Verification failure</code>; hai giá trị SHA-256 khác nhau hoàn toàn. Khóa riêng <code>priv.pem</code> chỉ dùng cho bài này, đừng dùng thật.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Coi base64 là "mã hóa": ai cũng giải ngược trong một lệnh.</li>
+      <li>Dùng lại nonce hoặc dùng nonce cố định với AES-GCM.</li>
+      <li>So sánh chữ ký hoặc token bằng <code>===</code> thay vì <code>timingSafeEqual</code>.</li>
+      <li>Hard-code khóa trong mã nguồn hoặc commit lên git.</li>
+      <li>Dùng SHA-256 để lưu mật khẩu; dùng MD5 hoặc SHA-1 cho mục đích bảo mật; dùng <code>Math.random</code> sinh token.</li>
+      <li>Tắt kiểm tra chứng chỉ TLS để "chạy được".</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Đừng mã hóa thứ không cần giữ lại để giải mã: mật khẩu thì băm, không mã hóa.</li>
+      <li>Đừng tự viết thuật toán hay giao thức mã hóa: dùng thư viện, và dùng TLS cho đường truyền thay vì tự chế.</li>
+      <li>Đừng mã hóa dữ liệu mà không có kế hoạch quản lý khóa: mã hóa chỉ dời bí mật từ dữ liệu sang khóa.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Encoding không bảo mật; băm một chiều; HMAC cần khóa; mã hóa giữ bí mật; chữ ký số chống chối bỏ.</li>
+      <li>AES-GCM: khóa 256 bit, nonce 12 byte không bao giờ lặp với cùng khóa, kiểm tra thẻ xác thực khi giải mã.</li>
+      <li>Bất đối xứng dùng để thỏa thuận khóa và ký; dữ liệu lớn dùng đối xứng.</li>
+      <li>Chứng chỉ là chuỗi chữ ký dẫn về root CA tin sẵn; TLS 1.3 cho forward secrecy.</li>
+      <li>Dùng thư viện chuẩn, không tự chế.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao hash SHA-256 đặt cạnh file tải về chưa đủ để chứng minh file không bị thay?</p><details class="ans"><summary>Xem đáp án</summary><p>Kẻ thay file có thể thay luôn hash vì ai cũng tính được SHA-256. Cần kênh tin cậy cho hash hoặc chữ ký số bằng khóa riêng mà kẻ tấn công không có.</p></details></li>
+      <li><p>Điều gì xảy ra nếu hai thông điệp khác nhau được mã hóa bằng AES-GCM với cùng khóa và cùng nonce?</p><details class="ans"><summary>Xem đáp án</summary><p>Mất bí mật (kẻ quan sát suy ra quan hệ giữa hai bản rõ) và mất toàn vẹn (có thể giả mạo thẻ xác thực). Nonce phải duy nhất cho mỗi lần mã hóa với một khóa.</p></details></li>
+      <li><p>HMAC và chữ ký số khác nhau ở điểm nào về chống chối bỏ?</p><details class="ans"><summary>Xem đáp án</summary><p>HMAC dùng khóa chung nên cả hai bên đều tạo được; không chứng minh ai là người tạo. Chữ ký số chỉ người giữ khóa riêng tạo được, nên chứng minh được người ký.</p></details></li>
+      <li><p>Phỏng vấn: HTTPS đảm bảo gì trong TLS 1.3 handshake để bạn biết đang nói chuyện đúng server?</p><details class="ans"><summary>Xem đáp án</summary><p>Server gửi chuỗi chứng chỉ dẫn về root CA mà client tin, và CertificateVerify là chữ ký trên bắt tay bằng khóa riêng ứng với chứng chỉ. Client kiểm chữ ký từng mắt xích, hạn dùng và tên miền, nên kẻ không giữ khóa riêng không giả được server.</p></details></li>
+    </ol>
+  </details>
+</section>

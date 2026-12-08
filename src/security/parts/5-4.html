@@ -1,0 +1,166 @@
+<section class="topic" id="t-5-4">
+  <header class="t-head">
+    <p class="t-num">5.4</p>
+    <h3>Malware, phishing và ransomware</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: phân biệt các loại mã độc ở mức khái niệm, hiểu SPF, DKIM, DMARC bảo vệ gì, thiết kế nhiều lớp chống lừa đảo chuyển tiền và biết vì sao backup bất biến là điểm cứu sống khi gặp ransomware.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Phần lớn vụ xâm nhập doanh nghiệp không bắt đầu bằng lỗ hổng 0-day mà bằng một email hoặc một mật khẩu bị lộ. Mục này chỉ nói về nhận diện và phòng thủ; cách viết hay triển khai mã độc nằm ngoài phạm vi và sẽ không được trình bày.</p>
+
+  <h4>Các loại mã độc ở mức khái niệm</h4>
+  <p>Malware (mã độc) là phần mềm được thiết kế để gây hại hoặc hoạt động trái ý người dùng. Phân loại theo mục đích và cách lây giúp bạn chọn đúng biện pháp:</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Loại</th><th>Đặc điểm</th><th>Phòng thủ chính</th></tr></thead>
+    <tbody>
+      <tr><td>Virus, worm</td><td>Virus gắn vào file khác; worm tự lây qua mạng, không cần người mở</td><td>Vá lỗi, phân vùng mạng, EDR</td></tr>
+      <tr><td>Trojan, dropper</td><td>Giả dạng phần mềm hợp lệ, hoặc tải tiếp mã độc khác về</td><td>Chỉ cài từ nguồn tin cậy, chặn thực thi file lạ</td></tr>
+      <tr><td>Infostealer, spyware</td><td>Đánh cắp mật khẩu, cookie phiên, ví tiền số</td><td>MFA chống phishing, đổi mật khẩu khi nghi nhiễm, không lưu mật khẩu trong trình duyệt dùng chung</td></tr>
+      <tr><td>RAT (remote access trojan), botnet</td><td>Cho kẻ tấn công điều khiển máy từ xa; botnet gom nhiều máy bị điều khiển</td><td>Giám sát kết nối ra ngoài, EDR</td></tr>
+      <tr><td>Ransomware</td><td>Mã hóa dữ liệu và đòi tiền chuộc; nhiều nhóm còn lấy cắp dữ liệu để đe dọa công bố</td><td>Backup bất biến, vá, MFA, phân vùng</td></tr>
+      <tr><td>Rootkit</td><td>Che giấu sự hiện diện của mã độc ở mức sâu của hệ điều hành</td><td>Boot an toàn, kiểm tra toàn vẹn, dựng lại máy</td></tr>
+    </tbody>
+  </table></div>
+  <p>Khi nghi một file lạ, quy tắc an toàn là <b>không mở và không chạy nó trên máy làm việc</b>. Phân tích tĩnh an toàn gồm: tính mã băm (<code>sha256sum</code>) rồi tra mã băm đó trên dịch vụ tra cứu tin cậy (VirusTotal là ví dụ), xem loại file (<code>file</code>), đọc chuỗi ký tự có trong file (<code>strings</code>), và làm tất cả trong máy ảo cô lập không nối mạng nội bộ. Việc chạy mẫu để xem hành vi (phân tích động) cần môi trường sandbox chuyên dụng và quy trình riêng, thường do đội ứng cứu hoặc nhà cung cấp làm.</p>
+
+  <h4>Phishing và lừa đảo chuyển tiền</h4>
+  <p>Phishing là giả mạo nguồn tin cậy để lừa nạn nhân làm điều có lợi cho kẻ tấn công: bấm liên kết đăng nhập giả, mở file đính kèm, đưa mã OTP. Spear phishing nhắm một người cụ thể với nội dung được cá nhân hóa. Business Email Compromise (BEC, lừa đảo chuyển tiền qua email doanh nghiệp) thường không có mã độc nào: kẻ tấn công giả danh lãnh đạo hay nhà cung cấp, yêu cầu chuyển tiền gấp hoặc đổi số tài khoản nhận. Bộ lọc kỹ thuật khó bắt vì email không chứa gì độc hại về mặt kỹ thuật, nên phải có thêm quy trình.</p>
+
+  <h4>SPF, DKIM, DMARC kiểm tra một email</h4>
+  <p>Giao thức email gốc (SMTP) cho phép ghi bất kỳ địa chỉ người gửi nào, nên cần ba cơ chế bổ trợ, đều cấu hình bằng bản ghi TXT trong DNS của domain gửi:</p>
+  <dl class="terms">
+    <dt>SPF (Sender Policy Framework)</dt><dd>Domain liệt kê các máy chủ được phép gửi thư cho mình. Máy nhận kiểm tra IP máy chủ gửi có trong danh sách của domain trong địa chỉ phong bì (envelope sender) hay không. Hỏng khi thư được chuyển tiếp qua máy khác.</dd>
+    <dt>DKIM (DomainKeys Identified Mail)</dt><dd>Máy gửi ký số một số header và nội dung thư; khóa công khai nằm ở DNS tại <code>selector._domainkey.domain</code>. Máy nhận kiểm tra chữ ký: thư không bị sửa và thật sự do domain đó ký. Thường vẫn đúng khi chuyển tiếp.</dd>
+    <dt>DMARC</dt><dd>Gắn kết hai thứ trên với địa chỉ người gửi hiển thị trong trường <code>From</code> mà người dùng nhìn thấy (gọi là alignment: domain của SPF hoặc DKIM phải khớp domain trong <code>From</code>), và cho chủ domain khai chính sách xử lý khi thất bại: <code>none</code> (chỉ báo cáo), <code>quarantine</code> (cách ly), <code>reject</code> (từ chối). Bản ghi nằm ở <code>_dmarc.domain</code>.</dd>
+  </dl>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 740 262" role="img" aria-label="Email đến được kiểm tra SPF và DKIM bằng bản ghi DNS, kết quả đưa vào DMARC để quyết định giao, cách ly hoặc từ chối">
+      <g class="n" transform="translate(20,100)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-mail" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Email đến</text>
+        <text class="sub" x="44" y="42">From: example.com</text>
+      </g>
+      <g class="n" transform="translate(250,10)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">SPF</text>
+        <text class="sub" x="44" y="42">IP gửi có được phép?</text>
+      </g>
+      <g class="n alt" transform="translate(250,100)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-cdn" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">DNS domain gửi</text>
+        <text class="sub" x="44" y="42">bản ghi TXT</text>
+      </g>
+      <g class="n" transform="translate(250,190)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-key" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">DKIM</text>
+        <text class="sub" x="44" y="42">chữ ký có hợp lệ?</text>
+      </g>
+      <g class="n hl" transform="translate(500,100)">
+        <rect width="220" height="52" rx="10"/>
+        <use href="#i-shield" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">DMARC</text>
+        <text class="sub" x="44" y="42">From có khớp SPF hoặc DKIM?</text>
+      </g>
+      <g class="n" transform="translate(500,190)">
+        <rect width="220" height="52" rx="10"/>
+        <use href="#i-check" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Quyết định</text>
+        <text class="sub" x="44" y="42">giao, cách ly, từ chối</text>
+      </g>
+
+      <path class="e" d="M190 118 L250 44" marker-end="url(#ah)"/>
+      <path class="e" d="M190 134 L250 208" marker-end="url(#ah)"/>
+      <path class="e dash" d="M345 100 V62" marker-end="url(#ah)"/>
+      <path class="e dash" d="M345 152 V190" marker-end="url(#ah)"/>
+      <text class="el" x="357" y="86">tra cứu</text>
+      <path class="e hl" d="M440 36 L500 108" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M440 216 L500 144" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M610 152 V190" marker-end="url(#ah-hl)"/>
+      <text class="el" x="622" y="176">chính sách</text>
+    </svg>
+    </div>
+    <figcaption>DMARC không tự kiểm tra gì mới: nó đòi SPF hoặc DKIM đạt và khớp với domain người dùng thấy, rồi áp chính sách của chủ domain.</figcaption>
+  </figure>
+
+  <p>Ví dụ bản ghi minh họa (domain <code>example.com</code> dành riêng cho tài liệu):</p>
+<pre><code>example.com.         TXT  "v=spf1 ip4:203.0.113.10 include:mail.example.net -all"
+_dmarc.example.com.  TXT  "v=DMARC1; p=quarantine; rua=mailto:dmarc@example.com; pct=100"</code></pre>
+  <p>Trong SPF, <code>-all</code> là thất bại cứng, <code>~all</code> là thất bại mềm. SPF giới hạn tối đa 10 lần tra cứu DNS khi đánh giá, nên chuỗi <code>include</code> quá dài sẽ lỗi. Triển khai DMARC theo thứ tự <code>p=none</code> (thu báo cáo gửi tới địa chỉ <code>rua</code>, xác định nguồn gửi hợp lệ còn thiếu), rồi <code>quarantine</code>, cuối cùng <code>reject</code>. Giới hạn quan trọng: SPF, DKIM, DMARC bảo vệ domain <b>của bạn</b> khỏi bị giả mạo. Chúng không chặn email từ domain tương tự (ví dụ <code>cty-abc.com</code> thay cho <code>ctyabc.com</code>), từ tài khoản email thật bị chiếm, hay từ địa chỉ Gmail cá nhân mang tên hiển thị của giám đốc.</p>
+
+  <h4>Ransomware: vào bằng đâu, cứu bằng gì</h4>
+  <p>Ransomware hiếm khi mã hóa ngay khi vào. Chuỗi thường gặp: vào qua phishing, tài khoản bị lộ (đặc biệt dịch vụ từ xa như RDP hoặc VPN không có MFA), hoặc lỗ hổng chưa vá ở thiết bị biên; sau đó dò mạng, lấy thêm quyền, đánh cắp dữ liệu, xóa hoặc mã hóa cả bản sao lưu, và cuối cùng mới kích hoạt mã hóa hàng loạt. Cách phòng thủ tương ứng từng bước: MFA chống phishing và vá thiết bị biên (chặn vào); phân vùng mạng và quyền tối thiểu (hạn chế lan, xem <a href="#t-6-3">6.3 Leo thang đặc quyền và di chuyển ngang</a>); EDR và log (phát hiện giữa chừng, <a href="#t-5-2">5.2</a>); và <b>backup bất biến</b>.</p>
+  <p>Backup bất biến (immutable backup) là bản sao lưu không thể sửa hoặc xóa trong một khoảng thời gian, kể cả bởi tài khoản quản trị bị chiếm: dùng object storage có khóa chống xóa, hoặc bản sao ngoại tuyến, tách khỏi thông tin đăng nhập của môi trường chính. Quy tắc 3-2-1 là ba bản sao, hai loại phương tiện, một bản ở nơi khác; nên thêm yêu cầu có một bản bất biến hoặc ngoại tuyến. Điều quan trọng nhất: <b>thử khôi phục định kỳ</b> và đo thời gian khôi phục; backup chưa từng khôi phục thử thì chưa phải backup. Chi tiết ở <a href="../devops/index.html#t-6-5">DevOps 6.5 Backup, khôi phục và diễn tập</a>. Về việc có trả tiền chuộc hay không: không có gì bảo đảm bạn nhận được khóa giải mã, hay dữ liệu đã lấy sẽ không bị công bố, và có thể phát sinh vấn đề pháp lý; hãy quyết định cùng pháp chế và đơn vị ứng cứu, không phải trong hoảng loạn.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Kế toán của một công ty nhận email có tên hiển thị "Giám đốc" yêu cầu chuyển gấp 300 triệu đồng cho một tài khoản mới, kèm câu "đang họp, không nghe máy được". Thiết kế các lớp phòng chống bằng kỹ thuật và quy trình.</p>
+    <ol class="steps">
+      <li><b>Nhận diện dấu hiệu:</b> khẩn cấp, bí mật, bỏ qua quy trình, đổi tài khoản nhận, địa chỉ gửi không phải domain công ty hoặc là domain gần giống.</li>
+      <li><b>Lớp kỹ thuật:</b> đặt SPF, DKIM, DMARC <code>reject</code> cho domain công ty để không ai giả mạo trực tiếp; cổng email gắn cảnh báo "email từ bên ngoài" và bắt trường hợp tên hiển thị trùng tên người nội bộ nhưng địa chỉ bên ngoài; theo dõi đăng ký domain gần giống; bật MFA chống phishing cho hộp thư để kẻ tấn công không chiếm được tài khoản thật; cảnh báo khi có quy tắc tự động chuyển tiếp thư mới.</li>
+      <li><b>Lớp quy trình (quan trọng nhất):</b> mọi yêu cầu chuyển tiền hoặc đổi tài khoản thụ hưởng phải xác minh qua kênh khác bằng số điện thoại đã lưu từ trước (không dùng số trong email); giao dịch trên một ngưỡng (ví dụ 50 triệu) cần hai người duyệt, người duyệt không phải người đề nghị; có thời gian chờ cho thụ hưởng mới; không ai, kể cả giám đốc, được phá quy trình qua email.</li>
+      <li><b>Lớp con người:</b> đào tạo ngắn, định kỳ, bằng ví dụ thật; mô phỏng phishing nội bộ có thông báo trước và không dùng để trừng phạt; kênh báo cáo dễ dùng, báo nhầm cũng được cảm ơn.</li>
+      <li><b>Nếu đã chuyển:</b> báo ngay ngân hàng để yêu cầu thu hồi hoặc phong tỏa (hiệu quả cao nếu làm trong vài giờ đầu), giữ email gốc kèm header, báo cơ quan chức năng, rồi rà soát hộp thư.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> không lớp nào đủ một mình. DMARC chặn giả mạo domain, nhưng chỉ quy trình xác minh ngoài kênh mới chặn được kẻ dùng domain giống hoặc tài khoản thật bị chiếm.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: máy Linux hoặc macOS có <code>dig</code> (gói dnsutils hoặc bind-utils), 15 phút. Chỉ tra cứu DNS công khai; không gửi hay giả mạo email.</p>
+    <ol>
+      <li>Tra SPF của một domain bạn sở hữu, hoặc domain công khai bất kỳ:
+<pre><code>dig +short TXT example.com</code></pre>
+      Tìm dòng bắt đầu bằng <code>v=spf1</code>.</li>
+      <li>Tra DMARC:
+<pre><code>dig +short TXT _dmarc.example.com</code></pre></li>
+      <li>Tra khóa DKIM nếu biết selector (selector xuất hiện trong header <code>DKIM-Signature</code> của một email bạn nhận, trường <code>s=</code>):
+<pre><code>dig +short TXT selector1._domainkey.example.com</code></pre></li>
+      <li>Mở một email thật trong hộp thư của bạn, xem "Show original" hoặc "View source", tìm dòng <code>Authentication-Results</code> để đọc kết quả <code>spf=</code>, <code>dkim=</code>, <code>dmarc=</code>.</li>
+      <li><b>Kết quả mong đợi:</b> bạn đọc được chính sách của domain (<code>-all</code> hay <code>~all</code>, <code>p=none</code>, <code>quarantine</code> hay <code>reject</code>) và thấy ba kết quả pass trên một email hợp lệ. Domain của bạn chưa có DMARC hoặc đang ở <code>p=none</code> thì đó là việc cần làm.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Bật DMARC <code>p=reject</code> ngay mà chưa rà hết nguồn gửi hợp lệ (hệ thống email marketing, hóa đơn): thư thật bị từ chối.</li>
+      <li>Nghĩ rằng email đạt SPF, DKIM, DMARC nghĩa là email đáng tin: kẻ tấn công cũng có thể thiết lập đúng cho domain gần giống của họ.</li>
+      <li>Backup nằm cùng mạng và dùng chung tài khoản quản trị với hệ thống chính: bị mã hóa hoặc xóa cùng lúc.</li>
+      <li>Phạt nhân viên báo nhầm hay bấm nhầm, khiến họ giấu việc bấm nhầm.</li>
+      <li>Mở file lạ trên máy làm việc để "xem thử".</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không dựa vào đào tạo người dùng như biện pháp duy nhất: con người sẽ có lúc sai, hệ thống phải chịu được lỗi đó (MFA chống phishing, quy trình hai người duyệt, phân vùng).</li>
+      <li>Không tự dựng sandbox phân tích mã độc động trên mạng sản xuất; nếu cần, dùng dịch vụ hoặc đội chuyên trách.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Phishing và BEC thường không cần mã độc: quy trình xác minh ngoài kênh quan trọng hơn bộ lọc.</li>
+      <li>SPF kiểm máy gửi, DKIM kiểm chữ ký, DMARC buộc khớp với From và đặt chính sách; chúng chỉ bảo vệ domain của bạn.</li>
+      <li>Ransomware là chuỗi nhiều bước; chặn ở bước nào cũng có ích, nhưng backup bất biến đã thử khôi phục là lưới an toàn cuối cùng.</li>
+      <li>Không mở hay chạy mẫu lạ trên máy làm việc; phân tích tĩnh trong máy ảo cô lập.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>DMARC thêm gì so với SPF và DKIM riêng lẻ?</p><details class="ans"><summary>Xem đáp án</summary><p>Yêu cầu domain đạt SPF hoặc DKIM phải khớp với domain trong trường From người dùng thấy, và cho chủ domain chọn chính sách (none, quarantine, reject) cùng nhận báo cáo.</p></details></li>
+      <li><p>Vì sao DMARC reject vẫn không ngăn được email từ <code>ctyabc.com</code> giả công ty <code>cty-abc.com</code>?</p><details class="ans"><summary>Xem đáp án</summary><p>Đó là một domain khác do kẻ tấn công sở hữu; họ tự cấu hình SPF, DKIM, DMARC hợp lệ cho nó. DMARC chỉ bảo vệ domain của chính bạn.</p></details></li>
+      <li><p>Backup có đủ để gọi là "an toàn trước ransomware" nếu nằm trên cùng mạng, cùng tài khoản quản trị?</p><details class="ans"><summary>Xem đáp án</summary><p>Không. Kẻ tấn công lấy được quyền quản trị sẽ xóa hoặc mã hóa luôn bản sao lưu. Cần ít nhất một bản bất biến hoặc ngoại tuyến, tách thông tin đăng nhập, và đã thử khôi phục.</p></details></li>
+      <li><p>Phỏng vấn: công ty nhận một email "nhà cung cấp" báo đổi số tài khoản thanh toán. Quy trình bạn đề xuất là gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Không thực hiện chỉ dựa trên email. Gọi lại số điện thoại đã lưu từ trước của nhà cung cấp để xác nhận, yêu cầu văn bản chính thức có chữ ký, hai người duyệt thay đổi thụ hưởng, và có thời gian chờ hoặc giao dịch thử số tiền nhỏ trước khi chuyển số lớn.</p></details></li>
+    </ol>
+  </details>
+</section>

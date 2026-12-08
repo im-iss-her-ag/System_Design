@@ -1,0 +1,200 @@
+<section class="topic" id="t-4-1">
+  <header class="t-head">
+    <p class="t-num">4.1</p>
+    <h3>Hardening server và mạng</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: khóa một VPS mới theo thứ tự ưu tiên (SSH, firewall, dịch vụ chỉ nghe nội bộ, vá tự động), kiểm tra được kết quả bằng lệnh và chạy Lynis để tìm điểm còn yếu.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Một server mới thuê có mọi thứ ở trạng thái mặc định, và Internet quét liên tục các địa chỉ IP công cộng để tìm dịch vụ mở. Phần lớn sự cố cơ sở hạ tầng nhỏ đến từ những việc rất cơ bản: SSH cho đăng nhập bằng mật khẩu, database nghe trên mọi giao diện, thiếu bản vá.</p>
+
+  <h4>Hardening là gì và nguyên tắc</h4>
+  <p>Hardening (làm cứng hệ thống) là giảm bề mặt tấn công và tăng độ khó khai thác: tắt thứ không cần, hạn chế thứ cần, vá thứ đang chạy, và ghi lại những gì xảy ra. Bốn nguyên tắc: <b>tối thiểu hóa</b> (chỉ cài và mở cái cần), <b>quyền tối thiểu</b>, <b>mặc định từ chối</b> (firewall chặn hết rồi mở có chọn lọc), <b>phòng thủ nhiều lớp</b> (một lớp sai thì lớp khác đỡ). Các đợt quét hàng loạt nhắm vào Redis, MongoDB hay Elasticsearch không mật khẩu mở ra Internet diễn ra thường xuyên, nên "không ai biết IP của tôi" không phải là biện pháp bảo vệ.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 300" role="img" aria-label="So sánh trước và sau hardening: trước đó Nginx, PostgreSQL và Redis đều mở ra Internet; sau đó chỉ Nginx nhận kết nối từ ngoài, database và Redis nằm trong mạng riêng">
+      <rect class="zone" x="10" y="20" width="340" height="252" rx="14"/>
+      <text class="zl" x="26" y="44">Trước: mọi cổng mở</text>
+      <rect class="zone" x="370" y="20" width="340" height="252" rx="14"/>
+      <text class="zl" x="386" y="44">Sau: chỉ 443 ra ngoài</text>
+      <rect class="zone" x="530" y="118" width="170" height="146" rx="12"/>
+      <text class="zl" x="542" y="138">Mạng riêng</text>
+
+      <g class="n alt" transform="translate(24,130)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-cdn" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Internet</text>
+      </g>
+      <g class="n" transform="translate(184,60)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-gateway" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Nginx</text>
+        <text class="sub" x="44" y="42">:443</text>
+      </g>
+      <g class="n bad" transform="translate(184,130)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">PostgreSQL</text>
+        <text class="sub" x="44" y="42">0.0.0.0:5432</text>
+      </g>
+      <g class="n bad" transform="translate(184,200)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-cache" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Redis</text>
+        <text class="sub" x="44" y="42">không mật khẩu</text>
+      </g>
+      <path class="e" d="M144 150 L184 88" marker-end="url(#ah)"/>
+      <path class="e bad" d="M144 156 H184" marker-end="url(#ah-bad)"/>
+      <path class="e bad" d="M144 162 L184 224" marker-end="url(#ah-bad)"/>
+
+      <g class="n alt" transform="translate(384,130)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-cdn" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Internet</text>
+      </g>
+      <g class="n hl" transform="translate(544,50)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-gateway" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Nginx</text>
+        <text class="sub" x="44" y="42">:443, ufw</text>
+      </g>
+      <g class="n" transform="translate(544,150)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">PostgreSQL</text>
+        <text class="sub" x="44" y="42">chỉ từ app</text>
+      </g>
+      <g class="n" transform="translate(544,212)">
+        <rect width="150" height="44" rx="10"/>
+        <use href="#i-cache" x="12" y="10" width="24" height="24"/>
+        <text x="44" y="27">Redis</text>
+      </g>
+      <path class="e" d="M504 146 L544 84" marker-end="url(#ah)"/>
+      <path class="e bad dash" d="M504 168 L544 178" marker-end="url(#ah-bad)"/>
+      <text class="el" x="496" y="204">chặn</text>
+      <path class="e" d="M670 102 V150" marker-end="url(#ah)"/>
+      <text class="el" x="662" y="134" text-anchor="end">qua app</text>
+    </svg>
+    </div>
+    <figcaption>Trước hardening mọi dịch vụ nghe trên Internet; sau đó chỉ cổng 443 của reverse proxy ra ngoài, database và Redis nằm trong mạng riêng.</figcaption>
+  </figure>
+
+  <h4>Thứ tự ưu tiên</h4>
+  <ol>
+    <li><b>Đóng các dịch vụ không nên ra Internet</b> (database, cache, bảng quản trị). Đây là việc giảm rủi ro lớn nhất, làm trước.</li>
+    <li><b>Firewall mặc định chặn.</b></li>
+    <li><b>SSH chỉ khóa, không root, hạn chế người dùng.</b></li>
+    <li><b>Cập nhật bản vá bảo mật tự động.</b></li>
+    <li>fail2ban, gỡ dịch vụ thừa, log và giám sát, rồi đối chiếu CIS Benchmark.</li>
+  </ol>
+
+  <h4>Dịch vụ chỉ nghe nội bộ</h4>
+  <p>Kiểm tra cái gì đang nghe: <code>ss -tulpn</code>. Với mọi dịch vụ không phải reverse proxy, địa chỉ nghe nên là <code>127.0.0.1</code> hoặc IP mạng riêng. PostgreSQL: đặt <code>listen_addresses = 'localhost'</code> trong <code>postgresql.conf</code> (hoặc IP mạng riêng) và giới hạn nguồn trong <code>pg_hba.conf</code>. Redis (<code>redis.conf</code>):</p>
+<pre><code>bind 127.0.0.1 -::1
+protected-mode yes
+# dùng ACL với mật khẩu dài ngẫu nhiên; requirepass là dạng đơn giản nhất
+requirepass &lt;chuoi-ngau-nhien-dai&gt;</code></pre>
+  <p>Cẩn thận với Docker: <code>-p 5432:5432</code> mở cổng trên mọi giao diện và có thể bỏ qua luật của ufw vì Docker tự thêm luật iptables. Bind rõ địa chỉ: <code>-p 127.0.0.1:5432:5432</code>, hoặc không publish cổng và để container nói chuyện qua mạng Docker nội bộ.</p>
+
+  <h4>Firewall mặc định chặn</h4>
+<pre><code>sudo ufw default deny incoming
+sudo ufw default allow outgoing
+sudo ufw allow OpenSSH
+sudo ufw allow 443/tcp
+sudo ufw enable
+sudo ufw status verbose</code></pre>
+  <p>Cho phép SSH <b>trước</b> khi bật <code>ufw enable</code>, nếu không bạn tự khóa mình ngoài server. Với truy cập quản trị, tốt hơn nữa là không mở SSH ra Internet mà đi qua VPN hoặc bastion; mô hình zero trust coi mạng nội bộ cũng không đáng tin và yêu cầu xác thực theo từng yêu cầu.</p>
+
+  <h4>SSH chỉ dùng khóa</h4>
+  <p>Trên Ubuntu hiện đại, đặt cấu hình trong thư mục drop-in. OpenSSH dùng giá trị <b>đầu tiên</b> tìm thấy cho mỗi tùy chọn, và file trong <code>sshd_config.d</code> được đọc theo thứ tự tên, nên đặt tên số nhỏ (ví dụ <code>10-hardening.conf</code>) để thắng các file như <code>50-cloud-init.conf</code>.</p>
+<pre><code># /etc/ssh/sshd_config.d/10-hardening.conf
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PubkeyAuthentication yes
+AllowUsers deploy
+MaxAuthTries 3</code></pre>
+<pre><code>sudo sshd -t                 # kiểm tra cú pháp
+sudo systemctl reload ssh    # tên dịch vụ là sshd trên một số bản phân phối</code></pre>
+  <p>Giữ nguyên một phiên SSH đang mở khi thử, và kiểm tra bằng một phiên thứ hai trước khi đóng phiên đầu. Đổi cổng SSH chỉ giảm nhiễu trong log, không phải biện pháp bảo mật thực sự. fail2ban chặn IP thất bại nhiều lần (<code>/etc/fail2ban/jail.local</code>):</p>
+<pre><code>[sshd]
+enabled  = true
+maxretry = 5
+findtime = 10m
+bantime  = 1h</code></pre>
+
+  <h4>Vá tự động và gỡ dịch vụ thừa</h4>
+  <p>Trên Debian và Ubuntu: <code>sudo apt install unattended-upgrades</code> rồi <code>sudo dpkg-reconfigure -plow unattended-upgrades</code> để tự cài bản vá bảo mật. Đặt lịch khởi động lại khi cập nhật kernel hoặc thư viện lõi. Xem dịch vụ đang bật bằng <code>systemctl list-unit-files --state=enabled</code> và gỡ những cái không dùng. CIS Benchmark là danh sách cấu hình chi tiết do cộng đồng soạn cho từng hệ điều hành; dùng làm tham chiếu và nhắm tới mức phù hợp, không cần tuân thủ từng mục. Cách quản lý cấu hình nhất quán xem <a href="../devops/index.html#t-5-4">DevOps 5.4 Quản lý cấu hình và hạ tầng bất biến</a>.</p>
+
+  <h4>Cách phát hiện</h4>
+  <ul>
+    <li>Từ chính server: <code>ss -tulpn</code> liệt kê cổng đang nghe và tiến trình.</li>
+    <li>Từ ngoài, trên server của bạn: dùng nmap quét IP công cộng của chính bạn để xem cổng nào thật sự mở (xem <a href="#t-6-2">6.2 Trinh sát và quét</a>).</li>
+    <li>Log: <code>journalctl -u ssh</code> (hoặc <code>/var/log/auth.log</code>) cho đăng nhập thất bại; cảnh báo khi có đăng nhập thành công từ IP lạ (xem <a href="#t-1-3">1.3</a> và <a href="#t-5-1">5.1</a>).</li>
+    <li>Audit định kỳ bằng Lynis hoặc OpenSCAP so với CIS.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">VPS mới thuê chạy ứng dụng web. PostgreSQL đang nghe <code>0.0.0.0:5432</code>, Redis không mật khẩu nghe <code>0.0.0.0:6379</code>, SSH cho đăng nhập bằng mật khẩu. Lập kế hoạch hardening trong 1 giờ.</p>
+    <ol class="steps">
+      <li><b>Phút 0 đến 10, đóng cửa lớn nhất:</b> <code>ss -tulpn</code> để thấy hiện trạng; đổi <code>listen_addresses</code> của PostgreSQL và <code>bind</code> của Redis về localhost, khởi động lại; bật <code>ufw</code> với chỉ SSH và 443. Đây là hai việc giảm nguy cơ lộ dữ liệu ngay.</li>
+      <li><b>Phút 10 đến 25, SSH:</b> thêm khóa công khai của bạn, thử đăng nhập bằng khóa, rồi tắt mật khẩu và root bằng cấu hình trên; thử phiên thứ hai.</li>
+      <li><b>Phút 25 đến 35, mật khẩu và quyền:</b> đặt mật khẩu mạnh cho Redis và tài khoản database; tạo tài khoản database riêng quyền tối thiểu cho ứng dụng thay vì dùng superuser.</li>
+      <li><b>Phút 35 đến 45, vá và fail2ban:</b> <code>apt update &amp;&amp; apt upgrade</code>, bật unattended-upgrades, cài fail2ban.</li>
+      <li><b>Phút 45 đến 60, kiểm tra:</b> quét cổng từ máy khác (của bạn), đọc lại <code>ss -tulpn</code>, ghi lại cấu hình; nếu dữ liệu đã từng mở ra Internet, kiểm tra log và xem xét coi như đã bị đọc (đổi mật khẩu, xoay secret).</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> thứ tự theo mức giảm rủi ro trên mỗi phút: đóng dịch vụ mở trước, rồi tới SSH, rồi tới các lớp bổ sung.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: một máy Linux của bạn (VM hoặc VPS thử, Debian hoặc Ubuntu) với quyền sudo. Khoảng 45 phút. Chỉ chạy trên máy của chính bạn.</p>
+    <ol>
+      <li>Cài Lynis (<code>sudo apt install lynis</code>, hoặc theo hướng dẫn chính thức) và chạy <code>sudo lynis audit system</code>.</li>
+      <li>Đọc phần "Suggestions" ở cuối báo cáo; chi tiết nằm trong <code>/var/log/lynis.log</code> và <code>/var/log/lynis-report.dat</code>. Ghi lại hardening index.</li>
+      <li>Chọn 5 đề xuất đầu có tác động lớn và rủi ro thấp (ví dụ SSH, mật khẩu, bản vá, dịch vụ thừa). Xử lý từng cái, ghi cấu hình đã đổi.</li>
+      <li>Chạy lại Lynis và so sánh chỉ số; chạy <code>ss -tulpn</code> để xác nhận không còn cổng nghe ngoài ý muốn.</li>
+      <li><b>Kết quả mong đợi:</b> chỉ số hardening tăng, danh sách cổng nghe ngắn lại, và bạn giải thích được mỗi thay đổi vì sao có giá trị.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Bật ufw hoặc tắt mật khẩu SSH mà chưa kiểm tra đăng nhập bằng khóa ở phiên khác: tự khóa mình.</li>
+      <li>Tin ufw che được cổng của Docker; kiểm tra cổng thật bằng quét từ ngoài.</li>
+      <li>Chỉ đổi cổng SSH và cho là xong.</li>
+      <li>Để file cấu hình cloud-init đè lên <code>PasswordAuthentication</code> mà không để ý.</li>
+      <li>Cài bản vá xong nhưng quên khởi động lại dịch vụ hoặc máy khi cần.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không áp mù mọi mục CIS Level 2 lên máy production mà chưa thử: một số mục làm hỏng ứng dụng.</li>
+      <li>Nếu chạy toàn bộ trên nền tảng container được quản lý (PaaS, Kubernetes managed), hardening hệ điều hành host là việc của nhà cung cấp; tập trung vào cấu hình workload (xem <a href="#t-4-3">4.3</a>).</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Database, Redis và bảng quản trị không bao giờ nghe trên giao diện công cộng.</li>
+      <li>Firewall mặc định chặn; mở có chọn lọc; nhớ Docker có thể đi vòng ufw.</li>
+      <li>SSH chỉ khóa, không root; luôn thử bằng phiên thứ hai trước khi đóng phiên cũ.</li>
+      <li>Vá tự động, gỡ dịch vụ thừa, đo bằng Lynis và đối chiếu CIS Benchmark.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao đổi cổng SSH sang cổng khác không được coi là biện pháp bảo mật thực sự?</p><details class="ans"><summary>Xem đáp án</summary><p>Quét cổng tìm ra cổng mới dễ dàng. Nó chỉ giảm nhiễu từ bot dò cổng 22. Biện pháp thật là chỉ cho phép khóa SSH, giới hạn người dùng và nguồn truy cập.</p></details></li>
+      <li><p>Bạn đã chặn cổng 5432 bằng ufw nhưng quét từ ngoài vẫn thấy cổng mở. Nguyên nhân có thể là gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Container Docker publish cổng bằng <code>-p 5432:5432</code>; Docker thêm luật iptables xử lý trước luật ufw. Bind về <code>127.0.0.1</code> hoặc không publish cổng.</p></details></li>
+      <li><p>Vì sao cần giữ một phiên SSH mở khi sửa <code>sshd_config</code>?</p><details class="ans"><summary>Xem đáp án</summary><p>Nếu cấu hình sai, bạn mất đường vào. Phiên đang mở vẫn dùng để sửa lại; kiểm tra bằng phiên thứ hai trước khi đóng phiên cũ, và chạy <code>sshd -t</code> trước khi reload.</p></details></li>
+      <li><p>Phỏng vấn: bạn nhận một server mới cho một dự án. Bạn làm gì trong giờ đầu?</p><details class="ans"><summary>Xem đáp án</summary><p>Xem cổng đang nghe, đóng dịch vụ không nên ra ngoài, bật firewall mặc định chặn, cấu hình SSH chỉ khóa, bật vá tự động, tạo tài khoản quyền tối thiểu, bật log và fail2ban, rồi quét ngược từ ngoài để kiểm chứng và chạy Lynis để tìm phần còn lại.</p></details></li>
+    </ol>
+  </details>
+</section>

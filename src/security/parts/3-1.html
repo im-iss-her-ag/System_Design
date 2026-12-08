@@ -1,0 +1,166 @@
+<section class="topic" id="t-3-1">
+  <header class="t-head">
+    <p class="t-num">3.1</p>
+    <h3>Secure SDLC và threat modeling</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: đưa yêu cầu bảo mật vào quy trình phát triển, vẽ sơ đồ luồng dữ liệu có ranh giới tin cậy và dùng STRIDE để liệt kê mối đe dọa cùng biện pháp cho một tính năng thật.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Sửa một lỗi thiết kế sau khi đã ra production tốn nhiều công hơn hẳn so với bắt nó trên bản vẽ. Threat modeling (mô hình hóa mối đe dọa) là cách rẻ nhất để tìm lỗi thiết kế: bạn ngồi với sơ đồ và hỏi "chỗ nào có thể bị lợi dụng" trước khi viết dòng code đầu tiên.</p>
+
+  <h4>Secure SDLC: bảo mật ở mọi giai đoạn</h4>
+  <p>Secure SDLC (secure software development lifecycle, vòng đời phát triển phần mềm an toàn) không phải một giai đoạn kiểm thử đặt ở cuối. Nó là các việc nhỏ gắn vào từng giai đoạn sẵn có. Ý tưởng "shift left" (dịch sang trái) là làm việc bảo mật sớm hơn trên dòng thời gian, vì lỗi phát hiện sớm rẻ hơn.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Giai đoạn</th><th>Việc bảo mật</th><th>Sản phẩm</th></tr></thead>
+    <tbody>
+      <tr><td>Yêu cầu</td><td>Viết yêu cầu bảo mật cùng yêu cầu chức năng; phân loại dữ liệu</td><td>Tiêu chí chấp nhận có yếu tố bảo mật</td></tr>
+      <tr><td>Thiết kế</td><td>Threat modeling; chọn mẫu thiết kế an toàn</td><td>DFD, danh sách mối đe dọa, biện pháp</td></tr>
+      <tr><td>Lập trình</td><td>Quy ước code an toàn, review code, thư viện chuẩn</td><td>PR đã review theo checklist (<a href="#t-3-4">3.4</a>)</td></tr>
+      <tr><td>Kiểm thử</td><td>SAST, SCA, DAST, test phân quyền (<a href="#t-3-2">3.2</a>)</td><td>Báo cáo quét, test chặn hồi quy</td></tr>
+      <tr><td>Phát hành</td><td>Cấu hình an toàn, quản lý secret, ký artifact (<a href="#t-3-3">3.3</a>)</td><td>Checklist phát hành</td></tr>
+      <tr><td>Vận hành</td><td>Log, giám sát, quản lý lỗ hổng, ứng cứu sự cố</td><td>Cảnh báo, playbook</td></tr>
+    </tbody>
+  </table></div>
+  <p>Ví dụ yêu cầu bảo mật viết ngay trong spec: "Chuyển điểm giữa hai ví chỉ do chủ ví khởi tạo; mỗi giao dịch có khóa idempotency; mọi giao dịch ghi audit log không sửa được; vượt 5 triệu điểm một ngày cần xác thực lại". Một yêu cầu tốt kiểm thử được. OWASP ASVS (Application Security Verification Standard) là bộ yêu cầu có sẵn chia ba mức để bạn chọn làm checklist; dùng bản hiện hành và đối chiếu trên owasp.org.</p>
+
+  <h4>Threat modeling trong bốn câu hỏi</h4>
+  <ol>
+    <li>Chúng ta đang xây gì? (vẽ sơ đồ)</li>
+    <li>Cái gì có thể sai? (liệt kê mối đe dọa, ví dụ bằng STRIDE)</li>
+    <li>Chúng ta sẽ làm gì với nó? (giảm, chuyển, chấp nhận, tránh)</li>
+    <li>Chúng ta đã làm đủ tốt chưa? (kiểm chứng: test, review)</li>
+  </ol>
+  <p>Bước đầu là DFD (data flow diagram, sơ đồ luồng dữ liệu): các thực thể ngoài, tiến trình, kho dữ liệu, luồng dữ liệu, và quan trọng nhất là <b>ranh giới tin cậy</b> (trust boundary), nơi mức độ tin cậy thay đổi. Mối đe dọa tập trung ở những luồng cắt qua ranh giới.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 250" role="img" aria-label="Sơ đồ luồng dữ liệu của tính năng chuyển điểm: app di động nằm ngoài ranh giới tin cậy, gọi Transfer API trong hệ thống, API ghi vào database ví, audit log và gửi thông báo">
+      <rect class="zone" x="230" y="20" width="480" height="212" rx="14"/>
+      <text class="zl" x="246" y="44">Ranh giới tin cậy: hệ thống của bạn</text>
+
+      <g class="n" transform="translate(20,60)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-mobile" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">App di động</text>
+        <text class="sub" x="44" y="42">không tin cậy</text>
+      </g>
+      <g class="n hl" transform="translate(250,60)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Transfer API</text>
+      </g>
+      <g class="n" transform="translate(540,60)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Database ví</text>
+      </g>
+      <g class="n" transform="translate(250,160)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-log" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Audit log</text>
+      </g>
+      <g class="n alt" transform="translate(520,160)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-bell" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Gửi thông báo</text>
+      </g>
+
+      <path class="e hl" d="M170 86 H250" marker-end="url(#ah-hl)"/>
+      <text class="el" x="176" y="78">HTTPS</text>
+      <path class="e" d="M410 86 H540" marker-end="url(#ah)"/>
+      <path class="e" d="M330 112 V160" marker-end="url(#ah)"/>
+      <path class="e dash" d="M410 106 L520 172" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>DFD của chuyển điểm: luồng từ app vào Transfer API cắt qua ranh giới tin cậy, nên đây là nơi cần soi kỹ nhất bằng STRIDE.</figcaption>
+  </figure>
+
+  <h4>STRIDE</h4>
+  <p>STRIDE là bộ sáu loại mối đe dọa, mỗi loại ứng với một thuộc tính bảo mật bị vi phạm. Với mỗi phần tử trong DFD, bạn đi qua sáu chữ cái và hỏi "điều này có thể xảy ra ở đây không".</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Chữ</th><th>Mối đe dọa</th><th>Thuộc tính bị vi phạm</th><th>Biện pháp điển hình</th></tr></thead>
+    <tbody>
+      <tr><td>S</td><td>Spoofing, giả mạo danh tính</td><td>Xác thực</td><td>MFA, token ký, xác thực dịch vụ với dịch vụ</td></tr>
+      <tr><td>T</td><td>Tampering, sửa dữ liệu</td><td>Toàn vẹn</td><td>Kiểm tra phía server, chữ ký, ràng buộc DB</td></tr>
+      <tr><td>R</td><td>Repudiation, chối bỏ hành vi</td><td>Chống chối bỏ</td><td>Audit log không sửa được, ghi ai làm gì khi nào</td></tr>
+      <tr><td>I</td><td>Information disclosure, lộ thông tin</td><td>Bí mật</td><td>Mã hóa, DTO, quyền tối thiểu, lỗi chung</td></tr>
+      <tr><td>D</td><td>Denial of service, từ chối dịch vụ</td><td>Sẵn sàng</td><td>Rate limit, quota, timeout, autoscale</td></tr>
+      <tr><td>E</td><td>Elevation of privilege, leo thang quyền</td><td>Phân quyền</td><td>Kiểm tra quyền từng đối tượng, mặc định từ chối</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Đánh giá rủi ro và ưu tiên</h4>
+  <p>Không phải mọi mối đe dọa đều đáng sửa ngay. Chấm theo khả năng xảy ra (1 đến 5) nhân tác động (1 đến 5), rồi xử lý từ điểm cao xuống. Với mỗi mối đe dọa chọn một trong bốn hướng: giảm (thêm biện pháp), chuyển (bảo hiểm, giao cho bên thứ ba), chấp nhận (có ghi nhận và người chịu trách nhiệm), tránh (bỏ tính năng). Mỗi biện pháp phải thành một việc cụ thể trong backlog kèm test, nếu không bản mô hình chỉ nằm trong tài liệu.</p>
+
+  <h4>Con người và quy trình</h4>
+  <ul>
+    <li><b>Security champion:</b> một developer trong mỗi team được đào tạo thêm, làm cầu nối với đội bảo mật, dẫn dắt threat modeling và review code nhạy cảm. Không phải người chịu trách nhiệm một mình.</li>
+    <li><b>Tần suất:</b> threat model lại khi thêm tích hợp mới, đổi luồng dữ liệu hay xử lý dữ liệu nhạy cảm hơn; một buổi 60 đến 90 phút cho một tính năng vừa là đủ.</li>
+    <li><b>Công cụ chỉ hỗ trợ:</b> giấy hoặc bảng trắng là đủ để bắt đầu. Quan trọng là có người hiểu nghiệp vụ trong phòng.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Threat model tính năng "chuyển điểm giữa hai ví" của ứng dụng khách hàng thân thiết, theo DFD ở trên. Mỗi chữ cái STRIDE một mối đe dọa và một biện pháp.</p>
+    <ol class="steps">
+      <li><b>S:</b> kẻ khác dùng token bị đánh cắp để chuyển điểm. Biện pháp: token ngắn hạn gắn thiết bị, xác thực lại bằng OTP hoặc passkey khi chuyển giá trị lớn.</li>
+      <li><b>T:</b> sửa số điểm hoặc ID ví nhận trong request, hoặc gửi trùng request để trừ hai lần. Biện pháp: server tự tính mọi giá trị, khóa idempotency, và trừ điểm bằng một câu lệnh nguyên tử có điều kiện: <code>UPDATE wallets SET points = points - $2 WHERE id = $1 AND points &gt;= $2</code>, kiểm tra số hàng bị tác động.</li>
+      <li><b>R:</b> người dùng chối "tôi không chuyển". Biện pháp: audit log ghi người, thiết bị, IP, thời điểm, số điểm; ghi vào kho chỉ thêm (append-only).</li>
+      <li><b>I:</b> API trả danh sách ví của người khác hoặc lỗi tiết lộ số dư. Biện pháp: kiểm tra sở hữu ví nguồn, DTO đầu ra, lỗi chung.</li>
+      <li><b>D:</b> gửi hàng nghìn yêu cầu chuyển điểm để làm nghẽn hoặc dò ví. Biện pháp: rate limit theo người dùng, giới hạn hạn mức và số lần chuyển mỗi ngày.</li>
+      <li><b>E:</b> người dùng thường gọi endpoint hoàn điểm của nhân viên. Biện pháp: kiểm tra vai trò ở mỗi endpoint, phân tách quyền nội bộ.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> sáu mối đe dọa cho ra khoảng chục việc cụ thể trong backlog; hai việc điểm cao nhất (T với race condition và E) làm trước. Xem <a href="../backend/index.html#t-2-4">Backend 2.4 Transaction trong code ứng dụng</a> về race condition và chi tiết kiểm soát truy cập ở <a href="#t-2-4">2.4</a>.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: OWASP Threat Dragon (bản desktop hoặc chạy trên web, xem trang chính thức của dự án) hoặc giấy và bút. Khoảng 40 phút.</p>
+    <ol>
+      <li>Chọn một tính năng bạn đang làm hoặc vừa làm xong, ưu tiên tính năng có tiền, điểm hoặc dữ liệu cá nhân.</li>
+      <li>Vẽ DFD: thực thể ngoài, tiến trình, kho dữ liệu, luồng; vẽ ranh giới tin cậy (client với server, server với dịch vụ bên thứ ba, ứng dụng với database).</li>
+      <li>Với mỗi luồng cắt ranh giới, đi qua sáu chữ cái STRIDE và ghi mối đe dọa; trong Threat Dragon dùng chức năng thêm threat cho từng phần tử.</li>
+      <li>Chấm khả năng nhân tác động, chọn ba mối đe dọa cao nhất và viết biện pháp thành ticket có tiêu chí chấp nhận.</li>
+      <li><b>Kết quả mong đợi:</b> một DFD, danh sách ít nhất 6 mối đe dọa có điểm, và ba ticket cụ thể.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Threat model một lần rồi cất: tính năng thay đổi nhưng mô hình không cập nhật.</li>
+      <li>Chỉ liệt kê mối đe dọa mà không có biện pháp, owner và hạn xử lý.</li>
+      <li>Làm một mình trong phòng kín: thiếu người hiểu nghiệp vụ nên bỏ sót lỗi logic.</li>
+      <li>Vẽ sơ đồ quá chi tiết đến mức không ai đọc; bắt đầu ở mức hệ thống và đào sâu chỗ rủi ro cao.</li>
+      <li>Dùng điểm số như chân lý: điểm chỉ để so sánh tương đối và gợi ý thứ tự.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không cần threat model đầy đủ cho thay đổi nhỏ không đổi luồng dữ liệu (sửa chữ, đổi giao diện); dùng checklist ngắn.</li>
+      <li>Đừng chạy STRIDE cho từng hàm; áp dụng ở mức luồng và ranh giới.</li>
+    </ul>
+  </div>
+  <p>Xem thêm kiến trúc bảo mật ở mức hệ thống: <a href="../system-design/index.html#t-6-2">System Design 6.2 Kiến trúc bảo mật và threat modeling</a>.</p>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Làm bảo mật từ yêu cầu và thiết kế: lỗi thiết kế bắt sớm rẻ hơn rất nhiều.</li>
+      <li>Threat model xoay quanh DFD và ranh giới tin cậy; luồng cắt ranh giới là nơi cần soi kỹ.</li>
+      <li>STRIDE là bộ gợi ý sáu loại mối đe dọa, mỗi loại ứng với một thuộc tính bảo mật.</li>
+      <li>Mỗi biện pháp thành một việc trong backlog kèm test; ASVS là checklist yêu cầu có sẵn.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Ranh giới tin cậy là gì và vì sao nó quan trọng khi threat modeling?</p><details class="ans"><summary>Xem đáp án</summary><p>Là đường mà bên kia có mức độ tin cậy khác bên này (client và server, hệ thống bạn và dịch vụ ngoài). Dữ liệu đi qua ranh giới phải được xác thực và kiểm tra lại; phần lớn mối đe dọa nằm ở các luồng cắt qua nó.</p></details></li>
+      <li><p>Mối đe dọa "người dùng gửi hai request trùng để nhận điểm hai lần" thuộc chữ cái nào của STRIDE và sửa thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Chủ yếu T (Tampering) về toàn vẹn dữ liệu; cũng liên quan D. Sửa bằng khóa idempotency và cập nhật nguyên tử có điều kiện trong database.</p></details></li>
+      <li><p>Bốn cách xử lý một mối đe dọa là gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Giảm (thêm biện pháp), chuyển (bên thứ ba, bảo hiểm), chấp nhận (có ghi nhận và người chịu trách nhiệm), tránh (bỏ tính năng hoặc thay thiết kế).</p></details></li>
+      <li><p>Phỏng vấn: team bạn chưa từng threat model và có một tính năng thanh toán sắp làm. Bạn bắt đầu thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Mời dev, QA và người hiểu nghiệp vụ họp 60 đến 90 phút; vẽ DFD và ranh giới tin cậy trên bảng; chạy STRIDE trên các luồng cắt ranh giới; chấm rủi ro; biến ba mối đe dọa cao nhất thành ticket có test; hẹn xem lại khi thiết kế đổi.</p></details></li>
+    </ol>
+  </details>
+</section>

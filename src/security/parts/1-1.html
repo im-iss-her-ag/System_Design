@@ -1,0 +1,215 @@
+<section class="topic" id="t-1-1">
+  <header class="t-head">
+    <p class="t-num">1.1</p>
+    <h3>Bản đồ nghề bảo mật và tư duy của kẻ tấn công</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: nói được bảo mật bảo vệ cái gì, đánh giá rủi ro bằng khả năng nhân tác động, vẽ bề mặt tấn công của một hệ thống, biết ranh giới pháp lý khi thực hành, và dựng được lab hợp pháp của riêng mình.</p>
+    <p class="t-meta"><span class="pill">50 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Bạn không thể bảo vệ thứ mình không nhìn thấy. Người viết code an toàn là người biết kẻ tấn công sẽ nhìn vào đâu trước, và biết mình được phép thử đến đâu mà không phạm luật.</p>
+
+  <h4>Bảo mật bảo vệ cái gì</h4>
+  <p>Mọi mục tiêu bảo mật quy về ba thuộc tính, gọi là tam giác CIA, cộng thêm hai thuộc tính thường đi kèm:</p>
+  <dl class="terms">
+    <dt>Confidentiality (bí mật)</dt><dd>Chỉ người được phép mới đọc được dữ liệu. Vi phạm: lộ database khách hàng.</dd>
+    <dt>Integrity (toàn vẹn)</dt><dd>Dữ liệu không bị sửa trái phép mà không bị phát hiện. Vi phạm: sửa giá trong đơn hàng, sửa số dư.</dd>
+    <dt>Availability (sẵn sàng)</dt><dd>Hệ thống dùng được khi cần. Vi phạm: ransomware mã hóa dữ liệu, tấn công từ chối dịch vụ.</dd>
+    <dt>Authentication (xác thực)</dt><dd>Chứng minh bạn là ai. Xem <a href="#t-1-5">1.5 Xác thực và danh tính</a>.</dd>
+    <dt>Non-repudiation (chống chối bỏ)</dt><dd>Người thực hiện hành động không chối được là mình đã làm, nhờ chữ ký số và nhật ký đáng tin. Xem <a href="#t-1-4">1.4 Mật mã học ứng dụng</a>.</dd>
+  </dl>
+
+  <h4>Rủi ro, bề mặt tấn công, phòng thủ nhiều lớp</h4>
+  <p><b>Rủi ro</b> = khả năng xảy ra x tác động. Một lỗ hổng dễ khai thác nhưng chỉ chạm vào trang giới thiệu có rủi ro thấp hơn một lỗ hổng khó hơn một chút nhưng mở ra toàn bộ database. Vì thế "có lỗ hổng" chưa đủ để quyết định: phải hỏi nó nằm ở đâu và hậu quả là gì.</p>
+  <p><b>Bề mặt tấn công (attack surface)</b> là tổng các điểm mà kẻ tấn công có thể tương tác với hệ thống: mọi giao diện web, API, cổng mạng đang mở, tài khoản, pipeline, và cả con người (email, điện thoại). Thu nhỏ bề mặt là cách rẻ nhất để giảm rủi ro: thứ không tồn tại thì không bị tấn công.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 302" role="img" aria-label="Bề mặt tấn công của phần mềm bán hàng gồm tám điểm vào: web, app di động, API, nhân viên, trang quản trị, VPS và database, CI/CD, thư viện bên thứ ba">
+      <g class="n" transform="translate(20,20)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-client" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Web storefront</text>
+        <text class="sub" x="44" y="42">XSS, IDOR</text>
+      </g>
+      <g class="n" transform="translate(20,90)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-mobile" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">App di động</text>
+        <text class="sub" x="44" y="42">key nhúng trong app</text>
+      </g>
+      <g class="n" transform="translate(20,160)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-gateway" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">API công khai</text>
+        <text class="sub" x="44" y="42">thiếu kiểm tra quyền</text>
+      </g>
+      <g class="n" transform="translate(20,230)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-users" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Nhân viên</text>
+        <text class="sub" x="44" y="42">phishing</text>
+      </g>
+
+      <g class="n hl" transform="translate(265,125)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-target" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Phần mềm bán hàng</text>
+        <text class="sub" x="44" y="42">tài sản cần bảo vệ</text>
+      </g>
+
+      <g class="n" transform="translate(510,20)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-config" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Trang quản trị</text>
+        <text class="sub" x="44" y="42">mật khẩu yếu</text>
+      </g>
+      <g class="n" transform="translate(510,90)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">VPS và database</text>
+        <text class="sub" x="44" y="42">cổng mở, chưa vá</text>
+      </g>
+      <g class="n" transform="translate(510,160)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-pipeline" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">CI/CD pipeline</text>
+        <text class="sub" x="44" y="42">secret trong log</text>
+      </g>
+      <g class="n alt" transform="translate(510,230)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-package" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Thư viện npm</text>
+        <text class="sub" x="44" y="42">phụ thuộc có CVE</text>
+      </g>
+
+      <path class="e" d="M210 46 L265 133" marker-end="url(#ah)"/>
+      <path class="e" d="M210 116 L265 145" marker-end="url(#ah)"/>
+      <path class="e" d="M210 186 L265 157" marker-end="url(#ah)"/>
+      <path class="e" d="M210 256 L265 169" marker-end="url(#ah)"/>
+      <path class="e" d="M510 46 L455 133" marker-end="url(#ah)"/>
+      <path class="e" d="M510 116 L455 145" marker-end="url(#ah)"/>
+      <path class="e" d="M510 186 L455 157" marker-end="url(#ah)"/>
+      <path class="e" d="M510 256 L455 169" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Bề mặt tấn công: mỗi điểm vào là một chỗ kẻ tấn công có thể thử; liệt kê đủ rồi mới chấm điểm rủi ro.</figcaption>
+  </figure>
+
+  <p><b>Phòng thủ nhiều lớp (defense in depth)</b> giả định mọi lớp đều có lúc thủng. Không có lớp nào đủ tốt để đứng một mình, nên ta xếp nhiều lớp độc lập: nếu kẻ tấn công vượt qua lớp ngoài thì lớp trong vẫn giữ được dữ liệu. Hai nguyên tắc đi cùng: <b>quyền tối thiểu</b> (least privilege: mỗi người và mỗi dịch vụ chỉ có quyền cần thiết) và <b>an toàn theo mặc định</b> (secure by default: cấu hình mới tạo ra phải ở trạng thái chặn).</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 310" role="img" aria-label="Phòng thủ nhiều lớp: con người và quy trình, mạng, máy chủ, ứng dụng, và dữ liệu nhạy cảm ở trong cùng">
+      <rect class="zone" x="20" y="10" width="680" height="290" rx="14"/>
+      <text class="zl" x="36" y="34">Lớp 1: Con người, quy trình</text>
+      <text x="684" y="34" text-anchor="end">đào tạo, MFA, review code</text>
+      <rect class="zone" x="50" y="50" width="620" height="235" rx="14"/>
+      <text class="zl" x="66" y="74">Lớp 2: Mạng</text>
+      <text x="654" y="74" text-anchor="end">firewall, phân vùng, TLS</text>
+      <rect class="zone" x="80" y="90" width="560" height="180" rx="14"/>
+      <text class="zl" x="96" y="114">Lớp 3: Máy chủ</text>
+      <text x="624" y="114" text-anchor="end">vá lỗi, quyền tối thiểu, log</text>
+      <rect class="zone" x="110" y="130" width="500" height="125" rx="14"/>
+      <text class="zl" x="126" y="154">Lớp 4: Ứng dụng</text>
+      <text x="594" y="154" text-anchor="end">kiểm tra đầu vào, phân quyền</text>
+      <g class="n hl" transform="translate(140,180)">
+        <rect width="210" height="52" rx="10"/>
+        <use href="#i-lock" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Dữ liệu nhạy cảm</text>
+        <text class="sub" x="44" y="42">mã hóa, sao lưu</text>
+      </g>
+      <text x="380" y="203">Một lớp thủng,</text>
+      <text x="380" y="221">lớp sau vẫn giữ được.</text>
+    </svg>
+    </div>
+    <figcaption>Phòng thủ nhiều lớp: dữ liệu nằm trong cùng, kẻ tấn công phải vượt lần lượt từng lớp độc lập.</figcaption>
+  </figure>
+
+  <h4>Tư duy của kẻ tấn công</h4>
+  <p>Kẻ tấn công không cần thắng ở mọi nơi, chỉ cần một điểm yếu; người phòng thủ phải giữ mọi điểm. Họ chọn đường rẻ nhất: mật khẩu bị lộ ở nơi khác, thư viện có CVE công khai, dịch vụ để mặc định, nhân viên dễ tin. Hãy tự hỏi thay họ: "nếu muốn lấy dữ liệu khách hàng, đường dễ nhất là gì?" Câu trả lời thường nhàm chán (một API thiếu kiểm tra quyền) chứ không phải kỹ thuật cao siêu.</p>
+
+  <h4>Các mảng nghề</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Mảng</th><th>Làm gì</th><th>Gần với</th></tr></thead>
+    <tbody>
+      <tr><td>AppSec</td><td>Tìm và ngăn lỗi trong code, review, threat modeling, đưa kiểm tra vào pipeline</td><td>Developer</td></tr>
+      <tr><td>Pentest, red team</td><td>Tấn công có ủy quyền để tìm lỗi (pentest) hoặc mô phỏng đối thủ lâu dài (red team)</td><td>Kiểm thử, hacker mũ trắng</td></tr>
+      <tr><td>SOC, blue team</td><td>Giám sát, phát hiện và phản ứng sự cố hằng ngày</td><td>Vận hành</td></tr>
+      <tr><td>Cloud security</td><td>Cấu hình, IAM, phát hiện sai cấu hình trên cloud</td><td>DevOps</td></tr>
+      <tr><td>GRC</td><td>Quản trị, rủi ro, tuân thủ (chuẩn, luật, chính sách)</td><td>Quản lý, kiểm toán</td></tr>
+      <tr><td>Điều tra số, ứng cứu sự cố</td><td>Thu thập bằng chứng, xác định chuyện gì đã xảy ra, khôi phục</td><td>Điều tra</td></tr>
+    </tbody>
+  </table></div>
+  <p>Lộ trình nghề được bàn ở <a href="#t-7-4">7.4 Lộ trình nghề bảo mật cho developer</a>.</p>
+
+  <h4>Đạo đức và pháp luật</h4>
+  <p>Kỹ thuật tấn công trong roadmap này chỉ để hiểu cơ chế và phòng thủ. Quy tắc cứng:</p>
+  <ul>
+    <li>Chỉ thực hành trên lab hợp pháp (PortSwigger Web Security Academy, OWASP Juice Shop, DVWA, crAPI, TryHackMe, Hack The Box) hoặc hệ thống của chính bạn, hoặc hệ thống bạn có <b>văn bản cho phép</b> nêu rõ phạm vi và thời gian.</li>
+    <li>Không thử "chỉ xem thử" trên website của người khác, kể cả khi không làm hỏng gì. Việc quét và dò lỗi không xin phép vẫn có thể bị coi là hành vi trái phép.</li>
+    <li>Truy cập trái phép vào hệ thống máy tính là hành vi có thể bị xử lý hình sự theo Bộ luật Hình sự: Điều 289 quy định về tội xâm nhập trái phép vào mạng máy tính, mạng viễn thông hoặc phương tiện điện tử của người khác. Luật An ninh mạng 2018 cũng cấm các hành vi tấn công, xâm nhập hệ thống thông tin. Hãy đối chiếu văn bản hiện hành; đây không phải tư vấn pháp lý.</li>
+    <li>Nếu vô tình phát hiện một lỗ hổng ở hệ thống không phải của mình: dừng lại, không khai thác tiếp, không tải dữ liệu, báo cho chủ hệ thống qua kênh chính thức (xem <code>security.txt</code> ở <a href="#t-5-5">5.5 Quản lý lỗ hổng</a>). Với chương trình bug bounty, chỉ làm trong phạm vi chính sách của chương trình.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Một cửa hàng nhỏ có phần mềm bán hàng gồm web, app di động, API, trang quản trị, một VPS chạy PostgreSQL, pipeline CI, và 8 nhân viên. Liệt kê bề mặt tấn công và chấm điểm 5 rủi ro lớn nhất theo khả năng (1 đến 5) nhân tác động (1 đến 5).</p>
+    <ol class="steps">
+      <li><b>Liệt kê:</b> tám điểm vào như sơ đồ ở trên. Với mỗi điểm hỏi: ai tới được, cần xác thực không, chạm vào dữ liệu gì.</li>
+      <li><b>Chọn 5 rủi ro cụ thể:</b> (a) trang quản trị mở ra internet, không MFA, mật khẩu yếu: khả năng 4, tác động 5, điểm 20; (b) API đơn hàng thiếu kiểm tra quyền theo từng đơn (IDOR): 4 x 4 = 16; (c) kế toán bị phishing lộ tài khoản: 4 x 4 = 16; (d) PostgreSQL nghe trên mọi địa chỉ mạng của VPS: 3 x 5 = 15; (e) thư viện npm có CVE, secret nằm trong log CI: 3 x 4 = 12.</li>
+      <li><b>Xếp hạng:</b> 20, 16, 16, 15, 12. Dùng thang 5 x 5 là đủ thô để quyết định nhanh; điểm không phải khoa học chính xác mà là công cụ để thống nhất thứ tự làm.</li>
+      <li><b>Biện pháp theo thứ tự:</b> bật MFA và giới hạn IP cho trang quản trị (rẻ, giảm điểm nhiều nhất); thêm kiểm tra quyền theo từng đơn (xem <a href="#t-2-4">2.4 Lỗi kiểm soát truy cập và logic nghiệp vụ</a>); đào tạo và quy trình xác nhận chuyển tiền; đóng cổng database (xem <a href="#t-4-1">4.1 Hardening server và mạng</a>); bật quét thư viện và quét secret (xem <a href="#t-3-2">3.2 Kiểm thử bảo mật tự động</a>).</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> mục có điểm cao nhất không phải mục "hack ngầu" nhất mà là mục dễ và hậu quả lớn nhất. Bắt đầu từ đó. Xem thêm góc nhìn kiến trúc ở <a href="../system-design/index.html#t-6-2">System Design 6.2 Kiến trúc bảo mật và threat modeling</a>.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker, trình duyệt, 30 đến 40 phút. Mọi thứ chạy trên máy của bạn hoặc trang lab chính thức.</p>
+    <ol>
+      <li>Tạo tài khoản miễn phí trên PortSwigger Web Security Academy (trang học và lab chính thức của PortSwigger).</li>
+      <li>Chạy OWASP Juice Shop, một ứng dụng web cố tình có lỗi, chỉ lắng nghe trên localhost:
+<pre><code>docker run --rm -p 127.0.0.1:3000:3000 bkimminich/juice-shop</code></pre></li>
+      <li>Mở <code>http://localhost:3000</code> trong trình duyệt. Duyệt qua các trang, đăng ký một tài khoản thử, mở "Score Board" nếu bạn tìm thấy (đó là một thử thách đầu tiên của chính Juice Shop).</li>
+      <li>Trên giấy hoặc file, liệt kê các điểm vào bạn thấy: form, API mà trang gọi (tab Network của DevTools), tính năng upload, trang đăng nhập.</li>
+      <li><b>Kết quả mong đợi:</b> bạn có Juice Shop chạy tại cổng 3000 chỉ truy cập được từ máy mình, một tài khoản PortSwigger, và danh sách ít nhất 8 điểm vào của Juice Shop làm nguyên liệu cho các mục sau.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Chạy lab có lỗi cố ý với <code>-p 3000:3000</code> trên máy có địa chỉ công cộng hoặc Wi-Fi chung: người khác cùng mạng có thể vào. Luôn gắn <code>127.0.0.1</code>.</li>
+      <li>Tin rằng "công ty nhỏ không ai nhắm tới". Quét tự động hàng loạt không phân biệt lớn nhỏ.</li>
+      <li>Chỉ đầu tư vào một lớp (ví dụ firewall) rồi coi như xong.</li>
+      <li>Nhầm giữa "đã quét" và "đã an toàn": công cụ chỉ báo những gì nó biết tìm.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Điểm rủi ro 5 x 5 cho quyết định tuân thủ hoặc pháp lý: các khuôn khổ đó có phương pháp và hạn mức riêng; điểm tự chấm chỉ để sắp thứ tự công việc.</li>
+      <li>Mô hình tam giác CIA không thay cho threat modeling chi tiết ở <a href="#t-3-1">3.1 Secure SDLC và threat modeling</a>.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Bảo mật bảo vệ tính bí mật, toàn vẹn, sẵn sàng; rủi ro = khả năng x tác động.</li>
+      <li>Thu nhỏ bề mặt tấn công trước, rồi xếp nhiều lớp phòng thủ độc lập.</li>
+      <li>Kẻ tấn công chọn đường rẻ nhất, thường là cấu hình sai hoặc con người, không phải kỹ thuật cao siêu.</li>
+      <li>Chỉ thực hành trên lab hợp pháp hoặc hệ thống của mình; xâm nhập trái phép có thể bị xử lý hình sự.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Một kẻ tấn công sửa được giá sản phẩm trong đơn hàng nhưng không đọc được dữ liệu nào. Thuộc tính CIA nào bị vi phạm?</p><details class="ans"><summary>Xem đáp án</summary><p>Toàn vẹn (integrity): dữ liệu bị sửa trái phép. Không có dữ liệu bị đọc nên tính bí mật chưa bị ảnh hưởng.</p></details></li>
+      <li><p>Vì sao một lỗ hổng "dễ khai thác" có thể có rủi ro thấp hơn một lỗ hổng "khó khai thác"?</p><details class="ans"><summary>Xem đáp án</summary><p>Rủi ro là khả năng nhân tác động. Lỗ hổng dễ nhưng chỉ chạm dữ liệu công khai có tác động thấp; lỗ hổng khó hơn nhưng mở ra database khách hàng có tác động rất cao.</p></details></li>
+      <li><p>Bạn thấy trang web của một công ty khác có vẻ lộ thông tin. Bạn nên làm gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Dừng, không khai thác thêm, không tải dữ liệu, ghi lại những gì đã thấy một cách tối thiểu và báo cho chủ hệ thống qua kênh chính thức (security.txt, chương trình bug bounty). Không thử thêm để "chứng minh".</p></details></li>
+      <li><p>Phỏng vấn: phòng thủ nhiều lớp khác gì việc mua một sản phẩm bảo mật tốt nhất?</p><details class="ans"><summary>Xem đáp án</summary><p>Không sản phẩm nào hoàn hảo; phòng thủ nhiều lớp giả định mỗi lớp có thể thủng và xếp các lớp độc lập (mạng, máy chủ, ứng dụng, dữ liệu, con người) để một lỗi đơn lẻ không dẫn tới mất dữ liệu.</p></details></li>
+    </ol>
+  </details>
+</section>

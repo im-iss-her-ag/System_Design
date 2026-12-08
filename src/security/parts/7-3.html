@@ -1,0 +1,339 @@
+<section class="topic" id="t-7-3">
+  <header class="t-head">
+    <p class="t-num">7.3</p>
+    <h3>Case: Thiết kế bảo mật cho ví điện tử</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: lập mô hình đe dọa cho ví điện tử, thiết kế xác thực nhiều lớp gắn thiết bị, chống trừ tiền trùng bằng giao dịch cơ sở dữ liệu đúng cách, chấm điểm rủi ro gian lận và tách quyền nội bộ.</p>
+    <p class="t-meta"><span class="pill">95 phút</span><span class="pill case">Thực chiến</span></p>
+  </header>
+
+  <p class="why">Ví điện tử là nơi mọi sai sót bảo mật biến thành mất tiền thật ngay lập tức, và kẻ tấn công có động cơ kinh tế rất rõ. Thiết kế tốt không dựa vào một biện pháp thần kỳ mà xếp nhiều lớp kiểm soát, để một lớp hỏng thì lớp khác vẫn giữ được tiền.</p>
+
+  <p>Đây là bài thiết kế mức kiến trúc, không phải hướng dẫn xây dựng một sản phẩm tài chính đầy đủ. Ví điện tử là hoạt động chịu quản lý của cơ quan nhà nước (giấy phép, yêu cầu an toàn thông tin, định danh khách hàng); mọi con số hạn mức trong bài chỉ là ví dụ, và nghĩa vụ cụ thể phải đối chiếu văn bản hiện hành với pháp chế.</p>
+
+  <h4>Mô hình đe dọa</h4>
+  <p>Bắt đầu từ câu hỏi "kẻ tấn công muốn gì và đi đường nào" (xem <a href="#t-3-1">3.1 Secure SDLC và threat modeling</a>). Với ví:</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Mối đe dọa</th><th>Ví dụ</th><th>Hướng kiểm soát chính</th></tr></thead>
+    <tbody>
+      <tr><td>Chiếm tài khoản</td><td>Dò mật khẩu, chiếm SIM, lừa lấy OTP, đăng nhập trên thiết bị lạ</td><td>Gắn thiết bị, xác thực chống phishing, giới hạn thiết bị mới</td></tr>
+      <tr><td>Lừa người dùng tự chuyển</td><td>Giả danh nhân viên ngân hàng hay công an, dụ cài ứng dụng điều khiển từ xa</td><td>Hiển thị rõ nội dung giao dịch, chấm điểm rủi ro, chậm lại giao dịch bất thường</td></tr>
+      <tr><td>Mã độc trên điện thoại</td><td>Che phủ màn hình, đọc OTP, điều khiển từ xa</td><td>Phát hiện môi trường rủi ro, không dựa vào SMS, ký giao dịch bằng khóa trong phần cứng</td></tr>
+      <tr><td>Tấn công logic</td><td>Gửi đồng thời nhiều lệnh trừ tiền, phát lại yêu cầu cũ</td><td>Cập nhật nguyên tử, khóa idempotency, nonce và thời hạn</td></tr>
+      <tr><td>Người trong cuộc</td><td>Nhân viên tự cộng tiền, xem dữ liệu khách, sửa hạn mức</td><td>Tách quyền, hai người duyệt, nhật ký bất biến</td></tr>
+      <tr><td>Tài khoản trung gian</td><td>Dùng tài khoản thuê hoặc giả để nhận và rút tiền lừa đảo</td><td>Xác minh danh tính, phát hiện theo hành vi, hạn mức</td></tr>
+    </tbody>
+  </table></div>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 760 250" role="img" aria-label="Kiến trúc ví điện tử có các lớp kiểm soát: app gắn khóa thiết bị, API gateway, dịch vụ ví, sổ cái, cùng risk engine, nhật ký bất biến, KMS HSM và cổng quản trị nội bộ">
+      <g class="n" transform="translate(15,40)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-mobile" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">App ví</text>
+        <text class="sub" x="44" y="42">khóa gắn thiết bị</text>
+      </g>
+      <g class="n" transform="translate(205,40)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-gateway" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">API gateway</text>
+        <text class="sub" x="44" y="42">WAF, rate limit</text>
+      </g>
+      <g class="n hl" transform="translate(395,40)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-service" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Dịch vụ ví</text>
+        <text class="sub" x="44" y="42">xác thực, hạn mức</text>
+      </g>
+      <g class="n" transform="translate(585,40)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Sổ cái</text>
+        <text class="sub" x="44" y="42">ghi kép, nguyên tử</text>
+      </g>
+      <g class="n" transform="translate(395,170)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-eye" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Risk engine</text>
+        <text class="sub" x="44" y="42">luật, điểm rủi ro</text>
+      </g>
+      <g class="n" transform="translate(205,170)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-log" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Audit log</text>
+        <text class="sub" x="44" y="42">chỉ ghi thêm, WORM</text>
+      </g>
+      <g class="n alt" transform="translate(585,170)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-key" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">KMS, HSM</text>
+        <text class="sub" x="44" y="42">khóa mã hóa, ký</text>
+      </g>
+      <g class="n alt" transform="translate(15,170)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-users" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Admin console</text>
+        <text class="sub" x="44" y="42">MFA, duyệt 2 người</text>
+      </g>
+
+      <path class="e" d="M175 66 H205" marker-end="url(#ah)"/>
+      <path class="e" d="M365 66 H395" marker-end="url(#ah)"/>
+      <path class="e hl" d="M555 66 H585" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M475 92 V170" marker-start="url(#ah-s)" marker-end="url(#ah)"/>
+      <path class="e dash" d="M420 92 L340 170" marker-end="url(#ah)"/>
+      <path class="e dash" d="M665 92 V170" marker-start="url(#ah-s)" marker-end="url(#ah)"/>
+      <path class="e dash" d="M130 170 L240 92" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Kiến trúc phân lớp: dịch vụ ví luôn hỏi Risk engine, ghi Audit log và dùng khóa trong KMS hoặc HSM; người vận hành đi qua cổng riêng có MFA và duyệt hai người.</figcaption>
+  </figure>
+
+  <h4>Xác thực nhiều lớp và gắn thiết bị</h4>
+  <p>Mật khẩu, PIN và OTP qua SMS là những thứ có thể bị lừa lấy hoặc chiếm SIM. Hướng thiết kế vững hơn là <b>gắn tài khoản với thiết bị</b> (device binding):</p>
+  <ul>
+    <li>Khi đăng ký thiết bị, app tạo một cặp khóa trong kho khóa an toàn của hệ điều hành (Secure Enclave trên iOS, Keystore trên Android), khóa riêng không bao giờ rời thiết bị. Server chỉ lưu khóa công khai gắn với tài khoản (tương tự nguyên lý passkey, xem <a href="#t-1-5">1.5 Xác thực và danh tính</a>).</li>
+    <li>Sinh trắc học hoặc PIN thiết bị chỉ để mở khóa riêng trên máy, không gửi lên server. Server tin vì chữ ký đúng, không phải vì vân tay.</li>
+    <li>Thiết bị mới là sự kiện rủi ro cao: yêu cầu xác minh mạnh (giấy tờ, khuôn mặt hoặc xác nhận từ thiết bị cũ), áp hạn mức thấp và thời gian chờ trong những ngày đầu.</li>
+    <li>PIN chỉ có 6 chữ số, tức 10<sup>6</sup> khả năng: nếu bị lộ bản băm thì dò hết trong chớp mắt. Vì vậy giới hạn số lần thử ở server (ví dụ 5 lần rồi khóa), và băm bằng Argon2id cộng một bí mật phía server nằm trong HSM hoặc KMS để bản băm đứng riêng không dò được (<a href="#t-1-4">1.4 Mật mã học ứng dụng</a>).</li>
+  </ul>
+  <p>Quy định về xác thực sinh trắc học cho giao dịch trực tuyến vượt ngưỡng nhất định đang được cơ quan quản lý áp dụng trong lĩnh vực ngân hàng và thanh toán; hãy đối chiếu văn bản hiện hành áp dụng cho loại hình của bạn.</p>
+
+  <h4>Xác nhận giao dịch: ký đúng thứ người dùng nhìn thấy</h4>
+  <p>Khi chuyển tiền, app hiển thị số tiền, người nhận (tên đã xác minh) rồi người dùng xác nhận bằng sinh trắc học hoặc PIN. Điểm mấu chốt là thứ được ký phải là <b>chính nội dung hiển thị</b>: chữ ký tính trên (số tiền, người nhận, nonce dùng một lần, thời hạn). Nếu mã độc đổi người nhận ở giữa đường, chữ ký không khớp và server từ chối. Nonce và thời hạn ngắn chống phát lại. Khóa nằm trong phần cứng của thiết bị nên mã độc không lấy được khóa, chỉ có thể xúi người dùng ký sai: phần này cần màn hình xác nhận không bị che và cảnh báo khi phát hiện ứng dụng điều khiển từ xa hoặc lớp phủ.</p>
+
+  <h4>Hạn mức và phát hiện gian lận</h4>
+  <p>Hạn mức là lớp kiểm soát rẻ và hiệu quả: hạn mức mỗi giao dịch, mỗi ngày, mỗi tháng theo mức xác minh danh tính của khách; hạn mức thấp hơn khi thiết bị mới hoặc người nhận mới; thời gian chờ trước khi người nhận mới nhận được khoản lớn. Chấm điểm rủi ro kết hợp nhiều tín hiệu, mỗi tín hiệu một trọng số; đây là điểm ví dụ để bạn hiệu chỉnh bằng dữ liệu thật:</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Tín hiệu</th><th>Điểm</th></tr></thead>
+    <tbody>
+      <tr><td>Thiết bị mới (dưới 7 ngày)</td><td>30</td></tr>
+      <tr><td>Người nhận mới</td><td>15</td></tr>
+      <tr><td>Số tiền lớn hơn 5 lần trung bình 30 ngày</td><td>20</td></tr>
+      <tr><td>Giờ bất thường (00:00 đến 05:00)</td><td>10</td></tr>
+      <tr><td>Phát hiện ứng dụng điều khiển từ xa đang chạy</td><td>40</td></tr>
+      <tr><td>3 giao dịch trong 5 phút tới 3 người nhận khác nhau</td><td>25</td></tr>
+    </tbody>
+  </table></div>
+  <p>Quy tắc quyết định: dưới 30 cho qua; từ 30 đến 59 yêu cầu xác nhận thêm (khuôn mặt, chờ); từ 60 trở lên giữ giao dịch và liên hệ khách qua kênh đã biết. Ví dụ: chuyển 12 triệu đồng, thiết bị mới, đến người nhận mới, lúc 02:00, trung bình 30 ngày của khách là 800 nghìn (gấp 15 lần): 30 + 15 + 20 + 10 = 75, giữ giao dịch. Cũng giao dịch đó trên thiết bị quen vào ban ngày: 15 + 20 = 35, yêu cầu xác nhận thêm. Luật cứng (chặn chắc chắn) nên đi kèm điểm số, vì điểm có thể bị dò dần. Gắn kết quả vào SIEM để điều tra, xem <a href="#t-5-1">5.1 Log bảo mật và SIEM</a>.</p>
+
+  <h4>Chống trừ tiền trùng và sai lệch số dư</h4>
+  <p>Nguy cơ logic kinh điển là race condition (tình huống tranh chấp): hai yêu cầu đồng thời cùng thấy đủ số dư. Cách sai là đọc số dư, kiểm tra trong code, rồi ghi. Cách đúng là để cơ sở dữ liệu kiểm tra điều kiện và trừ trong một câu lệnh nguyên tử.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 760 290" role="img" aria-label="So sánh: kiểm tra rồi ghi làm số dư âm 600.000 khi hai yêu cầu cùng lúc; cập nhật có điều kiện chỉ cho một yêu cầu thành công, số dư còn 200.000">
+      <rect class="zone" x="15" y="20" width="360" height="250" rx="14"/>
+      <text class="zl" x="31" y="44">Kiểm tra rồi ghi (sai)</text>
+      <rect class="zone" x="385" y="20" width="360" height="250" rx="14"/>
+      <text class="zl" x="401" y="44">Cập nhật có điều kiện (đúng)</text>
+
+      <g class="n" transform="translate(35,80)">
+        <rect width="150" height="52" rx="10"/>
+        <text x="75" y="27" text-anchor="middle">A: đọc 1.000.000</text>
+        <text class="sub" x="75" y="42" text-anchor="middle">rồi trừ 800.000</text>
+      </g>
+      <g class="n" transform="translate(205,80)">
+        <rect width="150" height="52" rx="10"/>
+        <text x="75" y="27" text-anchor="middle">B: đọc 1.000.000</text>
+        <text class="sub" x="75" y="42" text-anchor="middle">rồi trừ 800.000</text>
+      </g>
+      <g class="n bad" transform="translate(95,190)">
+        <rect width="230" height="52" rx="10"/>
+        <text x="115" y="27" text-anchor="middle">Số dư: -600.000</text>
+        <text class="sub" x="115" y="42" text-anchor="middle">hai lệnh cùng qua kiểm tra</text>
+      </g>
+      <path class="e bad" d="M110 132 L150 190" marker-end="url(#ah-bad)"/>
+      <path class="e bad" d="M280 132 L250 190" marker-end="url(#ah-bad)"/>
+
+      <g class="n" transform="translate(405,80)">
+        <rect width="150" height="52" rx="10"/>
+        <text x="75" y="27" text-anchor="middle">A: trừ 800.000</text>
+        <text class="sub" x="75" y="42" text-anchor="middle">khớp 1 dòng</text>
+      </g>
+      <g class="n" transform="translate(575,80)">
+        <rect width="150" height="52" rx="10"/>
+        <text x="75" y="27" text-anchor="middle">B: trừ 800.000</text>
+        <text class="sub" x="75" y="42" text-anchor="middle">khớp 0 dòng, từ chối</text>
+      </g>
+      <g class="n hl" transform="translate(465,190)">
+        <rect width="230" height="52" rx="10"/>
+        <text x="115" y="27" text-anchor="middle">Số dư: 200.000</text>
+        <text class="sub" x="115" y="42" text-anchor="middle">chỉ một lệnh thành công</text>
+      </g>
+      <path class="e hl" d="M480 132 L520 190" marker-end="url(#ah-hl)"/>
+      <path class="e dash" d="M650 132 L630 190" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Điều kiện <code>balance &gt;= số tiền</code> nằm trong chính câu lệnh cập nhật nên cơ sở dữ liệu tự tuần tự hóa hai yêu cầu đồng thời.</figcaption>
+  </figure>
+
+  <p>Một chuyển khoản gồm trừ người gửi, cộng người nhận, ghi lịch sử, tất cả trong một giao dịch cơ sở dữ liệu. Số tiền lưu bằng số nguyên (đồng, không có đơn vị nhỏ hơn), không dùng số thực. Khóa idempotency (xem <a href="../backend/index.html#t-3-4">Backend 3.4 Idempotency, retry và webhook</a>) để cùng một yêu cầu gửi hai lần chỉ trừ tiền một lần. Khóa hai ví theo thứ tự id cố định để tránh deadlock khi A chuyển cho B cùng lúc B chuyển cho A:</p>
+<pre><code>async function transfer(db: Pool, key: string, from: number, to: number, amount: number) {
+  const c = await db.connect();
+  try {
+    await c.query('BEGIN');
+    const ins = await c.query(
+      `INSERT INTO transfers (idem_key, from_wallet, to_wallet, amount)
+       VALUES ($1,$2,$3,$4) ON CONFLICT (idem_key) DO NOTHING RETURNING id`,
+      [key, from, to, amount]);
+    if (ins.rowCount === 0) { await c.query('ROLLBACK'); return 'duplicate'; }
+    await c.query('SELECT 1 FROM wallets WHERE id = ANY($1) ORDER BY id FOR UPDATE', [[from, to]]);
+    const dec = await c.query(
+      'UPDATE wallets SET balance = balance - $1 WHERE id = $2 AND balance &gt;= $1', [amount, from]);
+    if (dec.rowCount === 0) { await c.query('ROLLBACK'); return 'insufficient'; }
+    await c.query('UPDATE wallets SET balance = balance + $1 WHERE id = $2', [amount, to]);
+    await c.query('COMMIT');
+    return 'ok';
+  } catch (e) { await c.query('ROLLBACK'); throw e; } finally { c.release(); }
+}</code></pre>
+  <p>Thêm ràng buộc <code>CHECK (balance &gt;= 0)</code> trên bảng <code>wallets</code> làm lớp phòng cuối, và một sổ cái ghi kép (mỗi giao dịch có hai dòng ghi nợ và ghi có, tổng luôn bằng 0) để đối soát. Hàm trên rút gọn: trong sản phẩm thật còn kiểm tra chủ ví, hạn mức, trạng thái ví và trả lại kết quả cũ khi gặp <code>duplicate</code>.</p>
+
+  <h4>Mã hóa, khóa và dữ liệu thẻ</h4>
+  <ul>
+    <li><b>Đường truyền:</b> TLS cho mọi kết nối, kể cả nội bộ giữa các dịch vụ; ghim chứng chỉ ở app khi phù hợp.</li>
+    <li><b>Dữ liệu lưu trữ:</b> mã hóa trường nhạy cảm (số giấy tờ định danh, số điện thoại) bằng mã hóa phong bì: khóa dữ liệu mã hóa nội dung bằng AES-GCM, khóa dữ liệu được KMS bọc bằng khóa chủ. Tìm kiếm theo giá trị dùng chỉ mục mù (HMAC của giá trị). Xem <a href="#t-4-4">4.4 Quản lý secret và mã hóa dữ liệu</a>.</li>
+    <li><b>HSM (Hardware Security Module):</b> thiết bị phần cứng giữ khóa quan trọng nhất và thực hiện ký, kiểm tra PIN mà khóa không bao giờ rời thiết bị. Dùng cho khóa gốc, khóa ký, khóa bảo vệ PIN.</li>
+    <li><b>PCI DSS</b> (bộ tiêu chuẩn bảo mật dữ liệu thẻ thanh toán) áp dụng khi ví lưu, xử lý hoặc truyền số thẻ. Cách giảm phạm vi hiệu quả nhất: không lưu số thẻ, dùng token do bên xử lý thẻ cấp, không bao giờ lưu mã CVV sau khi xác thực. Yêu cầu chi tiết thay đổi theo phiên bản, đối chiếu bản hiện hành.</li>
+  </ul>
+
+  <h4>Nhật ký bất biến và tách quyền nội bộ</h4>
+  <p>Mọi hành động có tiền hoặc có quyền (giao dịch, đổi hạn mức, hoàn tiền, đổi thông tin liên lạc, truy cập dữ liệu khách của nhân viên) ghi vào nhật ký chỉ ghi thêm. Làm cho nó chống sửa: mỗi bản ghi chứa mã băm của bản ghi trước (chuỗi băm: sửa một dòng thì mọi dòng sau không khớp), và định kỳ gửi mã băm đầu chuỗi sang kho khóa chống xóa (WORM) do bộ phận khác quản lý. Về nội bộ: tách người tạo và người duyệt (hoàn tiền lớn, đổi hạn mức, đổi thông tin ngân hàng của đối tác cần hai người), nhân viên hỗ trợ chỉ thấy dữ liệu đã che một phần, quyền truy cập quản trị cấp theo thời gian (just-in-time) và có tình huống khẩn cấp (break-glass) được ghi và rà soát sau. Không ai, kể cả quản trị viên cơ sở dữ liệu, được sửa trực tiếp số dư mà không qua quy trình có dấu vết.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 760 270" role="img" aria-label="Luồng một giao dịch gồm bảy bước: app, gateway, dịch vụ ví, risk engine, sổ cái, audit log, thông báo về app">
+      <g class="n" transform="translate(20,40)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-mobile" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">App ví</text>
+      </g>
+      <g class="n" transform="translate(210,40)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-gateway" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">API gateway</text>
+      </g>
+      <g class="n hl" transform="translate(400,40)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-service" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Dịch vụ ví</text>
+      </g>
+      <g class="n" transform="translate(590,40)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-eye" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Risk engine</text>
+      </g>
+      <g class="n" transform="translate(400,170)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Sổ cái</text>
+      </g>
+      <g class="n" transform="translate(210,170)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-log" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Audit log</text>
+      </g>
+      <g class="n" transform="translate(20,170)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-bell" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Thông báo</text>
+      </g>
+
+      <path class="e hl" d="M160 66 H210" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M350 66 H400" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M540 66 H590" marker-start="url(#ah-s)" marker-end="url(#ah)"/>
+      <path class="e hl" d="M470 92 V170" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M400 196 H350" marker-end="url(#ah)"/>
+      <path class="e" d="M210 196 H160" marker-end="url(#ah)"/>
+      <path class="e dash" d="M90 170 V92" marker-end="url(#ah)"/>
+
+      <g class="badge" transform="translate(185,44)"><circle r="11"/><text y="4">1</text></g>
+      <g class="badge" transform="translate(375,44)"><circle r="11"/><text y="4">2</text></g>
+      <g class="badge" transform="translate(565,44)"><circle r="11"/><text y="4">3</text></g>
+      <g class="badge" transform="translate(490,131)"><circle r="11"/><text y="4">4</text></g>
+      <g class="badge" transform="translate(375,174)"><circle r="11"/><text y="4">5</text></g>
+      <g class="badge" transform="translate(185,174)"><circle r="11"/><text y="4">6</text></g>
+      <g class="badge" transform="translate(110,131)"><circle r="11"/><text y="4">7</text></g>
+    </svg>
+    </div>
+    <figcaption>Bảy bước của một giao dịch: mỗi bước có người chịu trách nhiệm kiểm soát riêng, và không bước nào tin vào bước trước.</figcaption>
+  </figure>
+  <ol>
+    <li>App ký yêu cầu (số tiền, người nhận, nonce, thời hạn, khóa idempotency) bằng khóa thiết bị.</li>
+    <li>Gateway kiểm tra TLS, phiên, giới hạn tần suất.</li>
+    <li>Dịch vụ ví xác minh chữ ký và hạn mức, hỏi Risk engine; tùy điểm: cho qua, yêu cầu xác nhận thêm, hoặc giữ lại.</li>
+    <li>Ghi nguyên tử vào sổ cái, kiểm tra idempotency.</li>
+    <li>Ghi nhật ký bất biến.</li>
+    <li>Gửi thông báo cho người gửi và người nhận.</li>
+    <li>App nhận thông báo; người dùng thấy ngay giao dịch lạ và có nút báo cáo.</li>
+  </ol>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán mở rộng: thanh toán bằng mã QR</h4>
+    <p class="ask">Thêm tính năng thanh toán cho cửa hàng bằng cách quét mã QR. Hãy lập mô hình đe dọa và thiết kế kiểm soát, xét cả QR tĩnh dán ở quầy và QR động hiển thị trên máy tính tiền.</p>
+    <ol class="steps">
+      <li><b>Đe dọa:</b> dán QR giả đè lên QR thật ở quầy để nhận tiền (QR tĩnh); QR dẫn tới trang đăng nhập giả (quishing); sửa số tiền hoặc người nhận trong nội dung QR; dùng lại một QR đã thanh toán (phát lại); tạo hàng loạt tài khoản merchant giả để nhận tiền lừa đảo.</li>
+      <li><b>Thiết kế QR động:</b> QR chỉ chứa một mã tham chiếu ngẫu nhiên dài (ví dụ 128 bit từ bộ sinh ngẫu nhiên an toàn, đủ lớn để không dò được) trỏ tới một yêu cầu thanh toán lưu ở server: merchant, số tiền, thời hạn (ví dụ 3 phút), trạng thái. App quét xong gọi server lấy chi tiết, hiển thị <b>tên merchant đã xác minh</b> và số tiền để người dùng xác nhận, rồi ký xác nhận. Mã tham chiếu dùng một lần: thanh toán xong chuyển trạng thái, lần sau bị từ chối.</li>
+      <li><b>QR tĩnh:</b> không có số tiền, dễ bị dán đè nên rủi ro cao hơn: bắt buộc hiển thị tên merchant lớn và rõ khi xác nhận, hạn mức thấp hơn, thông báo tức thì cho cửa hàng mỗi khoản nhận được để họ đối chiếu, và biện pháp vật lý (đóng khung, in kèm tên) với merchant.</li>
+      <li><b>Phát hiện:</b> merchant nhận tiền từ rất nhiều người lạ trong thời gian ngắn mà không có lịch sử, hoặc rút ngay toàn bộ sau khi nhận; nhiều báo cáo từ khách về cùng một merchant. Tạm giữ khoản và rà soát tài khoản.</li>
+      <li><b>Kiểm tra số học:</b> nếu thời hạn QR là 180 giây và mỗi phút có tối đa 20 lần thử lấy chi tiết từ cùng một thiết bị, kẻ đoán mã tham chiếu 128 bit có xác suất thành công nhỏ đến mức coi như bằng 0: 3 phút x 20 = 60 lần thử so với 2<sup>128</sup> khả năng. Giới hạn tần suất ở đây chủ yếu để chống quét hàng loạt và gây tải.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> QR động có số tiền và người nhận do server giữ, người dùng xác nhận trên thiết bị, là mẫu an toàn nhất. QR tĩnh luôn chấp nhận rủi ro cao hơn và cần kiểm soát bù đắp.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker, khoảng 30 phút. Chạy trên máy của bạn với dữ liệu giả, hai cửa sổ terminal.</p>
+    <ol>
+      <li>Chạy PostgreSQL cục bộ:
+<pre><code>docker run --rm -d --name pg -e POSTGRES_PASSWORD=lab -p 127.0.0.1:5432:5432 postgres:16</code></pre></li>
+      <li>Mở psql và tạo ví có 1.000.000:
+<pre><code>docker exec -it pg psql -U postgres
+CREATE TABLE wallets (id int PRIMARY KEY, balance bigint NOT NULL);
+INSERT INTO wallets VALUES (1, 1000000);</code></pre></li>
+      <li>Cách sai. Mở thêm một cửa sổ nữa vào psql (cùng lệnh docker exec). Ở A chạy <code>BEGIN; SELECT balance FROM wallets WHERE id = 1;</code>; ở B làm y hệt. Cả hai đều thấy 1000000. Ở A: <code>UPDATE wallets SET balance = balance - 800000 WHERE id = 1; COMMIT;</code>. Ở B: cùng lệnh UPDATE rồi COMMIT. Chạy <code>SELECT balance FROM wallets;</code>.</li>
+      <li>Đặt lại: <code>UPDATE wallets SET balance = 1000000 WHERE id = 1;</code>. Lặp lại với lệnh có điều kiện <code>UPDATE wallets SET balance = balance - 800000 WHERE id = 1 AND balance &gt;= 800000;</code>. Ở A: <code>BEGIN;</code> rồi chạy lệnh trên, chưa COMMIT. Ở B: <code>BEGIN;</code> rồi chạy cùng lệnh, B sẽ đứng chờ. Quay lại A gõ <code>COMMIT;</code>, rồi nhìn B: số dòng bị cập nhật là <code>UPDATE 1</code> hay <code>UPDATE 0</code>? Gõ <code>COMMIT;</code> ở B.</li>
+      <li>Dọn dẹp: <code>docker stop pg</code>.</li>
+      <li><b>Kết quả mong đợi:</b> ở bước 3 số dư cuối là -600000 (cả hai lệnh cùng qua kiểm tra rồi cùng trừ). Ở bước 4, B phải chờ A COMMIT, sau đó thấy điều kiện không còn đúng và báo <code>UPDATE 0</code>; số dư cuối là 200000.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>OTP qua SMS làm lớp bảo vệ duy nhất cho giao dịch lớn.</li>
+      <li>Tin số tiền hay người nhận do client gửi mà không ký và không kiểm tra lại ở server.</li>
+      <li>Dùng số thực cho tiền, hoặc kiểm tra số dư trong code ứng dụng thay vì trong câu lệnh nguyên tử.</li>
+      <li>Cho nhân viên sửa số dư hay hạn mức trực tiếp trong cơ sở dữ liệu mà không có dấu vết và người duyệt.</li>
+      <li>Quy tắc gian lận chỉ chặn mà không báo cho khách hàng, nên khách chuyển sang thử cách khác hoặc bị lừa tiếp.</li>
+      <li>Nhật ký ghi cả PIN, token hoặc số thẻ.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Đừng tự xây lõi thanh toán nếu có thể dùng đối tác có giấy phép: xây ví là đảm nhận trách nhiệm pháp lý và vận hành lớn.</li>
+      <li>Đừng dựa chủ yếu vào điểm số học máy khi chưa có dữ liệu gian lận đã gắn nhãn: bắt đầu bằng luật rõ ràng, hạn mức và theo dõi, rồi mới thêm mô hình.</li>
+      <li>Đừng thêm mọi lớp kiểm soát vào ngay từ phiên bản đầu: ưu tiên gắn thiết bị, ký giao dịch, cập nhật nguyên tử, hạn mức và nhật ký, sau đó mới mở rộng.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Gắn tài khoản với thiết bị bằng khóa trong phần cứng; ký đúng nội dung người dùng nhìn thấy, kèm nonce và thời hạn.</li>
+      <li>Tiền là số nguyên; kiểm tra số dư và trừ trong một câu lệnh nguyên tử; khóa idempotency chống lặp.</li>
+      <li>Xếp lớp: hạn mức, điểm rủi ro, giữ giao dịch bất thường, thông báo tức thì cho người dùng.</li>
+      <li>Khóa trong KMS hoặc HSM, nhật ký chuỗi băm, tách người tạo và người duyệt: người trong cuộc cũng là một kẻ tấn công cần tính tới.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao sinh trắc học nên mở khóa riêng trên thiết bị thay vì gửi dữ liệu vân tay lên server?</p><details class="ans"><summary>Xem đáp án</summary><p>Dữ liệu sinh trắc không đổi được nếu bị lộ. Mở khóa cục bộ chỉ cho phép thiết bị ký, server xác thực bằng chữ ký, không cần giữ dữ liệu sinh trắc.</p></details></li>
+      <li><p>Một giao dịch có điểm: thiết bị mới 30, người nhận mới 15, giờ bất thường 10, số tiền cao 20. Theo bảng, xử lý thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>30 + 15 + 10 + 20 = 75, thuộc ngưỡng từ 60 trở lên: giữ giao dịch và liên hệ khách qua kênh đã biết.</p></details></li>
+      <li><p>Vì sao <code>UPDATE ... WHERE balance &gt;= $1</code> an toàn hơn đọc số dư rồi kiểm tra trong code?</p><details class="ans"><summary>Xem đáp án</summary><p>Kiểm tra và ghi xảy ra trong một thao tác nguyên tử: lệnh đến sau phải chờ khóa dòng, rồi đánh giá lại điều kiện trên số dư mới. Đọc rồi ghi để hở khoảng giữa mà yêu cầu khác chen vào.</p></details></li>
+      <li><p>Phỏng vấn: nhân viên hỗ trợ báo "khách nói bị mất tiền" và xin quyền xem toàn bộ lịch sử giao dịch của mọi khách. Bạn thiết kế quy trình nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Cấp quyền theo vụ việc và thời gian (just-in-time), chỉ xem dữ liệu của khách đang xử lý, che một phần thông tin nhạy cảm, mọi lượt xem ghi vào nhật ký bất biến và rà soát định kỳ. Hành động thay đổi tiền hoặc hạn mức cần người thứ hai duyệt.</p></details></li>
+    </ol>
+  </details>
+</section>

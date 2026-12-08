@@ -1,0 +1,168 @@
+<section class="topic" id="t-5-5">
+  <header class="t-head">
+    <p class="t-num">5.5</p>
+    <h3>Quản lý lỗ hổng</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: phân biệt CVE, CWE, CVSS, EPSS và KEV, tính điểm CVSS v3.1 từ vector, ưu tiên vá theo rủi ro thật, đặt thời hạn vá hợp lý và tạo file security.txt để nhận báo cáo lỗ hổng.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Mỗi năm có hàng chục nghìn lỗ hổng được công bố; bạn không thể vá hết ngay. Quản lý lỗ hổng là kỷ luật chọn đúng thứ cần vá trước, vá đúng hạn và chứng minh đã vá.</p>
+
+  <h4>Bảng chữ cái: CVE, CWE, CVSS, EPSS, KEV</h4>
+  <dl class="terms">
+    <dt>CVE (Common Vulnerabilities and Exposures)</dt><dd>Mã định danh công khai cho một lỗ hổng cụ thể trong một sản phẩm, dạng <code>CVE-năm-số</code>. Ví dụ Log4Shell là CVE-2021-44228 trong thư viện Apache Log4j 2. CVE cho bạn cái tên chung để tra cứu và trao đổi.</dd>
+    <dt>CWE (Common Weakness Enumeration)</dt><dd>Danh mục loại điểm yếu trong thiết kế hoặc code, như CWE-89 (SQL injection) hay CWE-79 (XSS). CVE là một ca cụ thể, CWE là loại lỗi; phân tích theo CWE giúp thấy loại lỗi lặp lại trong chính code của bạn.</dd>
+    <dt>CVSS (Common Vulnerability Scoring System)</dt><dd>Điểm từ 0 đến 10 đo mức nghiêm trọng kỹ thuật của lỗ hổng. Hai phiên bản đang dùng song song: v3.1 và v4.0.</dd>
+    <dt>EPSS (Exploit Prediction Scoring System)</dt><dd>Xác suất (từ 0 đến 1) một lỗ hổng bị khai thác ngoài thực tế trong khoảng 30 ngày tới, do FIRST công bố dựa trên mô hình thống kê.</dd>
+    <dt>KEV (Known Exploited Vulnerabilities)</dt><dd>Danh sách lỗ hổng đã được xác nhận bị khai thác thật do CISA (Hoa Kỳ) duy trì. Đã vào danh sách này nghĩa là rủi ro không còn là lý thuyết.</dd>
+  </dl>
+
+  <h4>CVSS: tính được và giới hạn của nó</h4>
+  <p>CVSS v3.1 Base Score dựa trên tám chỉ số. Nhóm khai thác: Attack Vector (AV: N mạng, A lân cận, L cục bộ, P vật lý), Attack Complexity (AC: L thấp, H cao), Privileges Required (PR: N, L, H), User Interaction (UI: N, R). Scope (S: U không đổi, C thay đổi, tức lỗ hổng ảnh hưởng tới thành phần khác với nơi nó nằm). Nhóm tác động: Confidentiality, Integrity, Availability (C, I, A: N, L, H). Mức độ định tính: 0,1 đến 3,9 Thấp; 4,0 đến 6,9 Trung bình; 7,0 đến 8,9 Cao; 9,0 đến 10,0 Nghiêm trọng.</p>
+  <p>Hai ví dụ có thể tự kiểm tra bằng công thức của đặc tả:</p>
+  <ul>
+    <li><code>CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H</code> cho điểm 10,0 (Nghiêm trọng): khai thác từ mạng, dễ, không cần đăng nhập, không cần người dùng, thay đổi phạm vi, tác động cao cả ba mặt. Đây là vector của Log4Shell.</li>
+    <li><code>CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N</code> cho điểm 6,5 (Trung bình): một lỗi IDOR cho người đã đăng nhập đọc dữ liệu của người khác. Tính nhanh: tác động = 6,42 x 0,56 = 3,6; khả năng khai thác = 8,22 x 0,85 x 0,77 x 0,62 x 0,85 = 2,84; cộng lại 6,43, làm tròn lên một chữ số thập phân thành 6,5.</li>
+  </ul>
+  <p>Bạn không cần tính tay hàng ngày: dùng máy tính CVSS của FIRST (có cả v3.1 và v4.0). CVSS v4.0 (công bố năm 2023) đổi cách tính và thêm chỉ số Attack Requirements, tách tác động lên hệ thống bị lỗi (VC, VI, VA) và hệ thống phụ thuộc (SC, SI, SA), cùng quy ước đặt tên điểm: CVSS-B (chỉ nền), CVSS-BT (thêm yếu tố đe dọa), CVSS-BE (thêm môi trường), CVSS-BTE. Điểm v3.1 và v4.0 của cùng một lỗ hổng có thể khác nhau, không so sánh trực tiếp.</p>
+  <p><b>Giới hạn quan trọng:</b> Base Score chỉ mô tả lỗ hổng nói chung, không biết hệ thống của bạn. Điểm 9,8 trên một thư viện chỉ chạy ở máy nội bộ không có dữ liệu nhạy cảm có thể ít cấp bách hơn điểm 7,5 trên dịch vụ công khai đang bị khai thác. Vì vậy phải kết hợp thêm: bị khai thác chưa (KEV, EPSS), hệ thống có lộ ra Internet không, tài sản đó quan trọng đến đâu, có biện pháp giảm nhẹ nào đang chạy (WAF, phân vùng) không.</p>
+
+  <h4>Vòng đời</h4>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 740 220" role="img" aria-label="Vòng đời quản lý lỗ hổng: kiểm kê tài sản, phát hiện, đánh giá và ưu tiên, vá, xác minh rồi quay lại kiểm kê">
+      <g class="n" transform="translate(20,30)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-clipboard" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Kiểm kê tài sản</text>
+        <text class="sub" x="44" y="42">cái gì, ở đâu, của ai</text>
+      </g>
+      <g class="n" transform="translate(270,30)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-search" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Phát hiện</text>
+        <text class="sub" x="44" y="42">quét, SCA, thông báo</text>
+      </g>
+      <g class="n hl" transform="translate(520,30)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-target" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Đánh giá, ưu tiên</text>
+        <text class="sub" x="44" y="42">CVSS, KEV, EPSS</text>
+      </g>
+      <g class="n" transform="translate(520,140)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-wrench" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Vá hoặc giảm nhẹ</text>
+        <text class="sub" x="44" y="42">trong thời hạn SLA</text>
+      </g>
+      <g class="n" transform="translate(270,140)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-check" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Xác minh</text>
+        <text class="sub" x="44" y="42">quét lại, kiểm thử</text>
+      </g>
+
+      <path class="e" d="M220 56 H270" marker-end="url(#ah)"/>
+      <path class="e" d="M470 56 H520" marker-end="url(#ah)"/>
+      <path class="e hl" d="M620 82 V140" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M520 166 H470" marker-end="url(#ah)"/>
+      <path class="e dash" d="M270 166 H120 V82" marker-end="url(#ah)"/>
+      <text class="el" x="132" y="124">lặp lại</text>
+    </svg>
+    </div>
+    <figcaption>Kiểm kê tài sản là gốc của vòng: không biết mình có gì thì không thể biết mình bị ảnh hưởng bởi lỗ hổng nào.</figcaption>
+  </figure>
+  <p>Kiểm kê tài sản gồm máy chủ, container image, thư viện phụ thuộc (xem SBOM ở <a href="#t-3-3">3.3 An ninh chuỗi cung ứng phần mềm</a>), dịch vụ cloud, thiết bị mạng, và chủ sở hữu của từng thứ. Phát hiện đến từ quét lỗ hổng định kỳ, phân tích thành phần phần mềm trong CI (<a href="#t-3-2">3.2 Kiểm thử bảo mật tự động</a>), thông báo của nhà cung cấp và tin tức. Với mỗi phát hiện, ghi lại chủ sở hữu, hạn xử lý, và quyết định (vá, giảm nhẹ, chấp nhận rủi ro có thời hạn và có người ký).</p>
+
+  <h4>Thời hạn vá (SLA)</h4>
+  <p>Thời hạn nên theo rủi ro đã đánh giá, không chỉ theo điểm CVSS. Bảng sau là ví dụ tham khảo để bạn hiệu chỉnh; một số chuẩn (như PCI DSS) có yêu cầu riêng về thời hạn vá, hãy đối chiếu bản hiện hành mà bạn tuân thủ:</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Mức rủi ro đã đánh giá</th><th>Ví dụ điều kiện</th><th>Thời hạn gợi ý</th></tr></thead>
+    <tbody>
+      <tr><td>Khẩn cấp</td><td>Nằm trong KEV hoặc có khai thác công khai, và hệ thống lộ ra Internet</td><td>24 đến 72 giờ (hoặc giảm nhẹ ngay)</td></tr>
+      <tr><td>Cao</td><td>CVSS 9,0 trở lên hoặc 7,0 đến 8,9 trên tài sản quan trọng</td><td>7 đến 14 ngày</td></tr>
+      <tr><td>Trung bình</td><td>CVSS 4,0 đến 6,9, hoặc cao nhưng nằm sâu trong mạng nội bộ</td><td>30 đến 90 ngày</td></tr>
+      <tr><td>Thấp</td><td>CVSS dưới 4,0, khó khai thác</td><td>Theo chu kỳ bảo trì</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Tiếp nhận báo cáo từ bên ngoài</h4>
+  <p>Người nghiên cứu thiện chí đôi khi tìm ra lỗ hổng trong hệ thống của bạn. Nếu họ không biết báo cho ai, họ sẽ im lặng hoặc đăng công khai. Chuẩn RFC 9116 định nghĩa file <code>security.txt</code> đặt tại <code>/.well-known/security.txt</code> để chỉ rõ cách liên hệ. Hai trường bắt buộc là <code>Contact</code> và <code>Expires</code>. Kèm theo nên có chính sách tiếp nhận: phạm vi, cam kết không truy tố người báo cáo thiện chí, thời gian phản hồi mục tiêu, cách ghi nhận công lao.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Sáng nay một CVE nghiêm trọng (CVSS 10,0, thực thi mã từ xa, đã có khai thác công khai) được công bố trong thư viện ghi log Java được dùng rất rộng, như tình huống Log4Shell tháng 12/2021. Công ty có 120 dịch vụ. Việc cần làm trong 24 giờ đầu?</p>
+    <ol class="steps">
+      <li><b>Giờ 0 đến 2, kiểm kê:</b> ai dùng thư viện này? Tìm trong SBOM và công cụ SCA; với thư viện đóng gói trong image, quét image. Bổ sung bằng tìm file trên máy chủ, ví dụ <code>find / -name 'log4j-core*.jar' 2&gt;/dev/null</code>. Giả sử kết quả: 34 dịch vụ Java, 11 dùng bản dính lỗi, trong đó 4 nằm sau cổng Internet.</li>
+      <li><b>Giờ 2 đến 6, ưu tiên và giảm nhẹ:</b> 4 dịch vụ lộ ra Internet làm đầu tiên; 7 dịch vụ nội bộ làm sau. Nếu chưa vá được ngay, áp biện pháp giảm nhẹ nhà cung cấp khuyến cáo và luật chặn ở WAF, hiểu rằng các biện pháp tạm thời này có thể không đầy đủ (trong sự kiện thật, một số cách giảm nhẹ ban đầu về sau được xác định là chưa đủ).</li>
+      <li><b>Giờ 6 đến 18, vá:</b> nâng thư viện lên bản đã sửa theo thông báo của nhà cung cấp, build, triển khai. Nếu mỗi dịch vụ mất khoảng 25 phút qua pipeline và chạy song song 2 dịch vụ, 4 dịch vụ lộ ra Internet xong trong khoảng 50 phút; 7 dịch vụ còn lại khoảng 100 phút nữa (4 đợt x 25 phút). Phần chờ chính thường là kiểm thử và xin duyệt, không phải gõ lệnh.</li>
+      <li><b>Song song, săn dấu hiệu bị khai thác:</b> tìm trong log các chuỗi bất thường, ví dụ <code>grep -rEi '\$\{jndi:' /var/log/nginx/</code>. Kết quả không có không chứng minh an toàn vì chuỗi có thể bị che giấu, nên cũng xem kết nối đi ra bất thường từ các server Java. Nếu có dấu hiệu, chuyển sang quy trình <a href="#t-5-3">5.3 Ứng cứu sự cố</a>.</li>
+      <li><b>Giờ 18 đến 24, xác minh và truyền thông:</b> quét lại để xác nhận không còn phiên bản dính lỗi, báo cáo trạng thái cho lãnh đạo, ghi danh sách dịch vụ chưa vá cùng kế hoạch và người chịu trách nhiệm.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> thời gian 24 giờ phụ thuộc vào việc bạn có sẵn bản kiểm kê và quy trình triển khai nhanh hay không; hai thứ đó phải có từ trước ngày sự cố.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: máy Linux hoặc macOS có Python 3 và curl, 15 phút. Làm trên máy của bạn; với website thật, đặt file lên máy chủ của chính bạn.</p>
+    <ol>
+      <li>Tạo thư mục và file:
+<pre><code>mkdir -p site/.well-known
+cat &gt; site/.well-known/security.txt &lt;&lt;'EOF'
+Contact: mailto:security@example.com
+Expires: 2027-12-31T23:59:59Z
+Preferred-Languages: vi, en
+Canonical: https://example.com/.well-known/security.txt
+Policy: https://example.com/security-policy
+EOF</code></pre>
+      Thay <code>example.com</code> bằng domain và hộp thư thật của bạn; đặt <code>Expires</code> không quá khoảng một năm kể từ hôm nay và đặt lịch nhắc gia hạn.</li>
+      <li>Chạy thử bằng máy chủ web tạm:
+<pre><code>cd site &amp;&amp; python3 -m http.server 8080</code></pre></li>
+      <li>Ở terminal khác: <code>curl -i http://localhost:8080/.well-known/security.txt</code>.</li>
+      <li>Khi triển khai thật với Nginx, thêm khối sau trong phần <code>server</code> rồi nạp lại cấu hình, và phục vụ file qua HTTPS:
+<pre><code>location = /.well-known/security.txt {
+    alias /var/www/security.txt;
+    default_type text/plain;
+}</code></pre></li>
+      <li><b>Kết quả mong đợi:</b> phản hồi mã 200, nội dung văn bản thuần với các trường bạn đã khai. Bạn cũng nên viết kèm một trang chính sách nêu phạm vi và cam kết với người báo cáo thiện chí.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Xếp ưu tiên chỉ theo điểm CVSS, bỏ qua khai thác thật và mức độ phơi bày.</li>
+      <li>Không biết mình có gì: bản vá chạy tới đâu thì tới, phần sót thành điểm yếu quên lãng.</li>
+      <li>Đóng ticket khi "đã triển khai" mà không quét xác minh; bản vá có thể không lên đủ node hoặc image cũ vẫn chạy.</li>
+      <li>Chấp nhận rủi ro bằng cách im lặng: không có người ký và không có hạn xem lại.</li>
+      <li>File security.txt hết hạn hoặc hộp thư không ai đọc.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Đừng đòi vá mọi thứ trong cùng một hạn: đội sẽ kiệt sức và bỏ qua quy trình. Phân tầng theo rủi ro như bảng SLA.</li>
+      <li>Điểm EPSS không thay cho phán đoán: nó là xác suất thống kê trên toàn cầu, không biết hệ thống của bạn; dùng như một tín hiệu cùng các tín hiệu khác.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>CVE là ca cụ thể, CWE là loại lỗi, CVSS là độ nghiêm trọng kỹ thuật, EPSS là xác suất bị khai thác, KEV là danh sách đã bị khai thác thật.</li>
+      <li>CVSS cho biết lỗ hổng nặng thế nào nói chung, không cho biết nó nặng thế nào với hệ thống của bạn.</li>
+      <li>Ưu tiên theo khai thác thật, mức độ phơi bày và giá trị tài sản; đặt SLA theo mức rủi ro.</li>
+      <li>Kiểm kê tài sản là gốc; xác minh bằng quét lại; có security.txt để nhận báo cáo.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Phân biệt CVE và CWE.</p><details class="ans"><summary>Xem đáp án</summary><p>CVE đánh số một lỗ hổng cụ thể trong một sản phẩm cụ thể. CWE phân loại kiểu điểm yếu chung (ví dụ SQL injection là CWE-89) mà nhiều CVE cùng thuộc về.</p></details></li>
+      <li><p>Hai lỗ hổng: A có CVSS 9,8 nhưng nằm ở dịch vụ nội bộ không dữ liệu nhạy cảm, EPSS thấp; B có CVSS 7,5, nằm trong KEV, dịch vụ công khai. Vá cái nào trước?</p><details class="ans"><summary>Xem đáp án</summary><p>B. Nó đã bị khai thác thật và kẻ tấn công từ Internet chạm tới được; A cần điều kiện khó hơn và tác động thực tế thấp hơn. Vẫn lên kế hoạch vá A.</p></details></li>
+      <li><p>Vì sao điểm CVSS v3.1 và v4.0 của cùng một lỗ hổng có thể khác nhau?</p><details class="ans"><summary>Xem đáp án</summary><p>v4.0 dùng bộ chỉ số và công thức khác (thêm Attack Requirements, tách tác động lên hệ thống bị lỗi và hệ thống phụ thuộc), nên không so sánh trực tiếp. Dùng máy tính của FIRST cho phiên bản bạn cần.</p></details></li>
+      <li><p>Phỏng vấn: một CVE nghiêm trọng vừa ra, sếp hỏi "ta có bị ảnh hưởng không" trong 1 giờ. Bạn cần gì để trả lời được?</p><details class="ans"><summary>Xem đáp án</summary><p>Một bản kiểm kê cập nhật về thư viện và phiên bản đang chạy (SBOM, SCA, quét image), có thể truy vấn nhanh theo tên và phiên bản, kèm chủ sở hữu từng dịch vụ và thông tin dịch vụ nào lộ ra Internet. Không có thì chỉ trả lời được bằng cách tìm thủ công và đoán.</p></details></li>
+    </ol>
+  </details>
+</section>

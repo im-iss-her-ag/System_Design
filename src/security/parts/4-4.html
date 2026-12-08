@@ -1,0 +1,202 @@
+<section class="topic" id="t-4-4">
+  <header class="t-head">
+    <p class="t-num">4.4</p>
+    <h3>Quản lý secret và mã hóa dữ liệu</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: quản lý vòng đời secret, hiểu envelope encryption với KMS, mã hóa dữ liệu nhạy cảm theo từng trường mà vẫn tìm kiếm được bằng blind index, và biết phải làm gì khi secret bị lộ.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Phần lớn mật mã hiện đại đủ mạnh; thứ hay hỏng là cách giữ khóa và mật khẩu. Một API key nằm trong repo, một khóa mã hóa nằm cạnh dữ liệu đã mã hóa, hay một mật khẩu database dùng chung nhiều năm đều làm mất toàn bộ giá trị của mã hóa.</p>
+
+  <h4>Secret và vòng đời</h4>
+  <p>Secret là mọi giá trị cho phép truy cập hoặc giải mã: mật khẩu, API key, token, khóa riêng của chứng chỉ, khóa mã hóa. Vòng đời gồm bốn bước: <b>tạo</b> (ngẫu nhiên, đủ dài, đúng quyền), <b>phân phối</b> (đến ứng dụng khi chạy, không nằm trong code hay image), <b>xoay vòng</b> (đổi định kỳ và khi nghi ngờ lộ), <b>thu hồi</b> (vô hiệu hóa ngay khi cần). Mục tiêu thiết kế: secret ngắn hạn, cấp riêng cho từng workload, xoay được mà không cần deploy lại.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Cách lưu</th><th>Ưu</th><th>Nhược</th><th>Dùng khi</th></tr></thead>
+    <tbody>
+      <tr><td>Biến môi trường</td><td>Đơn giản, 12-factor</td><td>Dễ lộ qua log, dump tiến trình, tiến trình con</td><td>Môi trường nhỏ; kèm kiểm soát</td></tr>
+      <tr><td>Secret của Kubernetes</td><td>Tích hợp sẵn, mount thành file</td><td>Base64, cần bật mã hóa etcd và giới hạn RBAC</td><td>Workload trên Kubernetes</td></tr>
+      <tr><td>AWS Secrets Manager</td><td>Xoay vòng tự động, phân quyền IAM, có audit</td><td>Phụ thuộc nhà cung cấp</td><td>Chạy trên AWS</td></tr>
+      <tr><td>HashiCorp Vault</td><td>Secret động, ngắn hạn; nhiều backend</td><td>Phải vận hành và bảo vệ chính Vault</td><td>Nhiều nền tảng, cần credential động</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Mã hóa khi lưu, khi truyền và ở tầng ứng dụng</h4>
+  <ul>
+    <li><b>Khi truyền:</b> TLS cho mọi kết nối, kể cả giữa các dịch vụ nội bộ và tới database.</li>
+    <li><b>Khi lưu (at rest):</b> mã hóa đĩa hoặc database bằng khóa quản lý ở KMS. Chống được trường hợp mất đĩa hoặc sao lưu bị lấy; không chống được kẻ có quyền truy vấn database.</li>
+    <li><b>Tầng ứng dụng, theo từng trường:</b> ứng dụng tự mã hóa các cột nhạy cảm (số CCCD, số tài khoản) trước khi ghi. Người có quyền đọc database, kể cả DBA hay bản sao lưu, chỉ thấy ciphertext. Đổi lại, việc tìm kiếm và sắp xếp trên cột đó khó hơn.</li>
+  </ul>
+
+  <h4>Envelope encryption</h4>
+  <p>KMS (key management service) giữ khóa chính (KEK, key encryption key) và không bao giờ đưa nó ra ngoài. Mã hóa trực tiếp lượng dữ liệu lớn bằng KMS thì chậm và đắt, nên dùng <b>envelope encryption</b>: ứng dụng xin KMS một khóa dữ liệu (DEK, data encryption key); mã hóa dữ liệu bằng DEK cục bộ; lưu DEK <i>đã mã hóa bởi KEK</i> (EDEK) cạnh dữ liệu; hủy DEK thô khỏi bộ nhớ. Muốn đọc, gửi EDEK tới KMS để giải mã lấy DEK, rồi giải mã dữ liệu.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 280" role="img" aria-label="Envelope encryption: ứng dụng xin KMS khóa dữ liệu, KMS trả khóa thô và khóa đã mã hóa, ứng dụng mã hóa dữ liệu bằng khóa thô và lưu ciphertext cùng khóa đã mã hóa vào database">
+      <rect class="zone" x="516" y="30" width="194" height="130" rx="12"/>
+      <text class="zl" x="528" y="52">Quy tắc</text>
+      <text class="tick" x="528" y="76">KEK ở lại trong KMS</text>
+      <text class="tick" x="528" y="96">DEK thô chỉ ở RAM</text>
+      <text class="tick" x="528" y="116">DB: ciphertext + EDEK</text>
+      <text class="tick" x="528" y="136">mỗi bản ghi một DEK</text>
+
+      <g class="n hl" transform="translate(20,40)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Ứng dụng</text>
+      </g>
+      <g class="n" transform="translate(300,40)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-key" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">KMS</text>
+        <text class="sub" x="44" y="42">giữ KEK, không xuất</text>
+      </g>
+      <g class="n" transform="translate(300,180)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Database</text>
+        <text class="sub" x="44" y="42">ciphertext + EDEK</text>
+      </g>
+
+      <path class="e" d="M170 54 H300" marker-end="url(#ah)"/>
+      <text class="el" x="196" y="46">1. xin DEK</text>
+      <path class="e" d="M300 78 H170" marker-end="url(#ah)"/>
+      <text class="el" x="180" y="96">2. DEK + EDEK</text>
+      <path class="e hl" d="M95 92 V206 H300" marker-end="url(#ah-hl)"/>
+      <text class="el" x="108" y="198">3. mã hóa, lưu</text>
+      <text class="tick" x="20" y="262">Đọc: lấy EDEK từ DB, KMS Decrypt ra DEK, giải mã trong RAM.</text>
+    </svg>
+    </div>
+    <figcaption>Envelope encryption: KMS chỉ xử lý khóa nhỏ; dữ liệu được mã hóa cục bộ bằng DEK, và DB chỉ chứa ciphertext cùng DEK đã mã hóa.</figcaption>
+  </figure>
+<pre><code>import { KMSClient, GenerateDataKeyCommand, DecryptCommand } from "@aws-sdk/client-kms";
+import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+
+const kms = new KMSClient({});
+const ctx = { table: "customers", field: "cccd" };      // encryption context, gắn vào khóa
+
+export async function encryptField(plain: string, keyId: string) {
+  const { Plaintext, CiphertextBlob } = await kms.send(
+    new GenerateDataKeyCommand({ KeyId: keyId, KeySpec: "AES_256", EncryptionContext: ctx }));
+  const iv = randomBytes(12);                           // nonce 96 bit, không bao giờ dùng lại với cùng khóa
+  const c = createCipheriv("aes-256-gcm", Plaintext!, iv);
+  const ct = Buffer.concat([c.update(plain, "utf8"), c.final()]);
+  const tag = c.getAuthTag();
+  Plaintext!.fill(0);                                   // xóa DEK thô khỏi RAM
+  return { ct, iv, tag, edek: Buffer.from(CiphertextBlob!) };
+}
+
+export async function decryptField(r: { ct: Buffer; iv: Buffer; tag: Buffer; edek: Buffer }) {
+  const { Plaintext } = await kms.send(new DecryptCommand({ CiphertextBlob: r.edek, EncryptionContext: ctx }));
+  const d = createDecipheriv("aes-256-gcm", Plaintext!, r.iv);
+  d.setAuthTag(r.tag);
+  const out = Buffer.concat([d.update(r.ct), d.final()]).toString("utf8");
+  Plaintext!.fill(0);
+  return out;
+}</code></pre>
+  <p>AES-GCM vừa mã hóa vừa xác thực (<code>tag</code>), nên dữ liệu bị sửa sẽ làm <code>final()</code> ném lỗi. Nonce lặp với cùng khóa phá vỡ bảo mật của GCM; vì mỗi bản ghi có DEK riêng nên rủi ro này rất thấp. Mỗi lần mã hóa gọi KMS một lần: với khối lượng lớn, cân nhắc lưu DEK tạm trong bộ nhớ trong thời gian ngắn. Dùng thư viện đã kiểm chứng (như AWS Encryption SDK) cho hệ thống thật thay vì tự ráp từ nguyên thủy; xem <a href="#t-1-4">1.4 Mật mã học ứng dụng</a>.</p>
+
+  <h4>Tìm kiếm trên dữ liệu đã mã hóa: blind index</h4>
+  <p>Ciphertext với nonce ngẫu nhiên không so sánh bằng được, nên <code>WHERE cccd = ...</code> không dùng được. Giải pháp là <b>blind index</b>: lưu thêm một cột là HMAC của giá trị bằng một khóa riêng. Tìm khách theo CCCD thì tính HMAC của giá trị nhập rồi so với cột đó. Khóa HMAC phải khác khóa mã hóa và được giữ trong secret manager.</p>
+<pre><code>import { createHmac } from "node:crypto";
+
+export const blindIndex = (cccd: string, key: Buffer) =&gt;
+  createHmac("sha256", key).update(cccd.normalize("NFKC").trim()).digest("hex");</code></pre>
+<pre><code>CREATE TABLE customers (
+  id         bigserial PRIMARY KEY,
+  cccd_ct    bytea NOT NULL,
+  cccd_iv    bytea NOT NULL,
+  cccd_tag   bytea NOT NULL,
+  cccd_edek  bytea NOT NULL,
+  cccd_bidx  char(64) NOT NULL
+);
+CREATE INDEX customers_cccd_bidx ON customers (cccd_bidx);
+
+-- tìm khách theo CCCD (tham số $1 là blindIndex đã tính ở ứng dụng)
+SELECT id, cccd_ct, cccd_iv, cccd_tag, cccd_edek FROM customers WHERE cccd_bidx = $1;</code></pre>
+  <p>Đánh đổi: blind index để lộ việc hai bản ghi có cùng giá trị, và chỉ hỗ trợ so sánh bằng, không hỗ trợ tìm gần đúng. Số CCCD có không gian giá trị nhỏ và có cấu trúc, nên nếu khóa HMAC lộ thì dò ngược được; khóa này phải được bảo vệ như khóa mã hóa.</p>
+
+  <h4>Tokenization và xử lý khi secret bị lộ</h4>
+  <p>Tokenization thay giá trị nhạy cảm (số thẻ) bằng một token vô nghĩa ở hệ thống của bạn, còn giá trị thật nằm ở kho tách biệt được kiểm soát chặt; hệ thống còn lại không bao giờ chạm dữ liệu thật, nên thu hẹp phạm vi tuân thủ. Xem thêm <a href="../system-design/index.html#t-6-4">System Design 6.4 Dữ liệu cá nhân, tuân thủ và audit</a>.</p>
+  <p>Khi secret bị lộ (commit vào git, dán vào chat, lộ trong log), làm theo thứ tự: <b>1. thu hồi và xoay ngay</b> (coi như đã bị kẻ xấu có); <b>2. tra log</b> (CloudTrail, log database, log ứng dụng) xem secret có bị dùng từ lúc lộ; <b>3. dọn dấu vết</b> (xóa khỏi lịch sử git chỉ là bước phụ, vì bản sao đã tồn tại); <b>4. sửa gốc</b> (vì sao nó vào được code, thêm quét secret ở pre-commit và CI, xem <a href="#t-3-2">3.2</a>). Phát hiện: công cụ như gitleaks và tính năng quét secret có sẵn của nền tảng lưu mã nguồn.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Bảng khách hàng có cột số CCCD và số tài khoản dạng văn bản thô. Mã hóa chúng nhưng vẫn tra cứu khách theo CCCD được.</p>
+    <ol class="steps">
+      <li><b>Chọn mô hình:</b> envelope encryption với KMS; mỗi bản ghi một DEK; encryption context ghi <code>table</code> và <code>field</code> để ciphertext không dùng nhầm chỗ.</li>
+      <li><b>Mã hóa cột:</b> thay <code>cccd</code> bằng các cột <code>cccd_ct</code>, <code>cccd_iv</code>, <code>cccd_tag</code>, <code>cccd_edek</code>; làm tương tự cho số tài khoản. Chuyển dữ liệu cũ theo lô, có kế hoạch quay lui.</li>
+      <li><b>Tra cứu:</b> thêm <code>cccd_bidx</code> (HMAC-SHA256 với khóa riêng lấy từ Secrets Manager), tạo index.</li>
+      <li><b>Quyền:</b> chỉ role của dịch vụ khách hàng mới được <code>kms:Decrypt</code> trên khóa này; người vận hành database không có quyền đó.</li>
+      <li><b>Xoay khóa:</b> bật xoay tự động cho khóa KMS; với blind index, đổi khóa HMAC đòi tính lại cột, nên lên kế hoạch ngay từ đầu (ví dụ lưu phiên bản khóa).</li>
+      <li><b>Giám sát:</b> cảnh báo khi số lần <code>Decrypt</code> tăng đột biến, dấu hiệu có người đọc hàng loạt.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> lộ database hoặc bản sao lưu chỉ cho ciphertext; để đọc được phải có quyền gọi KMS, vốn bị kiểm soát và ghi log.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker. Khoảng 45 phút. Vault ở chế độ dev lưu trong bộ nhớ và không an toàn, chỉ dùng để học trên máy của bạn.</p>
+    <ol>
+      <li>Tạo mạng và chạy PostgreSQL cùng Vault dev:
+<pre><code>docker network create lab
+docker run -d --name pg --network lab -e POSTGRES_PASSWORD=postgres postgres:16
+docker run -d --name vault --network lab --cap-add=IPC_LOCK \
+  -e VAULT_DEV_ROOT_TOKEN_ID=dev-root hashicorp/vault</code></pre></li>
+      <li>Định nghĩa hàm tiện ích để chạy lệnh Vault trong container, rồi bật secrets engine database:
+<pre><code>v() { docker exec -e VAULT_ADDR=http://127.0.0.1:8200 -e VAULT_TOKEN=dev-root vault vault "$@"; }
+v secrets enable database</code></pre></li>
+      <li>Cấu hình kết nối tới PostgreSQL và một role cấp credential ngắn hạn:
+<pre><code>v write database/config/pg plugin_name=postgresql-database-plugin \
+  allowed_roles=app \
+  connection_url="postgresql://{{username}}:{{password}}@pg:5432/postgres?sslmode=disable" \
+  username=postgres password=postgres
+v write database/roles/app db_name=pg default_ttl=1h max_ttl=24h \
+  creation_statements="CREATE ROLE \"{{name}}\" WITH LOGIN PASSWORD '{{password}}' VALID UNTIL '{{expiration}}'; GRANT SELECT ON ALL TABLES IN SCHEMA public TO \"{{name}}\";"</code></pre></li>
+      <li>Xin credential, dùng thử, rồi thu hồi:
+<pre><code>v read database/creds/app
+docker exec -e PGPASSWORD=MAT_KHAU_VUA_NHAN pg psql -U TEN_USER_VUA_NHAN -d postgres -c "select 1"
+v lease revoke LEASE_ID_VUA_NHAN</code></pre></li>
+      <li><b>Kết quả mong đợi:</b> Vault trả một cặp user và mật khẩu mới mỗi lần đọc, kèm thời hạn một giờ; đăng nhập được bằng cặp đó; sau khi revoke, đăng nhập lại thất bại. Dọn dẹp: <code>docker rm -f pg vault</code> và <code>docker network rm lab</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Để khóa mã hóa cạnh dữ liệu (cùng database, cùng repo): mã hóa trở thành hình thức.</li>
+      <li>Lưu secret trong image hoặc biến <code>ARG</code> của Dockerfile: nằm lại trong các lớp image.</li>
+      <li>Dùng chung một mật khẩu database cho mọi dịch vụ và không bao giờ xoay.</li>
+      <li>Dùng nonce cố định hoặc đếm lại từ 0 với GCM; hoặc ECB; hoặc tự tạo thuật toán.</li>
+      <li>Ghi secret vào log (header Authorization, chuỗi kết nối) hoặc trả về trong thông báo lỗi.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Mã hóa theo trường cho mọi cột là quá mức: chỉ làm với dữ liệu nhạy cảm cao; phần còn lại dựa vào mã hóa đĩa và phân quyền.</li>
+      <li>Đừng tự vận hành Vault cho một dự án nhỏ nếu dịch vụ quản lý secret của cloud đã đủ.</li>
+      <li>Blind index không phù hợp khi cần tìm kiếm khoảng hoặc gần đúng; cân nhắc thiết kế khác.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Secret có vòng đời: tạo, phân phối, xoay, thu hồi; ưu tiên ngắn hạn và cấp riêng.</li>
+      <li>Envelope encryption: KEK ở KMS, DEK mã hóa dữ liệu, DB chỉ giữ ciphertext và EDEK.</li>
+      <li>AES-GCM cần nonce không lặp; dùng thư viện chuẩn, không tự chế.</li>
+      <li>Blind index (HMAC) cho phép tìm bằng nhau trên cột đã mã hóa; secret bị lộ thì xoay trước, điều tra sau.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao dùng envelope encryption thay vì mã hóa dữ liệu trực tiếp bằng KMS?</p><details class="ans"><summary>Xem đáp án</summary><p>KMS giới hạn kích thước dữ liệu mỗi lời gọi, chậm và tính phí theo lời gọi. Với envelope, KMS chỉ xử lý khóa nhỏ; dữ liệu lớn mã hóa cục bộ nhanh. Khóa chính không rời KMS, và đổi KEK chỉ cần mã hóa lại các DEK.</p></details></li>
+      <li><p>Vì sao khóa HMAC của blind index phải tách khỏi khóa mã hóa?</p><details class="ans"><summary>Xem đáp án</summary><p>Để lộ một khóa không kéo theo lộ chức năng còn lại, và để áp quyền riêng: ai tra cứu được không đồng nghĩa ai giải mã được.</p></details></li>
+      <li><p>Một API key vừa bị commit lên repo công khai và bạn đã xóa commit đó. Đã xong chưa?</p><details class="ans"><summary>Xem đáp án</summary><p>Chưa. Bản sao đã có thể bị lấy. Phải thu hồi và xoay key ngay, kiểm tra log xem key có bị dùng, rồi bổ sung quét secret để tránh tái diễn.</p></details></li>
+      <li><p>Phỏng vấn: ứng dụng cần mật khẩu database. So sánh để trong biến môi trường, trong Kubernetes Secret và dùng Vault database engine.</p><details class="ans"><summary>Xem đáp án</summary><p>Biến môi trường: đơn giản nhưng tĩnh và dễ lộ. Kubernetes Secret: tiện, nhưng cần mã hóa etcd và RBAC chặt, vẫn là secret tĩnh. Vault database engine: credential động, ngắn hạn, riêng cho từng workload, thu hồi được, có audit; đổi lại phải vận hành Vault và xử lý khi Vault không sẵn sàng.</p></details></li>
+    </ol>
+  </details>
+</section>

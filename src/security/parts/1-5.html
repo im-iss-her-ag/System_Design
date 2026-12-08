@@ -1,0 +1,195 @@
+<section class="topic" id="t-1-5">
+  <header class="t-head">
+    <p class="t-num">1.5</p>
+    <h3>Xác thực và danh tính</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: phân loại các yếu tố xác thực, áp chính sách mật khẩu hiện đại theo NIST SP 800-63B, so sánh SMS OTP, TOTP và passkey, hiểu luồng WebAuthn và biết cách quản lý phiên an toàn.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Chiếm đoạt tài khoản (account takeover) là hình thức tấn công phổ biến vì rẻ: thử mật khẩu đã lộ ở nơi khác, hoặc lừa người dùng nhập mật khẩu vào trang giả. Cách phòng thủ hiệu quả nhất là đổi cách xác thực, không phải bắt người dùng nghĩ mật khẩu phức tạp hơn.</p>
+
+  <h4>Các yếu tố xác thực</h4>
+  <dl class="terms">
+    <dt>Thứ bạn biết</dt><dd>Mật khẩu, mã PIN. Dễ bị đoán, dễ bị lộ, dễ bị lừa nhập vào trang giả.</dd>
+    <dt>Thứ bạn có</dt><dd>Điện thoại, khóa bảo mật phần cứng, thẻ. Phải mất hoặc bị chiếm vật thì mới lộ.</dd>
+    <dt>Thứ bạn là</dt><dd>Vân tay, khuôn mặt. Thường dùng để mở khóa thiết bị tại chỗ, không gửi sinh trắc học lên server.</dd>
+  </dl>
+  <p>MFA (multi-factor authentication, xác thực đa yếu tố) kết hợp từ hai yếu tố <i>khác loại</i>. Hai mật khẩu không phải MFA. Phần code mật khẩu, session, JWT ở backend xem <a href="../backend/index.html#t-4-1">Backend 4.1 Mật khẩu, session và JWT</a>; lý thuyết xác thực và phân quyền cho kiến trúc xem <a href="../system-design/index.html#t-6-1">System Design 6.1 Xác thực và phân quyền</a>.</p>
+
+  <h4>Chính sách mật khẩu hiện đại (NIST SP 800-63B)</h4>
+  <p>Hướng dẫn của NIST bỏ nhiều thói quen cũ vì chúng làm người dùng chọn mật khẩu tệ hơn. Tóm tắt các ý chính theo bản Rev. 4 (công bố tháng 8/2025):</p>
+  <ul>
+    <li><b>Ưu tiên độ dài</b> hơn độ phức tạp. Tối thiểu 15 ký tự khi mật khẩu là yếu tố xác thực duy nhất (8 ký tự nếu chỉ dùng kèm yếu tố khác trong MFA). Cho phép mật khẩu dài ít nhất 64 ký tự, cho phép mọi ký tự in được và khoảng trắng.</li>
+    <li><b>Cho phép dán</b> mật khẩu để trình quản lý mật khẩu hoạt động.</li>
+    <li><b>Kiểm tra với danh sách mật khẩu đã lộ</b> và các mật khẩu quá phổ biến, từ chối nếu trùng.</li>
+    <li><b>Không bắt quy tắc thành phần</b> (phải có hoa, thường, số, ký hiệu) và <b>không ép đổi định kỳ</b>; chỉ buộc đổi khi có bằng chứng bị lộ.</li>
+    <li>Không dùng "câu hỏi bảo mật" kiểu tên thú cưng, vì đáp án dễ tra cứu.</li>
+  </ul>
+<pre><code>import { createHash } from "node:crypto";
+
+// Kiểm tra mật khẩu đã lộ qua API dạng k-anonymity: chỉ gửi 5 ký tự đầu của hash.
+// SHA-1 ở đây chỉ để khớp giao thức của dịch vụ, không phải để lưu mật khẩu.
+export async function isPwned(password: string): Promise&lt;boolean&gt; {
+  const sha1 = createHash("sha1").update(password).digest("hex").toUpperCase();
+  const res = await fetch(`https://api.pwnedpasswords.com/range/${sha1.slice(0, 5)}`);
+  if (!res.ok) return false;                       // dịch vụ lỗi: không chặn đăng ký
+  const body = await res.text();
+  return body.split("\n").some((line) =&gt; line.split(":")[0].trim() === sha1.slice(5));
+}</code></pre>
+
+  <h4>MFA: so sánh các cách</h4>
+  <ul>
+    <li><b>SMS OTP:</b> dễ triển khai, nhưng yếu: chiếm SIM (SIM swap, tức kẻ gian thuyết phục nhà mạng chuyển số sang SIM của chúng), chặn tin nhắn, và người dùng bị lừa đọc mã cho kẻ gian. NIST xếp vào loại bị hạn chế. Vẫn tốt hơn không có MFA.</li>
+    <li><b>TOTP (Time-based One-Time Password, RFC 6238):</b> ứng dụng trên điện thoại sinh mã 6 chữ số đổi mỗi 30 giây từ một bí mật chung và thời gian. Không phụ thuộc nhà mạng. Nhưng mã vẫn nhập tay được, nên trang phishing chuyển tiếp thời gian thực (người dùng nhập mật khẩu và mã vào trang giả, trang giả gửi ngay cho trang thật) vẫn qua được.</li>
+    <li><b>Push:</b> phê duyệt trên ứng dụng. Có rủi ro "mệt mỏi MFA": kẻ gian gửi liên tục cho tới khi người dùng bấm đồng ý. Giảm bằng cách buộc nhập số hiển thị trên màn hình đăng nhập (number matching).</li>
+    <li><b>Khóa bảo mật và passkey (WebAuthn):</b> chống phishing vì khóa gắn với tên miền; xem dưới đây.</li>
+  </ul>
+
+  <h4>Passkey và WebAuthn</h4>
+  <p>WebAuthn (chuẩn của W3C, cùng FIDO2) thay bí mật chung bằng <b>cặp khóa bất đối xứng</b>. Thiết bị người dùng (authenticator: chip bảo mật trong điện thoại, laptop hoặc khóa USB) tạo cặp khóa riêng cho từng website; <b>khóa riêng không rời thiết bị</b>, server chỉ giữ khóa công khai. Khi đăng nhập, thiết bị ký một challenge ngẫu nhiên của server, sau khi người dùng xác nhận bằng vân tay, khuôn mặt hoặc PIN cục bộ.</p>
+  <p>Vì sao chống phishing: mỗi credential gắn với <code>rpId</code> (tên miền của website). Trình duyệt chỉ cho phép dùng credential khi tên miền của trang đúng là <code>rpId</code> đó, và chữ ký bao gồm origin. Trang giả ở tên miền khác không thể xin chữ ký hợp lệ cho trang thật, dù người dùng bị lừa tới đó. Ngoài ra server không có bí mật nào để lộ: lộ database chỉ lộ khóa công khai. Passkey là credential WebAuthn có thể đồng bộ giữa các thiết bị của người dùng qua trình quản lý của hệ điều hành hoặc trình quản lý mật khẩu.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 396" role="img" aria-label="Luồng WebAuthn giữa authenticator, trình duyệt và server: đăng ký gửi khóa công khai, đăng nhập ký challenge bằng khóa riêng">
+      <g class="n" transform="translate(20,10)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-key" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Authenticator</text>
+        <text class="sub" x="44" y="42">giữ khóa riêng</text>
+      </g>
+      <g class="n" transform="translate(265,10)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-client" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Trình duyệt</text>
+      </g>
+      <g class="n hl" transform="translate(510,10)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Server (RP)</text>
+        <text class="sub" x="44" y="42">giữ khóa công khai</text>
+      </g>
+      <line class="axis" x1="115" y1="62" x2="115" y2="386"/>
+      <line class="axis" x1="360" y1="62" x2="360" y2="386"/>
+      <line class="axis" x1="605" y1="62" x2="605" y2="386"/>
+
+      <text class="zl" x="20" y="88">Đăng ký</text>
+      <path class="e" d="M605 116 H360" marker-end="url(#ah)"/>
+      <text class="el" x="482" y="108" text-anchor="middle">1. challenge, rpId</text>
+      <path class="e" d="M360 146 H115" marker-end="url(#ah)"/>
+      <text class="el" x="237" y="138" text-anchor="middle">2. tạo khóa cho rpId</text>
+      <path class="e" d="M115 176 H360" marker-end="url(#ah)"/>
+      <text class="el" x="237" y="168" text-anchor="middle">3. khóa công khai</text>
+      <path class="e" d="M360 206 H605" marker-end="url(#ah)"/>
+      <text class="el" x="482" y="198" text-anchor="middle">4. server lưu khóa công khai</text>
+
+      <text class="zl" x="20" y="244">Đăng nhập</text>
+      <path class="e" d="M605 272 H360" marker-end="url(#ah)"/>
+      <text class="el" x="482" y="264" text-anchor="middle">5. challenge mới</text>
+      <path class="e" d="M360 302 H115" marker-end="url(#ah)"/>
+      <text class="el" x="237" y="294" text-anchor="middle">6. yêu cầu ký, cần PIN</text>
+      <path class="e hl" d="M115 332 H360" marker-end="url(#ah-hl)"/>
+      <text class="el" x="237" y="324" text-anchor="middle">7. chữ ký bằng khóa riêng</text>
+      <path class="e hl" d="M360 362 H605" marker-end="url(#ah-hl)"/>
+      <text class="el" x="482" y="354" text-anchor="middle">8. server kiểm chữ ký</text>
+    </svg>
+    </div>
+    <figcaption>WebAuthn: lúc đăng ký chỉ khóa công khai đến server; lúc đăng nhập authenticator ký challenge và server kiểm bằng khóa công khai đã lưu.</figcaption>
+  </figure>
+
+  <p>Server cần kiểm tra khi đăng nhập: challenge đúng và chỉ dùng một lần, <code>origin</code> và hash của <code>rpId</code> khớp, cờ người dùng đã xác minh nếu bạn yêu cầu, và chữ ký đúng với khóa công khai đã lưu. Nên dùng thư viện WebAuthn đã được kiểm chứng thay vì tự phân tích dữ liệu nhị phân. Điểm yếu còn lại thường nằm ở <b>khôi phục tài khoản</b>: nếu "quên passkey" chỉ cần mã SMS thì kẻ gian đi đường vòng đó. Thiết kế khôi phục phải mạnh tương đương.</p>
+
+  <h4>SSO: SAML và OIDC</h4>
+  <p>SSO (single sign-on) cho người dùng đăng nhập một lần ở nhà cung cấp danh tính (IdP) rồi dùng nhiều ứng dụng. <b>SAML</b> trao đổi các khẳng định (assertion) dạng XML đã ký, phổ biến ở doanh nghiệp. <b>OIDC (OpenID Connect)</b> là lớp danh tính xây trên OAuth 2.0, trả ID token dạng JWT, phổ biến ở web và mobile; xem <a href="../backend/index.html#t-4-2">Backend 4.2 OAuth 2.0 và OpenID Connect trong thực tế</a>. Lợi ích bảo mật: nơi duy nhất áp MFA và thu hồi quyền khi nhân viên nghỉ việc. Lỗi hay gặp: không kiểm tra chữ ký, audience hay thời hạn của assertion và token.</p>
+
+  <h4>Quản lý phiên</h4>
+  <ul>
+    <li>Mã phiên ngẫu nhiên đủ dài (ít nhất 128 bit từ nguồn ngẫu nhiên mật mã), không đoán được.</li>
+    <li>Cookie có <code>HttpOnly</code>, <code>Secure</code>, <code>SameSite</code>.</li>
+    <li><b>Sinh mã phiên mới ngay sau khi đăng nhập</b> (chống session fixation, tức kẻ gian đặt sẵn mã phiên rồi chờ nạn nhân đăng nhập vào mã đó).</li>
+    <li>Hết hạn do không hoạt động và hết hạn tuyệt đối; đăng xuất phải hủy phiên ở server.</li>
+    <li>Yêu cầu xác thực lại với thao tác nhạy cảm (đổi mật khẩu, chuyển tiền).</li>
+  </ul>
+<pre><code>res.cookie("sid", sessionId, {
+  httpOnly: true,       // JavaScript không đọc được
+  secure: true,         // chỉ gửi qua HTTPS
+  sameSite: "lax",      // giảm CSRF; xem 2.3
+  maxAge: 8 * 3600 * 1000,
+  path: "/",
+});</code></pre>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Một ngân hàng nhỏ có 50.000 khách dùng app và web, muốn giảm chiếm đoạt tài khoản. Hiện chỉ có mật khẩu. So sánh SMS OTP, TOTP và passkey.</p>
+    <div class="scroll"><table>
+      <thead><tr><th>Tiêu chí</th><th>SMS OTP</th><th>TOTP</th><th>Passkey</th></tr></thead>
+      <tbody>
+        <tr><td>Chống phishing</td><td>Không: mã nhập tay, bị lừa đọc hoặc chuyển tiếp</td><td>Không: nhập tay, chuyển tiếp thời gian thực qua trang giả</td><td>Có: gắn với tên miền, trang giả không xin được chữ ký hợp lệ</td></tr>
+        <tr><td>Chống chiếm SIM</td><td>Không</td><td>Có</td><td>Có</td></tr>
+        <tr><td>Chi phí</td><td>Trả phí theo tin nhắn, tăng theo số khách</td><td>Gần như không phí vận hành</td><td>Không phí theo lượt, tốn công phát triển và hỗ trợ</td></tr>
+        <tr><td>Trải nghiệm</td><td>Quen thuộc, nhưng chờ tin nhắn</td><td>Phải mở ứng dụng và gõ mã</td><td>Một chạm hoặc vân tay</td></tr>
+        <tr><td>Khôi phục khi mất thiết bị</td><td>Dễ (đổi SIM)</td><td>Cần mã dự phòng</td><td>Đồng bộ qua tài khoản nền tảng; vẫn cần đường khôi phục mạnh</td></tr>
+      </tbody>
+    </table></div>
+    <p class="result"><b>Kết luận:</b> lộ trình thực tế: bật TOTP hoặc passkey cho mọi khách và buộc dùng cho giao dịch giá trị cao; giữ SMS OTP chỉ như phương án dự phòng, kèm giới hạn hạn mức và cảnh báo; thiết kế khôi phục tài khoản không đi qua kênh yếu hơn. Với giao dịch chuyển tiền, xác nhận trên thiết bị tin cậy (xem <a href="#t-7-3">7.3 Case: Thiết kế bảo mật cho ví điện tử</a>).</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: trình duyệt Chrome, Edge hoặc Firefox bản mới, và một thiết bị có vân tay, PIN hoặc khóa bảo mật. Khoảng 30 phút. Dùng tài khoản thử trên trang demo, không dùng tên thật.</p>
+    <ol>
+      <li>Mở trang demo webauthn.io, nhập một tên người dùng bất kỳ và đăng ký passkey; xác nhận bằng vân tay hoặc PIN. Đăng nhập lại bằng passkey vừa tạo.</li>
+      <li>Tự tạo một credential trên trang của chính bạn. WebAuthn chỉ chạy trong secure context, và <code>localhost</code> được tính là secure. Tạo thư mục trống, chạy <code>python3 -m http.server 8000</code>, mở <code>http://localhost:8000</code>, mở DevTools, tab Console và chạy đoạn sau (thói quen tốt: chỉ dán code vào Console của trang do bạn kiểm soát, không bao giờ dán vào trang của người khác):
+<pre><code>const cred = await navigator.credentials.create({ publicKey: {
+  challenge: crypto.getRandomValues(new Uint8Array(32)),
+  rp: { name: "Lab" },
+  user: { id: crypto.getRandomValues(new Uint8Array(16)), name: "lab@example.com", displayName: "Lab" },
+  pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+}});
+console.log(JSON.parse(new TextDecoder().decode(cred.response.clientDataJSON)));</code></pre></li>
+      <li>Quan sát đối tượng in ra: <code>type</code>, <code>challenge</code>, <code>origin</code>. Ghi nhận <code>cred.id</code> (credential ID).</li>
+      <li>Trả lời: thông tin nào ràng buộc credential với trang web? Điều gì xảy ra nếu bạn chạy đoạn mã này ở một origin khác?</li>
+      <li><b>Kết quả mong đợi:</b> <code>type</code> là <code>webauthn.create</code>, <code>origin</code> là origin của trang bạn đang đứng, <code>challenge</code> là chuỗi base64url ngẫu nhiên; credential được tạo và gắn với tên miền đó, nên không dùng được ở tên miền khác. Xóa passkey thử trong cài đặt trình quản lý mật khẩu của thiết bị sau khi xong.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Bật MFA nhưng đường "quên mật khẩu" hoặc "mất thiết bị" chỉ cần email: kẻ gian đi đường đó.</li>
+      <li>Chặn dán mật khẩu hoặc giới hạn độ dài quá ngắn.</li>
+      <li>Không tạo lại mã phiên sau khi đăng nhập.</li>
+      <li>Push MFA không có number matching và không giới hạn số lần gửi.</li>
+      <li>Tự phân tích dữ liệu WebAuthn thay vì dùng thư viện, bỏ sót bước kiểm tra origin hoặc challenge.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Passkey làm phương thức duy nhất khi chưa có đường khôi phục an toàn và hỗ trợ người dùng.</li>
+      <li>SMS OTP cho tài khoản quản trị hoặc giao dịch giá trị cao: dùng khóa bảo mật hoặc passkey.</li>
+      <li>Tự viết nhà cung cấp danh tính khi một giải pháp có sẵn đáp ứng đủ.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>MFA phải kết hợp hai yếu tố khác loại; ưu tiên cách chống phishing.</li>
+      <li>NIST: ưu tiên độ dài, kiểm tra mật khẩu đã lộ, cho dán, không ép đổi định kỳ.</li>
+      <li>Passkey và WebAuthn chống phishing vì credential gắn với tên miền và khóa riêng không rời thiết bị.</li>
+      <li>Khôi phục tài khoản là mắt xích yếu nhất: thiết kế nó cho chặt.</li>
+      <li>Tạo mã phiên mới sau đăng nhập, cookie HttpOnly, Secure, SameSite.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao TOTP vẫn bị phishing chuyển tiếp qua mặt, còn passkey thì không?</p><details class="ans"><summary>Xem đáp án</summary><p>Mã TOTP là chuỗi người dùng nhập tay nên trang giả chuyển tiếp ngay cho trang thật. Passkey ký challenge với origin ràng buộc vào chữ ký và trình duyệt chỉ dùng credential đúng tên miền, nên trang giả không lấy được chữ ký hợp lệ.</p></details></li>
+      <li><p>Server lưu gì khi người dùng đăng ký passkey, và nếu database bị lộ thì sao?</p><details class="ans"><summary>Xem đáp án</summary><p>Credential ID và khóa công khai. Lộ database không cho phép đăng nhập vì khóa riêng không rời thiết bị người dùng.</p></details></li>
+      <li><p>Vì sao nên sinh mã phiên mới ngay sau khi đăng nhập?</p><details class="ans"><summary>Xem đáp án</summary><p>Để chống session fixation: nếu kẻ gian đã đặt sẵn mã phiên cho trình duyệt nạn nhân, mã đó trở nên vô dụng sau khi đăng nhập vì phiên được cấp mã mới.</p></details></li>
+      <li><p>Phỏng vấn: công ty muốn ép nhân viên đổi mật khẩu mỗi 90 ngày. Bạn tư vấn gì?</p><details class="ans"><summary>Xem đáp án</summary><p>NIST khuyến nghị không ép đổi định kỳ vì người dùng chỉ tăng số cuối của mật khẩu cũ. Thay vào đó: kiểm tra mật khẩu với danh sách đã lộ, bật MFA, và buộc đổi khi có dấu hiệu lộ.</p></details></li>
+    </ol>
+  </details>
+</section>

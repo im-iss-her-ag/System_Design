@@ -1,0 +1,178 @@
+<section class="topic" id="t-3-4">
+  <header class="t-head">
+    <p class="t-num">3.4</p>
+    <h3>Review code dưới góc nhìn bảo mật</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: đọc một PR theo luồng dữ liệu từ source tới sink, soi đúng những chỗ hay có lỗi bảo mật, viết nhận xét review rõ ràng và biến mỗi lỗi thành một test chặn tái diễn.</p>
+    <p class="t-meta"><span class="pill">50 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Review code là lớp phòng thủ có chi phí thấp nhất và có hiểu biết về nghiệp vụ mà công cụ tự động không có. Nhưng đọc từ trên xuống dưới không hiệu quả: người review cần biết nhìn vào đâu. Mục này cho bạn bản đồ nhìn.</p>
+
+  <h4>Đọc theo luồng dữ liệu: source tới sink</h4>
+  <p>Hầu hết lỗ hổng injection có cùng cấu trúc: dữ liệu không tin cậy đi từ một <b>source</b> (nguồn) tới một <b>sink</b> (điểm nguy hiểm) mà không bị kiểm soát đúng ở giữa. Khi review, đừng hỏi "đoạn này làm gì" mà hỏi "dữ liệu này đến từ đâu, và nó chạm vào gì".</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 230" role="img" aria-label="Dữ liệu không tin cậy từ body, params, header và cookie đi qua lớp kiểm soát gồm validate và mã hóa đầu ra rồi mới tới các điểm nguy hiểm như SQL, shell, đường dẫn file, HTML và URL">
+      <g class="n" transform="translate(10,20)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-client" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">req.body</text>
+      </g>
+      <g class="n" transform="translate(10,90)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-client" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">req.params</text>
+      </g>
+      <g class="n" transform="translate(10,160)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-client" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Header, cookie</text>
+      </g>
+      <g class="n hl" transform="translate(270,90)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-shield" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Kiểm soát</text>
+        <text class="sub" x="44" y="42">validate, mã hóa</text>
+      </g>
+      <g class="n bad" transform="translate(540,20)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Truy vấn SQL</text>
+      </g>
+      <g class="n bad" transform="translate(540,90)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-terminal" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Shell, file</text>
+      </g>
+      <g class="n bad" transform="translate(540,160)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-code" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">HTML, URL</text>
+      </g>
+
+      <path class="e" d="M180 46 L270 104" marker-end="url(#ah)"/>
+      <path class="e" d="M180 116 H270" marker-end="url(#ah)"/>
+      <path class="e" d="M180 186 L270 128" marker-end="url(#ah)"/>
+      <path class="e hl" d="M450 104 L540 46" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M450 116 H540" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M450 128 L540 186" marker-end="url(#ah-hl)"/>
+    </svg>
+    </div>
+    <figcaption>Mỗi đường từ source tới sink phải đi qua một lớp kiểm soát phù hợp với sink đó: tham số hóa cho SQL, mảng đối số cho shell, mã hóa theo ngữ cảnh cho HTML.</figcaption>
+  </figure>
+
+  <p>Source gồm: body, query, params, header, cookie, tên file và nội dung file tải lên, dữ liệu từ message queue, và cả dữ liệu đã nằm trong database nếu từng do người dùng nhập (second-order, lỗi bậc hai). Sink gồm: câu SQL, lệnh shell, đường dẫn file, URL server sẽ gọi, HTML trả về, <code>eval</code> và deserialization, template, regex tự dựng từ input.</p>
+
+  <h4>Danh sách soi theo nhóm</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Nhóm</th><th>Câu hỏi khi review</th><th>Dấu hiệu xấu</th></tr></thead>
+    <tbody>
+      <tr><td>Dữ liệu vào</td><td>Có schema validate, giới hạn kích thước, kiểu, độ dài?</td><td>Dùng <code>req.body</code> trực tiếp</td></tr>
+      <tr><td>SQL</td><td>Có tham số hóa? Tên cột, thứ tự sắp xếp lấy từ danh sách cho phép?</td><td>Template string hoặc <code>+</code> trong câu SQL</td></tr>
+      <tr><td>Shell, tiến trình</td><td>Có cần gọi shell không? Có dùng mảng đối số?</td><td><code>exec</code> với chuỗi ghép</td></tr>
+      <tr><td>File, đường dẫn</td><td>Tên file do server đặt? Đã resolve và kiểm tra thư mục gốc?</td><td><code>path.join</code> với input</td></tr>
+      <tr><td>URL, mạng</td><td>URL do người dùng đưa có qua allow-list không?</td><td><code>fetch(req.body.url)</code></td></tr>
+      <tr><td>Phân quyền</td><td>Quyền kiểm tra trên đối tượng, không chỉ đăng nhập? Mặc định từ chối?</td><td>Lấy theo ID không có điều kiện chủ sở hữu</td></tr>
+      <tr><td>Mật mã</td><td>Dùng thư viện chuẩn? Nonce không lặp? Mật khẩu băm Argon2id?</td><td><code>md5</code>, <code>Math.random</code>, khóa trong code</td></tr>
+      <tr><td>Lỗi và log</td><td>Lỗi trả cho client có chung chung? Log có secret, dữ liệu cá nhân?</td><td>Trả <code>String(err)</code>; log cả body, header</td></tr>
+      <tr><td>Cấu hình</td><td>Mặc định an toàn? Debug tắt ở production?</td><td>CORS <code>*</code> với cookie, cờ debug</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Viết nhận xét review hữu ích</h4>
+  <p>Một nhận xét tốt có ba phần: <b>vấn đề</b> (chỉ đúng dòng), <b>vì sao nguy hiểm</b> (một câu về kịch bản khai thác ở mức khái niệm), và <b>gợi ý sửa</b> (đoạn code cụ thể). Nêu mức độ (chặn merge hay đề xuất) để tác giả biết ưu tiên. Giọng văn nhắm vào code, không vào người.</p>
+
+  <h4>Mặc định an toàn của framework và test chặn tái diễn</h4>
+  <p>Nhiều lỗi biến mất nếu bạn dùng đúng mặc định: ORM và query builder tham số hóa sẵn, React tự mã hóa nội dung chèn vào JSX, <code>helmet</code> đặt header an toàn, cookie session đặt <code>HttpOnly</code> và <code>SameSite</code>. Khi review, ưu tiên hỏi "tại sao phải đi ra ngoài đường mặc định" mỗi khi thấy truy vấn thô, <code>dangerouslySetInnerHTML</code>, tắt kiểm tra TLS (<code>rejectUnauthorized: false</code>), hay CORS mở. Mỗi lỗi sửa xong nên có một test thất bại trên code cũ và chạy trong CI, để lỗi không quay lại.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Review PR "xuất hóa đơn PDF" dưới đây. Tìm 4 lỗi và viết nhận xét review cho từng lỗi. (<code>pdfgen</code> là công cụ dòng lệnh giả định; <code>requireLogin</code> gắn <code>req.user</code>.)</p>
+<pre><code>router.get("/orders/:id/invoice", requireLogin, async (req, res) =&gt; {
+  const { rows } = await pool.query(
+    `SELECT * FROM orders WHERE id = ${req.params.id}`);            // (1)
+  const order = rows[0];                                            // (2)
+  if (!order) return res.status(404).end();
+  const out = `/tmp/invoice-${order.id}.pdf`;
+  exec(`pdfgen --title "${order.customer_name}" --out ${out}`, (err) =&gt; {   // (3)
+    if (err) return res.status(500).send(String(err));              // (4)
+    res.sendFile(out);
+  });
+});</code></pre>
+    <ol class="steps">
+      <li><b>(1) SQL injection:</b> <code>id</code> được nối vào câu SQL. Nhận xét: "Chặn merge. <code>req.params.id</code> do người dùng điều khiển và đi thẳng vào SQL, kẻ tấn công có thể đổi nghĩa câu lệnh. Dùng tham số <code>$1</code> và kiểm tra id là số nguyên."</li>
+      <li><b>(2) Thiếu kiểm tra quyền (IDOR):</b> đơn được lấy chỉ theo id, không kiểm tra thuộc về người dùng đang đăng nhập. Nhận xét: "Chặn merge. Người dùng A có thể tải hóa đơn của B bằng cách đổi id. Thêm <code>AND user_id = $2</code>; trả 404 thay vì 403 để không lộ sự tồn tại."</li>
+      <li><b>(3) Command injection (bậc hai):</b> <code>customer_name</code> do khách nhập lúc đặt hàng, nay được đưa vào chuỗi lệnh shell. Nhận xét: "Chặn merge. Tên chứa dấu ngoặc kép hoặc <code>;</code> sẽ thoát khỏi chuỗi. Dùng <code>execFile</code> với mảng đối số, không qua shell."</li>
+      <li><b>(4) Lộ lỗi:</b> trả <code>String(err)</code> cho client có thể lộ đường dẫn và tên công cụ. Nhận xét: "Nên sửa. Ghi lỗi đầy đủ vào log kèm request id, trả thông điệp chung."</li>
+    </ol>
+<pre><code>router.get("/orders/:id/invoice", requireLogin, async (req, res) =&gt; {
+  const id = Number.parseInt(req.params.id, 10);
+  if (!Number.isSafeInteger(id)) return res.status(400).end();
+  const { rows } = await pool.query(
+    "SELECT id, customer_name FROM orders WHERE id = $1 AND user_id = $2",
+    [id, req.user.id]);
+  const order = rows[0];
+  if (!order) return res.status(404).end();
+  const out = path.join(os.tmpdir(), `${randomUUID()}.pdf`);
+  execFile("pdfgen", ["--title", order.customer_name, "--out", out], (err) =&gt; {
+    if (err) { logger.error({ err, orderId: id }, "invoice failed"); return res.status(500).json({ error: "Không tạo được hóa đơn" }); }
+    res.sendFile(out, () =&gt; fs.unlink(out, () =&gt; {}));
+  });
+});</code></pre>
+    <p class="result"><b>Kết luận:</b> bốn lỗi thuộc bốn nhóm khác nhau, tìm được bằng cách đi theo hai source (<code>req.params.id</code> và <code>customer_name</code> bậc hai) tới các sink (SQL, shell) rồi soi chỗ kiểm tra quyền và xử lý lỗi. Test chặn hồi quy: một test đăng nhập tài khoản B gọi hóa đơn của A và mong 404; một test truyền tên có ký tự đặc biệt và mong lệnh không bị chia tách.</p>
+  </div>
+
+  <h4>Cách phát hiện bằng công cụ hỗ trợ</h4>
+  <p>Semgrep có luật cho các mẫu trên (nối chuỗi vào truy vấn, <code>exec</code> với biến, <code>path.join</code> với input); chạy <code>semgrep scan --config p/javascript --config p/typescript .</code> trên PR để có điểm xuất phát (xem <a href="#t-3-2">3.2</a>). Công cụ không thay người review nhưng làm lộ nhanh các mẫu lặp lại, để người review dành thời gian cho phân quyền và logic nghiệp vụ. Chi tiết từng lỗi injection ở <a href="#t-2-2">2.2 Injection</a>.</p>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: một PR hoặc đoạn diff cũ của chính bạn (khoảng 50 đến 200 dòng), và Semgrep nếu muốn. Khoảng 40 phút.</p>
+    <ol>
+      <li>Mở diff. Liệt kê mọi source (nơi dữ liệu từ bên ngoài đi vào) và mọi sink (SQL, shell, file, URL, HTML) có trong thay đổi.</li>
+      <li>Với mỗi cặp source tới sink, tự hỏi: dữ liệu bị kiểm soát gì ở giữa, và kiểm soát đó có phù hợp với sink không?</li>
+      <li>Đi qua bảng checklist ở trên cho từng nhóm và đánh dấu mục không chắc.</li>
+      <li>Chạy <code>semgrep scan --config p/javascript --config p/typescript .</code> và so sánh với danh sách của bạn: công cụ thấy gì bạn bỏ sót, bạn thấy gì công cụ bỏ sót.</li>
+      <li><b>Kết quả mong đợi:</b> một danh sách ít nhất vài điểm cần cải thiện (kể cả nhỏ), mỗi điểm viết theo ba phần vấn đề, lý do, gợi ý, và ít nhất một test chặn hồi quy.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Chỉ đọc phần diff mà không xem hàm được gọi và nơi dữ liệu thật sự đến.</li>
+      <li>Tin tên hàm: <code>sanitize()</code>, <code>validate()</code> có thể không làm đúng việc cho sink hiện tại; mã hóa HTML không bảo vệ SQL.</li>
+      <li>Quên dữ liệu bậc hai: dữ liệu trong database cũng từng do người dùng nhập.</li>
+      <li>Review chỉ về phong cách vì phần bảo mật "khó nhìn"; luôn dành thời gian cho quyền và đầu vào.</li>
+      <li>Phê bình người thay vì code; dễ khiến tác giả giấu thay vì sửa.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không cần soi theo cả bảng checklist với thay đổi không chạm tới đầu vào, phân quyền, mật mã hay cấu hình (sửa chữ, đổi màu); chỉ cần một câu hỏi: "thay đổi này có đổi dữ liệu vào hoặc quyền không?"</li>
+      <li>Đừng để review thủ công làm thay việc công cụ làm tốt hơn (định dạng, lỗi cú pháp, mẫu lặp đã có luật); tự động hóa để người dành sức cho logic.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Đọc theo luồng dữ liệu: nguồn nào, tới sink nào, kiểm soát ở giữa có phù hợp không.</li>
+      <li>Soi kỹ nhất: SQL, shell, đường dẫn file, URL, phân quyền theo đối tượng, mật mã, lỗi và log.</li>
+      <li>Nhận xét gồm vấn đề, lý do, gợi ý sửa cụ thể và mức độ.</li>
+      <li>Mỗi lỗi tìm thấy nên thành một test chạy trong CI.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao trả 404 thay vì 403 khi người dùng yêu cầu đơn không phải của mình?</p><details class="ans"><summary>Xem đáp án</summary><p>403 xác nhận đối tượng tồn tại, giúp kẻ tấn công dò ID hợp lệ. 404 giống nhau cho đối tượng không có và đối tượng của người khác.</p></details></li>
+      <li><p>Dữ liệu "bậc hai" (second-order) là gì? Cho ví dụ.</p><details class="ans"><summary>Xem đáp án</summary><p>Dữ liệu người dùng nhập được lưu an toàn rồi sau đó được dùng ở nơi khác mà không kiểm soát, ví dụ tên khách hàng lưu trong database rồi được ghép vào lệnh shell khi xuất hóa đơn. Coi dữ liệu trong database cũng là không tin cậy khi đưa vào sink.</p></details></li>
+      <li><p>Vì sao <code>execFile</code> với mảng đối số an toàn hơn <code>exec</code> với chuỗi?</p><details class="ans"><summary>Xem đáp án</summary><p><code>exec</code> chạy chuỗi qua shell nên ký tự đặc biệt (<code>;</code>, dấu ngoặc, <code>$()</code>) được diễn giải. <code>execFile</code> truyền từng đối số trực tiếp cho chương trình, không qua shell. Vẫn phải kiểm tra đối số không bị hiểu như tùy chọn của công cụ.</p></details></li>
+      <li><p>Phỏng vấn: bạn thấy PR dùng <code>rejectUnauthorized: false</code> để "sửa lỗi chứng chỉ khi kết nối API đối tác". Bạn nói gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Tắt xác minh chứng chỉ làm mất bảo vệ chống tấn công xen giữa. Hỏi nguyên nhân gốc (CA nội bộ, chứng chỉ hết hạn, thiếu chuỗi) và sửa đúng: thêm CA tin cậy cho kết nối đó hoặc sửa chứng chỉ phía đối tác; không tắt xác minh.</p></details></li>
+    </ol>
+  </details>
+</section>

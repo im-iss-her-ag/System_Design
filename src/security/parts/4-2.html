@@ -1,0 +1,173 @@
+<section class="topic" id="t-4-2">
+  <header class="t-head">
+    <p class="t-num">4.2</p>
+    <h3>Bảo mật cloud</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: phân biệt phần bảo mật bạn phải lo và phần nhà cung cấp lo, nhận ra các lỗi cấu hình cloud phổ biến, viết được chính sách IAM quyền tối thiểu và biết cách xử lý khi phát hiện bucket bị mở công khai.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Trên cloud, một dòng cấu hình sai có thể phơi toàn bộ dữ liệu ra Internet trong vài giây, và một access key bị lộ cho kẻ tấn công quyền như một quản trị viên. Phần lớn sự cố cloud không phải do nhà cung cấp bị hack mà do khách hàng cấu hình sai.</p>
+
+  <h4>Mô hình trách nhiệm chia sẻ</h4>
+  <p>Nhà cung cấp cloud chịu trách nhiệm bảo mật <b>của</b> cloud (trung tâm dữ liệu, phần cứng, hypervisor). Bạn chịu trách nhiệm bảo mật <b>trên</b> cloud: dữ liệu của bạn, danh tính và quyền, cấu hình, ứng dụng. Càng lên các tầng dịch vụ quản lý, nhà cung cấp gánh thêm, nhưng dữ liệu và danh tính luôn là của bạn. Ví dụ dưới dùng tên AWS; các nhà cung cấp khác có mô hình tương tự.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 340" role="img" aria-label="Trách nhiệm chia sẻ theo IaaS, PaaS, SaaS: dữ liệu và danh tính luôn là của khách hàng; hệ điều hành chuyển dần sang nhà cung cấp; phần cứng luôn là của nhà cung cấp">
+      <text class="tick" x="240" y="30">IaaS: máy ảo</text>
+      <text class="tick" x="400" y="30">PaaS: DB quản lý</text>
+      <text class="tick" x="560" y="30">SaaS: phần mềm</text>
+
+      <text x="20" y="75">Dữ liệu, danh tính, quyền</text>
+      <g class="n" transform="translate(240,50)"><rect width="150" height="40" rx="8"/><text x="75" y="25" text-anchor="middle">Bạn</text></g>
+      <g class="n" transform="translate(400,50)"><rect width="150" height="40" rx="8"/><text x="75" y="25" text-anchor="middle">Bạn</text></g>
+      <g class="n" transform="translate(560,50)"><rect width="150" height="40" rx="8"/><text x="75" y="25" text-anchor="middle">Bạn</text></g>
+
+      <text x="20" y="125">Ứng dụng</text>
+      <g class="n" transform="translate(240,100)"><rect width="150" height="40" rx="8"/><text x="75" y="25" text-anchor="middle">Bạn</text></g>
+      <g class="n" transform="translate(400,100)"><rect width="150" height="40" rx="8"/><text x="75" y="25" text-anchor="middle">Bạn</text></g>
+      <g class="n alt" transform="translate(560,100)"><rect width="150" height="40" rx="8"/><text x="75" y="25" text-anchor="middle">Nhà cung cấp</text></g>
+
+      <text x="20" y="175">Hệ điều hành, runtime</text>
+      <g class="n" transform="translate(240,150)"><rect width="150" height="40" rx="8"/><text x="75" y="25" text-anchor="middle">Bạn</text></g>
+      <g class="n alt" transform="translate(400,150)"><rect width="150" height="40" rx="8"/><text x="75" y="25" text-anchor="middle">Nhà cung cấp</text></g>
+      <g class="n alt" transform="translate(560,150)"><rect width="150" height="40" rx="8"/><text x="75" y="25" text-anchor="middle">Nhà cung cấp</text></g>
+
+      <text x="20" y="225">Mạng ảo, firewall</text>
+      <g class="n" transform="translate(240,200)"><rect width="150" height="40" rx="8"/><text x="75" y="25" text-anchor="middle">Bạn</text></g>
+      <g class="n" transform="translate(400,200)"><rect width="150" height="40" rx="8"/><text x="75" y="25" text-anchor="middle">Chia sẻ</text></g>
+      <g class="n alt" transform="translate(560,200)"><rect width="150" height="40" rx="8"/><text x="75" y="25" text-anchor="middle">Nhà cung cấp</text></g>
+
+      <text x="20" y="275">Phần cứng, trung tâm dữ liệu</text>
+      <g class="n alt" transform="translate(240,250)"><rect width="150" height="40" rx="8"/><text x="75" y="25" text-anchor="middle">Nhà cung cấp</text></g>
+      <g class="n alt" transform="translate(400,250)"><rect width="150" height="40" rx="8"/><text x="75" y="25" text-anchor="middle">Nhà cung cấp</text></g>
+      <g class="n alt" transform="translate(560,250)"><rect width="150" height="40" rx="8"/><text x="75" y="25" text-anchor="middle">Nhà cung cấp</text></g>
+
+      <text class="tick" x="20" y="326">Nền trắng: phần bạn phải lo. Nền xám: nhà cung cấp lo.</text>
+    </svg>
+    </div>
+    <figcaption>Trách nhiệm chia sẻ: dịch vụ càng được quản lý thì nhà cung cấp lo càng nhiều tầng, nhưng dữ liệu, danh tính và quyền luôn thuộc về bạn.</figcaption>
+  </figure>
+
+  <h4>Lỗi cấu hình phổ biến</h4>
+  <ul>
+    <li><b>Bucket lưu trữ để public</b> hoặc cho phép đọc từ mọi người: nguyên nhân hàng đầu của các vụ lộ dữ liệu trên cloud.</li>
+    <li><b>Security group mở <code>0.0.0.0/0</code></b> cho SSH, RDP hay cổng database.</li>
+    <li><b>Access key dài hạn</b> nằm trong code, file <code>.env</code> hay CI, không bao giờ xoay.</li>
+    <li><b>Tài khoản root không bật MFA</b>, và dùng root cho công việc hằng ngày.</li>
+    <li><b>Chính sách IAM quá rộng</b> (<code>"Action": "*", "Resource": "*"</code>) cho tiện.</li>
+    <li><b>Không bật log</b> (CloudTrail), nên khi có sự cố không biết ai đã làm gì.</li>
+  </ul>
+
+  <h4>IAM quyền tối thiểu</h4>
+  <p>Cấp đúng hành động trên đúng tài nguyên, và dùng <b>role</b> với credential tạm cho workload thay vì access key dài hạn. Ví dụ cho một dịch vụ chỉ đọc ảnh đại diện từ một thư mục trong bucket (xem thêm <a href="../devops/index.html#t-5-5">DevOps 5.5 IAM và quyền tối thiểu trên cloud</a>):</p>
+<pre><code>{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": "s3:GetObject",
+      "Resource": "arn:aws:s3:::example-app-uploads/avatars/*"
+    },
+    {
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::example-app-uploads",
+      "Condition": { "StringLike": { "s3:prefix": ["avatars/*"] } }
+    }
+  ]
+}</code></pre>
+  <p>Ngoài ra: bật MFA cho mọi người dùng con người và dùng SSO; tách <b>tài khoản (account)</b> cho production, dev và log/bảo mật (nhờ tổ chức nhiều tài khoản và chính sách SCP, một sai sót ở dev không chạm production); trên EC2 bắt buộc IMDSv2 (xem <a href="#t-2-5">2.5</a>).</p>
+
+  <h4>Ghi log, phát hiện và CSPM</h4>
+  <p>CloudTrail ghi lại các lời gọi API quản trị (ai tạo, sửa, xóa gì, từ đâu). Bật cho mọi region, lưu về bucket riêng ở tài khoản log, và bật chống sửa. Các dịch vụ phát hiện ở mức khái niệm: GuardDuty phân tích log để cảnh báo hành vi bất thường (credential bị dùng từ nơi lạ, quét cổng, truy cập bất thường); Security Hub gom các phát hiện về một nơi; AWS Config ghi lại thay đổi cấu hình và có luật kiểm tra (ví dụ cấm bucket public). CSPM (cloud security posture management) là loại công cụ quét liên tục cấu hình cloud so với chuẩn, như Prowler hay các sản phẩm thương mại. Phần log tập trung xem <a href="../devops/index.html#t-6-2">DevOps 6.2</a> và <a href="#t-5-1">5.1</a>.</p>
+
+  <h4>Cách sửa và phát hiện: bucket public</h4>
+<pre><code># Chặn public ở mức bucket
+aws s3api put-public-access-block --bucket TEN-BUCKET \
+  --public-access-block-configuration \
+  BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+
+# Chặn public ở mức tài khoản (ID tài khoản là chuỗi 12 chữ số)
+aws s3control put-public-access-block --account-id 111122223333 \
+  --public-access-block-configuration \
+  BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+
+# Kiểm tra
+aws s3api get-public-access-block --bucket TEN-BUCKET
+aws s3api get-bucket-policy-status --bucket TEN-BUCKET</code></pre>
+  <p>Để ngăn ai đó tắt lại, dùng SCP (service control policy) trong AWS Organizations từ chối các hành động đổi cấu hình này, ngoại trừ một role quản trị nền tảng (thêm điều kiện cho role đó theo tài liệu IAM):</p>
+<pre><code>{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Sid": "DenyChangePublicAccessBlock",
+    "Effect": "Deny",
+    "Action": ["s3:PutAccountPublicAccessBlock", "s3:PutBucketPublicAccessBlock"],
+    "Resource": "*"
+  }]
+}</code></pre>
+  <p>Phát hiện: luật AWS Config hoặc công cụ như Prowler quét định kỳ; IAM Access Analyzer báo tài nguyên chia sẻ ra ngoài; GuardDuty cho hành vi bất thường; cảnh báo CloudTrail khi có người đổi chính sách bucket hoặc security group.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Trong một buổi rà soát, bạn phát hiện bucket chứa ảnh căn cước công dân của khách hàng đang cho đọc công khai. Xử lý ngay và ngăn tái diễn.</p>
+    <ol class="steps">
+      <li><b>Chặn ngay:</b> bật Block Public Access cho bucket (lệnh ở trên). Không xóa bucket hay dữ liệu, vì cần làm bằng chứng điều tra.</li>
+      <li><b>Xác định phạm vi:</b> từ khi nào bucket public (lịch sử thay đổi trong CloudTrail hoặc AWS Config), có ai truy cập không (log truy cập S3 hoặc CloudTrail data events, nếu đã bật; nếu chưa bật thì ghi nhận là không thể xác định).</li>
+      <li><b>Đánh giá tác động:</b> loại dữ liệu và số bản ghi; có vi phạm quy định về dữ liệu cá nhân không; báo người phụ trách pháp lý và bảo mật. Quy trình ứng cứu xem <a href="#t-5-3">5.3 Ứng cứu sự cố</a> và <a href="#t-7-2">7.2</a>; về dữ liệu cá nhân xem <a href="../system-design/index.html#t-6-4">System Design 6.4</a>.</li>
+      <li><b>Ngăn tái diễn:</b> Block Public Access ở mức tài khoản; SCP chặn tắt nó; luật Config cấm bucket public; để cung cấp ảnh cho người dùng thì dùng CDN với origin access hoặc presigned URL có hạn; mã hóa bucket bằng KMS (xem <a href="#t-4-4">4.4</a>).</li>
+      <li><b>Quét định kỳ:</b> chạy Prowler hoặc dịch vụ CSPM hằng tuần.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> chặn trước, giữ bằng chứng, đo phạm vi, rồi đóng cửa ở mức tổ chức để một bucket sai không còn khả năng xảy ra.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: một tài khoản cloud thử của chính bạn (không phải tài khoản công ty), Python và pip, AWS CLI đã cấu hình với quyền chỉ đọc (policy SecurityAudit và ViewOnlyAccess). Khoảng 40 phút.</p>
+    <ol>
+      <li>Cài Prowler: <code>pip install prowler</code> (hoặc theo hướng dẫn chính thức; cách chạy khác nhau giữa phiên bản).</li>
+      <li>Chạy <code>prowler aws</code> với profile quyền chỉ đọc. Chạy trên tài khoản không có dữ liệu thật để an toàn.</li>
+      <li>Mở báo cáo, lọc theo mức nghiêm trọng cao. Chọn ba phát hiện (ví dụ MFA cho root, CloudTrail chưa bật, security group mở rộng).</li>
+      <li>Với mỗi phát hiện, viết cách sửa (lệnh hoặc cấu hình) và vì sao nguy hiểm; sửa những cái có thể.</li>
+      <li><b>Kết quả mong đợi:</b> một báo cáo Prowler, ba phát hiện đã giải thích và xử lý, và danh sách quyền Prowler dùng để bạn hiểu nguyên tắc quyền tối thiểu cho chính công cụ quét.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Đưa access key của tài khoản vào repo hoặc biến môi trường của CI, thay vì role với credential tạm.</li>
+      <li>Dùng một tài khoản cloud cho mọi môi trường, nên lỗi ở dev chạm được production.</li>
+      <li>Bật log nhưng lưu cùng tài khoản và không chống sửa: kẻ tấn công xóa luôn dấu vết.</li>
+      <li>Tin "nhà cung cấp lo bảo mật" mà quên phần của mình: dữ liệu, IAM, cấu hình.</li>
+      <li>Cho role quyền <code>*</code> "tạm thời" rồi không bao giờ thu hẹp.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không cần bộ dịch vụ phát hiện đầy đủ (GuardDuty, Security Hub, CSPM thương mại) cho thử nghiệm cá nhân; bắt đầu với MFA, CloudTrail, Block Public Access và quyền tối thiểu.</li>
+      <li>Đừng mở public bucket để "tiện chia sẻ file"; dùng presigned URL có hạn.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Dữ liệu, danh tính và cấu hình luôn là phần của bạn trong mô hình trách nhiệm chia sẻ.</li>
+      <li>Block Public Access ở mức tài khoản, kèm SCP chặn tắt nó, loại bỏ cả một lớp sự cố.</li>
+      <li>Role với credential tạm và quyền tối thiểu thay cho access key dài hạn và quyền <code>*</code>.</li>
+      <li>Bật CloudTrail ở tài khoản log riêng; quét cấu hình thường xuyên bằng CSPM.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Trong mô hình trách nhiệm chia sẻ, điều gì luôn thuộc về khách hàng dù dùng IaaS, PaaS hay SaaS?</p><details class="ans"><summary>Xem đáp án</summary><p>Dữ liệu, quản lý danh tính và quyền truy cập (ai được làm gì), và cấu hình trong phạm vi bạn điều khiển được.</p></details></li>
+      <li><p>Vì sao phát hiện bucket public nhưng chọn "xóa bucket ngay" là sai?</p><details class="ans"><summary>Xem đáp án</summary><p>Mất bằng chứng và khả năng xác định ai đã truy cập, có thể làm hỏng dịch vụ đang dùng. Chặn truy cập công khai, giữ dữ liệu và log, điều tra rồi mới xử lý dữ liệu.</p></details></li>
+      <li><p>Role IAM khác access key dài hạn ở điểm nào về mặt bảo mật?</p><details class="ans"><summary>Xem đáp án</summary><p>Role cấp credential tạm và tự xoay, gắn với workload; nếu bị lộ thì hết hạn nhanh. Access key dài hạn tồn tại cho tới khi bị thu hồi, thường bị quên và rò rỉ trong code hay log.</p></details></li>
+      <li><p>Phỏng vấn: bạn được giao thiết lập bảo mật nền cho một tài khoản cloud mới. Việc đầu tiên?</p><details class="ans"><summary>Xem đáp án</summary><p>MFA cho root và không dùng root hằng ngày; tạo người dùng qua SSO với quyền tối thiểu; bật CloudTrail ở mọi region lưu vào tài khoản log; bật Block Public Access ở mức tài khoản; tách tài khoản cho production; thiết lập cảnh báo hóa đơn và hoạt động bất thường; sau đó quét bằng CSPM.</p></details></li>
+    </ol>
+  </details>
+</section>

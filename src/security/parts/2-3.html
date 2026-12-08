@@ -1,0 +1,227 @@
+<section class="topic" id="t-2-3">
+  <header class="t-head">
+    <p class="t-num">2.3</p>
+    <h3>XSS, CSRF và chính sách bảo mật của trình duyệt</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: giải thích Same-Origin Policy, phân biệt ba loại XSS, chống XSS nhiều lớp (mã hóa đầu ra, sanitize, CSP, cookie), chống CSRF, và hiểu vì sao CORS không phải biện pháp chống CSRF.</p>
+    <p class="t-meta"><span class="pill">65 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Trình duyệt là nơi chạy mã của bạn lẫn mã của người khác, trên cùng một trang. XSS biến website của bạn thành nơi chạy mã của kẻ tấn công; CSRF lợi dụng việc trình duyệt tự gắn cookie. Cả hai chỉ chữa tận gốc được ở server cộng với các chính sách của trình duyệt.</p>
+
+  <h4>Same-Origin Policy và các nền tảng</h4>
+  <p><b>Origin</b> là bộ ba <code>scheme + host + port</code>, ví dụ <code>https://shop.example.vn:443</code>. <b>Same-Origin Policy (SOP)</b> là quy tắc nền của trình duyệt: mã JavaScript từ một origin không được <i>đọc</i> dữ liệu của origin khác. SOP không ngăn trình duyệt <i>gửi</i> request sang origin khác (ví dụ một thẻ form hay ảnh), chỉ ngăn đọc kết quả. Chính khoảng trống này là gốc của CSRF. <b>Same-site</b> khác same-origin: <code>a.example.vn</code> và <code>b.example.vn</code> cùng site (cùng miền đăng ký) nhưng khác origin.</p>
+
+  <h4>XSS: ba loại</h4>
+  <p>XSS (cross-site scripting) xảy ra khi dữ liệu không tin cậy được đưa vào trang và trình duyệt chạy nó như mã. Mã đó chạy <b>trong origin của bạn</b>, nên làm được mọi việc người dùng làm được: đọc nội dung trang, gọi API bằng phiên của họ, sửa giao diện. Đầu vào kinh điển để kiểm thử trên lab: <code>&lt;script&gt;alert(1)&lt;/script&gt;</code>.</p>
+  <ul>
+    <li><b>Stored (lưu trữ):</b> dữ liệu độc hại được lưu (bình luận, tên hiển thị) và phục vụ cho mọi người xem. Nguy hiểm nhất vì nạn nhân chỉ cần mở trang.</li>
+    <li><b>Reflected (phản chiếu):</b> dữ liệu trong URL hoặc form được in lại ngay trong response. Cần dụ nạn nhân mở một liên kết.</li>
+    <li><b>DOM-based:</b> mã JavaScript phía client lấy dữ liệu từ nguồn như <code>location.hash</code> rồi ghi vào nơi nguy hiểm như <code>innerHTML</code>; server không thấy gì.</li>
+  </ul>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 230" role="img" aria-label="Luồng stored XSS: kẻ tấn công gửi bình luận chứa script, website lưu, nạn nhân xem trang và script chạy trong origin của website">
+      <g class="n bad" transform="translate(20,40)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-user" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Kẻ tấn công</text>
+      </g>
+      <g class="n hl" transform="translate(280,40)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Website</text>
+        <text class="sub" x="44" y="42">lưu không lọc</text>
+      </g>
+      <g class="n" transform="translate(540,40)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-client" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Nạn nhân</text>
+      </g>
+      <g class="n bad" transform="translate(500,160)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-code" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Script của kẻ gian</text>
+      </g>
+      <path class="e bad" d="M180 66 H280" marker-end="url(#ah-bad)"/>
+      <text class="el" x="230" y="58" text-anchor="middle">1. gửi script</text>
+      <path class="e" d="M540 62 H440" marker-end="url(#ah)"/>
+      <text class="el" x="490" y="54" text-anchor="middle">2. xem trang</text>
+      <path class="e bad" d="M440 80 H540" marker-end="url(#ah-bad)"/>
+      <text class="el" x="490" y="108" text-anchor="middle">3. trả script</text>
+      <path class="e bad" d="M620 92 V160" marker-end="url(#ah-bad)"/>
+      <text class="el" x="632" y="130">4. chạy</text>
+      <text x="20" y="170">Script chạy trong origin của website:</text>
+      <text x="20" y="190">đọc trang, gọi API bằng phiên của nạn nhân.</text>
+    </svg>
+    </div>
+    <figcaption>Stored XSS: dữ liệu độc hại được lưu một lần rồi chạy trong trình duyệt của từng người xem, mang quyền của họ.</figcaption>
+  </figure>
+
+  <h4>Vì sao React vẫn có thể bị</h4>
+  <p>React mặc định mã hóa mọi chuỗi chèn vào JSX nên phần lớn XSS biến mất. Nhưng vẫn có chỗ hở khi bạn tự mở cửa: <code>dangerouslySetInnerHTML</code> với dữ liệu người dùng; thuộc tính <code>href</code> hoặc <code>src</code> lấy từ người dùng mà không kiểm tra scheme (giá trị bắt đầu bằng <code>javascript:</code> chạy mã khi bấm); chèn dữ liệu vào thẻ <code>&lt;script&gt;</code> hoặc dùng <code>ref.current.innerHTML</code>; và HTML do server (template engine) tạo ra kèm dữ liệu chưa mã hóa. Cùng nguyên tắc cho Vue, Angular: lỗi nằm ở chỗ bạn bỏ qua cơ chế mã hóa mặc định.</p>
+
+  <h4>Cách sửa trong code</h4>
+  <p><b>Lớp 1: mã hóa đầu ra theo ngữ cảnh.</b> Cùng một chuỗi cần được mã hóa khác nhau tùy chỗ đặt: trong nội dung HTML, trong thuộc tính, trong JavaScript, trong URL. Dùng engine có tự động mã hóa theo ngữ cảnh, đừng tự ghép HTML bằng chuỗi. Với URL từ người dùng, kiểm tra scheme bằng danh sách cho phép:</p>
+<pre><code>export function safeUrl(input: string): string | null {
+  try {
+    const u = new URL(input);
+    return u.protocol === "https:" || u.protocol === "http:" ? u.toString() : null;
+  } catch {
+    return null;   // không phải URL tuyệt đối hợp lệ
+  }
+}</code></pre>
+  <p><b>Lớp 2: sanitize khi buộc phải cho phép HTML.</b> Tự viết bộ lọc bằng regex là không an toàn; dùng thư viện chuyên dụng với danh sách thẻ cho phép:</p>
+<pre><code>import createDOMPurify from "dompurify";
+import { JSDOM } from "jsdom";
+
+const DOMPurify = createDOMPurify(new JSDOM("").window as unknown as Window);
+
+export const cleanComment = (html: string) =&gt;
+  DOMPurify.sanitize(html, {
+    ALLOWED_TAGS: ["p", "br", "b", "i", "em", "strong", "ul", "ol", "li", "code", "a"],
+    ALLOWED_ATTR: ["href"],
+    ALLOWED_URI_REGEXP: /^(?:https?:|mailto:)/i,
+  });</code></pre>
+  <p><b>Lớp 3: Content Security Policy (CSP).</b> CSP là header bảo trình duyệt chỉ chạy script từ nguồn cho phép. Nếu một lỗ XSS lọt qua, CSP vẫn có thể chặn script chèn vào chạy. Chính sách chặt dựa trên <b>nonce</b> (giá trị ngẫu nhiên mới cho mỗi response, gắn vào các thẻ script của bạn):</p>
+<pre><code>import { randomBytes } from "node:crypto";
+
+app.use((req, res, next) =&gt; {
+  const nonce = randomBytes(16).toString("base64");
+  res.locals.nonce = nonce;                       // dùng trong template: &lt;script nonce="..."&gt;
+  res.setHeader("Content-Security-Policy", [
+    "default-src 'self'",
+    `script-src 'self' 'nonce-${nonce}'`,
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join("; "));
+  next();
+});</code></pre>
+  <p>Triển khai theo từng bước: bắt đầu bằng header <code>Content-Security-Policy-Report-Only</code> để xem cái gì sẽ bị chặn mà chưa làm hỏng trang, sửa dần rồi mới bật thật. CSP là lớp bổ sung, không thay cho mã hóa đầu ra.</p>
+  <p><b>Lớp 4: cookie.</b> <code>HttpOnly</code> làm JavaScript không đọc được cookie phiên (XSS không đánh cắp trực tiếp được cookie, nhưng vẫn hành động thay người dùng qua trình duyệt của họ), <code>Secure</code> chỉ gửi qua HTTPS, <code>SameSite</code> hạn chế gửi cookie trong request từ site khác.</p>
+
+  <h4>CSRF</h4>
+  <p>CSRF (cross-site request forgery) lợi dụng việc trình duyệt tự gắn cookie của một site vào mọi request tới site đó, bất kể request bắt nguồn từ đâu. Nếu nạn nhân đang đăng nhập ở site thật và mở trang của kẻ tấn công, trang đó có thể làm trình duyệt gửi request thay đổi trạng thái (chuyển tiền, đổi email) kèm cookie hợp lệ.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 290" role="img" aria-label="Luồng CSRF: nạn nhân mở trang của kẻ tấn công chứa form ẩn, trình duyệt gửi request tới website thật kèm cookie phiên">
+      <g class="n bad" transform="translate(20,20)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-bug" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Trang kẻ tấn công</text>
+        <text class="sub" x="44" y="42">có form ẩn</text>
+      </g>
+      <g class="n" transform="translate(20,150)">
+        <rect width="210" height="52" rx="10"/>
+        <use href="#i-client" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Trình duyệt nạn nhân</text>
+        <text class="sub" x="44" y="42">đã đăng nhập site thật</text>
+      </g>
+      <g class="n hl" transform="translate(500,150)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Website thật</text>
+      </g>
+      <path class="e" d="M120 72 V150" marker-end="url(#ah)"/>
+      <text class="el" x="132" y="116">1. mở trang</text>
+      <path class="e bad" d="M230 168 H500" marker-end="url(#ah-bad)"/>
+      <text class="el" x="365" y="160" text-anchor="middle">2. POST /transfer kèm cookie</text>
+      <path class="e dash" d="M500 190 H230" marker-end="url(#ah)"/>
+      <text class="el" x="365" y="212" text-anchor="middle">3. server tin cookie, thực hiện</text>
+      <text x="260" y="44">Form tự gửi tới site thật;</text>
+      <text x="260" y="62">trình duyệt tự gắn cookie.</text>
+      <text x="20" y="262">Chặn: SameSite cho cookie, CSRF token, kiểm tra Origin.</text>
+    </svg>
+    </div>
+    <figcaption>CSRF: server không phân biệt được request do người dùng chủ ý gửi với request do trang khác ép trình duyệt gửi.</figcaption>
+  </figure>
+
+  <p>Cách chống, nên kết hợp: <b>SameSite=Lax</b> (hoặc <code>Strict</code>) cho cookie phiên: trình duyệt không gửi cookie trong các request POST từ site khác; <b>CSRF token</b> ngẫu nhiên gắn với phiên, đặt trong form hoặc header của mỗi request thay đổi trạng thái và được server kiểm tra; <b>kiểm tra header</b> <code>Origin</code> (hoặc <code>Sec-Fetch-Site</code>) tại server; không dùng GET để thay đổi trạng thái. Với API dùng token trong header <code>Authorization</code> (không phải cookie), CSRF gần như không áp dụng vì trình duyệt không tự gắn header đó.</p>
+  <p><b>CORS không phải cơ chế chống CSRF.</b> CORS (cross-origin resource sharing) <i>nới</i> SOP để cho phép site khác đọc response; nó không ngăn request được gửi đi. Một form POST từ site khác vẫn tới server. Cấu hình CORS sai còn nguy hiểm hơn: phản chiếu mọi <code>Origin</code> kèm <code>Access-Control-Allow-Credentials: true</code> cho site lạ đọc dữ liệu riêng của người dùng. Dùng danh sách origin cố định.</p>
+  <p><b>Clickjacking:</b> kẻ tấn công nhúng trang của bạn vào <code>iframe</code> trong suốt rồi dụ người dùng bấm. Chặn bằng CSP <code>frame-ancestors 'none'</code> (hoặc <code>'self'</code>); header cũ tương ứng là <code>X-Frame-Options</code>. Xem thêm <a href="../backend/index.html#t-1-2">Backend 1.2 HTTP cho backend developer</a> về header và cookie.</p>
+
+  <h4>Cách phát hiện</h4>
+  <ul>
+    <li>Review code: tìm <code>dangerouslySetInnerHTML</code>, <code>innerHTML</code>, <code>document.write</code>, và href lấy từ dữ liệu người dùng.</li>
+    <li>CSP có <code>report-uri</code> hoặc <code>report-to</code> để nhận báo cáo vi phạm; một đợt báo cáo bất thường có thể là dấu hiệu tấn công hoặc lỗi.</li>
+    <li>Quét DAST (xem <a href="#t-3-2">3.2 Kiểm thử bảo mật tự động</a>) và kiểm thử thủ công trên môi trường test; kiểm tra các endpoint đổi trạng thái có yêu cầu token hoặc kiểm tra Origin không.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Trang bình luận sản phẩm cho phép định dạng chữ (đậm, nghiêng, danh sách, liên kết). Thiết kế phòng chống XSS nhiều lớp và viết CSP cụ thể.</p>
+    <ol class="steps">
+      <li><b>Giảm nhu cầu HTML thô:</b> cho người dùng nhập Markdown giới hạn hoặc chỉ vài thẻ; chuyển sang HTML ở server.</li>
+      <li><b>Sanitize ở đầu ra:</b> chạy qua DOMPurify với danh sách thẻ cho phép như ở trên (chỉ <code>b</code>, <code>i</code>, <code>ul</code>, <code>li</code>, <code>a</code>...), chỉ cho href dạng http, https, mailto; thêm <code>rel="noopener noreferrer nofollow"</code> cho liên kết. Lưu bản gốc, sanitize khi hiển thị để đổi luật sau này vẫn áp được cho dữ liệu cũ.</li>
+      <li><b>CSP:</b> <code>default-src 'self'; script-src 'self' 'nonce-...'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'</code>, không có <code>'unsafe-inline'</code>. Triển khai Report-Only trước.</li>
+      <li><b>Cookie:</b> cookie phiên <code>HttpOnly; Secure; SameSite=Lax</code>; các endpoint đăng bình luận kiểm tra CSRF token.</li>
+      <li><b>Giới hạn khác:</b> độ dài tối đa, rate limit, và test tự động đưa vào các chuỗi thử như <code>&lt;script&gt;alert(1)&lt;/script&gt;</code> để xác nhận không còn thẻ script trong HTML đầu ra.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> không lớp nào một mình đủ; sanitize là lớp chính, CSP và cookie là lưới an toàn khi một lớp hỏng.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: tài khoản PortSwigger Web Security Academy, Node 20, trình duyệt có DevTools. Khoảng 60 phút. Chỉ thử XSS trên lab hợp pháp hoặc máy của bạn.</p>
+    <ol>
+      <li>Trong Web Security Academy, chủ đề Cross-site scripting: làm lab "Reflected XSS into HTML context with nothing encoded" và lab Stored XSS tương ứng. Ghi lại chỗ ứng dụng in dữ liệu mà không mã hóa.</li>
+      <li>Tạo file <code>server.mjs</code> để thử CSP trên máy mình:
+<pre><code>import http from "node:http";
+http.createServer((req, res) =&gt; {
+  if (req.url === "/app.js") {
+    res.setHeader("Content-Type", "text/javascript");
+    return res.end("console.log('file ngoai chay')");
+  }
+  res.setHeader("Content-Security-Policy", "default-src 'self'; script-src 'self'");
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.end('&lt;h1&gt;CSP lab&lt;/h1&gt;&lt;script&gt;alert("inline")&lt;/script&gt;&lt;script src="/app.js"&gt;&lt;/script&gt;');
+}).listen(3001, "127.0.0.1");</code></pre></li>
+      <li>Chạy <code>node server.mjs</code>, mở <code>http://127.0.0.1:3001</code> và DevTools, tab Console.</li>
+      <li>Đổi tên header <code>Content-Security-Policy</code> trong code thành <code>Content-Security-Policy-Report-Only</code>, khởi động lại server, tải lại trang và quan sát khác biệt.</li>
+      <li><b>Kết quả mong đợi:</b> với CSP thật, hộp thoại <code>alert</code> không hiện; Console báo script nội dòng bị chặn vì vi phạm <code>script-src</code>; dòng "file ngoai chay" vẫn in ra. Với Report-Only, <code>alert</code> chạy và Console chỉ báo vi phạm.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Chỉ lọc chuỗi <code>&lt;script&gt;</code> bằng regex: kẻ tấn công dùng thẻ và sự kiện khác. Dùng thư viện sanitize.</li>
+      <li>Thêm <code>'unsafe-inline'</code> vào CSP "cho chạy được": vô hiệu hóa phần lớn tác dụng.</li>
+      <li>Cho rằng React miễn nhiễm; quên kiểm tra <code>href</code>.</li>
+      <li>Cấu hình CORS phản chiếu <code>Origin</code> kèm cookie.</li>
+      <li>Chỉ dựa vào SameSite mà quên các endpoint cần token (subdomain cùng site vẫn gửi cookie).</li>
+      <li>Lưu JWT trong <code>localStorage</code>: XSS đọc được.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>CSRF token cho API chỉ dùng header <code>Authorization: Bearer</code> (không cookie): không cần.</li>
+      <li>CSP chặt kiểu nonce có thể khó áp cho ứng dụng cũ nhiều script nội dòng: triển khai dần bằng Report-Only, đừng bật bừa.</li>
+      <li>Cho phép HTML người dùng khi không thật sự cần: nhận văn bản thuần là an toàn nhất.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>SOP chặn đọc chéo origin, không chặn gửi; đó là gốc của CSRF.</li>
+      <li>XSS có ba loại (stored, reflected, DOM); chống bằng mã hóa đầu ra theo ngữ cảnh, sanitize, CSP, cookie HttpOnly.</li>
+      <li>CSRF: SameSite, CSRF token, kiểm tra Origin; CORS không phải biện pháp chống CSRF.</li>
+      <li>Chống clickjacking bằng <code>frame-ancestors</code>.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p><code>https://shop.example.vn</code> và <code>https://api.example.vn</code> có cùng origin không? Có cùng site không?</p><details class="ans"><summary>Xem đáp án</summary><p>Khác origin vì host khác nhau; cùng site vì cùng miền đăng ký <code>example.vn</code>. Vì vậy SameSite không chặn cookie giữa hai subdomain này.</p></details></li>
+      <li><p>Vì sao cookie <code>HttpOnly</code> không đủ để coi như đã chống được XSS?</p><details class="ans"><summary>Xem đáp án</summary><p>Nó chỉ ngăn script đọc cookie. Script vẫn chạy trong trình duyệt nạn nhân và gọi API thay họ, đọc nội dung trang, đổi giao diện.</p></details></li>
+      <li><p>CORS đã cấu hình chặt có chống được CSRF không?</p><details class="ans"><summary>Xem đáp án</summary><p>Không. CORS chỉ kiểm soát việc đọc response cross-origin. Form POST từ site khác vẫn được gửi kèm cookie; cần SameSite, token hoặc kiểm tra Origin.</p></details></li>
+      <li><p>Phỏng vấn: bạn thiết kế CSP cho một ứng dụng có nhiều script nội dòng thế nào để không làm hỏng sản phẩm?</p><details class="ans"><summary>Xem đáp án</summary><p>Bắt đầu bằng Report-Only, thu báo cáo, chuyển script nội dòng sang file hoặc gắn nonce, bật dần theo từng trang, giữ <code>object-src 'none'</code>, <code>base-uri</code> và <code>frame-ancestors</code> ngay từ đầu vì ít ảnh hưởng.</p></details></li>
+    </ol>
+  </details>
+</section>

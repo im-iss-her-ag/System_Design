@@ -1,0 +1,190 @@
+<section class="topic" id="t-2-2">
+  <header class="t-head">
+    <p class="t-num">2.2</p>
+    <h3>Injection</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: giải thích SQL injection từ nguyên nhân gốc, viết truy vấn tham số hóa đúng, xử lý phần không tham số hóa được như ORDER BY bằng danh sách cho phép, và nhận ra command injection, NoSQL injection và template injection.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Injection là một trong những lỗi lâu đời nhất và vẫn còn phổ biến, vì nguyên nhân gốc rất dễ lặp lại: nối chuỗi dữ liệu người dùng vào một lệnh. Điểm hay là cách chữa cũng một nguyên tắc cho mọi biến thể.</p>
+
+  <h4>Nguyên nhân gốc: dữ liệu và lệnh bị trộn</h4>
+  <p>Một chương trình gửi <b>lệnh</b> cho bộ thông dịch (SQL engine, shell, template engine, MongoDB). Nếu lệnh được tạo bằng cách <i>nối chuỗi</i> với dữ liệu người dùng, bộ thông dịch không còn phân biệt đâu là lệnh của lập trình viên, đâu là dữ liệu: một phần dữ liệu có thể trở thành lệnh.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 380" role="img" aria-label="Nối chuỗi trộn lệnh với dữ liệu nên database chạy cả phần xấu; truy vấn tham số hóa gửi lệnh và giá trị riêng nên giá trị luôn là dữ liệu">
+      <rect class="zone" x="10" y="10" width="700" height="175" rx="14"/>
+      <text class="zl" x="26" y="34">Nối chuỗi: dữ liệu bị hiểu như lệnh</text>
+      <g class="n" transform="translate(20,50)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-code" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Lệnh SQL</text>
+      </g>
+      <g class="n bad" transform="translate(20,114)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-bug" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Đầu vào xấu</text>
+      </g>
+      <g class="n" transform="translate(300,80)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Chuỗi gộp</text>
+      </g>
+      <g class="n bad" transform="translate(540,80)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Database</text>
+        <text class="sub" x="44" y="42">chạy cả phần xấu</text>
+      </g>
+      <path class="e" d="M160 76 L300 98" marker-end="url(#ah)"/>
+      <path class="e bad" d="M160 140 L300 114" marker-end="url(#ah-bad)"/>
+      <path class="e bad" d="M450 106 H540" marker-end="url(#ah-bad)"/>
+      <text class="el" x="495" y="98" text-anchor="middle">gộp</text>
+
+      <rect class="zone" x="10" y="195" width="700" height="175" rx="14"/>
+      <text class="zl" x="26" y="219">Tham số hóa: lệnh và giá trị đi riêng</text>
+      <g class="n" transform="translate(20,235)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-code" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Lệnh có $1</text>
+      </g>
+      <g class="n" transform="translate(20,299)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-bug" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Giá trị</text>
+      </g>
+      <g class="n hl" transform="translate(540,265)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Database</text>
+        <text class="sub" x="44" y="42">luôn là dữ liệu</text>
+      </g>
+      <path class="e hl" d="M170 261 L540 275" marker-end="url(#ah-hl)"/>
+      <text class="el" x="300" y="250">1. lệnh</text>
+      <path class="e hl" d="M170 325 L540 307" marker-end="url(#ah-hl)"/>
+      <text class="el" x="300" y="345">2. giá trị</text>
+    </svg>
+    </div>
+    <figcaption>Tách lệnh khỏi dữ liệu: database nhận cấu trúc truy vấn trước, giá trị sau, nên giá trị không bao giờ được hiểu là cú pháp.</figcaption>
+  </figure>
+
+  <h4>SQL injection</h4>
+  <p>Đoạn code sau tạo truy vấn tìm kiếm bằng nối chuỗi:</p>
+<pre><code>// KHÔNG LÀM THẾ NÀY
+const sql = `SELECT id, name FROM users WHERE email = '${email}' AND active = true`;</code></pre>
+  <p>Với đầu vào kinh điển <code>' OR '1'='1</code> ở trường email, chuỗi thành <code>... WHERE email = '' OR '1'='1' AND active = true</code>. Dấu nháy của kẻ tấn công đóng chuỗi sớm, phần còn lại thành cú pháp SQL, và vì <code>AND</code> ưu tiên hơn <code>OR</code>, điều kiện bị đổi nghĩa. Các hậu quả điển hình: vượt qua đăng nhập, đọc dữ liệu bảng khác, sửa hoặc xóa dữ liệu, và trong một số cấu hình còn chạm tới hệ điều hành của máy database.</p>
+  <p><b>Blind SQL injection</b> (mù) là khi ứng dụng không hiện kết quả hay lỗi, nhưng kẻ tấn công vẫn suy ra thông tin qua khác biệt trong phản hồi (trang có hay không có nội dung) hoặc thời gian phản hồi. Vì thế "không thấy lỗi SQL trên màn hình" không có nghĩa là an toàn.</p>
+
+  <h4>Cách sửa trong code</h4>
+  <p>Tham số hóa (parameterized query, prepared statement): truy vấn gửi kèm chỗ giữ chỗ <code>$1</code>, giá trị gửi riêng. Driver và database bảo đảm giá trị chỉ là dữ liệu.</p>
+<pre><code>// Tìm sản phẩm theo tên; $1 là giá trị, không bao giờ là cú pháp
+const escapeLike = (s: string) =&gt; s.replace(/[\\%_]/g, "\\$&amp;");   // chỉ để người dùng không dùng % và _ làm ký tự đại diện
+
+const { rows } = await db.query(
+  "SELECT id, name, price_vnd FROM products WHERE name ILIKE $1 LIMIT 50",
+  [`%${escapeLike(q)}%`],
+);</code></pre>
+  <p>Phần cấu trúc truy vấn như <b>tên cột, hướng sắp xếp, tên bảng</b> không tham số hóa được. Với chúng, dùng <b>danh sách cho phép</b> ánh xạ giá trị người dùng sang đoạn SQL do bạn viết sẵn:</p>
+<pre><code>const SORTS = new Map([
+  ["price_asc", "price_vnd ASC"],
+  ["price_desc", "price_vnd DESC"],
+  ["newest", "created_at DESC"],
+]);
+
+const orderBy = SORTS.get(String(req.query.sort)) ?? "created_at DESC";   // lạ thì dùng mặc định
+const { rows } = await db.query(
+  `SELECT id, name, price_vnd FROM products WHERE name ILIKE $1 ORDER BY ${orderBy} LIMIT 50`,
+  [`%${escapeLike(q)}%`],
+);</code></pre>
+  <p>Dùng <code>Map</code> thay vì object thường để chuỗi như <code>"constructor"</code> không lọt qua. Các lớp phòng thủ thêm: tài khoản database của ứng dụng chỉ có quyền cần thiết (không phải superuser, không quyền xóa bảng), và không hiện lỗi SQL chi tiết cho người dùng.</p>
+  <p><b>ORM không tự miễn nhiễm.</b> ORM an toàn khi bạn dùng API của nó (<code>findMany({ where })</code>) nhưng vẫn dính khi nối chuỗi vào truy vấn thô. Ví dụ với Prisma: <code>$queryRaw</code> dùng template literal có gắn thẻ thì tham số hóa tự động, còn <code>$queryRawUnsafe</code> với chuỗi tự nối là chỗ lỗi. Tương tự với <code>sequelize.query</code> (dùng <code>replacements</code> hoặc <code>bind</code>) và <code>knex.raw</code> (dùng <code>?</code> kèm mảng giá trị). Xem thêm <a href="../backend/index.html#t-2-5">Backend 2.5 ORM, N+1 và connection pool</a>.</p>
+
+  <h4>Command injection</h4>
+  <p>Khi ứng dụng gọi lệnh hệ điều hành bằng shell và nối chuỗi từ người dùng, các ký tự đặc biệt của shell (<code>;</code>, <code>|</code>, <code>&amp;&amp;</code>, <code>$(...)</code>) biến dữ liệu thành lệnh thứ hai. Cách sửa: tránh gọi shell nếu có thư viện thay thế; nếu phải gọi, dùng API không qua shell và truyền đối số dạng mảng, cộng thêm validate đầu vào:</p>
+<pre><code>import { execFile } from "node:child_process";
+import { isIP } from "node:net";
+
+// KHÔNG: exec("ping -c 1 " + host)   // qua shell, nối chuỗi
+if (!isIP(host)) return res.status(400).json({ error: "invalid_host" });
+execFile("ping", ["-c", "1", host], { timeout: 5000 }, (err, stdout) =&gt; {
+  if (err) return res.status(502).json({ error: "ping_failed" });
+  res.type("text/plain").send(stdout);
+});</code></pre>
+
+  <h4>NoSQL injection và template injection</h4>
+  <p><b>NoSQL:</b> MongoDB nhận truy vấn là đối tượng. Nếu code đưa thẳng <code>req.body</code> vào truy vấn, kẻ tấn công gửi JSON <code>{"email": "a@b.vn", "password": {"$ne": null}}</code>; toán tử <code>$ne</code> (khác) khiến điều kiện mật khẩu luôn đúng. Sửa: validate kiểu để các trường phải là chuỗi (ví dụ <code>z.string()</code>), không bao giờ truyền đối tượng người dùng gửi vào bộ lọc, và băm mật khẩu so sánh ở tầng ứng dụng thay vì so trong truy vấn.</p>
+  <p><b>Template injection (SSTI):</b> nếu ứng dụng đưa dữ liệu người dùng vào <i>mã nguồn của template</i> (thay vì truyền như một biến), kẻ tấn công viết được biểu thức của template engine và có thể chạy mã trên server. Nguyên tắc: template luôn cố định, dữ liệu người dùng chỉ đi vào qua biến, và không cho người dùng soạn template bằng engine mạnh.</p>
+
+  <h4>Cách phát hiện</h4>
+  <ul>
+    <li><b>Review code và SAST:</b> tìm truy vấn tạo bằng template literal hoặc phép <code>+</code>, và <code>exec</code>, <code>eval</code>, <code>$queryRawUnsafe</code>. Công cụ như Semgrep có luật cho các mẫu này (xem <a href="#t-3-2">3.2 Kiểm thử bảo mật tự động</a>).</li>
+    <li><b>DAST và kiểm thử thủ công</b> trên môi trường của mình: các đầu vào kinh điển như <code>'</code> làm lệnh lỗi cú pháp.</li>
+    <li><b>Giám sát:</b> đợt tăng lỗi cú pháp SQL, truy vấn chậm bất thường, hoặc request chứa ký tự như <code>' OR</code>, <code>UNION SELECT</code>, <code>;</code> dồn dập từ một nguồn. WAF có thể chặn, nhưng chỉ như lớp bổ sung: đừng dựa vào nó thay cho sửa code.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">API tìm sản phẩm nhận <code>q</code> (từ khóa) và <code>sort</code> (cột sắp xếp do người dùng chọn). Code hiện tại:</p>
+<pre><code>const sql = `SELECT id, name FROM products WHERE name LIKE '%${q}%' ORDER BY ${sort}`;
+const { rows } = await db.query(sql);</code></pre>
+    <ol class="steps">
+      <li><b>Tìm lỗi:</b> hai điểm tiêm: <code>q</code> nằm trong chuỗi, <code>sort</code> nằm ở cấu trúc. Chỉ sửa một điểm là chưa đủ.</li>
+      <li><b>Sửa <code>q</code>:</b> chuyển thành tham số <code>$1</code> như mẫu ở trên.</li>
+      <li><b>Sửa <code>sort</code>:</b> không tham số hóa được, dùng danh sách cho phép (<code>Map</code>) ánh xạ <code>price_asc</code>, <code>price_desc</code>, <code>newest</code> sang đoạn SQL cố định; giá trị lạ dùng mặc định.</li>
+      <li><b>Chặn hồi quy:</b> viết test gửi <code>q = "' OR '1'='1"</code> và <code>sort = "price; DROP TABLE x"</code>, kỳ vọng kết quả rỗng hoặc mặc định và không lỗi cú pháp. Thêm luật SAST vào CI.</li>
+      <li><b>Giảm thiệt hại:</b> tài khoản database của API chỉ có <code>SELECT</code> trên bảng cần thiết cho endpoint đọc.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> giá trị thì tham số hóa, cấu trúc thì danh sách cho phép, và luôn kiểm bằng test.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: trình duyệt, tài khoản PortSwigger Web Security Academy (xem 1.1), Docker và Node 20 cho bước cuối. Khoảng 60 phút. Chỉ tấn công các lab của PortSwigger, không thử trên website thật.</p>
+    <ol>
+      <li>Trong Web Security Academy, vào chủ đề SQL injection và làm các lab đầu tiên: lab lấy dữ liệu ẩn qua mệnh đề WHERE, và lab vượt qua đăng nhập bằng cách làm thay đổi logic truy vấn.</li>
+      <li>Với mỗi lab, viết ra trước khi thử: truy vấn phía server có thể trông thế nào, và đầu vào của bạn làm nó đổi ra sao.</li>
+      <li>Trên máy bạn, chạy PostgreSQL thử: <code>docker run --rm --name pgt -e POSTGRES_PASSWORD=pw -p 127.0.0.1:5433:5432 -d postgres:16</code>, tạo bảng <code>users(email text, active boolean)</code> với vài dòng.</li>
+      <li>Viết hai hàm tìm theo email bằng <code>pg</code>: một hàm nối chuỗi, một hàm tham số hóa. Gọi cả hai với <code>' OR '1'='1</code>.</li>
+      <li><b>Kết quả mong đợi:</b> hàm nối chuỗi trả về mọi dòng; hàm tham số hóa trả về rỗng (không có email nào giống chuỗi đó). Xong thì <code>docker stop pgt</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>"Tự escape" dấu nháy bằng regex: dễ sót trường hợp (mã hóa ký tự, ngữ cảnh khác). Dùng tham số hóa.</li>
+      <li>Tham số hóa phần <code>WHERE</code> nhưng quên <code>ORDER BY</code>, <code>LIMIT</code> hay tên bảng.</li>
+      <li>Tin rằng ORM tự động an toàn, rồi dùng raw query nối chuỗi.</li>
+      <li>Chỉ kiểm đầu vào ở form mà quên header, cookie, đường dẫn và JSON.</li>
+      <li>Truyền <code>req.body</code> hoặc <code>req.query</code> thẳng vào bộ lọc MongoDB.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>WAF hay lọc ký tự không thay cho tham số hóa: chúng chỉ làm kẻ tấn công mất thêm vài bước.</li>
+      <li>Danh sách cho phép ở ORDER BY chỉ phù hợp khi tập giá trị nhỏ và biết trước; nếu cần sắp xếp theo cột tùy ý, hãy xem lại thiết kế API.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Nguyên nhân gốc: nối chuỗi trộn lệnh với dữ liệu. Cách chữa: tách chúng.</li>
+      <li>Giá trị: truy vấn tham số hóa. Cấu trúc (tên cột, ORDER BY): danh sách cho phép.</li>
+      <li>ORM chỉ an toàn khi dùng API của nó; raw query nối chuỗi vẫn bị.</li>
+      <li>Shell: dùng <code>execFile</code> với mảng đối số và validate; Mongo: validate kiểu; template: dữ liệu chỉ qua biến.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao truy vấn tham số hóa chặn được SQL injection?</p><details class="ans"><summary>Xem đáp án</summary><p>Cấu trúc truy vấn được gửi và phân tích trước, giá trị gửi riêng, nên database luôn coi giá trị là dữ liệu và không bao giờ phân tích nó như cú pháp.</p></details></li>
+      <li><p>Có thể dùng <code>$1</code> cho tên cột trong <code>ORDER BY</code> không? Làm thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Không: placeholder chỉ thay giá trị, không thay tên cột hay từ khóa. Dùng danh sách cho phép ánh xạ lựa chọn của người dùng sang đoạn SQL cố định.</p></details></li>
+      <li><p>Ứng dụng dùng Prisma. Dòng nào dễ gây SQL injection: <code>$queryRaw`... ${x}`</code> hay <code>$queryRawUnsafe("..." + x)</code>?</p><details class="ans"><summary>Xem đáp án</summary><p><code>$queryRawUnsafe</code> với chuỗi tự nối. Template literal có gắn thẻ của <code>$queryRaw</code> được tham số hóa tự động.</p></details></li>
+      <li><p>Phỏng vấn: phát hiện một endpoint nối chuỗi vào SQL đang chạy production. Bạn xử lý thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Sửa gốc bằng tham số hóa (hoặc danh sách cho phép) rồi triển khai khẩn; kiểm log tìm dấu hiệu bị khai thác; giảm quyền tài khoản database; nếu có dấu hiệu bị khai thác thì chuyển sang quy trình ứng cứu sự cố; thêm test và luật SAST để không tái diễn.</p></details></li>
+    </ol>
+  </details>
+</section>

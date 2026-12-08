@@ -1,0 +1,311 @@
+<section class="topic" id="t-7-1">
+  <header class="t-head">
+    <p class="t-num">7.1</p>
+    <h3>Case: Đánh giá bảo mật một ứng dụng thương mại điện tử</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: làm một vòng đánh giá bảo mật đầy đủ cho một ứng dụng thương mại điện tử (threat model, kiểm tra theo ASVS, ghi nhận phát hiện, xếp hạng rủi ro, lộ trình 30, 60, 90 ngày) và viết được phát hiện kèm cách sửa.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill case">Thực chiến</span></p>
+  </header>
+
+  <p class="why">Biết từng loại lỗi riêng lẻ chưa đủ: công việc thật là nhìn cả hệ thống, chọn ra vài thứ nguy hiểm nhất và biến chúng thành việc làm được trong ba tháng. Case này đi hết quy trình đó trên một cửa hàng trực tuyến giả định.</p>
+
+  <h4>Bối cảnh và phạm vi</h4>
+  <p>Cửa hàng giả định <code>shop.example.vn</code> bán thời trang trực tuyến: khoảng 80.000 khách đã đăng ký, 600 đơn mỗi ngày, ba nhà phát triển, một người vận hành. Hệ thống gồm web storefront (SPA), API Node, PostgreSQL, object storage chứa ảnh sản phẩm và hóa đơn PDF, trang quản trị, tích hợp cổng thanh toán và webhook. Mọi thông tin ở đây là hư cấu để học; đây là hệ thống của "chính bạn" trong bài tập.</p>
+  <p>Trước khi đánh giá phải có <b>phạm vi và sự cho phép bằng văn bản</b>: hệ thống nào, môi trường nào (ưu tiên môi trường staging có dữ liệu giả), khoảng thời gian, được làm gì và không được làm gì (không thử từ chối dịch vụ, không đọc dữ liệu thật hơn mức cần để chứng minh). Xem lại ranh giới đạo đức ở <a href="#t-1-1">1.1 Bản đồ nghề bảo mật</a> và quy trình đầy đủ ở <a href="#t-6-1">6.1 Quy trình pentest</a>.</p>
+
+  <h4>Bước 1: Threat model</h4>
+  <p>Vẽ sơ đồ luồng dữ liệu (DFD) với <b>ranh giới tin cậy</b> (trust boundary): nơi dữ liệu chuyển từ vùng ít tin cậy sang vùng tin cậy hơn. Mỗi mũi tên băng qua ranh giới là nơi phải xác thực, kiểm tra quyền và validate. Với từng điểm, hỏi theo STRIDE: giả mạo (Spoofing), sửa đổi (Tampering), chối bỏ (Repudiation), lộ thông tin (Information disclosure), từ chối dịch vụ (Denial of service), leo thang đặc quyền (Elevation of privilege). Phương pháp đầy đủ ở <a href="#t-3-1">3.1 Secure SDLC và threat modeling</a>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 320" role="img" aria-label="Sơ đồ luồng dữ liệu của cửa hàng trực tuyến với ba vùng: bên ngoài, vùng ứng dụng, vùng dữ liệu; mỗi mũi tên qua đường viền là một ranh giới tin cậy">
+      <rect class="zone" x="10" y="10" width="200" height="300" rx="14"/>
+      <text class="zl" x="26" y="34">Bên ngoài, không tin cậy</text>
+      <rect class="zone" x="240" y="10" width="230" height="300" rx="14"/>
+      <text class="zl" x="256" y="34">Vùng ứng dụng</text>
+      <rect class="zone" x="500" y="10" width="210" height="300" rx="14"/>
+      <text class="zl" x="516" y="34">Vùng dữ liệu</text>
+
+      <g class="n" transform="translate(20,60)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-user" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Khách hàng</text>
+      </g>
+      <g class="n" transform="translate(20,140)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-users" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Quản trị viên</text>
+      </g>
+      <g class="n alt" transform="translate(20,220)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-coin" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Cổng thanh toán</text>
+      </g>
+
+      <g class="n" transform="translate(255,60)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-client" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Web storefront</text>
+      </g>
+      <g class="n hl" transform="translate(255,140)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">API và quản trị</text>
+      </g>
+      <g class="n" transform="translate(255,220)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Webhook handler</text>
+      </g>
+
+      <g class="n" transform="translate(510,60)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">PostgreSQL</text>
+      </g>
+      <g class="n" transform="translate(510,140)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-storage" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Object storage</text>
+      </g>
+
+      <path class="e" d="M200 86 H255" marker-end="url(#ah)"/>
+      <text class="el" x="227" y="78" text-anchor="middle">HTTPS</text>
+      <path class="e" d="M200 166 H255" marker-end="url(#ah)"/>
+      <text class="el" x="227" y="158" text-anchor="middle">HTTPS</text>
+      <path class="e" d="M355 112 V140" marker-end="url(#ah)"/>
+      <path class="e hl" d="M455 154 L510 86" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M455 172 H510" marker-end="url(#ah)"/>
+      <path class="e" d="M200 246 H255" marker-end="url(#ah)" marker-start="url(#ah-s)"/>
+      <text class="el" x="227" y="238" text-anchor="middle">hook</text>
+    </svg>
+    </div>
+    <figcaption>DFD của cửa hàng: ba vùng tin cậy; mọi mũi tên cắt qua đường viền đứt là nơi phải xác thực, phân quyền, validate và ghi log.</figcaption>
+  </figure>
+
+  <p>Từ sơ đồ, nhóm ghi ra các tài sản quan trọng (thông tin khách, đơn hàng, ví điểm thưởng sắp thêm, hóa đơn) và những ranh giới có rủi ro cao: khách vào API (IDOR, injection, XSS), quản trị viên vào API (leo thang quyền), webhook từ cổng thanh toán (giả mạo, phát lại), API vào object storage (cấu hình quyền).</p>
+
+  <h4>Bước 2: Kiểm tra theo ASVS</h4>
+  <p>OWASP ASVS (Application Security Verification Standard) là danh sách yêu cầu bảo mật kiểm chứng được, chia theo nhóm (xác thực, quản lý phiên, kiểm soát truy cập, validate đầu vào, mật mã, xử lý lỗi và log, bảo vệ dữ liệu, API, cấu hình...) và có ba mức xác minh. Ứng dụng thương mại điện tử giữ dữ liệu cá nhân và thanh toán nên nhắm <b>mức 2</b>. Hãy lấy phiên bản hiện hành trên owasp.org và tích từng yêu cầu thành: đạt, không đạt, không áp dụng, kèm bằng chứng (đoạn code, ảnh cấu hình, kết quả test). Kết hợp với kiểm thử thủ công bằng proxy (xem <a href="#t-2-1">2.1 Web bị tấn công thế nào</a>) trên môi trường staging và công cụ tự động (xem <a href="#t-3-2">3.2 Kiểm thử bảo mật tự động</a>).</p>
+
+  <h4>Bước 3: Các phát hiện điển hình</h4>
+  <p>Đây là năm phát hiện hay gặp ở cửa hàng loại này. Mỗi cái có nguyên nhân gốc, cách sửa và cách phát hiện; phần cơ chế đã học ở các mục được link.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Mã</th><th>Phát hiện</th><th>Tác động</th><th>Nguyên nhân gốc</th></tr></thead>
+    <tbody>
+      <tr><td>F1</td><td>IDOR trên <code>GET /api/orders/:id</code></td><td>Khách đọc được đơn hàng người khác: tên, địa chỉ, số điện thoại</td><td>Chỉ kiểm tra đã đăng nhập, không kiểm tra chủ đơn</td></tr>
+      <tr><td>F2</td><td>Race condition mã giảm giá "dùng một lần"</td><td>Một mã dùng được nhiều lần khi gửi song song, mất doanh thu</td><td>Đọc rồi mới ghi, không nguyên tử</td></tr>
+      <tr><td>F3</td><td>Upload ảnh đánh giá yếu</td><td>File lạ (ví dụ SVG có script) phục vụ cùng origin với trang</td><td>Chỉ kiểm tra phần đuôi tên file ở giao diện, lưu cạnh mã nguồn web</td></tr>
+      <tr><td>F4</td><td>Stored XSS ở đánh giá sản phẩm</td><td>Script chạy trong trình duyệt người xem, có thể thao tác thay họ</td><td>Hiển thị đánh giá dưới dạng HTML chưa sanitize</td></tr>
+      <tr><td>F5</td><td>Bucket hóa đơn cấu hình sai</td><td>Có thể liệt kê và tải hóa đơn PDF chứa thông tin khách</td><td>Policy cho phép đọc công khai, chưa bật chặn truy cập công khai</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Cách sửa trong code và cấu hình</h4>
+  <p><b>F1, F2:</b> sửa như ở <a href="#t-2-4">2.4 Lỗi kiểm soát truy cập và logic nghiệp vụ</a>: thêm điều kiện chủ sở hữu vào truy vấn và dùng câu cập nhật nguyên tử cho mã giảm giá:</p>
+<pre><code>-- Mã giảm giá: kiểm tra và tăng bộ đếm trong một câu lệnh
+UPDATE coupons SET used_count = used_count + 1
+ WHERE code = $1 AND used_count &lt; max_uses AND now() &lt; expires_at
+RETURNING id;
+-- Và mỗi khách chỉ dùng một lần
+ALTER TABLE coupon_uses ADD CONSTRAINT one_use_per_user UNIQUE (coupon_id, user_id);</code></pre>
+  <p><b>F4:</b> sanitize bằng danh sách thẻ cho phép và triển khai CSP với nonce, như ở <a href="#t-2-3">2.3 XSS, CSRF và chính sách bảo mật của trình duyệt</a>.</p>
+  <p><b>F3:</b> kiểm tra loại file theo <i>nội dung</i>, mã hóa lại ảnh, đặt tên ngẫu nhiên và phục vụ từ tên miền riêng, không chạy được. Chi tiết ở mục upload của <a href="#t-2-5">2.5 SSRF, upload file, path traversal và XXE</a>. Ý chính trong code:</p>
+<pre><code>import { randomUUID } from "node:crypto";
+import sharp from "sharp";
+
+const SIGNATURES: Array&lt;[string, number[]]&gt; = [
+  ["image/jpeg", [0xff, 0xd8, 0xff]],
+  ["image/png", [0x89, 0x50, 0x4e, 0x47]],
+];
+const sniff = (b: Buffer) =&gt;
+  SIGNATURES.find(([, sig]) =&gt; sig.every((byte, i) =&gt; b[i] === byte))?.[0] ?? null;
+
+export async function storeReviewImage(buf: Buffer) {
+  if (buf.length &gt; 2_000_000 || !sniff(buf)) throw new Error("invalid_image");
+  const clean = await sharp(buf).rotate().jpeg({ quality: 85 }).toBuffer();   // mã hóa lại, bỏ metadata và payload lạ
+  const key = `reviews/${randomUUID()}.jpg`;                                  // tên do server đặt
+  await putObject(key, clean, "image/jpeg");                                   // object storage, không phải thư mục web
+  return key;
+}</code></pre>
+  <p><b>F5:</b> bật chặn truy cập công khai cho bucket (và ở mức account), rồi phục vụ hóa đơn qua API có kiểm tra quyền hoặc URL ký có hạn:</p>
+<pre><code>aws s3api put-public-access-block --bucket TEN-BUCKET \
+  --public-access-block-configuration \
+  BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+aws s3api get-public-access-block --bucket TEN-BUCKET</code></pre>
+  <p>Phần cloud đầy đủ xem <a href="#t-4-2">4.2 Bảo mật cloud</a>.</p>
+
+  <h4>Cách phát hiện</h4>
+  <ul>
+    <li><b>F1:</b> test tự động hai tài khoản trong CI; cảnh báo khi một tài khoản đọc dãy ID liên tiếp hoặc bị 404 hàng loạt trên <code>/orders/:id</code>.</li>
+    <li><b>F2:</b> test đồng thời (20 request song song, kỳ vọng đúng một thành công); đối soát hằng ngày số lần dùng mã so với giới hạn.</li>
+    <li><b>F3:</b> SAST và review ở chỗ nhận file; giám sát loại file trong bucket và tên miền phục vụ.</li>
+    <li><b>F4:</b> CSP kèm báo cáo vi phạm; DAST trên môi trường test; test có chuỗi thử trong đánh giá.</li>
+    <li><b>F5:</b> quét cấu hình cloud định kỳ (xem <a href="#t-4-2">4.2</a>) và cảnh báo khi policy bucket đổi.</li>
+  </ul>
+
+  <h4>Bước 4: Xếp hạng rủi ro</h4>
+  <p>Chấm mỗi phát hiện theo khả năng (1 đến 5) nhân tác động (1 đến 5), như ở <a href="#t-1-1">1.1</a>: F1 là 4 x 4 = 16 (dễ khai thác, lộ dữ liệu cá nhân hàng loạt); F4 là 4 x 4 = 16; F5 là 3 x 5 = 15 (cần biết tên bucket nhưng lộ nhiều hóa đơn); F2 là 4 x 3 = 12; F3 là 3 x 4 = 12. Bản thân điểm số chỉ để thống nhất thứ tự; với từng lỗ hổng riêng có thể bổ sung điểm CVSS (v3.1 hoặc v4.0, xem <a href="#t-5-5">5.5 Quản lý lỗ hổng</a>), nhưng CVSS đo độ nghiêm trọng kỹ thuật chứ không tính tới giá trị kinh doanh của tài sản trong hệ thống của bạn.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 330" role="img" aria-label="Ma trận rủi ro 5 nhân 5 theo khả năng và tác động với năm phát hiện F1 đến F5 được đặt vào ô tương ứng">
+      <text x="20" y="22">Khả năng</text>
+      <rect class="zone" x="90" y="30" width="64" height="48" rx="4"/>
+      <rect class="zone" x="154" y="30" width="64" height="48" rx="4"/>
+      <rect class="zone" x="218" y="30" width="64" height="48" rx="4"/>
+      <rect class="zone" x="282" y="30" width="64" height="48" rx="4"/>
+      <rect class="zone" x="346" y="30" width="64" height="48" rx="4"/>
+      <rect class="zone" x="90" y="78" width="64" height="48" rx="4"/>
+      <rect class="zone" x="154" y="78" width="64" height="48" rx="4"/>
+      <rect class="zone" x="218" y="78" width="64" height="48" rx="4"/>
+      <rect class="zone" x="282" y="78" width="64" height="48" rx="4"/>
+      <rect class="zone" x="346" y="78" width="64" height="48" rx="4"/>
+      <rect class="zone" x="90" y="126" width="64" height="48" rx="4"/>
+      <rect class="zone" x="154" y="126" width="64" height="48" rx="4"/>
+      <rect class="zone" x="218" y="126" width="64" height="48" rx="4"/>
+      <rect class="zone" x="282" y="126" width="64" height="48" rx="4"/>
+      <rect class="zone" x="346" y="126" width="64" height="48" rx="4"/>
+      <rect class="zone" x="90" y="174" width="64" height="48" rx="4"/>
+      <rect class="zone" x="154" y="174" width="64" height="48" rx="4"/>
+      <rect class="zone" x="218" y="174" width="64" height="48" rx="4"/>
+      <rect class="zone" x="282" y="174" width="64" height="48" rx="4"/>
+      <rect class="zone" x="346" y="174" width="64" height="48" rx="4"/>
+      <rect class="zone" x="90" y="222" width="64" height="48" rx="4"/>
+      <rect class="zone" x="154" y="222" width="64" height="48" rx="4"/>
+      <rect class="zone" x="218" y="222" width="64" height="48" rx="4"/>
+      <rect class="zone" x="282" y="222" width="64" height="48" rx="4"/>
+      <rect class="zone" x="346" y="222" width="64" height="48" rx="4"/>
+      <text class="tick" x="80" y="58" text-anchor="end">5</text>
+      <text class="tick" x="80" y="106" text-anchor="end">4</text>
+      <text class="tick" x="80" y="154" text-anchor="end">3</text>
+      <text class="tick" x="80" y="202" text-anchor="end">2</text>
+      <text class="tick" x="80" y="250" text-anchor="end">1</text>
+      <text class="tick" x="122" y="288" text-anchor="middle">1</text>
+      <text class="tick" x="186" y="288" text-anchor="middle">2</text>
+      <text class="tick" x="250" y="288" text-anchor="middle">3</text>
+      <text class="tick" x="314" y="288" text-anchor="middle">4</text>
+      <text class="tick" x="378" y="288" text-anchor="middle">5</text>
+      <text x="250" y="312" text-anchor="middle">Tác động</text>
+
+      <g class="badge" transform="translate(300,102)"><circle r="11"/><text y="4">1</text></g>
+      <g class="badge" transform="translate(328,102)"><circle r="11"/><text y="4">4</text></g>
+      <g class="badge" transform="translate(250,102)"><circle r="11"/><text y="4">2</text></g>
+      <g class="badge" transform="translate(314,150)"><circle r="11"/><text y="4">3</text></g>
+      <g class="badge" transform="translate(378,150)"><circle r="11"/><text y="4">5</text></g>
+
+      <text x="440" y="60">1. F1 IDOR đơn hàng: 4 x 4 = 16</text>
+      <text x="440" y="90">4. F4 Stored XSS: 4 x 4 = 16</text>
+      <text x="440" y="120">5. F5 Bucket hóa đơn: 3 x 5 = 15</text>
+      <text x="440" y="150">2. F2 Race mã giảm giá: 4 x 3 = 12</text>
+      <text x="440" y="180">3. F3 Upload ảnh: 3 x 4 = 12</text>
+      <text class="sub" x="440" y="214">Số trong vòng tròn là số thứ tự của phát hiện.</text>
+    </svg>
+    </div>
+    <figcaption>Ma trận khả năng và tác động: các phát hiện nằm gần góc trên bên phải được xử lý trước.</figcaption>
+  </figure>
+
+  <h4>Bước 5: Lộ trình khắc phục 30, 60, 90 ngày</h4>
+  <p>Báo cáo hữu ích là báo cáo có thứ tự việc làm với người chịu trách nhiệm. Nguyên tắc: việc rẻ mà giảm nhiều rủi ro làm trước; sửa gốc đi kèm test; cuối cùng là phần ngăn tái diễn.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 250" role="img" aria-label="Lộ trình khắc phục ba giai đoạn: 30 ngày chặn rủi ro cao, 60 ngày sửa gốc và thêm test, 90 ngày ngăn tái diễn">
+      <g class="n hl" transform="translate(20,20)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-clock" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Trong 30 ngày</text>
+        <text class="sub" x="44" y="42">chặn rủi ro cao</text>
+      </g>
+      <g class="n" transform="translate(265,20)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-clock" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Trong 60 ngày</text>
+        <text class="sub" x="44" y="42">sửa gốc, thêm test</text>
+      </g>
+      <g class="n" transform="translate(510,20)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-clock" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Trong 90 ngày</text>
+        <text class="sub" x="44" y="42">ngăn tái diễn</text>
+      </g>
+      <path class="e" d="M210 46 H265" marker-end="url(#ah)"/>
+      <path class="e" d="M455 46 H510" marker-end="url(#ah)"/>
+      <text x="20" y="108">Sửa IDOR (F1)</text>
+      <text x="20" y="130">Sanitize và CSP (F4)</text>
+      <text x="20" y="152">Khóa bucket công khai (F5)</text>
+      <text x="265" y="108">Cập nhật nguyên tử (F2)</text>
+      <text x="265" y="130">Upload an toàn (F3)</text>
+      <text x="265" y="152">Test hai tài khoản trong CI</text>
+      <text x="510" y="108">SAST, SCA, quét secret</text>
+      <text x="510" y="130">Log và cảnh báo</text>
+      <text x="510" y="152">Tái kiểm thử theo ASVS</text>
+      <text class="sub" x="20" y="200">Mỗi việc có người phụ trách, hạn, và cách xác minh đã xong.</text>
+    </svg>
+    </div>
+    <figcaption>Lộ trình 90 ngày: chặn nhanh rủi ro cao nhất, rồi sửa gốc và thêm test, rồi tự động hóa để lỗi cũ không quay lại.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán mở rộng: thêm tính năng ví điểm thưởng</h4>
+    <p class="ask">Cửa hàng sắp thêm ví điểm thưởng: khách tích điểm khi mua, đổi điểm lấy voucher, chuyển điểm cho bạn bè. Hãy tự đánh giá tính năng này theo đúng quy trình trên.</p>
+    <ol class="steps">
+      <li><b>Cập nhật DFD:</b> thêm dịch vụ ví và bảng sổ cái điểm. Vẽ lại các ranh giới: khách tới API ví, API ví tới database, job cộng điểm sau thanh toán.</li>
+      <li><b>STRIDE:</b> mỗi chữ cái một mối đe dọa cụ thể. Gợi ý: S (giả mạo người chuyển), T (sửa số điểm trong request), R (không có sổ cái nên không truy vết), I (xem ví người khác), D (gọi API đổi điểm hàng loạt), E (tự cộng điểm bằng API quản trị).</li>
+      <li><b>Phát hiện giả định:</b> liệt kê ít nhất năm lỗi có thể có (IDOR trên ví, race khi đổi hoặc chuyển điểm, số điểm âm hoặc lớn bất thường, lạm dụng đăng ký tài khoản ảo để gom điểm, thiếu giới hạn tần suất).</li>
+      <li><b>Chấm điểm</b> khả năng x tác động cho từng lỗi và xếp hạng.</li>
+      <li><b>Thiết kế biện pháp:</b> sổ cái chỉ thêm (append-only), câu cập nhật nguyên tử có điều kiện, ràng buộc <code>CHECK (points &gt;= 0)</code>, hạn mức chuyển điểm mỗi ngày, giới hạn tốc độ, ghi log thao tác, cảnh báo bất thường. Viết thành lộ trình 30 ngày.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> tính năng nào có "giá trị chuyển đổi được thành tiền" (điểm, voucher) cần được coi như tiền thật ngay từ thiết kế. Ví điện tử là phiên bản nghiêm ngặt hơn của bài này.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker, một proxy chặn bắt (xem 2.1), khoảng 90 phút. Chỉ đánh giá OWASP Juice Shop chạy trên máy của bạn.</p>
+    <ol>
+      <li>Chạy Juice Shop: <code>docker run --rm -p 127.0.0.1:3000:3000 bkimminich/juice-shop</code>.</li>
+      <li>Vẽ DFD một trang: khách, trình duyệt, API, database, các điểm vào. Đánh dấu ranh giới tin cậy.</li>
+      <li>Chọn ba nhóm lỗi từ danh sách trên (IDOR, XSS, upload hoặc logic) và dùng thử thách tương ứng trên Score Board của Juice Shop để tìm một ví dụ mỗi nhóm.</li>
+      <li>Viết một báo cáo ngắn theo mẫu cho mỗi phát hiện: mã, tên, mô tả, bước tái hiện trên lab, tác động, điểm khả năng x tác động, cách sửa, cách phát hiện.</li>
+      <li>Xếp hạng ba phát hiện và viết lộ trình 30 ngày cho chúng.</li>
+      <li><b>Kết quả mong đợi:</b> một DFD, ba phát hiện có bằng chứng, một bảng xếp hạng và một lộ trình, đủ để bạn đưa vào portfolio (xem <a href="#t-7-4">7.4 Lộ trình nghề bảo mật cho developer</a>).</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Báo cáo liệt kê 50 phát hiện không xếp hạng: đội phát triển không biết làm gì trước.</li>
+      <li>Dùng điểm CVSS làm thứ tự duy nhất mà bỏ qua giá trị tài sản và khả năng bị khai thác thực tế.</li>
+      <li>Kiểm thử trên dữ liệu thật hoặc production khi chưa có phép và chưa có kế hoạch rollback.</li>
+      <li>Sửa từng triệu chứng mà không tìm nguyên nhân gốc (ví dụ vá một endpoint IDOR, bỏ sót mười endpoint cùng mẫu).</li>
+      <li>Không tái kiểm thử sau khi sửa.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Đừng làm ASVS mức 3 cho cửa hàng nhỏ: tốn công mà không tương xứng; mức 1 hoặc 2 là hợp lý.</li>
+      <li>Đừng chờ đủ checklist rồi mới sửa: lỗ hổng nghiêm trọng thấy sớm nên được báo và sửa ngay.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Quy trình: phạm vi và phép, threat model, kiểm tra theo ASVS, phát hiện, xếp hạng, lộ trình.</li>
+      <li>Ranh giới tin cậy chỉ ra nơi cần kiểm soát; STRIDE giúp không bỏ sót loại đe dọa.</li>
+      <li>Mỗi phát hiện cần nguyên nhân gốc, cách sửa, cách phát hiện và cách xác minh.</li>
+      <li>Xếp hạng bằng khả năng x tác động, bổ sung CVSS khi cần; ưu tiên rẻ và hiệu quả trước.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao phải có phạm vi và phép bằng văn bản trước khi đánh giá?</p><details class="ans"><summary>Xem đáp án</summary><p>Để việc kiểm thử hợp pháp và an toàn: xác định hệ thống, môi trường, thời gian, hành vi được và không được làm. Không có phép, thử nghiệm có thể bị coi là truy cập trái phép.</p></details></li>
+      <li><p>F2 và F1 khác nhau thế nào về nguyên nhân gốc?</p><details class="ans"><summary>Xem đáp án</summary><p>F1 thiếu kiểm tra quyền trên đối tượng; F2 là logic không nguyên tử (kiểm tra rồi mới ghi) cho phép hai request cùng qua kiểm tra.</p></details></li>
+      <li><p>Vì sao xếp F5 (3 x 5) cao hơn F2 (4 x 3) dù F2 dễ khai thác hơn?</p><details class="ans"><summary>Xem đáp án</summary><p>Rủi ro là khả năng nhân tác động: F5 lộ dữ liệu cá nhân của nhiều khách nên tác động rất lớn, đủ bù cho khả năng thấp hơn một bậc.</p></details></li>
+      <li><p>Phỏng vấn: bạn có hai tuần để đánh giá bảo mật một ứng dụng web chưa từng thấy. Bạn làm gì theo thứ tự?</p><details class="ans"><summary>Xem đáp án</summary><p>Thống nhất phạm vi và phép; đọc kiến trúc và vẽ DFD với ranh giới tin cậy; chọn mức ASVS; kiểm thử tập trung vào ranh giới rủi ro cao (xác thực, kiểm soát truy cập, upload, API); ghi bằng chứng; xếp hạng; viết báo cáo có lộ trình; tái kiểm thử sau khi sửa.</p></details></li>
+    </ol>
+  </details>
+</section>

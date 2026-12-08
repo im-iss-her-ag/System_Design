@@ -1,0 +1,168 @@
+<section class="topic" id="t-3-3">
+  <header class="t-head">
+    <p class="t-num">3.3</p>
+    <h3>An ninh chuỗi cung ứng phần mềm</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: nhận ra các điểm kẻ tấn công có thể chèn mã vào đường đi từ mã nguồn tới production, và dùng lockfile, SBOM, chữ ký artifact và chính sách thư viện để giảm rủi ro.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Một dự án Node điển hình kéo theo hàng trăm đến hàng nghìn gói gián tiếp, do hàng nghìn người bảo trì viết mà bạn chưa từng gặp. Kẻ tấn công không cần xâm nhập hệ thống của bạn nếu có thể chèn mã vào một thứ bạn tin và tự động cài.</p>
+
+  <h4>Chuỗi cung ứng phần mềm và các điểm yếu</h4>
+  <p>Chuỗi cung ứng gồm mọi thứ chạm vào sản phẩm trên đường từ ý tưởng tới người dùng: mã của bạn, thư viện, công cụ build, CI, registry, nơi triển khai. Mỗi mắt xích là một điểm có thể bị chèn mã.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 240" role="img" aria-label="Chuỗi từ mã nguồn tới deploy gồm mã nguồn, thư viện, build CI, registry, deploy; dưới mỗi mắt xích là rủi ro bị chèn mã và biện pháp đối phó">
+      <g class="n" transform="translate(7,20)">
+        <rect width="122" height="52" rx="10"/>
+        <use href="#i-code" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Mã nguồn</text>
+      </g>
+      <g class="n" transform="translate(153,20)">
+        <rect width="122" height="52" rx="10"/>
+        <use href="#i-package" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Thư viện</text>
+      </g>
+      <g class="n hl" transform="translate(299,20)">
+        <rect width="122" height="52" rx="10"/>
+        <use href="#i-pipeline" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Build CI</text>
+      </g>
+      <g class="n" transform="translate(445,20)">
+        <rect width="122" height="52" rx="10"/>
+        <use href="#i-storage" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Registry</text>
+      </g>
+      <g class="n" transform="translate(591,20)">
+        <rect width="122" height="52" rx="10"/>
+        <use href="#i-cloud" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Deploy</text>
+      </g>
+      <path class="e" d="M129 46 H153" marker-end="url(#ah)"/>
+      <path class="e" d="M275 46 H299" marker-end="url(#ah)"/>
+      <path class="e" d="M421 46 H445" marker-end="url(#ah)"/>
+      <path class="e" d="M567 46 H591" marker-end="url(#ah)"/>
+
+      <text x="7" y="104">Rủi ro</text>
+      <text class="tick" x="7" y="124">tài khoản dev bị chiếm</text>
+      <text class="tick" x="7" y="140">commit độc</text>
+      <text class="tick" x="153" y="124">typosquatting</text>
+      <text class="tick" x="153" y="140">dependency confusion</text>
+      <text class="tick" x="153" y="156">bảo trì viên bị chiếm</text>
+      <text class="tick" x="299" y="124">CI bị chiếm</text>
+      <text class="tick" x="299" y="140">script build độc</text>
+      <text class="tick" x="299" y="156">secret lộ trong log</text>
+      <text class="tick" x="445" y="124">image bị thay thế</text>
+      <text class="tick" x="445" y="140">tag bị ghi đè</text>
+      <text class="tick" x="591" y="124">chạy artifact</text>
+      <text class="tick" x="591" y="140">không xác minh</text>
+
+      <text x="7" y="190">Đối phó</text>
+      <text class="tick" x="7" y="210">2FA, ký commit</text>
+      <text class="tick" x="153" y="210">lockfile, pin, SCA</text>
+      <text class="tick" x="299" y="210">runner tách, SLSA</text>
+      <text class="tick" x="445" y="210">dùng digest, cosign</text>
+      <text class="tick" x="591" y="210">xác minh chữ ký</text>
+    </svg>
+    </div>
+    <figcaption>Mỗi mắt xích từ mã nguồn tới deploy có một kiểu tấn công riêng; biện pháp tốt nhất là xác minh ở mỗi mối nối thay vì tin cả chuỗi.</figcaption>
+  </figure>
+
+  <h4>Các kiểu tấn công vào thư viện</h4>
+  <dl class="terms">
+    <dt>Typosquatting</dt><dd>Đăng gói có tên gần giống gói phổ biến (sai một ký tự) chờ người gõ nhầm. Phòng: kiểm tra tên gói kỹ khi thêm; dùng lockfile để không đổi gói âm thầm.</dd>
+    <dt>Dependency confusion</dt><dd>Công ty dùng gói nội bộ tên <code>acme-utils</code>; kẻ tấn công đăng gói cùng tên với số phiên bản cao hơn lên registry công khai, và trình quản lý gói chọn nhầm bản công khai. Phòng: đặt gói nội bộ dưới scope (<code>@acme/utils</code>), cấu hình scope chỉ trỏ registry nội bộ, và chặn tên nội bộ trên registry công khai.</dd>
+    <dt>Chiếm quyền bảo trì (maintainer takeover)</dt><dd>Kẻ tấn công chiếm tài khoản của người bảo trì, hoặc kiên nhẫn xây uy tín để được cấp quyền, rồi phát hành bản có mã độc. Gói vẫn có tên đúng, nên chỉ lockfile và xem xét thay đổi mới bắt được.</dd>
+    <dt>Script cài đặt</dt><dd>Gói npm có thể chạy script (<code>postinstall</code>) ngay khi cài, với quyền của người cài. Hạn chế bằng <code>npm ci --ignore-scripts</code> khi build, và chỉ bật script cho gói thật sự cần.</dd>
+  </dl>
+  <p>Hai sự cố đã được xác nhận rộng rãi đáng nhớ. Backdoor trong xz-utils (CVE-2024-3094, công bố tháng 3 năm 2024): mã độc được cài vào các bản tarball phát hành 5.6.0 và 5.6.1 của thư viện nén xz, nhắm vào quá trình xác thực của sshd trên một số bản phân phối Linux; được phát hiện nhờ một kỹ sư để ý SSH chậm bất thường, trước khi bản lỗi tới phần lớn hệ thống ổn định. Bài học: người bảo trì kiên nhẫn có thể là kẻ tấn công, và một phép đo hiệu năng bất thường cũng là tín hiệu bảo mật. Log4Shell (CVE-2021-44228, tháng 12 năm 2021) là lỗ hổng trong thư viện log Log4j: nhiều tổ chức không biết mình đang dùng nó, kể cả như phụ thuộc gián tiếp, nên không biết có cần vá hay không. Bài học: phải có bản kiểm kê thành phần (SBOM).</p>
+
+  <h4>Lockfile, pin và cập nhật có kiểm soát</h4>
+  <ul>
+    <li><b>Commit lockfile</b> (<code>package-lock.json</code>) và cài trong CI bằng <code>npm ci</code>: cài đúng phiên bản trong lockfile, lỗi nếu lockfile lệch <code>package.json</code>.</li>
+    <li><b>Review thay đổi lockfile</b> trong PR như review code, đặc biệt gói mới và đổi nguồn tải.</li>
+    <li><b>Cập nhật theo lô và có thời gian chờ:</b> dùng Dependabot hoặc Renovate gom cập nhật, và nếu có thể đặt thời gian chờ trước khi nhận bản mới phát hành (Renovate có tùy chọn <code>minimumReleaseAge</code>; xem tài liệu của công cụ). Bản độc thường bị phát hiện và gỡ trong vài ngày đầu.</li>
+    <li><b>Kiểm tra chữ ký và provenance của registry</b> bằng <code>npm audit signatures</code>.</li>
+  </ul>
+
+  <h4>SBOM, chữ ký artifact và SLSA</h4>
+  <p>SBOM (software bill of materials, bảng kê thành phần phần mềm) liệt kê mọi thành phần và phiên bản trong sản phẩm. Có SBOM thì khi có CVE mới, bạn tìm trong vài phút xem mình có dùng không. Hai định dạng phổ biến là CycloneDX và SPDX. Chữ ký artifact đảm bảo thứ chạy ở production đúng là thứ CI của bạn đã build: Sigstore cosign ký và xác minh image container. SLSA (Supply-chain Levels for Software Artifacts) là khung các mức bảo đảm cho quá trình build: có provenance (bản khai build) ở mức thấp, build trên nền tảng được quản lý có provenance ký ở mức giữa, và build được cô lập, khó giả mạo ở mức cao.</p>
+<pre><code># SBOM của thư mục dự án (CycloneDX) và của một image (SPDX)
+syft dir:. -o cyclonedx-json=sbom.cdx.json
+syft myapp:1.0 -o spdx-json=sbom.spdx.json
+
+# Dùng SBOM để tìm lỗ hổng (có thể dùng grype hoặc osv-scanner)
+grype sbom:./sbom.cdx.json</code></pre>
+  <p>Về lưu trữ, version và digest của artifact xem <a href="../devops/index.html#t-2-4">DevOps 2.4 Artifact, registry và version</a>; về bảo vệ pipeline xem <a href="../devops/index.html#t-3-4">DevOps 3.4</a>. Tham chiếu image theo digest (<code>@sha256:...</code>) thay vì tag, vì tag có thể bị ghi đè.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Một dự án Node có khoảng 1.200 dependency gián tiếp. Viết chính sách thêm thư viện mới và quy trình cập nhật.</p>
+    <ol class="steps">
+      <li><b>Nhận định:</b> bạn không thể review 1.200 gói. Mục tiêu là kiểm soát gói <b>trực tiếp</b> (vài chục gói) và phát hiện thay đổi bất thường ở phần gián tiếp.</li>
+      <li><b>Thêm thư viện mới (PR bắt buộc có):</b> lý do cần; thử viết lấy được không; mức độ duy trì (lần phát hành gần nhất, số người bảo trì); giấy phép phù hợp; số phụ thuộc kéo theo; có script cài đặt không; kết quả quét SCA sạch lỗi mức cao. Người thứ hai duyệt.</li>
+      <li><b>Cài đặt:</b> <code>npm ci</code> trong CI; lockfile bắt buộc commit; chạy <code>npm ci --ignore-scripts</code> khi không cần script; scope cho gói nội bộ.</li>
+      <li><b>Cập nhật:</b> bot gom theo tuần, bản vá bảo mật được ưu tiên; mọi cập nhật qua CI đầy đủ; xem diff lockfile; bản mới phát hành cần chờ vài ngày trừ khi là bản vá khẩn.</li>
+      <li><b>Kiểm kê:</b> tạo SBOM ở mỗi lần build, lưu cùng artifact; khi có CVE lớn, tìm trong SBOM trước.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> chính sách tập trung vào cổng vào (gói mới), tính tái lập (lockfile) và khả năng truy vết (SBOM), thay vì cố đọc từng gói gián tiếp.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker, syft và cosign (cài theo hướng dẫn chính thức), một image bất kỳ của bạn. Khoảng 45 phút. Làm trên máy của bạn với registry cục bộ; lệnh cosign thay đổi giữa các phiên bản, xem <code>cosign --help</code> nếu cờ không khớp.</p>
+    <ol>
+      <li>Tạo SBOM cho dự án: <code>syft dir:. -o cyclonedx-json=sbom.cdx.json</code>, rồi đếm số thành phần và tìm một gói bạn không biết mình đang dùng.</li>
+      <li>Chạy registry cục bộ và đẩy image lên:
+<pre><code>docker run -d -p 5000:5000 --name registry registry:2
+docker tag myapp:1.0 localhost:5000/myapp:1.0
+docker push localhost:5000/myapp:1.0
+docker inspect --format='{{index .RepoDigests 0}}' localhost:5000/myapp:1.0</code></pre></li>
+      <li>Tạo cặp khóa và ký image theo digest vừa in ra:
+<pre><code>cosign generate-key-pair
+cosign sign --key cosign.key --tlog-upload=false localhost:5000/myapp@sha256:...</code></pre></li>
+      <li>Xác minh chữ ký, rồi đổi nội dung image, đẩy lại và xác minh để thấy thất bại:
+<pre><code>cosign verify --key cosign.pub --insecure-ignore-tlog=true localhost:5000/myapp@sha256:...</code></pre></li>
+      <li><b>Kết quả mong đợi:</b> bạn có file SBOM, ký thành công một image theo digest, xác minh pass với image gốc và fail với digest khác.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Dùng <code>npm install</code> trong CI, có thể thay đổi lockfile và nhận phiên bản mới ngoài kiểm soát.</li>
+      <li>Dùng dải phiên bản rộng (<code>^</code>, <code>latest</code>) cho công cụ trong pipeline.</li>
+      <li>Chạy script tải từ mạng và đẩy vào shell (<code>curl ... | sh</code>) trong CI.</li>
+      <li>Ký image rồi triển khai không xác minh: chữ ký chỉ có ích khi có bước kiểm tra.</li>
+      <li>Có SBOM nhưng không ai tra cứu khi có CVE mới.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Đừng thêm thư viện lớn chỉ để dùng một hàm nhỏ (như pad chuỗi): mỗi gói là bề mặt tấn công; tự viết hoặc dùng thư viện chuẩn.</li>
+      <li>Đừng đòi mức SLSA cao nhất cho dự án nhỏ; bắt đầu từ lockfile, SBOM và build trên CI được quản lý.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Mỗi mắt xích từ mã nguồn tới deploy là một điểm có thể bị chèn mã; xác minh ở mỗi mối nối.</li>
+      <li>Lockfile, <code>npm ci</code>, scope cho gói nội bộ và review thay đổi lockfile chặn phần lớn tấn công vào thư viện.</li>
+      <li>SBOM cho biết bạn dùng gì để phản ứng nhanh khi có CVE mới.</li>
+      <li>Ký artifact và xác minh khi deploy; tham chiếu image theo digest.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Dependency confusion hoạt động thế nào và phòng ra sao?</p><details class="ans"><summary>Xem đáp án</summary><p>Kẻ tấn công đăng lên registry công khai gói trùng tên gói nội bộ với phiên bản cao hơn; trình quản lý gói chọn nhầm. Phòng bằng scope cho gói nội bộ, cấu hình scope trỏ registry nội bộ, và đặt trước tên trên registry công khai.</p></details></li>
+      <li><p>Vì sao lockfile không đủ để chặn tấn công kiểu xz-utils?</p><details class="ans"><summary>Xem đáp án</summary><p>Lockfile chỉ cố định phiên bản bạn đã chọn; nếu bạn chọn đúng bản đã chứa mã độc thì nó cố định luôn mã độc. Cần thêm review thay đổi, thời gian chờ trước khi nhận bản mới, giám sát hành vi và nguồn tải đáng tin.</p></details></li>
+      <li><p>Vì sao nên tham chiếu image theo digest thay vì tag?</p><details class="ans"><summary>Xem đáp án</summary><p>Tag có thể trỏ sang image khác sau khi được ghi đè; digest là băm nội dung nên cố định chính xác image, và chữ ký gắn với digest đó.</p></details></li>
+      <li><p>Phỏng vấn: CVE nghiêm trọng vừa công bố trong thư viện phổ biến. Làm sao biết hệ thống có bị ảnh hưởng?</p><details class="ans"><summary>Xem đáp án</summary><p>Tra SBOM của các artifact đang chạy (kể cả phụ thuộc gián tiếp) để xem có thư viện và phiên bản bị ảnh hưởng không; nếu không có SBOM thì quét image và repo bằng công cụ SCA. Sau đó xác định dịch vụ nào phơi ra ngoài, vá hoặc giảm thiểu theo thứ tự ưu tiên.</p></details></li>
+    </ol>
+  </details>
+</section>

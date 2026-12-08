@@ -1,0 +1,161 @@
+<section class="topic" id="t-6-2">
+  <header class="t-head">
+    <p class="t-num">6.2</p>
+    <h3>Trinh sát và quét</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: phân biệt trinh sát thụ động và chủ động, đọc kết quả quét cổng bằng nmap, và dùng chính các kỹ thuật này để tìm và dọn những tài sản bị lãng quên của tổ chức mình.</p>
+    <p class="t-meta"><span class="pill">50 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Bạn chỉ bảo vệ được thứ bạn biết mình có. Kẻ tấn công bắt đầu bằng việc vẽ bản đồ bề mặt tấn công của bạn, và bản đồ của họ thường đầy đủ hơn bản đồ nội bộ: staging cũ, trang quản trị bị quên, máy chủ thử nghiệm của một dự án đã đóng. Làm trinh sát trên chính mình là cách rẻ nhất để thu nhỏ bề mặt đó.</p>
+
+  <p><b>Quy tắc bắt buộc:</b> chỉ trinh sát chủ động (gửi gói tin tới mục tiêu) trên hệ thống của bạn, hệ thống có văn bản cho phép, hoặc máy chủ mà chủ sở hữu cho phép quét để học (như <code>scanme.nmap.org</code> của Nmap Project). Quét cổng một hệ thống không được phép có thể bị coi là bước chuẩn bị xâm nhập trái phép (xem <a href="#t-6-1">6.1 Quy trình pentest</a>).</p>
+
+  <h4>Thụ động và chủ động</h4>
+  <dl class="terms">
+    <dt>Trinh sát thụ động (passive)</dt><dd>Thu thập thông tin từ nguồn công khai mà không gửi gói tin nào tới hệ thống mục tiêu, nên mục tiêu không biết. Ví dụ: tra bản ghi DNS, WHOIS, nhật ký Certificate Transparency (CT), kết quả công cụ tìm kiếm, kho code công khai, tin tuyển dụng (cho biết công nghệ đang dùng).</dd>
+    <dt>Trinh sát chủ động (active)</dt><dd>Gửi yêu cầu tới hệ thống mục tiêu để xem phản hồi: quét cổng, nhận diện phiên bản dịch vụ, dò thư mục web. Có thể bị nhật ký ghi lại hoặc hệ thống phát hiện xâm nhập cảnh báo, và chỉ được làm khi có phép.</dd>
+  </dl>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 740 400" role="img" aria-label="Phễu trinh sát từ rộng đến hẹp: tổ chức và tên miền, subdomain và IP, máy chủ và cổng mở, dịch vụ và phiên bản, lỗ hổng cụ thể; hai bước đầu thụ động, ba bước sau chủ động">
+      <g class="n" transform="translate(70,20)">
+        <rect width="600" height="52" rx="10"/>
+        <text x="300" y="27" text-anchor="middle">Tổ chức và tên miền</text>
+        <text class="sub" x="300" y="42" text-anchor="middle">thụ động: WHOIS, tin công khai, kho code công khai</text>
+      </g>
+      <g class="n" transform="translate(110,96)">
+        <rect width="520" height="52" rx="10"/>
+        <text x="260" y="27" text-anchor="middle">Subdomain và địa chỉ IP</text>
+        <text class="sub" x="260" y="42" text-anchor="middle">thụ động: DNS, Certificate Transparency</text>
+      </g>
+      <g class="n" transform="translate(150,172)">
+        <rect width="440" height="52" rx="10"/>
+        <text x="220" y="27" text-anchor="middle">Máy chủ hoạt động, cổng mở</text>
+        <text class="sub" x="220" y="42" text-anchor="middle">chủ động: nmap, chỉ trong phạm vi</text>
+      </g>
+      <g class="n" transform="translate(190,248)">
+        <rect width="360" height="52" rx="10"/>
+        <text x="180" y="27" text-anchor="middle">Dịch vụ và phiên bản</text>
+        <text class="sub" x="180" y="42" text-anchor="middle">chủ động: nhận diện bằng nmap -sV</text>
+      </g>
+      <g class="n hl" transform="translate(230,324)">
+        <rect width="280" height="52" rx="10"/>
+        <text x="140" y="27" text-anchor="middle">Lỗ hổng cụ thể</text>
+        <text class="sub" x="140" y="42" text-anchor="middle">đối chiếu phiên bản với CVE</text>
+      </g>
+
+      <path class="e" d="M370 72 V96" marker-end="url(#ah)"/>
+      <path class="e hl" d="M370 148 V172" marker-end="url(#ah-hl)"/>
+      <text class="el" x="384" y="165">bắt đầu chủ động</text>
+      <path class="e" d="M370 224 V248" marker-end="url(#ah)"/>
+      <path class="e" d="M370 300 V324" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Trinh sát thu hẹp dần từ cả tổ chức xuống từng lỗ hổng; ranh giới giữa thụ động và chủ động là lúc bạn bắt đầu gửi gói tin tới mục tiêu.</figcaption>
+  </figure>
+
+  <h4>Trinh sát thụ động với DNS và Certificate Transparency</h4>
+  <p>Mỗi chứng chỉ TLS do CA công khai cấp được ghi vào các nhật ký CT công khai, nên tên miền trong chứng chỉ cũng công khai: ai xin chứng chỉ cho <code>staging-old.example.com</code> thì tên đó nằm trong CT, kể cả khi bạn không công bố nó ở đâu. Dịch vụ crt.sh cho tìm kiếm trong CT. Với tên miền của chính bạn:</p>
+<pre><code>curl -s 'https://crt.sh/?q=%25.example.com&amp;output=json' \
+  | jq -r '.[].name_value' | sort -u &gt; subs.txt
+wc -l subs.txt</code></pre>
+  <p>Trường <code>name_value</code> có thể chứa nhiều tên ngăn bằng xuống dòng; <code>sort -u</code> loại trùng. Sau đó kiểm tra tên nào còn phân giải:</p>
+<pre><code>while read -r h; do
+  printf '%s -&gt; ' "$h"; dig +short "$h" | head -n1; echo
+done &lt; subs.txt</code></pre>
+  <p>Ngoài ra: <code>dig +short NS example.com</code> xem name server, <code>dig +short MX example.com</code> xem dịch vụ email, <code>whois example.com</code> xem thông tin đăng ký. Mỗi bản ghi và mỗi tên miền con là một mảnh ghép cho biết công nghệ, nhà cung cấp và dịch vụ đang dùng.</p>
+
+  <h4>Trinh sát chủ động với nmap</h4>
+  <p>Nmap là công cụ quét mạng chuẩn. Cách hoạt động của quét cổng: với TCP, thử bắt tay ba bước và xem phản hồi. Cổng đang lắng nghe trả SYN/ACK (open); cổng đóng trả RST (closed); không phản hồi thường do tường lửa chặn (filtered). Các kiểu quét hay gặp:</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Tùy chọn</th><th>Ý nghĩa</th><th>Ghi chú</th></tr></thead>
+    <tbody>
+      <tr><td><code>-sS</code></td><td>Quét SYN (nửa mở): gửi SYN, không hoàn tất bắt tay</td><td>Cần quyền root; mặc định khi chạy bằng root</td></tr>
+      <tr><td><code>-sT</code></td><td>Quét kết nối TCP đầy đủ</td><td>Không cần root; để lại nhiều dấu vết hơn</td></tr>
+      <tr><td><code>-sU</code></td><td>Quét UDP</td><td>Chậm vì UDP không bắt tay; dùng với số cổng nhỏ</td></tr>
+      <tr><td><code>-sV</code></td><td>Nhận diện dịch vụ và phiên bản</td><td>Gửi thêm yêu cầu để đọc banner và đặc trưng giao thức</td></tr>
+      <tr><td><code>-sn</code></td><td>Chỉ tìm máy còn hoạt động, không quét cổng</td><td>Tên cũ là "ping scan"</td></tr>
+      <tr><td><code>-p</code></td><td>Chọn cổng: <code>-p 22,80</code>, <code>-p-</code> là toàn bộ 65535 cổng</td><td>Quét rộng tốn thời gian và gây nhiều lưu lượng</td></tr>
+      <tr><td><code>-oA tên</code></td><td>Ghi kết quả ra ba định dạng</td><td>Luôn lưu để so sánh các lần quét</td></tr>
+    </tbody>
+  </table></div>
+  <p>Kết quả dạng điển hình cho thấy ba thông tin: cổng, trạng thái, dịch vụ cùng phiên bản:</p>
+<pre><code>PORT   STATE SERVICE VERSION
+22/tcp open  ssh     OpenSSH 6.6.1p1 Ubuntu 2ubuntu2.13
+80/tcp open  http    Apache httpd 2.4.7 ((Ubuntu))</code></pre>
+  <p>Phiên bản cũ là dấu hiệu lỗ hổng đã biết, nhưng đây chỉ là gợi ý: nhiều bản phân phối vá lỗi mà vẫn giữ số phiên bản, nên phải xác minh bằng cách đối chiếu với bản tin bảo mật của bản phân phối. Dò thư mục web (thử danh sách tên đường dẫn phổ biến để tìm trang quản trị, file sao lưu, <code>.git</code> bị lộ) cũng thuộc nhóm chủ động; chỉ cần nắm khái niệm: máy chủ tốt trả về như nhau cho đường dẫn không tồn tại và đường dẫn không được phép, và không bao giờ để lộ file sao lưu hoặc thư mục nguồn ra web.</p>
+
+  <h4>Góc nhìn phòng thủ</h4>
+  <ul>
+    <li><b>Thu nhỏ bề mặt:</b> mọi thứ không cần ra Internet thì không ra. Chỉ mở cổng cần thiết, đặt quản trị sau VPN hoặc SSO, xem <a href="#t-4-1">4.1 Hardening server và mạng</a>.</li>
+    <li><b>Tự trinh sát định kỳ:</b> chạy CT, DNS, quét cổng ngoài vào IP công khai hằng tháng, so với danh sách tài sản đã biết; phần khác biệt là việc cần điều tra.</li>
+    <li><b>Dọn bản ghi DNS:</b> khi tắt dịch vụ, xóa cả bản ghi DNS. Bản ghi CNAME trỏ tới tài nguyên cloud đã bị hủy (dangling record) có thể bị người khác đăng ký lại tên đó và chiếm quyền subdomain của bạn (subdomain takeover).</li>
+    <li><b>Đừng coi việc giấu banner là phòng thủ:</b> ẩn phiên bản chỉ làm phiền người quét, không thay cho việc vá.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Được công ty cho phép (có văn bản), bạn tự trinh sát tên miền của công ty để tìm subdomain bị quên như staging hoặc admin cũ, rồi lập kế hoạch dọn dẹp.</p>
+    <ol class="steps">
+      <li><b>Thu thập:</b> truy vấn CT cho <code>%.tencongty.vn</code>, gộp với danh sách tên trong Terraform, tài liệu nội bộ. Giả sử CT trả về 47 tên khác nhau; danh sách tài sản chính thức chỉ có 31.</li>
+      <li><b>Đối chiếu:</b> 47 - 31 = 16 tên không có trong danh sách. Phân giải DNS cả 16: 6 tên trỏ vào tài nguyên không còn tồn tại (dangling), 7 tên còn máy chủ chạy (dạng staging, demo, admin cũ), 3 tên là dịch vụ hợp lệ chỉ chưa được ghi vào danh sách.</li>
+      <li><b>Xử lý theo mức rủi ro:</b> 6 tên dangling: xóa bản ghi DNS ngay (rủi ro takeover). 7 tên còn chạy: tìm chủ sở hữu; nếu không cần thì tắt và xóa DNS; nếu còn cần thì đưa sau SSO hoặc VPN, vá, bỏ khỏi Internet. 3 tên hợp lệ: bổ sung vào kiểm kê, gán chủ sở hữu. Kiểm tra: 6 + 7 + 3 = 16.</li>
+      <li><b>Quét xác nhận:</b> quét cổng ra ngoài lên các IP công khai còn lại, so với danh sách cổng dự kiến; cổng lạ như cơ sở dữ liệu hay Redis mở ra Internet là ưu tiên cao.</li>
+      <li><b>Lâu dài:</b> đưa quy trình vào định kỳ (hàng tháng), gắn cảnh báo khi có chứng chỉ mới cho tên chưa có trong danh sách, và thêm bước "xóa DNS" vào checklist tắt dịch vụ.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> phần lớn rủi ro không nằm ở lỗ hổng tinh vi mà ở thứ bị quên; kiểm kê chính xác và dọn dẹp là biện pháp có hiệu quả cao nhất trên chi phí.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: nmap (<code>sudo apt install nmap</code> hoặc <code>brew install nmap</code>), 30 phút. Chỉ quét <code>scanme.nmap.org</code> (Nmap Project cho phép quét để học; đọc trang của họ và quét nhẹ, vài cổng) hoặc máy ảo lab của chính bạn.</p>
+    <ol>
+      <li>Phân giải tên: <code>dig +short scanme.nmap.org</code>.</li>
+      <li>Quét hai cổng với nhận diện phiên bản:
+<pre><code>nmap -sV -p 22,80 -oA scan1 scanme.nmap.org</code></pre></li>
+      <li>Quét máy ảo của bạn (thay bằng IP thật của máy ảo) với 1000 cổng phổ biến nhất:
+<pre><code>nmap -sT -sV --top-ports 1000 192.168.56.101</code></pre></li>
+      <li>Trên máy ảo, bật thêm một dịch vụ (ví dụ <code>python3 -m http.server 8000</code>), quét lại cổng 8000 để thấy trạng thái đổi từ closed sang open.</li>
+      <li><b>Kết quả mong đợi:</b> bảng cổng, trạng thái, dịch vụ và phiên bản; bạn giải thích được vì sao cổng này open, cổng kia closed hoặc filtered, và phiên bản nào nên đối chiếu với bản tin bảo mật. Mở file <code>scan1.nmap</code> để thấy kết quả được lưu.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Quét hệ thống chưa có phép, kể cả "chỉ cho vui" hoặc "chỉ để xem có an toàn không".</li>
+      <li>Quét mạng chung của nhà cung cấp cloud hoặc dải IP nhiều bên dùng chung, vô tình chạm vào hệ thống bên thứ ba.</li>
+      <li>Tin tuyệt đối vào phiên bản đọc được: banner có thể cũ, giả hoặc đã được vá ngầm.</li>
+      <li>Chạy quét rộng dày đặc vào giờ cao điểm làm chậm hệ thống sản xuất.</li>
+      <li>Quên xóa DNS khi tắt dịch vụ cloud.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không cần quét chủ động mạng nội bộ khi bạn có sẵn bản kiểm kê và sơ đồ đáng tin; dùng quét để đối chiếu chứ không để thay kiểm kê.</li>
+      <li>Không chạy quét chủ động trên hệ thống sản xuất mong manh (thiết bị công nghiệp, máy cũ) mà chưa báo đội vận hành; chúng có thể treo vì gói tin lạ.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Thụ động không chạm vào mục tiêu; chủ động có chạm và cần phép.</li>
+      <li>Certificate Transparency cho thấy cả những tên miền bạn quên; tự tra cứu định kỳ.</li>
+      <li>Kết quả nmap là gợi ý về bề mặt tấn công, phiên bản cần được xác minh.</li>
+      <li>Bản ghi DNS còn sót sau khi tắt dịch vụ có thể dẫn tới subdomain takeover.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao tra cứu Certificate Transparency được xếp là trinh sát thụ động?</p><details class="ans"><summary>Xem đáp án</summary><p>Bạn chỉ đọc nhật ký công khai do bên thứ ba lưu, không gửi bất kỳ gói tin nào tới hệ thống mục tiêu.</p></details></li>
+      <li><p>Một cổng ở trạng thái filtered khác closed thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Closed nghĩa là máy chủ trả lời rằng không có dịch vụ ở cổng đó (RST). Filtered nghĩa là không có phản hồi rõ ràng, thường do tường lửa chặn nên nmap không biết cổng mở hay đóng.</p></details></li>
+      <li><p>Subdomain takeover xảy ra thế nào và phòng ra sao?</p><details class="ans"><summary>Xem đáp án</summary><p>Bản ghi DNS (thường CNAME) vẫn trỏ vào một tài nguyên cloud đã bị hủy; người khác đăng ký lại tên tài nguyên đó và điều khiển nội dung dưới subdomain của bạn. Phòng bằng cách xóa DNS cùng lúc tắt dịch vụ và rà soát định kỳ.</p></details></li>
+      <li><p>Phỏng vấn: nmap báo máy chủ chạy OpenSSH phiên bản cũ. Bạn kết luận nó có lỗ hổng chưa?</p><details class="ans"><summary>Xem đáp án</summary><p>Chưa. Phiên bản chỉ là gợi ý; bản phân phối có thể đã vá lỗi (backport) mà không đổi số phiên bản. Cần đối chiếu bản tin bảo mật của bản phân phối, hoặc kiểm tra gói đã cài, rồi mới kết luận và xếp ưu tiên (xem <a href="#t-5-5">5.5</a>).</p></details></li>
+    </ol>
+  </details>
+</section>

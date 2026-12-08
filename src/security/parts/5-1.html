@@ -1,0 +1,175 @@
+<section class="topic" id="t-5-1">
+  <header class="t-head">
+    <p class="t-num">5.1</p>
+    <h3>Log bảo mật và SIEM</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: biết cần ghi log những sự kiện nào, chuẩn hóa và bảo vệ log, viết được ba luật phát hiện cơ bản (dò mật khẩu, di chuyển bất khả thi, tải dữ liệu hàng loạt) và dựng thử Wazuh trên máy mình.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Phần lớn vụ xâm nhập được phát hiện chậm không phải vì kẻ tấn công quá tinh vi, mà vì không ai ghi lại hoặc không ai đọc log. Không có log thì bạn không thể trả lời câu hỏi đầu tiên của mọi sự cố: "chuyện gì đã xảy ra, từ khi nào, ai làm?".</p>
+
+  <h4>Cần ghi log những gì</h4>
+  <p>Log bảo mật khác log gỡ lỗi. Log gỡ lỗi trả lời "code chạy sai ở đâu". Log bảo mật (còn gọi là audit log, nhật ký kiểm toán) trả lời "ai đã làm gì, lên cái gì, khi nào, từ đâu, thành công hay không". Tối thiểu cho một ứng dụng web:</p>
+  <ul>
+    <li><b>Xác thực:</b> đăng nhập thành công và thất bại, đăng xuất, đổi mật khẩu, bật hoặc tắt MFA, yêu cầu đặt lại mật khẩu.</li>
+    <li><b>Phân quyền:</b> bị từ chối truy cập (HTTP 403), đổi vai trò, cấp hoặc thu hồi quyền.</li>
+    <li><b>Truy cập dữ liệu nhạy cảm:</b> xem, xuất, xóa hồ sơ khách hàng; số bản ghi mỗi lần.</li>
+    <li><b>Thay đổi cấu hình và hạ tầng:</b> sửa cấu hình ứng dụng, tạo khóa API, đổi security group, đăng nhập quản trị.</li>
+    <li><b>Lỗi bất thường:</b> dữ liệu đầu vào bị validate từ chối hàng loạt, lỗi ký chữ ký webhook, vượt rate limit.</li>
+  </ul>
+  <p>Mỗi bản ghi cần đủ năm yếu tố: thời điểm, chủ thể (user, IP, thiết bị), hành động, đối tượng và kết quả. Ngược lại, <b>không ghi</b> mật khẩu, token, số thẻ hay toàn bộ nội dung dữ liệu cá nhân vào log; log bị lộ cũng là một vụ lộ dữ liệu. Cấu trúc log chung xem <a href="../backend/index.html#t-6-3">Backend 6.3 Xử lý lỗi và log có cấu trúc</a>.</p>
+
+  <h4>Chuẩn hóa log</h4>
+  <p>Mỗi nguồn ghi một kiểu: auth.log của Linux là dòng chữ, Nginx là dòng chữ khác, ứng dụng là JSON, cloud là JSON khác nữa. SIEM (Security Information and Event Management: hệ thống thu thập, chuẩn hóa, tương quan và cảnh báo log bảo mật) chỉ viết được luật dùng chung khi các trường có cùng tên. Cách làm: chọn một lược đồ (Elastic Common Schema, viết tắt ECS, là lựa chọn phổ biến), phân tích (parse) mỗi nguồn về các trường như <code>@timestamp</code>, <code>source.ip</code>, <code>user.name</code>, <code>event.action</code>, <code>event.outcome</code>. Ví dụ một dòng audit của ứng dụng:</p>
+<pre><code>{"@timestamp":"2026-03-14T02:17:45.120Z","event.action":"login_failed",
+ "event.outcome":"failure","user.name":"an.nguyen","source.ip":"203.0.113.57",
+ "http.request.id":"b7e1c4","service.name":"shop-api"}</code></pre>
+  <p>Hai quy tắc nhỏ nhưng hay bị bỏ qua. Một, ghi thời gian ở UTC theo ISO 8601 và đồng bộ đồng hồ mọi máy bằng NTP: nếu lệch vài phút, bạn không thể xếp đúng thứ tự sự kiện giữa các máy khi điều tra. Hai, giữ nguyên log gốc song song với bản đã chuẩn hóa, vì bộ parse có thể sai.</p>
+
+  <h4>Từ log đến người trực</h4>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 740 280" role="img" aria-label="Ba nguồn log gửi về collector, collector đẩy vào SIEM, SIEM áp luật rồi sinh cảnh báo cho người trực">
+      <g class="n" transform="translate(20,20)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Ứng dụng</text>
+        <text class="sub" x="44" y="42">audit log JSON</text>
+      </g>
+      <g class="n" transform="translate(20,100)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Máy chủ Linux</text>
+        <text class="sub" x="44" y="42">auth.log, auditd</text>
+      </g>
+      <g class="n" transform="translate(20,180)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-cloud" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Cloud, firewall</text>
+      </g>
+      <g class="n" transform="translate(250,100)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-gateway" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Collector</text>
+        <text class="sub" x="44" y="42">parse, chuẩn hóa</text>
+      </g>
+      <g class="n hl" transform="translate(480,100)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-eye" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">SIEM</text>
+        <text class="sub" x="44" y="42">luật, tương quan</text>
+      </g>
+      <g class="n" transform="translate(480,200)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-bell" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Cảnh báo</text>
+      </g>
+      <g class="n" transform="translate(250,200)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-user" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Người trực</text>
+      </g>
+
+      <path class="e" d="M200 46 L250 120" marker-end="url(#ah)"/>
+      <path class="e" d="M200 126 H250" marker-end="url(#ah)"/>
+      <path class="e" d="M200 206 L250 132" marker-end="url(#ah)"/>
+      <path class="e hl" d="M420 126 H480" marker-end="url(#ah-hl)"/>
+      <text class="el" x="438" y="118">TLS</text>
+      <path class="e hl" d="M565 152 V200" marker-end="url(#ah-hl)"/>
+      <text class="el" x="576" y="181">luật khớp</text>
+      <path class="e" d="M480 226 H420" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Đường đi của một sự kiện: nguồn log, chuẩn hóa, so khớp luật, cảnh báo, rồi tới người có trách nhiệm xử lý.</figcaption>
+  </figure>
+
+  <p>Các SIEM phổ biến: Wazuh (mã nguồn mở, có sẵn agent và bộ luật), Elastic Security, Splunk. Chọn theo ngân sách và kỹ năng của đội. Nguyên lý giống nhau: thu log, chuẩn hóa, lưu có chỉ mục, chạy luật định kỳ hoặc theo luồng, tạo cảnh báo. Cách gom log nói chung xem <a href="../devops/index.html#t-6-2">DevOps 6.2 Logging tập trung</a>.</p>
+
+  <h4>Bảo vệ chính log</h4>
+  <p>Điều đầu tiên kẻ xâm nhập có quyền root thường làm là xóa hoặc sửa log. Vì vậy:</p>
+  <ul>
+    <li>Gửi log ra khỏi máy nguồn gần như theo thời gian thực tới nơi mà máy nguồn không có quyền xóa.</li>
+    <li>Kho lưu trữ chỉ cho ghi thêm (append-only) hoặc dùng object storage có khóa chống xóa (WORM, write once read many).</li>
+    <li>Tách quyền: người quản trị ứng dụng không được xóa log của chính họ. Đặt cảnh báo khi dịch vụ log ngừng nhận dữ liệu, vì im lặng cũng là tín hiệu.</li>
+    <li>Quy định thời gian giữ theo nhu cầu điều tra và pháp lý (nhiều tổ chức giữ 90 ngày dễ truy vấn, lâu hơn ở kho rẻ); đối chiếu quy định ngành của bạn.</li>
+  </ul>
+
+  <h4>Dung lượng và chi phí</h4>
+  <p>SIEM tính chi phí theo lượng dữ liệu nhập vào hoặc lưu trữ, nên không ghi mọi thứ. Ước lượng trước: 20 server, mỗi server khoảng 50 sự kiện/giây, mỗi sự kiện khoảng 500 byte. Lượng mỗi ngày: 20 x 50 x 500 = 500.000 byte/giây, nhân 86.400 giây được khoảng 43 GB/ngày. Giữ 90 ngày là khoảng 3,9 TB chưa tính chỉ mục và bản sao. Ưu tiên nguồn có giá trị cao (xác thực, quản trị, truy cập dữ liệu nhạy cảm), lọc bớt log nhiễu (health check, ảnh tĩnh).</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Viết ba luật phát hiện cho ứng dụng bán hàng: (1) dò mật khẩu; (2) đăng nhập từ nước ngoài ngay sau một lần đăng nhập ở Việt Nam; (3) một tài khoản tải 10.000 bản ghi khách hàng trong 5 phút.</p>
+    <ol class="steps">
+      <li><b>Luật 1, dò mật khẩu:</b> một IP thất bại từ 20 lần trở lên trong 10 phút, hoặc một tài khoản thất bại từ nhiều IP khác nhau (password spraying nhắm nhiều tài khoản, mỗi tài khoản vài lần để né khóa). Ví dụ bằng ES|QL của Elastic:
+<pre><code>FROM logs-auth-*
+| WHERE event.action == "login_failed" AND @timestamp &gt;= NOW() - 10 minutes
+| STATS fails = COUNT(*), accounts = COUNT_DISTINCT(user.name) BY source.ip
+| WHERE fails &gt;= 20 OR accounts &gt;= 10</code></pre>
+      Ngưỡng 20 và 10 là điểm khởi đầu, hiệu chỉnh theo lưu lượng thật. Nên có thêm luật "thất bại nhiều lần rồi thành công" cho cùng IP hoặc tài khoản: đó mới là dấu hiệu bị đoán trúng.</li>
+      <li><b>Luật 2, di chuyển bất khả thi (impossible travel):</b> với mỗi lần đăng nhập thành công, tra vị trí từ IP, so với lần thành công trước của cùng tài khoản. Nếu khoảng cách chia thời gian vượt khoảng 900 km/h (tốc độ máy bay dân dụng) thì cảnh báo. Ví dụ: 09:00 đăng nhập từ Hà Nội, 09:20 từ Frankfurt. Khoảng cách khoảng 9.000 km trong 1/3 giờ là khoảng 27.000 km/h, không thể. Luật này cần lưu "trạng thái lần đăng nhập trước", nên thường viết trong tính năng tương quan của SIEM hoặc ngay trong ứng dụng. Cảnh báo giả hay gặp: VPN, proxy của nhà mạng di động, cơ sở dữ liệu GeoIP sai; vì vậy dùng làm tín hiệu cộng điểm rủi ro hoặc yêu cầu MFA thêm, đừng khóa tài khoản ngay.</li>
+      <li><b>Luật 3, tải dữ liệu hàng loạt:</b> ứng dụng ghi mỗi lần đọc kèm số bản ghi trả về:
+<pre><code>FROM app-audit-*
+| WHERE event.action == "customer.read" AND @timestamp &gt;= NOW() - 5 minutes
+| STATS records = SUM(app.records_returned) BY user.name
+| WHERE records &gt;= 10000</code></pre>
+      10.000 bản ghi trong 300 giây là khoảng 33 bản ghi/giây, vượt xa người dùng thao tác bằng tay (một trang 50 bản ghi, mỗi 10 giây chỉ khoảng 5 bản ghi/giây). Xem trước hành vi bình thường rồi đặt ngưỡng; tài khoản dịch vụ và job báo cáo cần danh sách ngoại lệ có chủ đích.</li>
+      <li><b>Đánh đổi:</b> ngưỡng thấp thì nhiều cảnh báo giả, đội trực bỏ qua (alert fatigue); ngưỡng cao thì bỏ sót. Mỗi luật cần người sở hữu, tài liệu "khi cảnh báo này nổ thì làm gì", và được xem lại định kỳ.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> luật tốt đến từ log có cấu trúc, ngưỡng dựa trên hành vi thật và quy trình xử lý đi kèm; luật không có người xử lý chỉ là tiếng ồn.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker và Docker Compose, máy 8 GB RAM trở lên (Wazuh khá nặng), một máy ảo Linux của chính bạn làm agent. Khoảng 60 phút. Chỉ thử đăng nhập sai trên máy của bạn.</p>
+    <ol>
+      <li>Tăng giới hạn bộ nhớ ảo mà Wazuh indexer yêu cầu:
+<pre><code>sudo sysctl -w vm.max_map_count=262144</code></pre></li>
+      <li>Lấy bộ cấu hình Docker chính thức của Wazuh (kho wazuh-docker, thư mục <code>single-node</code>, theo đúng tài liệu cài đặt của Wazuh cho phiên bản bạn chọn). Trong thư mục đó, tạo chứng chỉ rồi khởi động:
+<pre><code>docker compose -f generate-indexer-certs.yml run --rm generator
+docker compose up -d</code></pre></li>
+      <li>Mở dashboard bằng trình duyệt tại <code>https://localhost</code> (chấp nhận chứng chỉ tự ký). Tài khoản mặc định ghi trong README của kho; đổi mật khẩu ngay nếu máy có thể bị truy cập từ mạng khác.</li>
+      <li>Trong dashboard chọn thêm agent mới, chọn hệ điều hành của máy ảo, điền địa chỉ máy chạy Wazuh; dashboard sinh lệnh cài đặt. Chạy lệnh đó trên máy ảo.</li>
+      <li>Từ máy khác của bạn, thử SSH vào máy ảo vài lần bằng tài khoản không tồn tại hoặc mật khẩu sai, ví dụ <code>ssh khongtontai@IP_MAY_AO</code>.</li>
+      <li><b>Kết quả mong đợi:</b> sau ít phút, mục Security events của dashboard hiện các sự kiện sshd về xác thực thất bại từ agent của bạn; nếu thử đủ nhiều lần, có thêm cảnh báo mức cao hơn về nhiều lần thất bại liên tiếp. Mở một sự kiện, đọc các trường đã được chuẩn hóa.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Ghi mật khẩu, token hoặc dữ liệu cá nhân đầy đủ vào log.</li>
+      <li>Đồng hồ các máy lệch nhau: dòng thời gian điều tra bị sai.</li>
+      <li>Log nằm trên chính máy bị xâm nhập, kẻ tấn công xóa là hết.</li>
+      <li>Bật mọi nguồn log rồi không ai viết luật hay đọc: tốn tiền mà không an toàn hơn.</li>
+      <li>Luật không có ngoại lệ cho tài khoản dịch vụ hợp lệ, sinh hàng trăm cảnh báo giả mỗi ngày.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Đội nhỏ chưa có người xem cảnh báo: bắt đầu bằng log tập trung, vài cảnh báo gửi thẳng vào kênh chat cho những sự kiện thật sự nghiêm trọng, chưa cần SIEM đầy đủ.</li>
+      <li>Không dùng SIEM thay cho cơ chế chặn: SIEM phát hiện sau khi sự việc xảy ra; rate limit và khóa tài khoản vẫn phải nằm trong ứng dụng.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Log bảo mật ghi ai, làm gì, lên cái gì, khi nào, từ đâu, kết quả ra sao; tuyệt đối không ghi bí mật.</li>
+      <li>Chuẩn hóa tên trường và đồng bộ giờ UTC thì luật mới viết dùng chung được.</li>
+      <li>Gửi log ra nơi kẻ tấn công không xóa được; cảnh báo khi log ngừng về.</li>
+      <li>Ngưỡng luật dựa trên hành vi thật; mỗi luật cần người sở hữu và hướng dẫn xử lý.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao phải gửi log ra khỏi máy nguồn ngay thay vì chỉ giữ trên máy?</p><details class="ans"><summary>Xem đáp án</summary><p>Kẻ xâm nhập có quyền cao có thể xóa hoặc sửa log cục bộ để che dấu vết. Bản đã gửi tới kho chỉ cho ghi thêm thì vẫn còn để điều tra.</p></details></li>
+      <li><p>Hệ thống ghi 30 sự kiện/giây, mỗi sự kiện 400 byte. Mỗi ngày bao nhiêu dữ liệu?</p><details class="ans"><summary>Xem đáp án</summary><p>30 x 400 = 12.000 byte/giây; nhân 86.400 giây được khoảng 1,04 GB/ngày, chưa tính chỉ mục và bản sao.</p></details></li>
+      <li><p>Vì sao luật impossible travel không nên khóa tài khoản ngay?</p><details class="ans"><summary>Xem đáp án</summary><p>VPN, proxy mạng di động và GeoIP sai tạo nhiều cảnh báo giả. Nên dùng như tín hiệu tăng rủi ro, yêu cầu xác thực thêm hoặc đưa người xem xét.</p></details></li>
+      <li><p>Phỏng vấn: một SIEM sinh 500 cảnh báo mỗi ngày, đội 2 người, hầu hết là giả. Bạn xử lý thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Thống kê luật nào sinh nhiều nhất, xác định nguyên nhân giả (tài khoản dịch vụ, ngưỡng thấp), thêm ngoại lệ có chủ đích hoặc nâng ngưỡng, gộp cảnh báo cùng nguồn, phân mức ưu tiên. Mục tiêu là mỗi cảnh báo còn lại đều đáng hành động, và đo lại tỷ lệ cảnh báo thật theo tuần.</p></details></li>
+    </ol>
+  </details>
+</section>

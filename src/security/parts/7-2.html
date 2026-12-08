@@ -1,0 +1,282 @@
+<section class="topic" id="t-7-2">
+  <header class="t-head">
+    <p class="t-num">7.2</p>
+    <h3>Case: Ứng phó vụ lộ dữ liệu khách hàng</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: dẫn một vụ lộ dữ liệu từ lúc nhận tin đến lúc đóng sự cố: xác minh, tìm nguồn rò, ngăn chặn, thông báo theo quy định, truyền thông, khắc phục và rút bài học.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill case">Thực chiến</span></p>
+  </header>
+
+  <p class="why">Vụ lộ dữ liệu khách hàng là kiểu sự cố mà gần như mọi công ty có dữ liệu cá nhân đều có thể gặp, và thường không do kẻ tấn công cao tay mà do một cấu hình sai. Cái khác biệt giữa một sự cố được kiểm soát và một khủng hoảng là mấy giờ đầu: có quy trình, có người quyết định, có bằng chứng.</p>
+
+  <p>Mục này dùng một kịch bản hư cấu. ShopX là cửa hàng điện tử trực tuyến giả định; mọi số liệu và tình tiết là bài tập, không nói về công ty thật nào. Nền tảng lý thuyết ở <a href="#t-5-3">5.3 Ứng cứu sự cố</a>; góc nhìn dữ liệu cá nhân và tuân thủ ở <a href="../system-design/index.html#t-6-4">System Design 6.4 Dữ liệu cá nhân, tuân thủ và audit</a>.</p>
+
+  <h4>Kịch bản</h4>
+  <p>Sáng thứ Năm, 09:10, hộp thư <code>security@shopx.example</code> nhận tin từ một nhà nghiên cứu độc lập: một bài đăng trên diễn đàn mua bán dữ liệu rao bán "cơ sở dữ liệu 500.000 khách hàng của ShopX", kèm 200 bản ghi mẫu gồm họ tên, số điện thoại, email, địa chỉ giao hàng và một cột mật khẩu đã băm. Đội kỹ thuật của ShopX có 14 người, một người kiêm nhiệm bảo mật, chưa có SIEM đầy đủ nhưng có log truy cập của object storage đã bật từ trước.</p>
+
+  <h4>Bước 1: Xác minh trước khi hoảng</h4>
+  <p>Mục tiêu giờ đầu là trả lời ba câu: dữ liệu có thật của ta không, lấy từ đâu, còn đang rò không. Việc đầu tiên là <b>giữ bằng chứng</b>: lưu bài đăng (ảnh chụp, URL, thời gian, mã băm của file mẫu) vì bài có thể bị xóa. Không liên hệ người bán bằng danh nghĩa công ty và không trả tiền; việc này thuộc quyết định của lãnh đạo, pháp chế và cơ quan chức năng.</p>
+  <p>Xác minh bản ghi mẫu mà không sao chép thêm dữ liệu cá nhân: băm email trong mẫu và so với băm email trong database. Ví dụ truy vấn PostgreSQL, với bảng <code>tmp_sample_hash(h text)</code> chứa các giá trị SHA-256 đã băm từ file mẫu:</p>
+<pre><code>SELECT count(*) AS khop
+FROM customers c
+JOIN tmp_sample_hash s ON s.h = encode(sha256(lower(c.email)::bytea), 'hex');</code></pre>
+  <p>Nếu 200 bản ghi mẫu thì phải ra khoảng 200 dòng khớp (trừ vài dòng khách đã xóa tài khoản). Ngoài ra xem mốc thời gian: đơn hàng mới nhất trong mẫu cho biết dữ liệu được lấy ra từ khoảng thời gian nào. Giả sử đơn hàng mới nhất trong mẫu cách đây 12 ngày, và mẫu có cả trường <code>password_hash</code> với định dạng của ứng dụng: đây là bản chép từ database hoặc bản sao lưu, không phải từ trang web scrape.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 740 270" role="img" aria-label="Luồng rò rỉ: job backup ghi file vào bucket cấu hình công khai, kẻ tấn công tải về, rao bán trên diễn đàn, khách hàng bị lừa đảo">
+      <rect class="zone" x="20" y="20" width="270" height="230" rx="14"/>
+      <text class="zl" x="36" y="44">Hạ tầng công ty</text>
+      <rect class="zone" x="330" y="20" width="390" height="230" rx="14"/>
+      <text class="zl" x="346" y="44">Bên ngoài</text>
+
+      <g class="n" transform="translate(50,60)">
+        <rect width="220" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Job backup mỗi đêm</text>
+        <text class="sub" x="44" y="42">dump database, nén</text>
+      </g>
+      <g class="n bad" transform="translate(50,170)">
+        <rect width="220" height="52" rx="10"/>
+        <use href="#i-storage" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Bucket backup</text>
+        <text class="sub" x="44" y="42">quyền đọc công khai (sai)</text>
+      </g>
+      <g class="n alt" transform="translate(350,170)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-user" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Kẻ tấn công</text>
+        <text class="sub" x="44" y="42">quét bucket mở</text>
+      </g>
+      <g class="n alt" transform="translate(350,60)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Diễn đàn</text>
+        <text class="sub" x="44" y="42">rao bán dữ liệu</text>
+      </g>
+      <g class="n" transform="translate(560,60)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-users" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Khách hàng</text>
+        <text class="sub" x="44" y="42">bị lừa, giả mạo</text>
+      </g>
+
+      <path class="e" d="M160 112 V170" marker-end="url(#ah)"/>
+      <path class="e bad" d="M270 196 H350" marker-end="url(#ah-bad)"/>
+      <path class="e bad" d="M430 170 V112" marker-end="url(#ah-bad)"/>
+      <path class="e bad" d="M510 86 H560" marker-end="url(#ah-bad)"/>
+
+      <g class="badge" transform="translate(160,141)"><circle r="11"/><text y="4">1</text></g>
+      <g class="badge" transform="translate(310,196)"><circle r="11"/><text y="4">2</text></g>
+      <g class="badge" transform="translate(430,141)"><circle r="11"/><text y="4">3</text></g>
+      <g class="badge" transform="translate(535,60)"><circle r="11"/><text y="4">4</text></g>
+    </svg>
+    </div>
+    <figcaption>Giả thuyết nguồn rò: (1) job backup ghi file vào bucket, (2) bucket mở nên bị quét và tải, (3) dữ liệu được rao bán, (4) khách hàng trở thành mục tiêu lừa đảo.</figcaption>
+  </figure>
+
+  <h4>Bước 2: Tìm nguồn rò</h4>
+  <p>Có ba nhóm nguồn thường gặp: lỗ hổng ứng dụng (SQL injection, lỗi phân quyền tải hàng loạt), tài khoản bị chiếm (nhân viên, quản trị, khóa API), và dữ liệu nằm sai chỗ (bản sao lưu, file xuất báo cáo, bucket công khai, repo code chứa dump). Dấu hiệu từ mẫu giúp thu hẹp: có cả 500.000 bản ghi và cột băm mật khẩu (trong ứng dụng thường không có API nào trả hàng loạt cả hai) gợi ý một bản dump database. Giả thuyết đầu: file backup.</p>
+  <p>Kiểm tra giả thuyết bằng log của object storage (tên trường phụ thuộc nhà cung cấp, nguyên tắc giống nhau): liệt kê các object backup, kiểm tra ACL hoặc chính sách của bucket, và tìm mọi lượt đọc từ ngoài mạng công ty. Kết quả giả định: bucket <code>shopx-backups</code> có chính sách cho phép đọc công khai từ 19 ngày trước, khi một kỹ sư tạm mở để chia sẻ file cho nhà cung cấp rồi quên đóng. File <code>db-nightly-*.sql.gz</code> được ghi hằng đêm vào đó. Log ghi 3 lượt tải file backup gần nhất từ ba địa chỉ IP lạ, một trong số đó đã thử hàng loạt tên bucket phổ biến. Ngày tải đầu tiên là 12 ngày trước, khớp với ngày của đơn hàng mới nhất trong mẫu. Khoảng 500.000 bản ghi x khoảng 0,8 KB mỗi bản ghi là khoảng 400 MB trước khi nén; con số này dùng để đối chiếu với kích thước file trong log.</p>
+
+  <h4>Bước 3: Ngăn chặn</h4>
+  <ol>
+    <li><b>Đóng đường rò:</b> bỏ quyền đọc công khai, bật chặn truy cập công khai ở cấp tài khoản. Làm ngay, sau khi đã chụp lại cấu hình hiện tại và log làm bằng chứng.</li>
+    <li><b>Thu hồi bí mật:</b> mọi thứ nằm trong dump đều coi là đã lộ. Dump database có thể chứa khóa API, token, cấu hình: đổi tất cả. Buộc đặt lại mật khẩu toàn bộ khách hàng (kể cả khi mật khẩu đã băm bằng thuật toán tốt, vì mật khẩu yếu vẫn có thể bị dò) và hủy mọi phiên đăng nhập.</li>
+    <li><b>Xóa hoặc chuyển các bản sao lưu cũ</b> sang nơi riêng, mã hóa, sau khi đã lưu bản làm bằng chứng. Rà tất cả bucket khác xem còn mở không.</li>
+    <li><b>Yêu cầu gỡ bài:</b> gửi yêu cầu tới nền tảng đăng bài; thường chậm và không thể xóa bản đã tải về, nên không được dùng làm biện pháp chính.</li>
+  </ol>
+
+  <h4>Bước 4: Đánh giá tác động và thông báo</h4>
+  <p>Xác định chính xác loại dữ liệu, số chủ thể, rủi ro cho họ. Ở kịch bản này: họ tên, số điện thoại, email, địa chỉ, lịch sử đơn hàng, mật khẩu băm; không có số thẻ vì thanh toán do cổng thanh toán bên thứ ba xử lý. Rủi ro chính cho khách: tin nhắn hoặc cuộc gọi giả danh ShopX (biết đúng đơn hàng gần nhất nên rất thuyết phục), phishing qua email, credential stuffing nếu họ dùng lại mật khẩu ở nơi khác.</p>
+  <p><b>Quy định pháp luật:</b> Việt Nam có Nghị định 13/2023/NĐ-CP về bảo vệ dữ liệu cá nhân, theo đó khi xảy ra vi phạm quy định về bảo vệ dữ liệu cá nhân, bên kiểm soát dữ liệu phải thông báo cho cơ quan chuyên trách bảo vệ dữ liệu cá nhân (thuộc Bộ Công an) trong thời hạn 72 giờ. Luật Bảo vệ dữ liệu cá nhân 2025 có hiệu lực từ ngày 1/1/2026, và có thể điều chỉnh nghĩa vụ, nội dung và thời hạn thông báo; vì vậy <b>đối chiếu văn bản hiện hành và hướng dẫn thi hành</b> cùng bộ phận pháp chế hoặc luật sư trước khi áp dụng. Hai điểm thực tế: cần thống nhất với pháp chế cách tính mốc bắt đầu của 72 giờ (cách an toàn là coi đồng hồ chạy từ lúc đội xác nhận vi phạm), và nội dung thông báo thường gồm mô tả tính chất vụ việc, thời điểm, loại và số lượng dữ liệu, hậu quả có thể xảy ra, biện pháp đã áp dụng, đầu mối liên hệ. Không đợi điều tra xong mới báo: báo bản đầu với những gì đã biết, bổ sung sau.</p>
+  <p>Cần thông báo cho khách hàng bị ảnh hưởng theo cách pháp chế xác định. Với ShopX: xác nhận lúc 09:10 thứ Năm thì 72 giờ kết thúc 09:10 Chủ nhật. Đó là cuối tuần, nên bản thông báo phải sẵn sàng từ chiều thứ Sáu, không để đến phút chót.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 740 280" role="img" aria-label="Dòng thời gian ứng phó theo giờ từ lúc nhận tin đến hạn thông báo 72 giờ, trục không tuyến tính, gồm sáu cột mốc">
+      <line class="axis" x1="30" y1="140" x2="720" y2="140"/>
+
+      <g class="n" transform="translate(10,40)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-bell" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Nhận tin rao bán</text>
+        <text class="sub" x="44" y="42">T+0</text>
+      </g>
+      <g class="n" transform="translate(118,188)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-users" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Lập đội ứng cứu</text>
+        <text class="sub" x="44" y="42">T+1 giờ</text>
+      </g>
+      <g class="n hl" transform="translate(226,40)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-lock" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Chặn nguồn rò</text>
+        <text class="sub" x="44" y="42">T+2 đến 4 giờ</text>
+      </g>
+      <g class="n" transform="translate(334,188)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-search" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Xác định phạm vi</text>
+        <text class="sub" x="44" y="42">T+8 giờ</text>
+      </g>
+      <g class="n" transform="translate(442,40)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-mail" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Soạn thông báo</text>
+        <text class="sub" x="44" y="42">T+24 giờ</text>
+      </g>
+      <g class="n" transform="translate(550,188)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-flag" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Báo cơ quan</text>
+        <text class="sub" x="44" y="42">hạn T+72 giờ</text>
+      </g>
+
+      <path class="e dash" d="M100 92 V140"/>
+      <path class="e dash" d="M208 188 V140"/>
+      <path class="e dash" d="M316 92 V140"/>
+      <path class="e dash" d="M424 188 V140"/>
+      <path class="e dash" d="M532 92 V140"/>
+      <path class="e dash" d="M640 188 V140"/>
+
+      <g class="badge" transform="translate(100,140)"><circle r="11"/><text y="4">1</text></g>
+      <g class="badge" transform="translate(208,140)"><circle r="11"/><text y="4">2</text></g>
+      <g class="badge" transform="translate(316,140)"><circle r="11"/><text y="4">3</text></g>
+      <g class="badge" transform="translate(424,140)"><circle r="11"/><text y="4">4</text></g>
+      <g class="badge" transform="translate(532,140)"><circle r="11"/><text y="4">5</text></g>
+      <g class="badge" transform="translate(640,140)"><circle r="11"/><text y="4">6</text></g>
+      <text class="tick" x="30" y="268">Trục thời gian không tuyến tính: các mốc cách đều để dễ đọc</text>
+    </svg>
+    </div>
+    <figcaption>Dòng thời gian ứng phó mẫu: chặn nguồn rò trước khi điều tra sâu, và chuẩn bị thông báo sớm để kịp hạn 72 giờ.</figcaption>
+  </figure>
+
+  <h4>Bước 5: Truyền thông</h4>
+  <ul>
+    <li>Một đầu mối phát ngôn, thống nhất nội dung với pháp chế và lãnh đạo; nhân viên chăm sóc khách hàng được cấp sẵn bản tin trả lời.</li>
+    <li>Nội dung: điều đã xảy ra (dữ liệu nào, bao nhiêu người), điều đã làm, điều khách cần làm (đổi mật khẩu, cảnh giác tin nhắn và cuộc gọi giả danh, ShopX không bao giờ hỏi mã OTP), kênh liên hệ chính thức. Không suy đoán, không đổ lỗi, không nói "không ảnh hưởng gì" khi chưa chắc.</li>
+    <li>Gửi bằng kênh chính thức đã biết (email, ứng dụng) và nhắc khách kiểm tra tên miền người gửi, vì kẻ lừa đảo sẽ lợi dụng chính vụ này để gửi thông báo giả. Tham khảo SPF, DKIM, DMARC ở <a href="#t-5-4">5.4 Malware, phishing và ransomware</a>.</li>
+    <li>Cập nhật khi có thông tin mới; im lặng kéo dài làm tin đồn lan nhanh hơn sự thật.</li>
+  </ul>
+
+  <h4>Bước 6: Khắc phục gốc và bài học</h4>
+  <p>Chặn một bucket là xử lý triệu chứng. Nguyên nhân gốc là quy trình cho phép mở công khai một nơi chứa dump database mà không ai phát hiện trong 19 ngày. Các thay đổi lâu dài:</p>
+  <ul>
+    <li><b>Ngăn từ gốc:</b> bật chặn truy cập công khai ở cấp tài khoản; quản lý cấu hình bằng mã (Infrastructure as Code) kèm quét cấu hình sai trong CI; xem <a href="#t-4-2">4.2 Bảo mật cloud</a>.</li>
+    <li><b>Mã hóa và quyền:</b> dump được mã hóa bằng khóa trong KMS, job backup có quyền ghi nhưng không đọc, người đọc phải qua quy trình có duyệt (<a href="#t-4-4">4.4 Quản lý secret và mã hóa dữ liệu</a>).</li>
+    <li><b>Giảm dữ liệu:</b> xóa hoặc ẩn danh dữ liệu khách không hoạt động quá thời hạn lưu trữ cần thiết; dữ liệu không còn thì không lộ được. Backup có thời hạn giữ rõ ràng.</li>
+    <li><b>Phát hiện:</b> cảnh báo khi object lớn được đọc từ địa chỉ ngoài danh sách, hoặc khi chính sách bucket đổi thành công khai (<a href="#t-5-1">5.1 Log bảo mật và SIEM</a>).</li>
+    <li><b>Quy trình:</b> chia sẻ file với nhà cung cấp bằng liên kết có thời hạn hoặc kênh riêng, không mở bucket.</li>
+  </ul>
+  <p>Cuối cùng là buổi rút kinh nghiệm không đổ lỗi: người kỹ sư mở bucket làm đúng điều hệ thống cho phép; lỗi nằm ở chỗ hệ thống cho phép và không báo động. Ghi dòng thời gian thật, thời gian từ lúc lộ đến lúc phát hiện (19 ngày), thời gian từ phát hiện đến chặn (khoảng 3 giờ), và việc cần làm có người sở hữu, hạn xong.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 760 100" role="img" aria-label="Luồng backup sau khắc phục: job backup, mã hóa bằng KMS, bucket kín, cảnh báo khi có truy cập bất thường">
+      <g class="n" transform="translate(20,24)">
+        <rect width="144" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Job backup</text>
+        <text class="sub" x="44" y="42">chạy bằng role</text>
+      </g>
+      <g class="n hl" transform="translate(212,24)">
+        <rect width="144" height="52" rx="10"/>
+        <use href="#i-lock" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Mã hóa KMS</text>
+        <text class="sub" x="44" y="42">khóa của công ty</text>
+      </g>
+      <g class="n" transform="translate(404,24)">
+        <rect width="144" height="52" rx="10"/>
+        <use href="#i-storage" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Bucket kín</text>
+        <text class="sub" x="44" y="42">chặn truy cập mở</text>
+      </g>
+      <g class="n" transform="translate(596,24)">
+        <rect width="144" height="52" rx="10"/>
+        <use href="#i-bell" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Cảnh báo</text>
+        <text class="sub" x="44" y="42">tải bất thường</text>
+      </g>
+      <path class="e hl" d="M164 50 H212" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M356 50 H404" marker-end="url(#ah-hl)"/>
+      <path class="e dash" d="M548 50 H596" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Thiết kế sau sự cố: mỗi lớp độc lập, nên một cấu hình sai không còn đủ để lộ dữ liệu ra ngoài.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán mở rộng: lập kế hoạch diễn tập</h4>
+    <p class="ask">Bạn là người phụ trách bảo mật của một công ty thương mại điện tử cỡ vừa, chưa từng diễn tập sự cố. Hãy lập kế hoạch một buổi diễn tập tại bàn (tabletop exercise) cho đúng kịch bản trên, kéo dài 3 giờ, với 8 người.</p>
+    <ol class="steps">
+      <li><b>Mục tiêu và vai trò:</b> chọn 3 mục tiêu đo được (ví dụ: ra quyết định chặn nguồn rò trong 30 phút từ khi xác nhận; soạn xong bản thông báo cơ quan trong 24 giờ giả định; mọi người biết ai quyết định gì). Vai trò: người chỉ huy, kỹ thuật (2), pháp chế, truyền thông, chăm sóc khách hàng, đại diện lãnh đạo, người dẫn diễn tập kiêm ghi chép.</li>
+      <li><b>Kịch bản theo tình huống chèn thêm (inject):</b> 09:10 tin rao bán; 09:40 hộp thư khách hàng bắt đầu nhận câu hỏi; 10:30 phát hiện bucket mở; 11:15 báo chí hỏi; 13:00 phát hiện dump có cả khóa API; chiều thứ Sáu hạn soạn thông báo. Mỗi inject đi kèm câu hỏi "ai làm gì, dựa trên tài liệu nào".</li>
+      <li><b>Chia thời gian:</b> giới thiệu 15 phút, ba pha ứng phó mỗi pha 40 phút (kiểm tra, ngăn chặn, thông báo và truyền thông) là 120 phút, nghỉ giữa giờ 15 phút, tổng kết 30 phút. Cộng: 15 + 120 + 15 + 30 = 180 phút = 3 giờ.</li>
+      <li><b>Tiêu chí đạt:</b> có người ra quyết định rõ ở mỗi inject; tìm thấy tài liệu liên quan trong thời gian hợp lý (playbook, danh bạ, mẫu thông báo); phát hiện được khoảng trống như thiếu số điện thoại pháp chế ngoài giờ hay không ai có quyền khóa bucket.</li>
+      <li><b>Sau diễn tập:</b> danh sách khoảng trống, người sở hữu và hạn sửa; cập nhật playbook; lên lịch diễn tập kế tiếp (mỗi 6 đến 12 tháng, thay đổi kịch bản).</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> mục đích của diễn tập không phải qua bài mà là tìm ra chỗ quy trình hỏng khi còn rẻ để sửa.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker, client <code>mc</code> của MinIO, curl, khoảng 40 phút. Toàn bộ chạy trên máy của bạn với dữ liệu giả; không dùng dữ liệu thật hay dịch vụ cloud thật.</p>
+    <ol>
+      <li>Chạy MinIO cục bộ (mật khẩu chỉ để lab):
+<pre><code>docker run --rm -p 127.0.0.1:9000:9000 -p 127.0.0.1:9001:9001 \
+  -e MINIO_ROOT_USER=labadmin -e MINIO_ROOT_PASSWORD=LabPass12345 \
+  quay.io/minio/minio server /data --console-address ":9001"</code></pre></li>
+      <li>Ở terminal khác, tạo bucket và file backup giả:
+<pre><code>mc alias set lab http://localhost:9000 labadmin LabPass12345
+mc mb lab/backups
+printf 'id,email\n1,test@example.com\n' &gt; fake-dump.csv
+mc cp fake-dump.csv lab/backups/</code></pre></li>
+      <li>Mô phỏng sai sót: mở đọc công khai, rồi tải không cần thông tin đăng nhập:
+<pre><code>mc anonymous set download lab/backups
+curl -i http://localhost:9000/backups/fake-dump.csv</code></pre></li>
+      <li>Vào vai người điều tra: xem lịch sử yêu cầu bằng <code>mc admin trace lab</code> trong lúc chạy lại lệnh curl, để thấy yêu cầu ẩn danh được ghi nhận thế nào.</li>
+      <li>Ngăn chặn: <code>mc anonymous set none lab/backups</code>, rồi chạy lại curl.</li>
+      <li><b>Kết quả mong đợi:</b> ở bước 3 curl trả 200 và nội dung file; sau bước 5 curl trả 403. Viết ba dòng ghi chú như biên bản sự cố: thời điểm mở, thời điểm phát hiện, thời điểm đóng, và một cảnh báo bạn sẽ đặt để bắt lỗi này sớm.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Xóa bucket hay file ngay khi phát hiện, mất bằng chứng về ai đã tải và khi nào.</li>
+      <li>Chỉ đổi cấu hình mà không đổi bí mật nằm trong dump.</li>
+      <li>Thông báo cho khách mà bản thông báo quá mơ hồ hoặc quá nhiều thuật ngữ; hoặc nói "không có dữ liệu nhạy cảm" khi chưa kiểm tra.</li>
+      <li>Để quá sát hạn 72 giờ mới bắt đầu soạn, đặc biệt khi hạn rơi vào cuối tuần.</li>
+      <li>Đàm phán hoặc trả tiền cho kẻ rao bán mà không có pháp chế và cơ quan chức năng.</li>
+      <li>Chỉ tìm "ai làm sai" thay vì "vì sao hệ thống cho phép sai".</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Kịch bản này là một dạng sự cố (rò từ cấu hình lưu trữ). Nếu dấu hiệu cho thấy kẻ tấn công còn trong hệ thống (tài khoản bị chiếm, webshell), phải ưu tiên cô lập và điều tra như ở <a href="#t-5-3">5.3</a> trước khi dọn dẹp.</li>
+      <li>Không dùng nội dung mục này thay cho tư vấn pháp lý: nghĩa vụ cụ thể phụ thuộc loại dữ liệu, quy mô và văn bản đang hiệu lực.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Giờ đầu: giữ bằng chứng, xác minh dữ liệu là thật, lập đội và người quyết định.</li>
+      <li>Chặn nguồn rò trước, điều tra sâu sau; coi mọi bí mật trong dữ liệu bị lộ là đã lộ.</li>
+      <li>Nghị định 13/2023/NĐ-CP yêu cầu thông báo trong 72 giờ; Luật Bảo vệ dữ liệu cá nhân 2025 có hiệu lực từ 1/1/2026 nên luôn đối chiếu văn bản hiện hành.</li>
+      <li>Truyền thông trung thực, một đầu mối, kênh chính thức; khắc phục nguyên nhân gốc, không chỉ triệu chứng.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao phải chụp lại cấu hình và log trước khi đóng bucket?</p><details class="ans"><summary>Xem đáp án</summary><p>Cấu hình và log là bằng chứng cho biết bucket mở từ khi nào và ai tải gì; đóng trước khi lưu có thể làm mất hoặc làm mờ dấu vết cần cho điều tra và báo cáo.</p></details></li>
+      <li><p>Xác nhận vi phạm lúc 14:00 thứ Hai. Nếu tính 72 giờ từ lúc đó thì hạn lúc nào?</p><details class="ans"><summary>Xem đáp án</summary><p>72 giờ bằng 3 ngày, tức 14:00 thứ Năm. Vẫn cần xác nhận với pháp chế cách tính mốc bắt đầu theo văn bản hiện hành.</p></details></li>
+      <li><p>Mật khẩu đã băm tốt vẫn phải buộc khách đặt lại. Vì sao?</p><details class="ans"><summary>Xem đáp án</summary><p>Băm tốt chỉ làm chậm việc dò, mật khẩu yếu hoặc phổ biến vẫn bị dò ra, và nhiều người dùng lại mật khẩu ở nơi khác (credential stuffing). Đặt lại giảm cửa sổ rủi ro.</p></details></li>
+      <li><p>Phỏng vấn: bạn là người trực, nhận tin dữ liệu công ty bị rao bán lúc 9 giờ sáng. Liệt kê năm việc đầu tiên.</p><details class="ans"><summary>Xem đáp án</summary><p>Lưu bằng chứng bài đăng; báo người có quyền quyết định và mở sự cố; xác minh dữ liệu mẫu bằng cách so băm; xác định giả thuyết nguồn rò và kiểm tra log; cô lập nguồn rò sau khi chụp bằng chứng. Song song báo pháp chế để tính hạn thông báo.</p></details></li>
+    </ol>
+  </details>
+</section>

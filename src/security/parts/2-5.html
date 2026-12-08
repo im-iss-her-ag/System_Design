@@ -1,0 +1,203 @@
+<section class="topic" id="t-2-5">
+  <header class="t-head">
+    <p class="t-num">2.5</p>
+    <h3>SSRF, upload file, path traversal và XXE</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: giải thích được bốn lỗi "server làm thay kẻ tấn công" này hoạt động ra sao, viết code phòng chống đúng, và biết cách phát hiện chúng trong log và code review.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Server thường đứng ở vị trí có nhiều quyền hơn người dùng: nó đọc được mạng nội bộ, ghi được lên đĩa, đọc được file cấu hình. Bốn lỗi dưới đây đều có chung một gốc: server dùng dữ liệu do người dùng cung cấp (URL, tên file, nội dung file, XML) để làm một việc đặc quyền mà không kiểm tra đủ chặt.</p>
+
+  <p><b>Lưu ý đạo đức và pháp luật:</b> chỉ thực hành trên lab hợp pháp (PortSwigger Web Security Academy, OWASP Juice Shop...) hoặc hệ thống của chính bạn. Truy cập trái phép vào hệ thống của người khác có thể bị xử lý hình sự theo Điều 289 Bộ luật Hình sự và Luật An ninh mạng 2018.</p>
+
+  <h4>SSRF: server bị lừa gửi request thay kẻ tấn công</h4>
+  <p>SSRF (server-side request forgery, giả mạo request từ phía server) xảy ra khi ứng dụng nhận một URL từ người dùng rồi tự gọi tới URL đó: lấy ảnh đại diện từ link, webhook, import từ URL, xem trước link. Người dùng bên ngoài không chạm được vào mạng nội bộ, nhưng server thì có. Nếu URL không bị kiểm soát, server trở thành cầu nối.</p>
+  <p>Trên cloud, đích nhạy cảm nhất là dịch vụ metadata của máy ảo tại địa chỉ link-local <code>169.254.169.254</code>. Nó trả thông tin về máy và, nếu máy được gắn IAM role, cả credential tạm thời của role đó. Credential bị lấy ra khỏi máy có thể dùng để gọi API cloud từ bất kỳ đâu cho tới khi hết hạn.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="SSRF trên cloud: kẻ tấn công gửi URL tới app server, app gọi dịch vụ metadata của máy ảo và nhận credential tạm của IAM role">
+      <rect class="zone" x="214" y="20" width="496" height="236" rx="14"/>
+      <text class="zl" x="230" y="44">Máy ảo EC2 trong VPC</text>
+
+      <g class="n" transform="translate(20,94)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-user" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Kẻ tấn công</text>
+      </g>
+      <g class="n hl" transform="translate(240,94)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">App server</text>
+        <text class="sub" x="44" y="42">fetch(url)</text>
+      </g>
+      <g class="n bad" transform="translate(480,94)">
+        <rect width="210" height="52" rx="10"/>
+        <use href="#i-cloud" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Instance metadata</text>
+        <text class="sub" x="44" y="42">169.254.169.254</text>
+      </g>
+      <g class="n bad" transform="translate(480,184)">
+        <rect width="210" height="52" rx="10"/>
+        <use href="#i-key" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Role credentials</text>
+        <text class="sub" x="44" y="42">key tạm, có hạn</text>
+      </g>
+
+      <path class="e" d="M170 120 H240" marker-end="url(#ah)"/>
+      <text class="el" x="178" y="112">url=...</text>
+      <path class="e bad" d="M390 120 H480" marker-end="url(#ah-bad)"/>
+      <text class="el" x="400" y="112">đọc role</text>
+      <path class="e bad" d="M585 146 V184" marker-end="url(#ah-bad)"/>
+      <text class="el" x="597" y="170">trả key</text>
+    </svg>
+    </div>
+    <figcaption>SSRF trên cloud: app server có đường tới dịch vụ metadata mà người ngoài không có, nên URL do người dùng đưa vào có thể kéo credential của role ra ngoài.</figcaption>
+  </figure>
+
+  <h4>Cách sửa trong code: SSRF</h4>
+  <p>Phòng thủ theo lớp, lớp nào cũng có thể sai nên cần nhiều lớp:</p>
+  <ul>
+    <li><b>Danh sách cho phép (allow-list) tên miền đích</b> khi biết trước nhà cung cấp. Đây là biện pháp mạnh nhất. Blocklist IP riêng chỉ là lớp bổ sung.</li>
+    <li><b>Không tự theo redirect</b>, vì một URL hợp lệ có thể chuyển hướng tới địa chỉ nội bộ. DNS rebinding (tên miền trả IP công khai ở lần kiểm tra rồi IP nội bộ ở lần kết nối) buộc bạn kết nối đúng địa chỉ IP đã kiểm tra. Phần chặn dải IP riêng và kết nối theo IP đã viết ở <a href="../backend/index.html#t-4-4">Backend 4.4</a>; không lặp lại ở đây.</li>
+    <li><b>Timeout và giới hạn dung lượng</b> để không bị dùng làm điểm khuếch đại hoặc gây từ chối dịch vụ.</li>
+    <li><b>Chặn đường ra (egress) bằng firewall</b> hoặc chạy việc tải trong worker cô lập mạng.</li>
+    <li><b>IMDSv2 trên AWS:</b> metadata chỉ trả lời khi có token lấy bằng request PUT kèm header riêng, và hop limit bằng 1 khiến request đi qua container hay proxy khó tới được. Nó giảm rủi ro khi SSRF chỉ gửi được GET, không phải thay cho các lớp trên.</li>
+  </ul>
+<pre><code>const ALLOWED_HOSTS = new Set(["images.partner.example", "cdn.partner.example"]);
+
+export async function fetchAvatar(raw: string): Promise&lt;Buffer&gt; {
+  const url = new URL(raw);
+  if (url.protocol !== "https:" || !ALLOWED_HOSTS.has(url.hostname)) {
+    throw new Error("nguồn ảnh không được phép");
+  }
+  const res = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(5000) });
+  if (!res.ok || !res.body) throw new Error("tải ảnh thất bại");
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of res.body) {
+    size += chunk.length;
+    if (size &gt; 2 * 1024 * 1024) throw new Error("ảnh quá lớn");
+    chunks.push(Buffer.from(chunk));
+  }
+  return Buffer.concat(chunks);
+}</code></pre>
+<pre><code>aws ec2 modify-instance-metadata-options --instance-id i-0123456789abcdef0 \
+  --http-tokens required --http-put-response-hop-limit 1 --http-endpoint enabled</code></pre>
+
+  <h4>Upload file</h4>
+  <p>File tải lên là dữ liệu do kẻ tấn công kiểm soát hoàn toàn: tên, phần mở rộng, header <code>Content-Type</code> và nội dung. Hậu quả tệ nhất là server thực thi file đó (webshell), hoặc trình duyệt thực thi nó dưới origin của bạn (ví dụ SVG hay HTML chứa script). Nguyên tắc:</p>
+  <ul>
+    <li>Kiểm tra loại file bằng <b>nội dung</b> (magic bytes), không tin phần mở rộng hay <code>Content-Type</code> do client gửi. Chỉ cho một danh sách loại cần thiết.</li>
+    <li><b>Đổi tên</b> thành tên ngẫu nhiên do server sinh; bỏ tên gốc.</li>
+    <li>Lưu <b>ngoài web root</b> hoặc trên object storage; không bao giờ để thư mục upload có quyền thực thi. Phục vụ bằng header <code>X-Content-Type-Options: nosniff</code> và, với file tải về, <code>Content-Disposition: attachment</code>.</li>
+    <li>Giới hạn dung lượng ở cả proxy lẫn code; quét malware nếu file được người khác tải về.</li>
+    <li>Với ảnh, mã hóa lại (re-encode) ảnh bằng thư viện xử lý ảnh để loại payload nhúng. Không nhận SVG từ người dùng nếu không thật cần.</li>
+  </ul>
+<pre><code>import { randomUUID } from "node:crypto";
+import { writeFile } from "node:fs/promises";
+import path from "node:path";
+import { fileTypeFromBuffer } from "file-type";
+
+const EXT = new Map([["image/png", "png"], ["image/jpeg", "jpg"], ["image/webp", "webp"]]);
+
+export async function saveUpload(buf: Buffer, dir: string): Promise&lt;string&gt; {
+  if (buf.length &gt; 2 * 1024 * 1024) throw new Error("file quá lớn");
+  const type = await fileTypeFromBuffer(buf);
+  const ext = type ? EXT.get(type.mime) : undefined;
+  if (!ext) throw new Error("loại file không được phép");
+  const name = `${randomUUID()}.${ext}`;
+  await writeFile(path.join(dir, name), buf, { flag: "wx", mode: 0o640 });
+  return name;
+}</code></pre>
+
+  <h4>Path traversal</h4>
+  <p>Khi ghép tên file từ người dùng vào đường dẫn, chuỗi <code>../</code> đưa đường dẫn ra khỏi thư mục dự định (ví dụ <code>../../etc/passwd</code>). Cách sửa tốt nhất là không dùng tên của người dùng cho đường dẫn (xem <code>saveUpload</code> ở trên). Khi buộc phải nhận tên, chuẩn hóa rồi kiểm tra kết quả vẫn nằm trong thư mục gốc:</p>
+<pre><code>import path from "node:path";
+import { realpath } from "node:fs/promises";
+
+const BASE = path.resolve("/srv/files");
+
+export async function safeResolve(userPath: string): Promise&lt;string&gt; {
+  const full = await realpath(path.resolve(BASE, userPath));   // theo cả symlink
+  if (!full.startsWith(BASE + path.sep)) throw new Error("đường dẫn không hợp lệ");
+  return full;
+}</code></pre>
+  <p>Dấu <code>path.sep</code> ở cuối rất quan trọng: nếu không, <code>/srv/files-secret</code> cũng "bắt đầu bằng" <code>/srv/files</code>. Ngoài ra, chạy tiến trình bằng user không có quyền đọc các file nhạy cảm là lớp bảo vệ cuối.</p>
+
+  <h4>XXE</h4>
+  <p>XXE (XML external entity) xảy ra khi bộ phân tích XML cho phép khai báo entity trỏ tới file cục bộ hoặc URL (<code>SYSTEM "file:///..."</code>) rồi chèn nội dung đó vào tài liệu. Kết quả: đọc file trên server, hoặc biến bộ phân tích thành công cụ gây SSRF. Cách sửa: <b>tắt DTD và external entity</b> trong bộ phân tích, hoặc tránh XML (dùng JSON). Trong Node, nhiều parser thuần JavaScript không phân giải external entity, nhưng với binding tới libxml2 thì không bật tùy chọn thay thế entity (<code>noent</code>) cho dữ liệu không tin cậy. Với Java dùng <code>factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)</code>; với Python dùng thư viện <code>defusedxml</code>. Đọc tài liệu của parser bạn đang dùng, vì mặc định khác nhau giữa thư viện và phiên bản.</p>
+
+  <h4>Cách phát hiện</h4>
+  <ul>
+    <li><b>Log đi ra (egress):</b> ghi lại đích của mọi request server gửi ra. Request tới <code>169.254.169.254</code>, dải <code>10.x</code> hay <code>127.0.0.1</code> từ code xử lý URL người dùng là dấu hiệu rõ.</li>
+    <li><b>Dịch vụ cloud:</b> các dịch vụ phát hiện như GuardDuty có finding khi credential của instance bị dùng từ bên ngoài AWS; xem <a href="#t-4-2">4.2 Bảo mật cloud</a>.</li>
+    <li><b>Trong code:</b> tìm mọi chỗ gọi <code>fetch</code>/<code>axios</code>/<code>http.get</code> với URL xuất phát từ input; mọi <code>path.join</code> có input; <code>multer</code>/<code>busboy</code> không giới hạn; parser XML. Semgrep và review code đều bắt được (xem <a href="#t-3-2">3.2</a> và <a href="#t-3-4">3.4</a>).</li>
+    <li><b>Upload:</b> cảnh báo khi có file thực thi hoặc đuôi lạ xuất hiện trong thư mục upload; quét định kỳ.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Tính năng "lấy ảnh đại diện từ URL" chạy trên một máy EC2 có IAM role đọc ghi một bucket S3 chứa ảnh khách hàng. Mô tả chuỗi rủi ro nếu bị SSRF và các lớp phòng chống.</p>
+    <ol class="steps">
+      <li><b>Chuỗi rủi ro:</b> kẻ tấn công nhập URL trỏ tới địa chỉ metadata; app gọi và trả (hoặc ghi lại) phản hồi; kẻ tấn công lấy credential tạm của role; dùng credential đó từ máy mình để liệt kê và tải ảnh khách hàng từ bucket.</li>
+      <li><b>Lớp 1, loại bỏ gốc:</b> cho tải ảnh lên trực tiếp thay vì nhập URL. Nếu giữ tính năng, dùng allow-list tên miền.</li>
+      <li><b>Lớp 2, khóa đường vào metadata:</b> bật IMDSv2 bắt buộc và hop limit 1; kiểm tra các instance hiện có.</li>
+      <li><b>Lớp 3, giảm thiệt hại:</b> role của app chỉ có quyền tối thiểu (một prefix trong bucket, không có <code>s3:ListBucket</code> toàn bucket); xem <a href="#t-4-2">4.2</a>.</li>
+      <li><b>Lớp 4, phát hiện:</b> bật CloudTrail và cảnh báo khi credential của role dùng từ IP lạ.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> không lớp nào đủ một mình. Lớp 1 ngăn lỗi xảy ra, lớp 2 và 3 giới hạn thiệt hại khi lỗi vẫn xảy ra, lớp 4 giúp phát hiện sớm.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: tài khoản PortSwigger Web Security Academy (miễn phí), trình duyệt, Burp Suite Community hoặc OWASP ZAP. Khoảng 45 phút. Chỉ làm trên lab của PortSwigger.</p>
+    <ol>
+      <li>Mở các lab SSRF, bắt đầu với "Basic SSRF against the local server". Dùng chức năng kiểm tra tồn kho (stock check) để quan sát tham số URL gửi lên server.</li>
+      <li>Dùng proxy (xem <a href="#t-2-1">2.1</a>) để sửa tham số đó và nhận ra: server đã tự gọi địa chỉ do bạn đưa vào.</li>
+      <li>Làm tiếp lab SSRF tới hệ thống back-end khác. Ghi lại dải địa chỉ nội bộ bạn phải thử và vì sao danh sách chặn đơn giản dễ bị vượt.</li>
+      <li>Làm một lab về path traversal ("File path traversal, simple case") và đối chiếu với hàm <code>safeResolve</code> ở trên: dòng nào chặn được cách tấn công đó?</li>
+      <li><b>Kết quả mong đợi:</b> bạn giải được lab, và với mỗi lab viết được một câu mô tả nguyên nhân gốc cùng một dòng code sửa tương ứng.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Kiểm tra URL bằng regex hoặc <code>startsWith</code> trên chuỗi thay vì phân tích URL rồi phân giải IP.</li>
+      <li>Tin <code>Content-Type</code> hoặc phần mở rộng file; hoặc kiểm tra loại file ở trình duyệt.</li>
+      <li>Lưu file upload trong thư mục web phục vụ tĩnh, có thể bị trình duyệt hay server thực thi.</li>
+      <li>Kiểm tra <code>startsWith(BASE)</code> mà quên <code>path.sep</code>, hoặc quên symlink.</li>
+      <li>Tưởng IMDSv2 là đủ để SSRF "hết nguy hiểm": SSRF vẫn đọc được dịch vụ nội bộ khác.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Đừng nhận URL tùy ý nếu có thể nhận file tải lên trực tiếp (presigned URL tới object storage).</li>
+      <li>Đừng dùng XML cho API mới nếu không bắt buộc; JSON đơn giản và ít bề mặt tấn công hơn.</li>
+      <li>Đừng xử lý file người dùng (chuyển đổi ảnh, PDF) trong cùng tiến trình và cùng quyền với API chính; tách sang worker quyền thấp.</li>
+    </ul>
+  </div>
+  <p>Xem thêm: <a href="../backend/index.html#t-4-4">Backend 4.4 Checklist bảo mật</a> và <a href="../backend/index.html#t-3-5">Backend 3.5 File: upload, xuất báo cáo lớn và streaming</a>.</p>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>SSRF: coi mọi URL từ người dùng là không tin cậy; ưu tiên allow-list, không theo redirect, chặn egress, bật IMDSv2.</li>
+      <li>Upload: kiểm tra bằng nội dung, đổi tên, lưu ngoài web root, không bao giờ thực thi.</li>
+      <li>Path traversal: không ghép tên của người dùng vào đường dẫn; nếu buộc, resolve rồi kiểm tra tiền tố có <code>path.sep</code>.</li>
+      <li>XXE: tắt DTD và external entity, hoặc dùng JSON.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao SSRF tới metadata service nguy hiểm hơn SSRF tới một trang web công khai?</p><details class="ans"><summary>Xem đáp án</summary><p>Metadata service chỉ truy cập được từ chính máy ảo và có thể trả credential tạm của IAM role. Kẻ tấn công dùng credential đó ngoài máy để gọi API cloud với quyền của role.</p></details></li>
+      <li><p>IMDSv2 giảm rủi ro SSRF bằng cách nào, và nó không giải quyết được gì?</p><details class="ans"><summary>Xem đáp án</summary><p>IMDSv2 yêu cầu lấy token bằng request PUT kèm header riêng rồi gửi token trong các request sau; hop limit 1 làm token khó đi qua proxy hay container. Nhiều SSRF chỉ gửi được GET nên bị chặn. Nó không bảo vệ các dịch vụ nội bộ khác và không thay cho allow-list đích.</p></details></li>
+      <li><p>Vì sao kiểm tra <code>full.startsWith(BASE)</code> mà không có dấu phân cách là sai?</p><details class="ans"><summary>Xem đáp án</summary><p>Thư mục anh em như <code>/srv/files-secret</code> cũng bắt đầu bằng <code>/srv/files</code>. Phải so sánh với <code>BASE + path.sep</code> (hoặc so khớp đúng bằng thư mục gốc).</p></details></li>
+      <li><p>Phỏng vấn: bạn review tính năng "tải ảnh từ URL". Bạn đề xuất những gì, theo thứ tự?</p><details class="ans"><summary>Xem đáp án</summary><p>Đầu tiên hỏi có thể bỏ tính năng, thay bằng upload trực tiếp không. Nếu giữ: allow-list tên miền; chỉ https; không theo redirect; phân giải và chặn IP riêng, kết nối đúng IP đã kiểm tra; timeout và giới hạn dung lượng; chạy trong worker bị chặn egress; bật IMDSv2 và role quyền tối thiểu; log đích của request đi ra.</p></details></li>
+    </ol>
+  </details>
+</section>

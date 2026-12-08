@@ -1,0 +1,190 @@
+<section class="topic" id="t-2-7">
+  <header class="t-head">
+    <p class="t-num">2.7</p>
+    <h3>Bảo mật API</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: kể được các rủi ro trong OWASP API Security Top 10 bản 2023, sửa được lỗi lộ thuộc tính và mass assignment bằng DTO, và biết cách kiểm thử BOLA bằng hai tài khoản.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">API là giao diện chính của hầu hết ứng dụng hiện đại, kể cả app mobile và SPA. Kẻ tấn công không cần giao diện: họ gọi thẳng API, nên mọi kiểm tra chỉ có ở client đều vô nghĩa, và API chỉ cần thiếu một kiểm tra quyền là lộ dữ liệu hàng loạt.</p>
+
+  <p>Chỉ thực hành trên lab hợp pháp (crAPI, VAmPI, PortSwigger) hoặc API của chính bạn. Gọi API của hệ thống khác để dò lỗ hổng khi chưa có phép là vi phạm pháp luật (Điều 289 Bộ luật Hình sự).</p>
+
+  <h4>OWASP API Security Top 10 bản 2023</h4>
+  <p>OWASP duy trì một danh sách riêng cho API vì rủi ro khác ứng dụng web truyền thống: nhiều lỗi xoay quanh phân quyền ở mức đối tượng, thuộc tính và chức năng. Bản 2023:</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Mã</th><th>Rủi ro</th><th>Ý chính và cách chống</th></tr></thead>
+    <tbody>
+      <tr><td>API1</td><td>Broken Object Level Authorization (BOLA)</td><td>Đổi ID trong URL là xem được đối tượng của người khác (dạng API của IDOR). Kiểm tra quyền trên từng đối tượng</td></tr>
+      <tr><td>API2</td><td>Broken Authentication</td><td>Xác thực yếu, thiếu rate limit, token lộ. Xem <a href="#t-2-6">2.6</a></td></tr>
+      <tr><td>API3</td><td>Broken Object Property Level Authorization</td><td>Gộp lộ thuộc tính thừa và mass assignment. Dùng DTO đầu vào và đầu ra</td></tr>
+      <tr><td>API4</td><td>Unrestricted Resource Consumption</td><td>Không giới hạn kích thước, số lượng, tần suất. Rate limit, giới hạn trang, timeout</td></tr>
+      <tr><td>API5</td><td>Broken Function Level Authorization (BFLA)</td><td>Người dùng thường gọi được chức năng quản trị. Kiểm tra vai trò theo từng endpoint</td></tr>
+      <tr><td>API6</td><td>Unrestricted Access to Sensitive Business Flows</td><td>Luồng như mua vé, đăng ký bị tự động hóa lạm dụng. Giới hạn theo ngữ cảnh nghiệp vụ</td></tr>
+      <tr><td>API7</td><td>Server Side Request Forgery</td><td>Xem <a href="#t-2-5">2.5</a></td></tr>
+      <tr><td>API8</td><td>Security Misconfiguration</td><td>CORS rộng, thiếu header, lỗi chi tiết, bản debug</td></tr>
+      <tr><td>API9</td><td>Improper Inventory Management</td><td>API cũ hoặc môi trường test quên tắt vẫn chạy. Kiểm kê và gỡ</td></tr>
+      <tr><td>API10</td><td>Unsafe Consumption of APIs</td><td>Tin dữ liệu từ API bên thứ ba mà không kiểm tra</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Các lớp kiểm soát quanh một API</h4>
+  <p>Không một lớp nào đủ. Lớp biên (gateway) lo những gì áp dụng cho mọi request; lớp dịch vụ lo những gì cần hiểu nghiệp vụ, đặc biệt là ba loại phân quyền: theo đối tượng, theo thuộc tính, theo chức năng.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 230" role="img" aria-label="Các lớp kiểm soát quanh API: client không được tin, gateway lo xác thực, rate limit và giới hạn kích thước, dịch vụ API lo phân quyền theo đối tượng, thuộc tính và chức năng, database dùng tài khoản quyền tối thiểu">
+      <g class="n" transform="translate(10,30)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-mobile" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Client</text>
+      </g>
+      <g class="n" transform="translate(180,30)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-gateway" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">API gateway</text>
+      </g>
+      <g class="n hl" transform="translate(380,30)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-service" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Dịch vụ API</text>
+      </g>
+      <g class="n" transform="translate(590,30)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Database</text>
+      </g>
+
+      <path class="e" d="M130 56 H180" marker-end="url(#ah)"/>
+      <path class="e" d="M330 56 H380" marker-end="url(#ah)"/>
+      <path class="e" d="M540 56 H590" marker-end="url(#ah)"/>
+
+      <text class="tick" x="10" y="120">Không tin client:</text>
+      <text class="tick" x="10" y="138">ẩn nút không phải</text>
+      <text class="tick" x="10" y="156">là kiểm soát quyền</text>
+      <text class="tick" x="180" y="120">TLS, xác thực</text>
+      <text class="tick" x="180" y="138">rate limit, quota</text>
+      <text class="tick" x="180" y="156">giới hạn kích thước</text>
+      <text class="tick" x="180" y="174">kiểm kê và phiên bản</text>
+      <text class="tick" x="380" y="120">BOLA: quyền theo đối tượng</text>
+      <text class="tick" x="380" y="138">BFLA: quyền theo chức năng</text>
+      <text class="tick" x="380" y="156">BOPLA: DTO vào và ra</text>
+      <text class="tick" x="380" y="174">giới hạn trang, timeout</text>
+      <text class="tick" x="590" y="120">tài khoản DB</text>
+      <text class="tick" x="590" y="138">quyền tối thiểu</text>
+      <text class="tick" x="590" y="156">câu lệnh tham số hóa</text>
+    </svg>
+    </div>
+    <figcaption>Biên API lo kiểm soát chung; phân quyền theo đối tượng, thuộc tính và chức năng chỉ làm đúng được ở lớp dịch vụ, nơi hiểu nghiệp vụ.</figcaption>
+  </figure>
+
+  <h4>BOLA và BFLA</h4>
+  <p>BOLA là lỗi phổ biến nhất của API: <code>GET /orders/1042</code> trả đơn của người khác chỉ vì ID được đổi. Cách sửa luôn là điều kiện sở hữu trong truy vấn: <code>WHERE id = $1 AND user_id = $2</code> (chi tiết ở <a href="../backend/index.html#t-4-3">Backend 4.3</a>). ID khó đoán (UUID) chỉ là lớp phụ, không thay cho kiểm tra quyền. BFLA là kiểm tra theo chức năng: <code>DELETE /users/:id</code> hay <code>POST /admin/refund</code> phải kiểm tra vai trò ở mỗi endpoint, tốt nhất bằng middleware mặc định từ chối.</p>
+
+  <h4>Lộ thuộc tính và mass assignment: sửa bằng DTO</h4>
+  <p>Hai mặt của cùng một lỗi. Đầu ra: trả nguyên object lấy từ database, lộ hash mật khẩu, số dư, cờ nội bộ. Đầu vào: nhận nguyên body rồi cập nhật, nên client gửi thêm <code>is_admin</code> là xong. Cách sửa: <b>DTO (data transfer object)</b> liệt kê rõ từng trường cho cả hai chiều.</p>
+<pre><code>import { z } from "zod";
+
+// đầu vào: chỉ những trường này, trường lạ bị từ chối
+const UpdateProfile = z.object({
+  displayName: z.string().min(1).max(80),
+  phone: z.string().regex(/^0\d{9}$/).optional(),
+}).strict();
+
+// đầu ra: ánh xạ tường minh, không bao giờ trả nguyên hàng DB
+const toUserDto = (u: UserRow) =&gt; ({
+  id: u.id, displayName: u.display_name, email: u.email,
+});
+
+app.get("/me", async (req) =&gt; toUserDto(await getUser(req.user.id)));
+app.patch("/me", async (req) =&gt; {
+  const input = UpdateProfile.parse(req.body);
+  return toUserDto(await updateProfile(req.user.id, input));
+});</code></pre>
+  <p>Test chặn hồi quy (regression test): khi ai đó thêm cột vào bảng, test báo lỗi nếu cột lọt ra API.</p>
+<pre><code>import test from "node:test";
+import assert from "node:assert/strict";
+
+test("GET /me chỉ trả các trường đã công khai", async () =&gt; {
+  const res = await app.inject({ method: "GET", url: "/me", headers: authHeader });
+  assert.deepEqual(Object.keys(res.json()).sort(), ["displayName", "email", "id"]);
+});</code></pre>
+
+  <h4>Tài nguyên, phân trang và GraphQL</h4>
+  <p>Mọi endpoint trả danh sách cần giới hạn trang cứng ở server (ví dụ <code>Math.min(Number(limit) || 20, 100)</code>), giới hạn kích thước body, timeout, và rate limit theo người dùng. GraphQL thêm hai rủi ro: truy vấn lồng sâu hoặc quá nặng (đặt giới hạn độ sâu và độ phức tạp), và một request chứa nhiều alias để vượt rate limit theo request (giới hạn số alias, tính chi phí theo truy vấn). Tắt introspection ở production không phải biện pháp bảo mật, chỉ làm khó kẻ đọc lướt; phân quyền vẫn phải ở từng resolver.</p>
+
+  <h4>API key, OAuth và app mobile</h4>
+  <p>API key định danh ứng dụng gọi, không định danh người dùng; không dùng nó làm cơ chế phân quyền theo người. Với truy cập thay mặt người dùng, dùng OAuth 2.0 (xem Backend 4.2). Mọi thứ nhúng trong app mobile (key, URL nội bộ, logic) có thể bị trích xuất bằng cách dịch ngược, nên không đặt secret trong app. Certificate pinning chỉ nâng chi phí cho người nghe lén, không thay cho phân quyền phía server.</p>
+
+  <h4>Cách phát hiện</h4>
+  <ul>
+    <li><b>Kiểm thử BOLA bằng hai tài khoản:</b> đăng nhập A và B, lấy ID đối tượng của A, gọi bằng token của B. Mọi trả về 200 là lỗi. Làm với từng endpoint nhận ID.</li>
+    <li><b>Kiểm thử mass assignment:</b> thêm trường như <code>role</code>, <code>is_admin</code>, <code>balance</code> vào body và xem có được áp dụng không.</li>
+    <li><b>So khớp đặc tả:</b> so các endpoint thực tế thấy trong log gateway với OpenAPI để tìm API quên tắt (API9).</li>
+    <li><b>Giám sát:</b> một token gọi hàng loạt ID tuần tự là dấu hiệu quét BOLA; theo dõi tỷ lệ 401, 403 và 429 (xem <a href="#t-5-1">5.1</a>).</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Endpoint <code>GET /me</code> của app mobile trả nguyên object user, gồm <code>password_hash</code>, <code>balance</code> và <code>is_admin</code>, với lý do "app chỉ hiển thị một số trường". Sửa và ngăn tái diễn.</p>
+    <ol class="steps">
+      <li><b>Đánh giá:</b> dữ liệu vẫn đi qua mạng và nằm trong response mà ai dùng proxy cũng đọc được; việc app không hiển thị không có ý nghĩa bảo mật. Đây là lỗi lộ thuộc tính thừa (API3).</li>
+      <li><b>Sửa đầu ra:</b> hàm <code>toUserDto</code> trả đúng ba trường như code ở trên. Không bao giờ <code>return user</code> nguyên từ ORM.</li>
+      <li><b>Sửa đầu vào:</b> schema <code>strict</code> cho <code>PATCH /me</code>, để <code>is_admin</code> và <code>balance</code> không thể bị ghi.</li>
+      <li><b>Chặn hồi quy:</b> test so sánh danh sách khóa với danh sách đã công khai; chạy trong CI.</li>
+      <li><b>Xử lý hệ quả:</b> nếu hash đã lộ ra cho cả người dùng thường, xem xét ai có thể đã đọc; buộc đổi mật khẩu nếu có dấu hiệu bị lạm dụng.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> DTO tường minh ở cả hai chiều biến việc "không lộ gì thừa" thành mặc định, và test giữ nó như vậy khi schema thay đổi.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker, Burp Suite Community hoặc OWASP ZAP, Postman hoặc curl. Khoảng 60 phút. Chỉ làm trên lab chạy trên máy của bạn.</p>
+    <ol>
+      <li>Chạy crAPI theo hướng dẫn trong kho mã chính thức của dự án (dùng Docker Compose). Có thể dùng VAmPI thay thế nếu cần bản nhẹ; làm theo README của nó.</li>
+      <li>Đăng ký hai tài khoản A và B. Dùng proxy để xem các request của ứng dụng.</li>
+      <li>Tìm một endpoint nhận ID đối tượng (ví dụ dữ liệu phương tiện hay bài đăng). Lấy ID của A và gọi bằng token của B.</li>
+      <li>Ghi lại endpoint, request và response, rồi viết đoạn code sửa (điều kiện sở hữu trong truy vấn) và test tương ứng.</li>
+      <li><b>Kết quả mong đợi:</b> bạn tái hiện được lỗi BOLA trên lab và có một test tự động fail trên code lỗi, pass trên code đã sửa.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Coi UUID là kiểm soát truy cập: ID khó đoán vẫn lộ qua log, link chia sẻ, hoặc API khác.</li>
+      <li>Kiểm tra "đã đăng nhập" nhưng không kiểm tra "có quyền với đối tượng này".</li>
+      <li>Ẩn endpoint quản trị bằng đường dẫn khó đoán thay vì kiểm tra vai trò.</li>
+      <li>Quên các phiên bản API cũ (<code>/v1</code>) không có bản vá mới.</li>
+      <li>Rate limit chỉ ở gateway, trong khi luồng nghiệp vụ nhạy cảm (đổi điểm, gửi OTP) cần giới hạn riêng.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Đừng dùng API key tĩnh làm cách xác thực người dùng cuối.</li>
+      <li>Đừng bật GraphQL cho API công khai nếu bạn chưa có giới hạn độ sâu, độ phức tạp và phân quyền theo resolver; REST với endpoint rõ ràng dễ kiểm soát hơn.</li>
+    </ul>
+  </div>
+  <p>Xem thêm: <a href="../system-design/index.html#t-3-7">System Design 3.7 Thiết kế API và rate limiting</a>.</p>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Phân quyền theo ba mức: đối tượng (BOLA), thuộc tính (DTO), chức năng (BFLA); đều phải ở server.</li>
+      <li>DTO tường minh cho đầu vào và đầu ra; không trả hay nhận nguyên object.</li>
+      <li>Giới hạn tài nguyên ở mọi endpoint: trang, kích thước, tần suất, độ sâu.</li>
+      <li>Kiểm kê API và gỡ bản cũ; test hai tài khoản cho mọi endpoint nhận ID.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Khác nhau giữa BOLA và BFLA?</p><details class="ans"><summary>Xem đáp án</summary><p>BOLA là thiếu kiểm tra quyền trên từng đối tượng (xem đơn của người khác). BFLA là thiếu kiểm tra quyền trên chức năng (người dùng thường gọi được endpoint quản trị).</p></details></li>
+      <li><p>Vì sao trả nguyên object user từ ORM là nguy hiểm dù UI không hiển thị các trường đó?</p><details class="ans"><summary>Xem đáp án</summary><p>Mọi trường trong response đều đến máy client và đọc được bằng proxy. Mỗi cột thêm vào bảng sau này cũng tự động bị lộ. DTO tường minh tránh cả hai.</p></details></li>
+      <li><p>Tắt introspection trong GraphQL có đủ để bảo vệ không?</p><details class="ans"><summary>Xem đáp án</summary><p>Không. Nó chỉ che schema, kẻ tấn công vẫn đoán hoặc lấy schema từ client. Cần phân quyền ở từng resolver, giới hạn độ sâu và độ phức tạp, giới hạn alias.</p></details></li>
+      <li><p>Phỏng vấn: bạn review một API mới có 30 endpoint. Bạn kiểm tra theo thứ tự nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Liệt kê endpoint nhận ID và kiểm thử với hai tài khoản (BOLA); kiểm tra vai trò của endpoint quản trị (BFLA); xem DTO vào và ra; giới hạn trang, kích thước, rate limit; CORS và lỗi chi tiết; đối chiếu với OpenAPI và log để tìm endpoint không có trong tài liệu.</p></details></li>
+    </ol>
+  </details>
+</section>

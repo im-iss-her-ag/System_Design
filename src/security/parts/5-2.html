@@ -1,0 +1,199 @@
+<section class="topic" id="t-5-2">
+  <header class="t-head">
+    <p class="t-num">5.2</p>
+    <h3>Phát hiện xâm nhập và MITRE ATT&amp;CK</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: mô tả một cuộc tấn công như chuỗi bước, ánh xạ từng bước vào MITRE ATT&amp;CK, chỉ ra điểm có thể phát hiện ở mỗi bước và đọc, viết được một luật Sigma đơn giản.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Kẻ tấn công hiếm khi thắng bằng một bước duy nhất. Họ đi qua nhiều bước, và mỗi bước để lại dấu vết. Nếu bạn biết chuỗi bước và chỗ nào để lại dấu vết, bạn không cần chặn hoàn hảo bước đầu: bắt được một trong các bước sau là đủ để cắt chuỗi.</p>
+
+  <h4>Kill chain và MITRE ATT&amp;CK</h4>
+  <p>Cyber kill chain (chuỗi tấn công, do Lockheed Martin đề xuất) chia cuộc tấn công thành các pha tuần tự từ trinh sát đến đạt mục tiêu. Nó dễ hiểu nhưng thô. MITRE ATT&amp;CK là một cơ sở tri thức mở, mô tả hành vi thật của kẻ tấn công theo ba tầng:</p>
+  <dl class="terms">
+    <dt>Tactic (chiến thuật)</dt><dd>Mục tiêu của kẻ tấn công ở một bước, trả lời "để làm gì". Ví dụ Initial Access (TA0001, vào được hệ thống), Execution (TA0002, chạy mã), Persistence (TA0003, duy trì chỗ đứng), Lateral Movement (TA0008, di chuyển sang máy khác).</dd>
+    <dt>Technique (kỹ thuật)</dt><dd>Cách đạt mục tiêu đó, trả lời "bằng cách nào". Mã dạng T1566 (Phishing), T1059 (Command and Scripting Interpreter), T1078 (Valid Accounts). Có sub-technique dạng T1566.001 (Spearphishing Attachment), T1059.001 (PowerShell).</dd>
+    <dt>Procedure (quy trình cụ thể)</dt><dd>Cách một nhóm hay một công cụ cụ thể dùng kỹ thuật đó.</dd>
+  </dl>
+  <p>Giá trị của ATT&amp;CK là ngôn ngữ chung: đội phát hiện, đội ứng cứu, đội pentest và báo cáo tình báo đều gọi cùng một hành vi bằng cùng một mã. Nó cũng cho bạn bản đồ để tự hỏi "tôi đã có khả năng phát hiện kỹ thuật nào, còn thiếu kỹ thuật nào". Mã kỹ thuật được bổ sung và đổi theo từng phiên bản, nên khi cần mã chính xác hãy đối chiếu trên trang chính thức của MITRE.</p>
+
+  <h4>Công cụ phát hiện</h4>
+  <ul>
+    <li><b>IDS/IPS mạng:</b> IDS (Intrusion Detection System) cảnh báo, IPS (Prevention) còn chặn. Suricata là công cụ mã nguồn mở phổ biến: so khớp lưu lượng mạng với luật chữ ký và phân tích giao thức. Mạnh ở việc thấy lưu lượng lạ; yếu với lưu lượng đã mã hóa (chỉ thấy metadata) và sau khi kẻ tấn công đã ở trong máy.</li>
+    <li><b>EDR (Endpoint Detection and Response):</b> agent trên máy trạm và server, ghi lại tiến trình, file, kết nối và phản ứng được (cô lập máy). Thấy hành vi bên trong máy nên là nguồn phát hiện giá trị nhất cho các bước sau khi vào được.</li>
+    <li><b>Log hệ thống và ứng dụng đưa vào SIEM:</b> xem <a href="#t-5-1">5.1 Log bảo mật và SIEM</a>. Không có EDR thì Sysmon (Windows) và auditd (Linux) là hai nguồn dữ liệu tiến trình đáng bật.</li>
+  </ul>
+  <p>Phân biệt hai loại dấu hiệu. <b>IOC</b> (Indicator of Compromise, chỉ báo bị xâm nhập) là dấu vết cụ thể: một địa chỉ IP, tên miền, mã băm file. IOC dễ so khớp nhưng kẻ tấn công đổi rất nhanh. <b>TTP</b> (Tactics, Techniques and Procedures) là hành vi; đổi hành vi tốn kém hơn nhiều nên phát hiện theo TTP bền hơn. Ví dụ: "Word sinh ra PowerShell" đúng với nhiều chiến dịch khác nhau, trong khi mã băm một file chỉ đúng với một mẫu.</p>
+
+  <h4>Một chuỗi tấn công và điểm phát hiện</h4>
+  <p>Sơ đồ dưới là kịch bản của bài toán ví dụ. Cột trái là các bước của kẻ tấn công, cột phải là nơi bạn có thể thấy chúng.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 740 400" role="img" aria-label="Năm bước tấn công từ email phishing đến RDP sang máy khác, mỗi bước có một điểm phát hiện tương ứng bên phải">
+      <g class="n" transform="translate(20,20)">
+        <rect width="250" height="52" rx="10"/>
+        <use href="#i-mail" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">1. Email phishing</text>
+        <text class="sub" x="44" y="42">T1566.001, Initial Access</text>
+      </g>
+      <g class="n" transform="translate(20,92)">
+        <rect width="250" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">2. Mở file có macro</text>
+        <text class="sub" x="44" y="42">T1204.002, Execution</text>
+      </g>
+      <g class="n" transform="translate(20,164)">
+        <rect width="250" height="52" rx="10"/>
+        <use href="#i-terminal" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">3. Chạy PowerShell</text>
+        <text class="sub" x="44" y="42">T1059.001, Execution</text>
+      </g>
+      <g class="n" transform="translate(20,236)">
+        <rect width="250" height="52" rx="10"/>
+        <use href="#i-user" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">4. Tạo user mới</text>
+        <text class="sub" x="44" y="42">T1136.001, Persistence</text>
+      </g>
+      <g class="n" transform="translate(20,308)">
+        <rect width="250" height="52" rx="10"/>
+        <use href="#i-network" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">5. RDP sang máy khác</text>
+        <text class="sub" x="44" y="42">T1021.001, Lateral Movement</text>
+      </g>
+
+      <g class="n alt" transform="translate(410,20)">
+        <rect width="310" height="52" rx="10"/>
+        <use href="#i-eye" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Cổng email</text>
+        <text class="sub" x="44" y="42">SPF, DKIM, DMARC, sandbox đính kèm</text>
+      </g>
+      <g class="n alt" transform="translate(410,92)">
+        <rect width="310" height="52" rx="10"/>
+        <use href="#i-eye" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Log tiến trình Office</text>
+        <text class="sub" x="44" y="42">Office sinh tiến trình con lạ</text>
+      </g>
+      <g class="n hl" transform="translate(410,164)">
+        <rect width="310" height="52" rx="10"/>
+        <use href="#i-eye" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Process creation, EDR</text>
+        <text class="sub" x="44" y="42">Sysmon 1, Event 4688, Script Block 4104</text>
+      </g>
+      <g class="n alt" transform="translate(410,236)">
+        <rect width="310" height="52" rx="10"/>
+        <use href="#i-eye" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Windows Event 4720</text>
+        <text class="sub" x="44" y="42">tài khoản mới được tạo</text>
+      </g>
+      <g class="n alt" transform="translate(410,308)">
+        <rect width="310" height="52" rx="10"/>
+        <use href="#i-eye" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Windows Event 4624</text>
+        <text class="sub" x="44" y="42">đăng nhập từ xa, IP nội bộ lạ</text>
+      </g>
+
+      <path class="e" d="M145 72 V92" marker-end="url(#ah)"/>
+      <path class="e" d="M145 144 V164" marker-end="url(#ah)"/>
+      <path class="e" d="M145 216 V236" marker-end="url(#ah)"/>
+      <path class="e" d="M145 288 V308" marker-end="url(#ah)"/>
+      <path class="e dash" d="M270 46 H410" marker-end="url(#ah)"/>
+      <path class="e dash" d="M270 118 H410" marker-end="url(#ah)"/>
+      <path class="e dash" d="M270 190 H410" marker-end="url(#ah)"/>
+      <path class="e dash" d="M270 262 H410" marker-end="url(#ah)"/>
+      <path class="e dash" d="M270 334 H410" marker-end="url(#ah)"/>
+      <text class="el" x="312" y="38">thấy ở</text>
+    </svg>
+    </div>
+    <figcaption>Mỗi bước của kẻ tấn công đều đi qua một nơi bạn có thể quan sát; cắt chuỗi ở bước nào cũng giảm thiệt hại.</figcaption>
+  </figure>
+
+  <h4>Luật Sigma</h4>
+  <p>Mỗi SIEM có ngôn ngữ truy vấn riêng, nên luật viết cho SIEM này khó dùng lại cho SIEM khác. Sigma là định dạng YAML mở để mô tả luật phát hiện độc lập với sản phẩm; công cụ chuyển đổi (như sigma-cli) dịch luật sang truy vấn của Splunk, Elastic và các hệ khác. Luật Sigma cho bước 3 ở trên:</p>
+<pre><code>title: Ứng dụng Office sinh ra PowerShell
+status: experimental
+description: Word hoặc Excel tạo tiến trình PowerShell, thường gặp khi macro bị lạm dụng
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection:
+    ParentImage|endswith:
+      - '\WINWORD.EXE'
+      - '\EXCEL.EXE'
+    Image|endswith:
+      - '\powershell.exe'
+      - '\pwsh.exe'
+  condition: selection
+falsepositives:
+  - Một số add-in hoặc macro nội bộ hợp lệ
+level: high
+tags:
+  - attack.execution
+  - attack.t1059.001</code></pre>
+  <p>Đọc luật: nguồn log là sự kiện tạo tiến trình trên Windows; khớp khi tiến trình cha kết thúc bằng WINWORD.EXE hoặc EXCEL.EXE và tiến trình con là powershell.exe hoặc pwsh.exe. Luật này là phát hiện theo hành vi (TTP), không phụ thuộc mã băm của file.</p>
+
+  <h4>Săn mối đe dọa dựa trên giả thuyết</h4>
+  <p>Phát hiện bằng luật là chờ cảnh báo. Threat hunting (săn mối đe dọa) là chủ động đi tìm thứ luật chưa bắt được. Quy trình: đặt giả thuyết dựa trên một kỹ thuật ATT&amp;CK ("kẻ tấn công có thể duy trì chỗ đứng bằng scheduled task"), xác định dữ liệu cần có, truy vấn dữ liệu, đánh giá kết quả. Nếu tìm thấy, mở sự cố; nếu không thấy, kiểm tra xem dữ liệu có đủ không. Kết quả luôn có ích: một giả thuyết đã săn xong nên được biến thành luật tự động để lần sau không cần săn thủ công.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Một nhân viên kế toán mở file đính kèm từ email lạ. Sau đó log ghi nhận chuỗi: email phishing, macro chạy, PowerShell, tạo user mới, RDP sang một máy khác. Ánh xạ vào ATT&amp;CK và chỉ ra điểm phát hiện ở mỗi bước.</p>
+    <ol class="steps">
+      <li><b>Ánh xạ:</b> email có đính kèm là T1566.001; người dùng mở file và macro chạy là T1204.002 (User Execution) cùng việc thực thi mã; PowerShell là T1059.001; tạo tài khoản cục bộ để quay lại sau là T1136.001; RDP sang máy khác bằng tài khoản có sẵn là T1021.001, thường đi cùng T1078 (Valid Accounts).</li>
+      <li><b>Điểm phát hiện:</b> cổng email có thể chặn hoặc cách ly file có macro; SPF, DKIM, DMARC giảm giả mạo người gửi; luật Sigma ở trên bắt bước 3; Event 4720 bắt tạo user ngoài quy trình quản trị; Event 4624 với loại đăng nhập 10 (RemoteInteractive) từ máy trạm sang máy trạm là bất thường vì kế toán không dùng RDP. Lưu ý nếu bật NLA, đăng nhập RDP có thể ghi ở loại 3 hoặc 10 tùy bối cảnh; hãy kiểm tra trên môi trường của bạn trước khi viết luật.</li>
+      <li><b>Ưu tiên:</b> bước 3 là điểm giá trị nhất vì ít cảnh báo giả và gần với thời điểm đầu tiên kẻ tấn công thực thi mã. Bước 4 và 5 là lưới an toàn thứ hai.</li>
+      <li><b>Đánh đổi:</b> cần bật log tiến trình (Sysmon hoặc Event 4688 kèm dòng lệnh) và log PowerShell Script Block (4104), tốn dung lượng; nên áp trước cho nhóm máy có rủi ro cao như máy kế toán và server.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> không cần bắt cả năm bước. Bắt được một bước trong chuỗi đủ để cắt chuỗi, vì vậy phủ nhiều tầng phát hiện quan trọng hơn một tầng thật hoàn hảo.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: trình duyệt, khoảng 30 phút. Không cần tấn công gì cả: đây là bài tập đánh giá khả năng phát hiện của chính bạn.</p>
+    <ol>
+      <li>Mở ATT&amp;CK Navigator (công cụ web của MITRE, dùng bản trực tuyến hoặc tự chạy cục bộ theo hướng dẫn của họ) và tạo layer mới cho ma trận Enterprise.</li>
+      <li>Liệt kê nguồn log bạn đang có (ví dụ: auth.log, log ứng dụng, log Nginx, CloudTrail nếu dùng AWS).</li>
+      <li>Với mỗi nguồn, tìm các kỹ thuật bạn thực sự phát hiện được (có luật hoặc cảnh báo chạy thật), tô màu xanh. Kỹ thuật mới "có log nhưng chưa có luật" tô vàng.</li>
+      <li>Xuất layer thành JSON và lưu cùng tài liệu bảo mật của bạn.</li>
+      <li><b>Kết quả mong đợi:</b> một tấm bản đồ cho thấy phần lớn ma trận còn trống. Chọn ba kỹ thuật trống phù hợp nhất với hệ thống của bạn (ví dụ T1078 Valid Accounts, T1059 Command and Scripting Interpreter) làm việc cần làm kế tiếp.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Coi tô kín ma trận ATT&amp;CK là mục tiêu: có kỹ thuật được tô nhưng luật không bao giờ chạy hoặc không có dữ liệu đầu vào thì chỉ là bản đồ đẹp.</li>
+      <li>Chỉ dựa vào IOC (IP, mã băm): kẻ tấn công đổi trong vài giờ.</li>
+      <li>Bật EDR rồi không ai xem cảnh báo, hoặc cảnh báo chỉ gửi vào hộp thư không ai đọc.</li>
+      <li>Không kiểm thử luật: luật viết đúng cú pháp nhưng sai tên trường nên không bao giờ khớp. Mô phỏng hành vi lành tính trên máy lab để xác nhận luật nổ.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Đội nhỏ chưa có log tập trung: đừng bắt đầu bằng săn mối đe dọa hay ánh xạ toàn bộ ATT&amp;CK. Làm <a href="#t-5-1">5.1</a> trước, rồi chọn vài kỹ thuật có rủi ro cao nhất.</li>
+      <li>IPS chặn tự động ở vị trí nhạy cảm khi chưa tinh chỉnh: luật sai sẽ chặn nhầm lưu lượng hợp lệ. Chạy chế độ chỉ cảnh báo một thời gian trước.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Tấn công là chuỗi bước; cắt được ở bất kỳ bước nào là chặn được cả chuỗi.</li>
+      <li>ATT&amp;CK phân tactic (để làm gì) và technique (bằng cách nào); mã dùng làm ngôn ngữ chung và nên đối chiếu bản mới nhất.</li>
+      <li>Phát hiện theo hành vi (TTP) bền hơn theo chỉ báo (IOC).</li>
+      <li>Sigma là cách viết luật độc lập SIEM; luật nào cũng cần được kiểm thử và có người xử lý.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Phân biệt tactic và technique trong ATT&amp;CK, cho một ví dụ.</p><details class="ans"><summary>Xem đáp án</summary><p>Tactic là mục tiêu ở một bước (ví dụ Execution). Technique là cách đạt mục tiêu đó (ví dụ T1059 Command and Scripting Interpreter, trong đó T1059.001 là PowerShell).</p></details></li>
+      <li><p>Vì sao phát hiện theo TTP bền hơn theo IOC?</p><details class="ans"><summary>Xem đáp án</summary><p>IOC như IP hay mã băm đổi rất rẻ. Đổi hành vi (cách chạy mã, cách duy trì chỗ đứng) tốn công hơn nhiều, nên luật theo hành vi vẫn đúng với nhiều chiến dịch khác nhau.</p></details></li>
+      <li><p>Đọc luật Sigma ở trên: nó sẽ có cảnh báo giả trong trường hợp nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Khi một macro hay add-in nội bộ hợp lệ gọi PowerShell từ Word hoặc Excel. Xử lý bằng cách thêm ngoại lệ cụ thể (đường dẫn, người dùng) thay vì tắt luật.</p></details></li>
+      <li><p>Phỏng vấn: bạn có 10 điểm cần chặn nhưng ngân sách chỉ đủ phát hiện sâu 3 bước của một chuỗi tấn công thông thường. Bạn chọn bước nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Chọn các bước ít cảnh báo giả và khó đổi hành vi: thực thi mã bất thường từ ứng dụng văn phòng, tạo tài khoản hoặc cơ chế duy trì chỗ đứng ngoài quy trình quản trị, và đăng nhập từ xa bất thường giữa các máy. Phủ ở nhiều pha để bước nào lọt thì pha sau vẫn có cơ hội bắt.</p></details></li>
+    </ol>
+  </details>
+</section>

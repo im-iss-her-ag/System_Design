@@ -1,0 +1,169 @@
+<section class="topic" id="t-7-4">
+  <header class="t-head">
+    <p class="t-num">7.4</p>
+    <h3>Lộ trình nghề bảo mật cho developer</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: chọn được hướng nghề bảo mật hợp với xuất phát điểm của mình, biết rèn kỹ năng nào trước, dùng lab, CTF và bug bounty đúng cách, đánh giá giá trị thật của từng chứng chỉ, và có kế hoạch 6 tháng chuyển sang AppSec.</p>
+    <p class="t-meta"><span class="pill">45 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">"Làm bảo mật" không phải một nghề duy nhất mà là nhiều nghề có yêu cầu khác nhau. Developer có lợi thế lớn ở những hướng gần code. Chọn hướng sớm giúp bạn học đúng thứ cần thiết thay vì học dàn trải.</p>
+
+  <h4>Các hướng nghề và điểm xuất phát</h4>
+  <p>Với người đang viết code web hoặc backend, <b>AppSec (bảo mật ứng dụng)</b> thường là bước chuyển hợp lý nhất: bạn đã hiểu framework, database, CI; việc cần thêm là nhìn code dưới góc kẻ tấn công và biến kiến thức đó thành quy trình, công cụ, review. Các hướng khác cũng có đường vào từ developer nhưng đòi hỏi bù thêm nền tảng.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 300" role="img" aria-label="Các nhánh nghề bảo mật xuất phát từ developer: AppSec, cloud security, pentest và red team, SOC và blue team">
+      <g class="n hl" transform="translate(20,124)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-code" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Developer</text>
+        <text class="sub" x="44" y="42">web, backend 1-3 năm</text>
+      </g>
+      <g class="n hl" transform="translate(430,20)">
+        <rect width="270" height="52" rx="10"/>
+        <use href="#i-shield" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">AppSec</text>
+        <text class="sub" x="44" y="42">gần việc đang làm nhất</text>
+      </g>
+      <g class="n" transform="translate(430,90)">
+        <rect width="270" height="52" rx="10"/>
+        <use href="#i-cloud" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Cloud security</text>
+        <text class="sub" x="44" y="42">hợp nếu đang làm DevOps</text>
+      </g>
+      <g class="n" transform="translate(430,160)">
+        <rect width="270" height="52" rx="10"/>
+        <use href="#i-bug" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Pentest, red team</text>
+        <text class="sub" x="44" y="42">tấn công có ủy quyền, báo cáo</text>
+      </g>
+      <g class="n" transform="translate(430,230)">
+        <rect width="270" height="52" rx="10"/>
+        <use href="#i-eye" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">SOC, blue team</text>
+        <text class="sub" x="44" y="42">giám sát, phân tích, ứng cứu</text>
+      </g>
+      <path class="e hl" d="M220 140 L430 52" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M220 148 L430 116" marker-end="url(#ah)"/>
+      <path class="e" d="M220 156 L430 186" marker-end="url(#ah)"/>
+      <path class="e" d="M220 164 L430 256" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Các nhánh nghề từ điểm xuất phát developer: AppSec gần nhất, các nhánh khác cần bù thêm nền tảng riêng.</figcaption>
+  </figure>
+
+  <div class="scroll"><table>
+    <thead><tr><th>Hướng</th><th>Việc hằng ngày</th><th>Kỹ năng cần thêm</th><th>Lợi thế của developer</th></tr></thead>
+    <tbody>
+      <tr><td>AppSec</td><td>Review code, threat modeling, đưa kiểm tra vào CI, tư vấn cho team</td><td>Tư duy kẻ tấn công, công cụ SAST, DAST, SCA, giao tiếp với dev</td><td>Rất lớn: hiểu code, framework, quy trình phát triển</td></tr>
+      <tr><td>Cloud security</td><td>Cấu hình an toàn, IAM, phát hiện cấu hình sai</td><td>Cloud sâu, IaC, mạng, giám sát</td><td>Trung bình; lớn nếu có nền DevOps</td></tr>
+      <tr><td>Pentest, red team</td><td>Kiểm thử xâm nhập có ủy quyền, viết báo cáo</td><td>Hạ tầng, mạng, Active Directory, kỹ thuật tấn công rộng</td><td>Trung bình: tốt cho pentest ứng dụng web</td></tr>
+      <tr><td>SOC, blue team</td><td>Giám sát cảnh báo, điều tra, ứng cứu, săn mối đe dọa</td><td>Log, SIEM, điều tra số, hệ điều hành</td><td>Ít hơn; làm ca trực, ít viết code (trừ khi làm kỹ sư phát hiện)</td></tr>
+    </tbody>
+  </table></div>
+  <p>GRC (quản trị, rủi ro, tuân thủ) và điều tra số là các hướng khác, ít dựa vào code hơn. Bản đồ chung ở <a href="#t-1-1">1.1 Bản đồ nghề bảo mật và tư duy của kẻ tấn công</a>.</p>
+
+  <h4>Kỹ năng nền nên có</h4>
+  <ul>
+    <li><b>Nền kỹ thuật:</b> mạng và HTTP (<a href="#t-1-2">1.2</a>), Linux (<a href="#t-1-3">1.3</a>), mật mã ứng dụng (<a href="#t-1-4">1.4</a>), xác thực (<a href="#t-1-5">1.5</a>).</li>
+    <li><b>Bảo mật ứng dụng:</b> OWASP Top 10 và cách chữa từng lỗi (<a href="#t-2-1">2.1</a> đến <a href="#t-2-4">2.4</a>), review code (<a href="#t-3-4">3.4</a>), threat modeling (<a href="#t-3-1">3.1</a>).</li>
+    <li><b>Tự động hóa và công cụ:</b> viết script (bash, Python hoặc TypeScript), đọc log, dùng Semgrep, công cụ quét phụ thuộc, proxy.</li>
+    <li><b>Kỹ năng mềm thường bị bỏ quên:</b> viết báo cáo rõ ràng, giải thích rủi ro cho người không chuyên, thuyết phục team sửa lỗi mà không đổ lỗi. AppSec thành công là nhờ các kỹ năng này nhiều như nhờ kỹ thuật.</li>
+  </ul>
+
+  <h4>Lab, CTF và bug bounty</h4>
+  <ul>
+    <li><b>Lab học có hướng dẫn:</b> PortSwigger Web Security Academy (web), OWASP Juice Shop, DVWA, crAPI (API), TryHackMe, Hack The Box. Làm theo từng chủ đề, ghi lại nguyên nhân gốc và cách sửa chứ không chỉ cách khai thác.</li>
+    <li><b>CTF (capture the flag):</b> các cuộc thi giải đố bảo mật, rèn tốc độ và tư duy. Hữu ích, nhưng đề CTF thường khác công việc thật: ít khi có quy trình, báo cáo, hay ràng buộc về kinh doanh.</li>
+    <li><b>Bug bounty:</b> tìm lỗi trên hệ thống của các tổ chức có chương trình công khai và được thưởng nếu báo cáo hợp lệ. Cạnh tranh cao, thu nhập không ổn định, và lỗi trùng lặp rất phổ biến, nên đừng coi đó là kế hoạch kiếm sống chính ở giai đoạn đầu. <b>Đọc kỹ chính sách từng chương trình</b>: phạm vi (tên miền nào được thử), việc bị cấm (từ chối dịch vụ, truy cập dữ liệu người dùng thật, kỹ thuật xã hội), cách báo cáo và quy định công bố. Thử ngoài phạm vi có thể bị coi là hành vi trái phép, ngay cả khi chương trình có thưởng. Xem lại ranh giới pháp lý ở <a href="#t-1-1">1.1</a> và <a href="#t-6-1">6.1 Quy trình pentest</a>.</li>
+  </ul>
+
+  <h4>Chứng chỉ: giá trị thực tế</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Chứng chỉ</th><th>Phù hợp với</th><th>Giá trị thực tế</th></tr></thead>
+    <tbody>
+      <tr><td>CompTIA Security+</td><td>Người mới vào ngành</td><td>Kiến thức nền rộng, thường được dùng làm điều kiện lọc hồ sơ ở một số tổ chức; ít chiều sâu kỹ thuật</td></tr>
+      <tr><td>CEH (EC-Council)</td><td>Hồ sơ cần chứng chỉ để qua lọc</td><td>Nhận diện rộng ở một số thị trường; cộng đồng kỹ thuật thường đánh giá thấp hơn các chứng chỉ thi thực hành</td></tr>
+      <tr><td>OSCP (OffSec)</td><td>Pentest</td><td>Thi thực hành, được nhà tuyển dụng pentest coi trọng; ít liên quan trực tiếp tới AppSec</td></tr>
+      <tr><td>CompTIA CySA+</td><td>SOC, blue team</td><td>Hướng phân tích và phát hiện; hợp với vị trí phân tích viên</td></tr>
+      <tr><td>AWS Certified Security - Specialty</td><td>Cloud security trên AWS</td><td>Có giá trị khi làm việc thật trên AWS; cần kinh nghiệm thực tế mới đạt</td></tr>
+    </tbody>
+  </table></div>
+  <p>Nguyên tắc: chọn chứng chỉ sau khi đã chọn hướng, và coi đó là một phần của hồ sơ chứ không phải cái thay thế được kinh nghiệm. Kiểm tra điều kiện, hình thức thi và chi phí mới nhất trên trang của đơn vị cấp; công ty nhiều khi hỗ trợ chi phí.</p>
+
+  <h4>Portfolio</h4>
+  <p>Nhà tuyển dụng AppSec muốn thấy bạn làm được việc, không chỉ biết thuật ngữ. Các thứ có sức nặng:</p>
+  <ul>
+    <li><b>Writeup:</b> bài viết giải thích một lỗi từ nguyên nhân gốc tới cách sửa (không chỉ "tôi lấy được cờ"). Kiểm tra quy định từng nền tảng trước khi đăng: nhiều nền tảng cấm công bố đáp án cho bài đang hoạt động.</li>
+    <li><b>Báo cáo mẫu:</b> một báo cáo đánh giá theo cấu trúc như <a href="#t-7-1">7.1 Case: Đánh giá bảo mật một ứng dụng thương mại điện tử</a> (không dùng dữ liệu của người khác).</li>
+    <li><b>Cải thiện thật:</b> pull request sửa lỗi bảo mật trong dự án của bạn hoặc dự án mã nguồn mở, một repo cấu hình CI có SAST và quét secret, một bộ test chặn lỗi hồi quy.</li>
+    <li><b>Đóng góp cộng đồng:</b> bài chia sẻ nội bộ, buổi nói chuyện ngắn, tài liệu hướng dẫn cho đồng nghiệp.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Bạn là developer web 1 năm kinh nghiệm, dành khoảng 8 giờ mỗi tuần. Lập kế hoạch 6 tháng để chuyển sang AppSec (hoặc kiêm nhiệm vai trò security champion trong team).</p>
+    <ol class="steps">
+      <li><b>Ngân sách thời gian:</b> 26 tuần x 8 giờ khoảng 208 giờ. Đủ để học nền và làm khoảng 40 đến 60 lab; không đủ để học mọi thứ, nên phải chọn.</li>
+      <li><b>Tháng 1 (nền tảng):</b> mục 1.2 đến 1.5, kèm PortSwigger: các lab SQL injection cơ bản. Mục tiêu: đọc được gói tin, dùng Linux, hiểu mã hóa và xác thực.</li>
+      <li><b>Tháng 2 (web):</b> OWASP Top 10, dùng Burp hoặc ZAP trên Juice Shop; lab XSS, access control, authentication. Mục tiêu: tái hiện và giải thích được 10 lỗi, mỗi lỗi kèm cách sửa.</li>
+      <li><b>Tháng 3 (code và công cụ):</b> review code theo checklist, Semgrep, quét secret, quét phụ thuộc trong repo của bạn; sửa các phát hiện thật. Mục tiêu: một PR "thêm quét bảo mật vào CI" ở dự án của bạn.</li>
+      <li><b>Tháng 4 (thiết kế):</b> threat modeling cho một tính năng thật trong công ty; ASVS cho một module. Mục tiêu: một tài liệu threat model được team đọc và góp ý.</li>
+      <li><b>Tháng 5 (mở rộng):</b> API security (crAPI), cơ bản về cloud và container; viết hai bài writeup công khai.</li>
+      <li><b>Tháng 6 (đưa ra thị trường):</b> hoàn thiện portfolio, cập nhật CV theo kết quả (ví dụ "giảm số cảnh báo SCA mức cao từ X xuống Y"), đề xuất vai trò security champion nội bộ hoặc ứng tuyển vị trí AppSec. Cân nhắc một chứng chỉ phù hợp hướng.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> kế hoạch ưu tiên làm ra sản phẩm có thể chứng minh (PR, threat model, writeup) hơn là chỉ học thuật ngữ; vai trò security champion trong công ty hiện tại thường là cầu nối thực tế nhất.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: giấy hoặc file ghi chú, tài khoản PortSwigger Web Security Academy, khoảng 60 phút.</p>
+    <ol>
+      <li>Tự đánh giá 10 mảng từ 1 đến 5: mạng, Linux, mật mã, web, API, review code, cloud, container, scripting, viết báo cáo. Ghi ra giấy.</li>
+      <li>Chọn hướng nghề từ sơ đồ ở trên và viết một câu lý do dựa trên điểm mạnh của bạn.</li>
+      <li>Lập kế hoạch 6 tháng của riêng bạn: mỗi tháng một mục tiêu có sản phẩm kiểm chứng được (PR, tài liệu, writeup).</li>
+      <li>Làm một lab SQL injection cơ bản trên PortSwigger và viết một bản writeup 300 từ: lỗi nằm ở đâu, vì sao xảy ra, cách sửa bằng truy vấn tham số hóa. Không đăng nếu nền tảng cấm.</li>
+      <li><b>Kết quả mong đợi:</b> một bảng tự đánh giá, một kế hoạch 6 tháng có mốc, và một writeup đầu tiên làm cốt cho portfolio.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Sưu tập chứng chỉ mà không có sản phẩm thật: hồ sơ trông rỗng.</li>
+      <li>Học công cụ mà không hiểu nguyên lý: công cụ đổi, nguyên lý ở lại.</li>
+      <li>Thử bug bounty hay "quét thử" website ngoài phạm vi cho phép.</li>
+      <li>Chỉ làm CTF mà bỏ qua viết báo cáo và giao tiếp.</li>
+      <li>Bỏ việc developer quá sớm: nền tảng viết code là lợi thế chính của bạn.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Nếu bạn không thích đọc và viết nhiều (báo cáo, tài liệu, review), AppSec và pentest có thể không hợp; kỹ sư phát hiện ở SOC hoặc cloud security thiên về kỹ thuật hơn.</li>
+      <li>Không nên xem bug bounty là kế hoạch chính khi chưa có kinh nghiệm: cạnh tranh cao và không ổn định.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>AppSec là hướng gần nhất với developer; các hướng khác cần bù nền tảng riêng.</li>
+      <li>Học lab để hiểu nguyên nhân gốc và cách sửa, không chỉ cách khai thác.</li>
+      <li>Bug bounty và mọi thử nghiệm phải trong phạm vi và phép; đọc kỹ chính sách.</li>
+      <li>Chứng chỉ chọn sau khi chọn hướng, không thay cho portfolio.</li>
+      <li>Sản phẩm chứng minh được (PR, threat model, writeup, báo cáo mẫu) thuyết phục hơn thuật ngữ.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao AppSec thường là hướng chuyển hợp lý nhất cho developer?</p><details class="ans"><summary>Xem đáp án</summary><p>Vì bạn đã hiểu code, framework, database và quy trình phát triển; phần cần thêm là tư duy kẻ tấn công, công cụ và giao tiếp, ít phải học lại từ đầu hơn các hướng khác.</p></details></li>
+      <li><p>Một chương trình bug bounty có phạm vi chỉ gồm <code>app.example.com</code>. Bạn thấy <code>admin.example.com</code> có vẻ lỗi. Làm gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Không thử nghiệm: nằm ngoài phạm vi nên không được phép và có thể là hành vi trái phép. Có thể báo cho chương trình qua kênh chính thức rằng bạn nhận thấy tài sản có vẻ liên quan, mà không khai thác.</p></details></li>
+      <li><p>Bạn muốn làm pentest. Chứng chỉ nào trong danh sách được thị trường coi trọng vì thi thực hành?</p><details class="ans"><summary>Xem đáp án</summary><p>OSCP. Lưu ý rằng nó nặng về pentest hạ tầng và không phải con đường ngắn nhất tới AppSec.</p></details></li>
+      <li><p>Phỏng vấn: bạn chứng minh năng lực AppSec thế nào khi chưa có kinh nghiệm chính thức?</p><details class="ans"><summary>Xem đáp án</summary><p>Trình bày portfolio: writeup giải thích nguyên nhân gốc và cách sửa, một threat model hoặc báo cáo đánh giá mẫu, pull request thêm kiểm tra bảo mật hoặc sửa lỗi thật, và những cải thiện đo được trong dự án hiện tại.</p></details></li>
+    </ol>
+  </details>
+</section>
