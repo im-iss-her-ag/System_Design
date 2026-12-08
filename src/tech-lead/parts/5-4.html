@@ -1,0 +1,176 @@
+<section class="topic" id="t-5-4">
+  <header class="t-head">
+    <p class="t-num">5.4</p>
+    <h3>Tuyển dụng và onboarding</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: xác định đúng người cần tuyển, viết JD thật, thiết kế phỏng vấn có cấu trúc với rubric, tính được phễu và giờ phỏng vấn, và có kế hoạch onboarding 30/60/90 ngày.</p>
+    <p class="t-meta"><span class="pill">100 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Một lần tuyển sai tốn nhiều tháng của cả team: thời gian phỏng vấn, onboarding, rồi gánh việc thay khi họ không đạt hoặc nghỉ sớm. Một lần tuyển đúng thêm sức cho cả team và còn kéo mặt bằng lên. Ở Việt Nam thị trường tuyển dụng backend cạnh tranh, nên quy trình của bạn vừa phải chọn đúng vừa phải giữ được ứng viên tốt.</p>
+
+  <h4>Xác định cần người như thế nào trước khi viết JD</h4>
+  <p>Bắt đầu từ khoảng trống, không từ chức danh. Ba câu hỏi: team đang thiếu năng lực gì để đạt mục tiêu 12 tháng tới (không phải thiếu "một dev nữa")? Việc nào nếu có thêm người sẽ làm được ngay trong 3 tháng? Người đó cần sẵn sàng làm được gì từ ngày đầu và học được gì trong 6 tháng? Ghi ra <b>4 đến 5 năng lực bắt buộc</b> (must-have) và 2 đến 3 điều thêm điểm (nice-to-have). <mark>Nếu mọi thứ đều bắt buộc, bạn đang tìm một người không tồn tại</mark> và sẽ chờ rất lâu. Với team "Đơn hàng và thanh toán": must-have có thể là viết backend có test, hiểu transaction và idempotency, đọc hiểu code người khác, giao tiếp rõ ràng; nice-to-have: kinh nghiệm với cổng thanh toán, từng trực on-call.</p>
+
+  <h4>JD rõ ràng và thật</h4>
+  <p>Một JD tốt giúp ứng viên tự loại bản thân đúng, và giúp ứng viên phù hợp thấy mình ở đó. Sáu phần: (1) team làm gì và vì sao quan trọng (2 đến 3 câu); (2) việc thật trong 6 tháng đầu (3 đến 5 gạch đầu dòng); (3) yêu cầu bắt buộc (tối đa 5); (4) điều thêm điểm; (5) <b>sự thật về công việc</b>: công nghệ đang dùng, có phải trực on-call không, nhịp release, làm việc tại văn phòng hay linh hoạt, mức độ nợ kỹ thuật, ai là TL; (6) quy trình tuyển: mấy vòng, mất bao lâu, bài kỹ thuật dài bao nhiêu. Khoảng lương ghi theo chính sách công ty. Tránh "năng động, chịu áp lực cao" kiểu chung chung và danh sách công nghệ dài 20 mục.</p>
+
+  <h4>Phỏng vấn có cấu trúc</h4>
+  <p>Phỏng vấn có cấu trúc nghĩa là: mỗi vòng đo <b>một số năng lực xác định</b>, mọi ứng viên cùng vị trí nhận <b>cùng bộ câu hỏi</b> (có thể hỏi tiếp theo câu trả lời), và người phỏng vấn chấm theo <b>rubric</b> (bảng mô tả hành vi theo mức) <mark>trước khi nghe ý kiến của nhau</mark>. Phỏng vấn trò chuyện tự do cho kết quả thiên về ấn tượng và người giống mình.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Vòng</th><th>Mục đích</th><th>Ai, bao lâu</th><th>Năng lực đo</th></tr></thead>
+    <tbody>
+      <tr><td>Sàng lọc CV</td><td>Chọn người đủ điều kiện để mời</td><td>TL, 5 phút mỗi CV</td><td>Must-have xuất hiện trong CV</td></tr>
+      <tr><td>Vòng kỹ thuật</td><td>Đo kỹ năng thực</td><td>2 người, 90 phút</td><td>Giải quyết vấn đề, viết code và test, thiết kế vừa phải, đọc code</td></tr>
+      <tr><td>Vòng cuối</td><td>Làm việc cùng, giá trị, kỳ vọng</td><td>TL và 1 người ngoài team, 60 phút</td><td>Giao tiếp, học hỏi, cách làm việc với người khác</td></tr>
+    </tbody>
+  </table></div>
+  <p><b>Bài kỹ thuật gần việc thật.</b> Thay vì đố thuật toán không bao giờ dùng, cho tình huống như công việc: đọc một đoạn code của team và chỉ ra 3 vấn đề trong 20 phút (review), thêm một chức năng nhỏ có test vào dự án mẫu trong 60 phút làm cùng người phỏng vấn (pair), hoặc phác thảo thiết kế một luồng đơn giản (ví dụ trả góp) và trả lời "nếu cổng thanh toán lỗi thì sao". Bài làm ở nhà (nếu dùng) không quá 2 đến 3 giờ và bạn cam kết đọc kỹ.</p>
+  <p>Mẫu rubric cho một năng lực. Bạn viết sẵn mô tả hành vi cho từng mức, để người chấm đối chiếu thay vì chấm theo cảm giác:</p>
+<pre><code>NĂNG LỰC: Giải quyết vấn đề và gỡ lỗi (vòng kỹ thuật)
+Câu hỏi cố định: "Một API đặt đơn thỉnh thoảng trả lỗi 500 khoảng 1% lượng gọi. Bạn tiếp cận thế nào?"
+Mức 1 (chưa đạt):  nhảy vào đoán nguyên nhân, không hỏi thêm dữ liệu, không có thứ tự kiểm tra.
+Mức 2 (gần đạt):   hỏi được vài dữ liệu (log, thời điểm), nhưng đề xuất rời rạc, chưa khoanh vùng.
+Mức 3 (đạt):       hỏi dữ liệu có hệ thống (log, metric, thay đổi gần đây), đặt giả thuyết,
+                   kiểm tra từ rẻ đến đắt, biết dùng log hoặc trace.
+Mức 4 (vượt):      như mức 3, thêm: tìm quy luật 1% (theo khách, theo giờ, theo phiên bản),
+                   nêu cách tái hiện, nói cách ngăn tái diễn (test, cảnh báo).
+Cách chấm: ghi bằng chứng (ứng viên đã nói gì) trước khi ghi điểm.</code></pre>
+
+  <h4>Giảm thiên lệch, trải nghiệm ứng viên, quyết định bằng dữ liệu</h4>
+  <ul>
+    <li><b>Thiên lệch:</b> ấn tượng đầu (người nói trôi chảy được điểm cao), giống mình (cùng trường, cùng công ty cũ), neo (người nói trước kéo ý kiến cả nhóm). Biện pháp: chấm độc lập bằng văn bản rồi mới thảo luận, cùng một bộ câu hỏi, và người nói ý kiến sau cùng là TL.</li>
+    <li><b>Trải nghiệm ứng viên:</b> gửi lịch và nội dung vòng trước 2 ngày, bắt đầu đúng giờ, phản hồi kết quả trong 5 ngày làm việc kể cả khi từ chối (kèm một ý cụ thể nếu được). Ứng viên bị bỏ rơi kể lại cho bạn bè, và ngành này nhỏ.</li>
+    <li><b>Quyết định bằng dữ liệu:</b> bảng điểm tổng hợp theo năng lực; quy tắc "một mức 1 ở năng lực bắt buộc là không nhận, trừ khi có lý do rất rõ"; so ứng viên với rubric, không so với nhau.</li>
+  </ul>
+
+  <h4>Onboarding 30/60/90 ngày</h4>
+  <p>Mục tiêu: người mới đóng góp thật sớm và cảm thấy mình thuộc về team. Nguyên tắc: <b><mark>việc đầu tiên nhỏ và ship được trong tuần đầu</mark></b> (một bug nhỏ, một thay đổi cấu hình, một dòng tài liệu); <b>một buddy</b> (người cùng cấp, không phải sếp) hỏi bất cứ gì; <b>kế hoạch viết ra</b>; 1-1 hằng tuần với bạn (xem <a href="#t-5-1">5.1</a>). Đo bằng "thời gian từ ngày đầu tới PR đầu tiên được merge" (xem <a href="#t-3-5">3.5</a>).</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 280" role="img" aria-label="Kế hoạch onboarding 90 ngày chia ba giai đoạn: 30 ngày đầu học và có PR đầu tiên, 60 ngày làm tính năng nhỏ và trực shadow, 90 ngày làm chủ module nhỏ và trực chính">
+      <rect class="zone" x="8" y="10" width="226" height="260" rx="12"/>
+      <text class="zl" x="20" y="34">Ngày 1 đến 30: học</text>
+      <rect class="zone" x="247" y="10" width="226" height="260" rx="12"/>
+      <text class="zl" x="259" y="34">Ngày 31 đến 60: đóng góp</text>
+      <rect class="zone" x="486" y="10" width="226" height="260" rx="12"/>
+      <text class="zl" x="498" y="34">Ngày 61 đến 90: làm chủ</text>
+      <g class="n hl" transform="translate(20,52)"><rect width="202" height="44" rx="8"/><text x="101" y="27" text-anchor="middle">PR đầu tiên trong tuần 1</text></g>
+      <g class="n" transform="translate(20,108)"><rect width="202" height="44" rx="8"/><text x="101" y="27" text-anchor="middle">Hiểu luồng chính và bản đồ</text></g>
+      <g class="n" transform="translate(20,164)"><rect width="202" height="44" rx="8"/><text x="101" y="27" text-anchor="middle">Buddy và 1-1 mỗi tuần</text></g>
+      <g class="n" transform="translate(259,52)"><rect width="202" height="44" rx="8"/><text x="101" y="27" text-anchor="middle">Tính năng nhỏ tự làm</text></g>
+      <g class="n" transform="translate(259,108)"><rect width="202" height="44" rx="8"/><text x="101" y="27" text-anchor="middle">Trực shadow một ca</text></g>
+      <g class="n" transform="translate(259,164)"><rect width="202" height="44" rx="8"/><text x="101" y="27" text-anchor="middle">Phản hồi giữa kỳ, ngày 45</text></g>
+      <g class="n" transform="translate(498,52)"><rect width="202" height="44" rx="8"/><text x="101" y="27" text-anchor="middle">Làm chủ một module nhỏ</text></g>
+      <g class="n" transform="translate(498,108)"><rect width="202" height="44" rx="8"/><text x="101" y="27" text-anchor="middle">Trực chính trong lịch</text></g>
+      <g class="n" transform="translate(498,164)"><rect width="202" height="44" rx="8"/><text x="101" y="27" text-anchor="middle">Đánh giá 90 ngày</text></g>
+      <text class="tick" x="20" y="238">Việc nhỏ, có người kèm</text>
+      <text class="tick" x="259" y="238">Việc vừa, review kỹ</text>
+      <text class="tick" x="498" y="238">Việc có trách nhiệm</text>
+    </svg>
+    </div>
+    <figcaption>Kế hoạch 90 ngày tăng dần trách nhiệm: PR đầu tiên ngay tuần đầu, trực shadow giữa kỳ, làm chủ module và trực chính ở cuối.</figcaption>
+  </figure>
+  <p>Kế hoạch 2 tuần đầu cụ thể: <b>ngày 1</b>: máy và tài khoản sẵn sàng trước khi đến (chuẩn bị ngày trước), gặp buddy và cả team, chạy được dự án. <b>Ngày 2 đến 3</b>: đọc tài liệu kiến trúc, theo buddy trong một ca trực, nhận một bug nhỏ. <b>Ngày 4 đến 5</b>: mở PR đầu tiên; ăn trưa với cả team. <b>Tuần 2</b>: thêm một việc nhỏ khác, gặp PM, designer và hai team liên quan (Hạ tầng, Dữ liệu); 1-1 đầu tiên về điều gì khó hiểu.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Cần tuyển 2 backend mid trong 3 tháng. Tỉ lệ chuyển đổi từng bước (từ số liệu các đợt tuyển trước): CV qua lọc 25%; qua vòng kỹ thuật 40%; qua vòng cuối 50%; nhận offer 70%. Tính số CV cần, số giờ phỏng vấn của team, thiết kế quy trình 3 vòng và rubric 4 năng lực.</p>
+    <ol class="steps">
+      <li><b>Tỉ lệ tổng:</b> 0,25 × 0,40 × 0,50 × 0,70 = <b>0,035</b> (3,5%): trung bình cứ 100 CV mới có 3,5 người nhận việc.</li>
+      <li><b>Số CV cần cho 2 người:</b> 2 ÷ 0,035 ≈ 57,1, làm tròn lên <b>58 CV</b>. Cần dự phòng thêm 20% vì dao động: khoảng 70 CV.</li>
+      <li><b>Số người qua từng bước (với 58 CV):</b> qua lọc CV = 58 × 0,25 = 14,5, làm tròn 15 người; qua kỹ thuật = 15 × 0,40 = 6 người; qua vòng cuối = 6 × 0,50 = 3 người; nhận offer = 3 × 0,70 ≈ 2,1, tức 2 người.</li>
+      <li><b>Giờ của team:</b> sàng lọc CV: 58 × 5 phút = 290 phút ≈ 4,8 giờ. Vòng kỹ thuật: mỗi ứng viên 2 người × 1,5 giờ = 3 giờ, thêm họp chấm 2 người × 0,5 giờ = 1 giờ, tổng 4 giờ; 15 ứng viên × 4 = <b>60 giờ</b>. Vòng cuối: 2 người × 1 giờ + họp chấm 2 × 0,5 = 3 giờ; 6 ứng viên × 3 = <b>18 giờ</b>. Offer: 3 người × 1 giờ = 3 giờ. Tổng 4,8 + 60 + 18 + 3 = <b>85,8 giờ</b> ≈ 86 giờ.</li>
+      <li><b>So với năng lực team:</b> 3 tháng ≈ 13 tuần; 86 ÷ 13 ≈ 6,6 giờ mỗi tuần, so với khoảng 6 người × 40 = 240 giờ mỗi tuần là 2,8%. <mark>Phần lớn rơi vào vòng kỹ thuật (60 trên 86 giờ, 70%), nên đó là chỗ đáng tối ưu</mark>: chia vòng kỹ thuật thành một bài ở nhà ngắn chấm 20 phút để chỉ mời phỏng vấn 90 phút cho ít người hơn.</li>
+      <li><b>Lịch thời gian:</b> tuần 1 đến 4: đăng tin, thu CV; tuần 3 đến 8: phỏng vấn cuốn chiếu; tuần 8: chốt offer. Nhiều ứng viên cần báo trước 30 đến 45 ngày với công ty cũ, nên với 3 tháng, offer phải gửi muộn nhất tuần 8 và còn rủi ro người mới vào sau tuần 13. Hãy nói rõ với sếp: "3 tháng là ngày có offer; ngày đi làm có thể là tháng thứ 4 hoặc 5".</li>
+      <li><b>Quy trình 3 vòng và rubric 4 năng lực:</b> sàng lọc CV (5 phút) → kỹ thuật (90 phút, 2 người; năng lực 1 Giải quyết vấn đề và gỡ lỗi, năng lực 2 Viết code và test, năng lực 3 Thiết kế vừa phải: luồng đơn giản và xử lý lỗi) → cuối (60 phút, TL và 1 người ngoài team; năng lực 4 Giao tiếp và cộng tác). Mỗi năng lực có câu hỏi cố định và 4 mức mô tả hành vi như mẫu ở trên. Quy tắc quyết định: trung bình từ 3 và không có mức 1 ở năng lực bắt buộc.</li>
+    </ol>
+    <div class="scroll"><table>
+      <thead><tr><th>Bước</th><th>Số người</th><th>Giờ team</th></tr></thead>
+      <tbody>
+        <tr><td>CV</td><td>58</td><td>4,8</td></tr>
+        <tr><td>Vòng kỹ thuật</td><td>15</td><td>60</td></tr>
+        <tr><td>Vòng cuối</td><td>6</td><td>18</td></tr>
+        <tr><td>Offer, nhận việc</td><td>3, 2</td><td>3</td></tr>
+        <tr><td><b>Tổng</b></td><td></td><td><b>85,8</b></td></tr>
+      </tbody>
+    </table></div>
+    <p class="result"><b>Kết luận:</b> cần khoảng 58 CV (chuẩn bị 70) và khoảng 86 giờ của team, 70% ở vòng kỹ thuật; có offer trong 3 tháng nhưng ngày đi làm có thể muộn hơn. Báo sớm với sếp để quản lý kỳ vọng.</p>
+  </div>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 250" role="img" aria-label="Phễu tuyển dụng: 58 CV, 15 qua lọc, 6 qua vòng kỹ thuật, 3 qua vòng cuối, 2 nhận offer; mỗi bước nhỏ hơn bước trước theo tỉ lệ 25%, 40%, 50%, 70%">
+      <rect class="bar" x="128" y="14" width="464" height="34"/>
+      <rect class="bar" x="300" y="58" width="120" height="34"/>
+      <rect class="bar" x="336" y="102" width="48" height="34"/>
+      <rect class="bar" x="348" y="146" width="24" height="34"/>
+      <rect class="bar hl" x="352" y="190" width="16" height="34"/>
+      <text x="360" y="36" text-anchor="middle">58 CV</text>
+      <text class="tick" x="430" y="80">15 qua lọc (25%)</text>
+      <text class="tick" x="394" y="124">6 qua vòng kỹ thuật (40%)</text>
+      <text class="tick" x="382" y="168">3 qua vòng cuối (50%)</text>
+      <text class="tick" x="378" y="212">2 nhận offer (70%)</text>
+      <text class="tick" x="610" y="36">3,5% đi hết phễu</text>
+    </svg>
+    </div>
+    <figcaption>Phễu tuyển dụng của ví dụ: mỗi bước giữ lại một phần; cần 58 CV để có 2 người nhận việc.</figcaption>
+  </figure>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Thực hành</p>
+    <p>Cần: một vị trí đang hoặc sắp tuyển của team (hoặc vị trí giả định), 90 phút viết, một đồng nghiệp đọc phản biện.</p>
+    <ol>
+      <li>Liệt kê 4 năng lực cho một vòng phỏng vấn kỹ thuật dựa trên must-have của vị trí (ví dụ: giải quyết vấn đề và gỡ lỗi, viết code và test, thiết kế, đọc code).</li>
+      <li>Với mỗi năng lực, viết một câu hỏi hoặc bài cố định và mô tả hành vi cho 4 mức (1 chưa đạt đến 4 vượt) theo mẫu ở trên. Mô tả phải là hành vi nghe và thấy được, không phải tính từ ("giỏi", "tốt").</li>
+      <li>Viết quy tắc chấm: ai chấm độc lập, chấm bằng văn bản trước, ghi bằng chứng, rồi mới thảo luận; quy tắc quyết định (ví dụ trung bình từ 3, không có mức 1 ở năng lực bắt buộc).</li>
+      <li>Viết kế hoạch onboarding 2 tuần đầu cho vị trí đó: ngày 1, PR đầu tiên, buddy là ai, 3 cuộc gặp, chỉ số "thời gian tới PR đầu tiên".</li>
+      <li>Nhờ một đồng nghiệp đọc và thử chấm hai câu trả lời giả định (một tốt, một yếu) bằng rubric để kiểm tra nó phân biệt được không.</li>
+      <li><b>Kết quả mong đợi:</b> rubric 4 năng lực, mỗi năng lực 4 mức có mô tả hành vi, quy tắc chấm độc lập, và kế hoạch onboarding 2 tuần; đồng nghiệp chấm thử ra kết quả khác nhau giữa câu trả lời tốt và yếu.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Tuyển người giống mình; team cần sự đa dạng về cách nghĩ ở cùng một mức nền kỹ thuật.</li>
+      <li>Bài thuật toán xa công việc và bài ở nhà quá dài; ứng viên giỏi bỏ vì mất thời gian.</li>
+      <li>Họp chấm mà người đầu tiên nói kéo cả nhóm; luôn chấm trước bằng văn bản.</li>
+      <li>Hứa trong phỏng vấn điều không thật (không có on-call, công nghệ mới nhất); người mới nghỉ sớm khi thấy khác.</li>
+      <li>Ngày đầu không có máy, tài khoản, buddy; người mới tự hỏi mình chọn đúng chưa.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không tuyển để vá một vấn đề quy trình (review chậm, thiếu CI); sửa nguyên nhân trước hoặc song song.</li>
+      <li>Không tuyển gấp một vị trí senior trong dự án đã trễ: người mới cần 2 đến 3 tháng để có ích (xem định luật Brooks ở <a href="#t-4-4">4.4</a>).</li>
+      <li>Không dùng rubric máy móc nếu ứng viên rõ ràng xuất sắc theo cách bạn chưa mô tả; ghi lại và cập nhật rubric.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Laszlo Bock, <i>Work Rules!</i> (phỏng vấn có cấu trúc và rubric). Geoff Smart và Randy Street, <i>Who</i> (tuyển dụng theo mục tiêu và kết quả). Camille Fournier, <i>The Manager's Path</i> (tuyển và onboarding). Ở góc ứng viên: <a href="../backend/index.html#t-8-5">Backend 8.5 Phỏng vấn backend và lộ trình nghề</a>; thêm: <a href="#t-8-6">8.6</a>.</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Xác định khoảng trống trước JD; chỉ 4 đến 5 yêu cầu bắt buộc.</li>
+      <li>JD nói sự thật về công việc: on-call, công nghệ, nợ kỹ thuật, quy trình tuyển.</li>
+      <li>Phỏng vấn có cấu trúc: mỗi vòng đo một số năng lực, câu hỏi cố định, rubric, chấm độc lập trước thảo luận.</li>
+      <li>Phễu: nhân các tỉ lệ để ra số CV cần và số giờ; vòng kỹ thuật thường tốn nhất.</li>
+      <li>Onboarding 30/60/90 với buddy, PR đầu tiên trong tuần 1 và đo thời gian tới PR đầu.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Tỉ lệ từng bước 30%, 50%, 50%, 80%. Cần bao nhiêu CV cho 3 người nhận việc?</p><details class="ans"><summary>Xem đáp án</summary><p>Tích = 0,3 × 0,5 × 0,5 × 0,8 = 0,06; 3 ÷ 0,06 = 50 CV.</p></details></li>
+      <li><p>Vì sao nên chấm điểm bằng văn bản độc lập trước khi thảo luận?</p><details class="ans"><summary>Xem đáp án</summary><p>Để tránh hiệu ứng neo (ý kiến người nói trước kéo cả nhóm) và để mỗi người ghi bằng chứng của mình; sau đó thảo luận chỗ khác biệt.</p></details></li>
+      <li><p>Một mô tả rubric tốt khác một mô tả kém thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Tốt mô tả hành vi quan sát được ở từng mức ("hỏi log, metric, thay đổi gần đây rồi kiểm tra từ rẻ đến đắt"); kém dùng tính từ chung ("giỏi", "tư duy tốt").</p></details></li>
+      <li><p>Phỏng vấn: "Làm sao anh/chị đánh giá một ứng viên khó đánh giá, ấn tượng tốt nhưng bài làm chưa rõ?"</p><details class="ans"><summary>Xem đáp án</summary><p>Quay lại rubric và bằng chứng cụ thể thay vì ấn tượng; xem ứng viên đã nói hoặc làm gì ở từng năng lực; nếu thiếu dữ liệu, thêm một buổi ngắn (pair 45 phút) đo đúng năng lực còn thiếu; không nhận khi bằng chứng ở năng lực bắt buộc chưa đủ.</p></details></li>
+    </ol>
+  </details>
+</section>

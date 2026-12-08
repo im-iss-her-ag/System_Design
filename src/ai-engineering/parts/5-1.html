@@ -1,0 +1,220 @@
+<section class="topic" id="t-5-1">
+  <header class="t-head">
+    <p class="t-num">5.1</p>
+    <h3>Tool use từ đầu: vòng lặp agent</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: viết được vòng lặp agent bằng code thuần, định nghĩa tool bằng JSON Schema, thiết kế tool tốt, và giới hạn, ghi log, kiểm soát các tool có tác dụng phụ.</p>
+    <p class="t-meta"><span class="pill">100 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Agent nghe có vẻ bí ẩn, nhưng lõi của nó là một vòng lặp ngắn mà bạn có thể viết trong 30 dòng. Hiểu vòng lặp này từ đầu giúp bạn dùng đúng mọi framework về sau, và gỡ lỗi được khi agent làm điều lạ.</p>
+
+  <h4>Model không chạy code, model yêu cầu gọi tool</h4>
+  <p>Điểm hay bị hiểu sai nhất: LLM không tự tra cứu đơn hàng hay gọi API. Khi bạn đưa cho nó danh sách tool, nó chỉ có thể <i>trả về một yêu cầu</i>: "hãy gọi hàm <code>tra_don</code> với <code>{"order_id": "12345"}</code>". Ứng dụng của bạn là bên chạy hàm đó, rồi gửi kết quả trở lại cho model. <mark>Model quyết định gọi gì; ứng dụng quyết định có chạy hay không và chạy thế nào</mark>. Đó là chỗ bạn đặt mọi kiểm soát: xác thực, phân quyền, giới hạn, xác nhận.</p>
+
+  <h4>Vòng lặp</h4>
+  <ol>
+    <li>Gửi <code>messages</code> và danh sách <code>tools</code> cho model.</li>
+    <li>Model trả về hoặc câu trả lời cuối cùng (không có <code>tool_calls</code>), hoặc một hay nhiều <code>tool_calls</code> (mỗi cái có id, tên và chuỗi JSON đối số).</li>
+    <li>Nếu có <code>tool_calls</code>: ứng dụng thêm message của model vào <code>messages</code>, chạy từng tool, thêm một message vai trò <code>tool</code> cho mỗi kết quả (kèm <code>tool_call_id</code> tương ứng).</li>
+    <li>Gọi model lại với <code>messages</code> mới. Lặp đến khi model trả lời không còn gọi tool, hoặc chạm giới hạn số vòng.</li>
+  </ol>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 260" role="img" aria-label="Vòng lặp agent: ứng dụng gửi messages và tools cho model, model trả tool_call, ứng dụng chạy tool, gửi kết quả trở lại model, lặp đến khi model trả lời">
+      <g class="n" transform="translate(20,104)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Ứng dụng</text>
+        <text class="sub" x="44" y="42">vòng lặp, kiểm soát</text>
+      </g>
+      <g class="n hl" transform="translate(400,24)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-model" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Model</text>
+      </g>
+      <g class="n" transform="translate(400,184)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-code" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Tool</text>
+      </g>
+      <path class="e hl" d="M190 112 L400 48" marker-end="url(#ah-hl)"/>
+      <text class="el" x="228" y="52">1. messages + tools</text>
+      <path class="e" d="M400 72 L190 132" marker-end="url(#ah)"/>
+      <text class="el" x="300" y="128">2. tool_call</text>
+      <path class="e" d="M190 144 L400 200" marker-end="url(#ah)"/>
+      <text class="el" x="200" y="196">3. chạy tool</text>
+      <path class="e" d="M400 216 L190 156" marker-end="url(#ah)"/>
+      <text class="el" x="320" y="236">4. kết quả</text>
+      <text class="tick" x="440" y="130">lặp lại cho tới khi model</text>
+      <text class="tick" x="440" y="146">trả lời, không gọi tool nữa</text>
+    </svg>
+    </div>
+    <figcaption>Vòng lặp agent: ứng dụng đứng giữa, gửi yêu cầu cho model, chạy tool theo yêu cầu của model, đưa kết quả trở lại, và ghi lại mọi bước; lặp đến khi model trả lời.</figcaption>
+  </figure>
+
+  <h4>Định nghĩa tool bằng JSON Schema</h4>
+  <p>Mỗi tool có <code>name</code>, <code>description</code> và <code>parameters</code> là JSON Schema (<a href="#t-3-3">3.3 Structured output và function calling</a>). Model đọc phần mô tả để quyết định khi nào dùng, nên mô tả quan trọng như code:</p>
+<pre><code>TOOLS = [{
+  "type": "function",
+  "function": {
+    "name": "tra_don",
+    "description": "Tra trạng thái đơn hàng theo mã đơn 5 chữ số. Dùng khi khách hỏi về giao hàng hoặc thông tin đơn.",
+    "parameters": {"type": "object",
+                   "properties": {"order_id": {"type": "string", "description": "Mã đơn, 5 chữ số"}},
+                   "required": ["order_id"]}}}]</code></pre>
+
+  <h4>Thiết kế tool tốt</h4>
+  <ul>
+    <li><b>Tên và mô tả rõ</b> cho một việc cụ thể; nói khi nào dùng và khi nào không. Tên mơ hồ như <code>query</code> hay <code>do_action</code> làm model gọi sai.</li>
+    <li><b>Ít tham số, kiểu rõ:</b> dùng enum cho giá trị hữu hạn, mô tả định dạng (ngày YYYY-MM-DD). Nhiều tham số tùy chọn làm model điền bừa.</li>
+    <li><b>Lỗi có ích:</b> khi sai, trả về thông báo mà model có thể hành động: <code>{"error": "Không tìm thấy đơn 99999. Mã đơn gồm 5 chữ số, hãy hỏi lại khách."}</code> thay vì stack trace. <mark>Lỗi là một phần của giao diện tool: model đọc nó và thử lại</mark>.</li>
+    <li><b>Kết quả gọn:</b> trả đúng trường cần thiết, cắt bớt dữ liệu thừa; kết quả dài tốn token ở mọi vòng sau (<a href="#t-5-4">5.4 Memory và context engineering</a>).</li>
+    <li><b>Idempotent khi có thể:</b> gọi lại hai lần không gây hại, vì model có thể gọi lặp (<a href="../backend/index.html#t-3-4">Backend 3.4</a>).</li>
+  </ul>
+
+  <h4>Giới hạn, tool có tác dụng phụ, và quỹ đạo</h4>
+  <ul>
+    <li><b>Giới hạn số vòng và thời gian:</b> agent có thể lặp mãi (gọi cùng tool với cùng tham số). <mark>Đặt trần số vòng (ví dụ 6) và timeout tổng; khi chạm trần, trả lời lịch sự hoặc chuyển cho người.</mark></li>
+    <li><b>Tool chỉ đọc và tool có tác dụng phụ:</b> tra đơn, tra tồn kho chỉ đọc, an toàn để chạy tự động. Tạo phiếu đổi trả, hoàn tiền, gửi email có tác dụng phụ và khó hoàn tác: phải xác nhận với người dùng (hoặc người duyệt) trước khi chạy, kiểm tra quyền, và dùng idempotency key. Xem <a href="#t-5-5">5.5</a> và <a href="#t-8-3">8.3 Bảo mật ứng dụng LLM</a>.</li>
+    <li><b>Kiểm tra đối số:</b> <mark>đối số do model sinh ra là đầu vào không đáng tin như mọi đầu vào từ người dùng</mark>: validate bằng schema, kiểm tra quyền sở hữu (khách A không được tra đơn của khách B), chống injection.</li>
+    <li><b>Log toàn bộ quỹ đạo (trajectory):</b> mỗi vòng ghi tool nào, đối số gì, kết quả gì, số token, độ trễ. Không có log này thì không gỡ lỗi và không đánh giá được agent (<a href="#t-6-3">6.3</a>).</li>
+  </ul>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 240" role="img" aria-label="Quỹ đạo bốn vòng của agent và kích thước input mỗi vòng: vòng 1 gọi tra_don với 640 token, vòng 2 gọi tra_chinh_sach với 850 token, vòng 3 gọi ton_kho với 1.410 token, vòng 4 trả lời với 1.550 token">
+      <text x="20" y="40">Vòng 1: gọi tra_don</text>
+      <text x="20" y="90">Vòng 2: gọi tra_chinh_sach</text>
+      <text x="20" y="140">Vòng 3: gọi ton_kho</text>
+      <text x="20" y="190">Vòng 4: trả lời</text>
+      <line class="axis" x1="250" y1="210" x2="700" y2="210"/>
+      <rect class="bar" x="250" y="22" width="160" height="26"/>
+      <rect class="bar" x="250" y="72" width="212" height="26"/>
+      <rect class="bar" x="250" y="122" width="352" height="26"/>
+      <rect class="bar hl" x="250" y="172" width="387" height="26"/>
+      <text class="tick" x="418" y="40">640</text>
+      <text class="tick" x="470" y="90">850</text>
+      <text class="tick" x="610" y="140">1.410</text>
+      <text class="tick" x="645" y="190">1.550</text>
+      <text class="tick" x="250" y="228">Số token input mỗi vòng (thang 0,25 px mỗi token); mỗi vòng gửi lại toàn bộ lịch sử</text>
+    </svg>
+    </div>
+    <figcaption>Quỹ đạo bốn vòng: input tăng dần vì mỗi vòng gửi lại toàn bộ lịch sử và kết quả tool trước đó.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Agent chăm sóc khách hàng có 4 tool: <code>tra_don</code>, <code>ton_kho</code>, <code>tra_chinh_sach</code>, <code>tao_yeu_cau_doi_tra</code>. Khách hỏi "đơn 12345 giao chưa, nếu hỏng thì đổi được không". Vẽ quỹ đạo, tính token tích lũy qua 4 vòng, và chỉ ra chỗ phải hỏi xác nhận. Giả định: system prompt cộng định nghĩa tool 600 token; câu hỏi 40; mỗi message gọi tool của model 60; kết quả <code>tra_don</code> 150, <code>tra_chinh_sach</code> 500, <code>ton_kho</code> 80; câu trả lời cuối 150.</p>
+    <ol class="steps">
+      <li><b>Quỹ đạo:</b> vòng 1: model gọi <code>tra_don("12345")</code>; vòng 2: có kết quả (đã giao ngày nào), model gọi <code>tra_chinh_sach("đổi trả hàng hỏng")</code>; vòng 3: có chính sách, model gọi <code>ton_kho</code> để biết còn hàng thay thế không; vòng 4: model trả lời tổng hợp (không gọi tool).</li>
+      <li><b>Input mỗi vòng:</b> vòng 1 = 600 + 40 = 640. Vòng 2 = 640 + 60 + 150 = 850. Vòng 3 = 850 + 60 + 500 = 1.410. Vòng 4 = 1.410 + 60 + 80 = 1.550.</li>
+      <li><b>Tổng token:</b> input 640 + 850 + 1.410 + 1.550 = 4.450; output 60 + 60 + 60 + 150 = 330; tổng 4.780. Ngữ cảnh cuối chỉ khoảng 1.700 token nhưng tổng input tính tiền là 4.450, gấp khoảng 2,6 lần, vì mỗi vòng gửi lại toàn bộ. Nếu chính sách trả về dài gấp đôi thì phần 500 đó cộng vào cả vòng 3 và 4.</li>
+      <li><b>Độ trễ:</b> 4 lần gọi model nối tiếp, cộng thời gian chạy 3 tool; nếu mỗi lần gọi model mất 2 giây thì riêng phần model đã 8 giây. Giảm bằng cách cho model gọi các tool độc lập song song trong cùng một vòng (nhiều <code>tool_calls</code> một lượt, ứng dụng chạy song song).</li>
+      <li><b>Chỗ phải xác nhận:</b> câu hỏi chỉ gồm hành động chỉ đọc nên không cần xác nhận. Nhưng nếu khách nói "đổi giúp tôi đi", model sẽ muốn gọi <code>tao_yeu_cau_doi_tra</code>, có tác dụng phụ: ứng dụng dừng ở đây, hiển thị tóm tắt (đơn, lý do, sản phẩm thay thế) và hỏi khách xác nhận, kiểm tra khách là chủ đơn, rồi mới chạy với idempotency key.</li>
+      <li><b>Đánh đổi:</b> thêm tool và thêm vòng làm tốn token và tăng xác suất lỗi từng bước; giữ số tool nhỏ và kết quả tool gọn.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> bốn vòng tốn khoảng 4.780 token, trong đó input lặp lại chiếm phần lớn; tool chỉ đọc chạy tự động, tool tạo yêu cầu đổi trả luôn dừng lại chờ xác nhận.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: <code>llm.py</code> từ <a href="#t-3-1">3.1</a>, và một model hỗ trợ tool calling: model qua API, hoặc model local cỡ 7B trở lên trong họ Qwen hoặc Llama có nhãn hỗ trợ tools trên Ollama (model rất nhỏ thường gọi tool kém). Khoảng 60 phút. Không dùng framework.</p>
+    <ol>
+      <li>Viết <code>agent.py</code> với dữ liệu giả lập và ba tool:
+<pre><code>import json
+import llm
+
+ORDERS = {"12345": {"status": "đã giao", "delivered": "2025-06-10", "item": "Máy giặt A"},
+          "12346": {"status": "đang giao", "eta": "2025-06-20", "item": "Tivi D"}}
+STOCK = {"Máy giặt A": 7, "Tivi D": 0}
+POLICY = "Hàng lỗi do nhà sản xuất được đổi mới trong 30 ngày kể từ ngày nhận, cần giữ hóa đơn và hộp."
+
+def tra_don(order_id): return ORDERS.get(order_id) or {"error": f"Không thấy đơn {order_id}. Mã đơn gồm 5 chữ số."}
+def ton_kho(product): return {"product": product, "con_lai": STOCK.get(product, 0)}
+def tra_chinh_sach(topic): return {"noi_dung": POLICY}
+FUNCS = {"tra_don": tra_don, "ton_kho": ton_kho, "tra_chinh_sach": tra_chinh_sach}
+def spec(name, desc, prop, pdesc):
+    return {"type": "function", "function": {"name": name, "description": desc, "parameters": {
+        "type": "object", "properties": {prop: {"type": "string", "description": pdesc}}, "required": [prop]}}}
+TOOLS = [spec("tra_don", "Tra trạng thái đơn hàng theo mã đơn 5 chữ số", "order_id", "Mã đơn"),
+         spec("ton_kho", "Tra số lượng tồn kho của một sản phẩm", "product", "Tên sản phẩm"),
+         spec("tra_chinh_sach", "Tra chính sách đổi trả bảo hành", "topic", "Chủ đề cần tra")]</code></pre></li>
+      <li>Thêm vòng lặp, giới hạn 6 vòng, log từng bước:
+<pre><code>def call_tool(name, raw_args):
+    try:
+        return json.dumps(FUNCS[name](**json.loads(raw_args)), ensure_ascii=False)
+    except Exception as e:                      # lỗi trả về cho model đọc, không làm sập vòng lặp
+        return json.dumps({"error": f"{type(e).__name__}: {e}"}, ensure_ascii=False)
+
+def run(question, max_turns=6):
+    msgs = [{"role": "system", "content": "Bạn là trợ lý CSKH chuỗi điện máy. Dùng tool để tra cứu, không đoán."},
+            {"role": "user", "content": question}]
+    for turn in range(1, max_turns + 1):
+        res = llm.chat(msgs, tools=TOOLS, temperature=0, max_tokens=400)
+        m = res.message
+        if not m.tool_calls:
+            print(f"[vòng {turn}] trả lời, token vào {res.prompt_tokens}")
+            return res.content
+        msgs.append({"role": "assistant", "content": m.content or "", "tool_calls": [
+            {"id": t.id, "type": "function", "function": {"name": t.function.name, "arguments": t.function.arguments}}
+            for t in m.tool_calls]})
+        for t in m.tool_calls:
+            out = call_tool(t.function.name, t.function.arguments)
+            print(f"[vòng {turn}] {t.function.name}({t.function.arguments}) -&gt; {out[:80]}  (token vào {res.prompt_tokens})")
+            msgs.append({"role": "tool", "tool_call_id": t.id, "content": out})
+    return "Vượt quá số vòng cho phép."
+
+print(run("Đơn 12345 giao chưa? Nếu hỏng thì đổi được không?"))</code></pre></li>
+      <li>Chạy <code>uv run python agent.py</code>. Thử thêm: một câu cần đúng 1 tool ("đơn 12346 bao giờ giao"), một câu cần 2 tool (câu trên), một câu cần mã đơn không tồn tại ("đơn 99999 giao chưa") để xem model xử lý lỗi, và một câu không cần tool ("xin chào").</li>
+      <li>Hạ <code>max_turns</code> xuống 1 để thấy chế độ chạm trần. Ghi <code>prompt_tokens</code> từng vòng và vẽ lại dạng bảng, so với bảng tính tay.</li>
+      <li><b>Kết quả mong đợi:</b> log cho thấy chuỗi tool được gọi (<code>tra_don</code> rồi <code>tra_chinh_sach</code>, có thể kèm <code>ton_kho</code>) và <code>prompt_tokens</code> tăng dần qua các vòng; với mã đơn không tồn tại model đọc lỗi và hỏi lại khách thay vì bịa. Model nhỏ có thể gọi sai tên tool, điền sai đối số, hoặc không gọi tool mà trả lời luôn; đó là hành vi thật cần ghi lại (và là lý do phải có eval cho agent, <a href="#t-6-3">6.3</a>).</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Không giới hạn số vòng: model gọi lặp cùng tool và đốt token cho tới khi hết ngân sách.</li>
+      <li>Cho model tool có tác dụng phụ chạy tự động không cần xác nhận: một câu hiểu nhầm là một khoản hoàn tiền sai.</li>
+      <li>Tin đối số do model sinh: thiếu kiểm tra quyền sở hữu, khách này có thể tra đơn của khách khác.</li>
+      <li>Trả về cả bản ghi database lớn làm kết quả tool: tốn token và làm model phân tâm.</li>
+      <li>Nuốt lỗi tool bằng câu "đã xảy ra lỗi": model không biết sửa gì. Trả lỗi có thông tin hành động được.</li>
+      <li>Không log quỹ đạo: không có gì để gỡ lỗi khi agent làm sai.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không dùng agent khi các bước biết trước và cố định: viết workflow bằng code, nhanh, rẻ và dễ test hơn (<a href="#t-5-2">5.2</a>).</li>
+      <li>Không đưa quá nhiều tool (hàng chục) vào một agent: model chọn sai nhiều hơn; nhóm tool hoặc định tuyến trước.</li>
+      <li>Không dùng tool calling khi chỉ cần trích xuất một lần: structured output đơn giản hơn (<a href="#t-3-3">3.3</a>).</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Model chỉ yêu cầu gọi tool; ứng dụng chạy tool và kiểm soát mọi thứ.</li>
+      <li>Vòng lặp: gửi messages và tools, nhận tool_calls, chạy, thêm kết quả, lặp đến khi model trả lời.</li>
+      <li>Tool tốt: tên và mô tả rõ, ít tham số, lỗi có ích, kết quả gọn.</li>
+      <li>Giới hạn số vòng; tool có tác dụng phụ cần xác nhận, kiểm tra quyền và idempotency.</li>
+      <li>Input tăng dần qua các vòng vì gửi lại toàn bộ lịch sử; log toàn bộ quỹ đạo.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Bài "Building effective agents" của Anthropic (2024); tài liệu về function calling và tool use của nhà cung cấp model bạn dùng; bài báo "ReAct: Synergizing Reasoning and Acting in Language Models" (Yao và cộng sự, 2022).</p>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Ai chạy tool: model hay ứng dụng?</p><details class="ans"><summary>Xem đáp án</summary><p>Ứng dụng. Model chỉ trả về yêu cầu gọi tool (tên và đối số); ứng dụng quyết định có chạy không và đưa kết quả trở lại.</p></details></li>
+      <li><p>System 500 token, câu hỏi 50, mỗi lượt gọi tool thêm 100 (gọi + kết quả). Input của vòng thứ 3 (sau 2 lượt tool)?</p><details class="ans"><summary>Xem đáp án</summary><p>500 + 50 + 2 × 100 = 750 token.</p></details></li>
+      <li><p>Vì sao lỗi của tool nên là thông báo có hướng dẫn thay vì stack trace?</p><details class="ans"><summary>Xem đáp án</summary><p>Model đọc lỗi để quyết định bước tiếp theo; thông báo cụ thể (ví dụ mã đơn gồm 5 chữ số) giúp nó sửa đối số hoặc hỏi lại khách, còn stack trace tốn token và vô ích.</p></details></li>
+      <li><p>Phỏng vấn: "Agent của bạn có tool hoàn tiền. Bạn bảo vệ nó thế nào?"</p><details class="ans"><summary>Xem đáp án</summary><p>Xác nhận của người dùng và, với số tiền lớn, của người duyệt trước khi chạy; kiểm tra quyền sở hữu đơn; validate đối số bằng schema và giới hạn mức; idempotency key để không hoàn hai lần; log đầy đủ; giới hạn số lần mỗi phiên; chạy với quyền tối thiểu.</p></details></li>
+    </ol>
+  </details>
+</section>

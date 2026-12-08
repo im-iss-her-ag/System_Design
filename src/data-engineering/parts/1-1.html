@@ -1,0 +1,238 @@
+<section class="topic" id="t-1-1">
+  <header class="t-head">
+    <p class="t-num">1.1</p>
+    <h3>Data engineer làm gì: vòng đời dữ liệu</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: mô tả được vòng đời dữ liệu từ hệ nguồn tới người dùng cuối, phân biệt các vai trò quanh dữ liệu, và biết những câu phải hỏi lại trước khi nhận một yêu cầu "làm dashboard".</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Phần lớn công ty có dữ liệu nhưng không dùng được: nằm rải rác ở nhiều hệ thống, mỗi nơi tính một kiểu, và không ai tin con số trên báo cáo. Data engineer là người biến dữ liệu thô thành thứ đáng tin để người khác ra quyết định. Công việc này khác backend ở chỗ lỗi thường không làm hệ thống sập, mà làm con số sai một cách lặng lẽ.</p>
+
+  <h4>Khái niệm cốt lõi: vòng đời dữ liệu</h4>
+  <p>Dữ liệu đi qua năm chặng. Mỗi chặng có một câu hỏi chính và một nhóm công cụ riêng. Trong cả roadmap này, bối cảnh là một sàn thương mại điện tử cỡ vừa ở Việt Nam: khoảng 2 triệu đơn mỗi tháng, 40.000 người bán, app và web sinh khoảng 50 triệu sự kiện clickstream (chuỗi thao tác của người dùng trên app) mỗi ngày.</p>
+  <dl class="terms">
+    <dt>Sinh ra (generation)</dt><dd>Hệ nguồn tạo dữ liệu: PostgreSQL đơn hàng và thanh toán, MongoDB danh mục sản phẩm, API đối tác giao vận, cổng thanh toán, nền tảng quảng cáo, file Excel của kế toán. Data engineer thường không sở hữu các hệ này nhưng phải hiểu chúng.</dd>
+    <dt>Thu thập (ingestion)</dt><dd>Đưa dữ liệu từ nguồn về nền tảng dữ liệu: theo lô (batch) mỗi đêm, theo thay đổi (CDC, change data capture), hoặc theo sự kiện. Xem <a href="#t-3-1">3.1 Ingestion theo lô từ database</a>.</dd>
+    <dt>Lưu trữ (storage)</dt><dd>Giữ dữ liệu ở dạng rẻ, bền, đọc nhanh: object storage, data warehouse (kho dữ liệu), lakehouse. Xem <a href="#t-2-1">2.1 OLTP, OLAP và kiến trúc kho dữ liệu</a>.</dd>
+    <dt>Biến đổi (transformation)</dt><dd>Làm sạch, nối, tính toán, mô hình hóa thành bảng mà người dùng hiểu được, ví dụ <code>fct_orders</code>, <code>dim_customer</code>. Đây là nơi định nghĩa nghiệp vụ ("doanh thu" nghĩa là gì) được viết thành code.</dd>
+    <dt>Phục vụ (serving)</dt><dd>Đưa kết quả tới người dùng: dashboard BI, bảng cho analyst, dữ liệu cho model AI, API cho sản phẩm.</dd>
+  </dl>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Vòng đời dữ liệu gồm năm chặng từ hệ nguồn, thu thập, lưu trữ, biến đổi tới phục vụ; năm mối lo bảo mật, quản trị, chất lượng, điều phối và chi phí chạy xuyên suốt">
+      <g class="n" transform="translate(12,30)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Hệ nguồn</text>
+      </g>
+      <g class="n" transform="translate(156,30)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-pipeline" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Thu thập</text>
+      </g>
+      <g class="n" transform="translate(300,30)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-storage" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Lưu trữ</text>
+      </g>
+      <g class="n hl" transform="translate(444,30)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Biến đổi</text>
+      </g>
+      <g class="n" transform="translate(588,30)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-chart" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Phục vụ</text>
+      </g>
+      <path class="e hl" d="M132 56 H154" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M276 56 H298" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M420 56 H442" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M564 56 H586" marker-end="url(#ah-hl)"/>
+
+      <rect class="zone" x="12" y="120" width="696" height="130" rx="14"/>
+      <text class="zl" x="28" y="144">Mối lo xuyên suốt mọi chặng</text>
+      <g class="n alt" transform="translate(30,170)">
+        <rect width="116" height="52" rx="10"/>
+        <text x="58" y="31" text-anchor="middle">Bảo mật</text>
+      </g>
+      <g class="n alt" transform="translate(160,170)">
+        <rect width="116" height="52" rx="10"/>
+        <text x="58" y="31" text-anchor="middle">Quản trị</text>
+      </g>
+      <g class="n alt" transform="translate(290,170)">
+        <rect width="116" height="52" rx="10"/>
+        <text x="58" y="31" text-anchor="middle">Chất lượng</text>
+      </g>
+      <g class="n alt" transform="translate(420,170)">
+        <rect width="116" height="52" rx="10"/>
+        <text x="58" y="31" text-anchor="middle">Điều phối</text>
+      </g>
+      <g class="n alt" transform="translate(550,170)">
+        <rect width="116" height="52" rx="10"/>
+        <text x="58" y="31" text-anchor="middle">Chi phí</text>
+      </g>
+    </svg>
+    </div>
+    <figcaption>Năm chặng của vòng đời dữ liệu; bảo mật, quản trị, chất lượng, điều phối và chi phí không thuộc riêng chặng nào mà phải được lo ở cả năm.</figcaption>
+  </figure>
+
+  <h4>Năm mối lo xuyên suốt</h4>
+  <ul>
+    <li><b>Bảo mật và quản trị:</b> ai được xem cột nào, số điện thoại khách có được vào kho không, dữ liệu giữ bao lâu. Xem <a href="#t-7-4">7.4 Quản trị dữ liệu, bảo mật và dữ liệu cá nhân</a>.</li>
+    <li><b>Chất lượng:</b> dữ liệu đủ, đúng, đúng hạn. <mark>Pipeline chạy xanh không có nghĩa là dữ liệu đúng</mark>: job có thể thành công trong khi nguồn gửi thiếu một nửa số dòng. Xem <a href="#t-7-2">7.2 Chất lượng dữ liệu và data contract</a>.</li>
+    <li><b>Điều phối (orchestration):</b> chạy đúng thứ tự, chạy lại khi lỗi, biết job nào đang chậm.</li>
+    <li><b>Chi phí:</b> quét bao nhiêu TB, chạy bao nhiêu giờ máy. Chi phí của nền tảng dữ liệu tăng âm thầm vì ai cũng có thể viết một truy vấn tốn tiền.</li>
+  </ul>
+
+  <h4>Các vai trò quanh dữ liệu</h4>
+  <p>Tên gọi khác nhau giữa các công ty, nên hãy nhìn vào phần việc thay vì chức danh. Bảng dưới là cách chia phổ biến.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Vai trò</th><th>Đầu ra chính</th><th>Làm nhiều nhất ở chặng</th><th>Công cụ điển hình</th></tr></thead>
+    <tbody>
+      <tr><td>Data engineer</td><td>Pipeline và nền tảng dữ liệu đáng tin, chạy đúng hạn</td><td>Thu thập, lưu trữ, biến đổi</td><td>SQL, Python, Spark, Airflow, Kafka</td></tr>
+      <tr><td>Analytics engineer</td><td>Bảng dữ liệu đã mô hình hóa và được test, có tài liệu</td><td>Biến đổi, phục vụ</td><td>SQL, dbt, BI</td></tr>
+      <tr><td>Data analyst</td><td>Câu trả lời cho câu hỏi kinh doanh, báo cáo, dashboard</td><td>Phục vụ</td><td>SQL, BI, bảng tính</td></tr>
+      <tr><td>Data scientist</td><td>Phân tích sâu, thử nghiệm, model dự đoán</td><td>Sau biến đổi</td><td>Python, thống kê, notebook</td></tr>
+      <tr><td>ML engineer</td><td>Model chạy ổn định trong sản phẩm</td><td>Từ biến đổi đến phục vụ</td><td>Python, feature store, serving</td></tr>
+    </tbody>
+  </table></div>
+  <p>Ranh giới mờ, đặc biệt ở công ty nhỏ nơi một người làm cả ba vai trò đầu. <mark>Điểm khác biệt cốt lõi: data engineer chịu trách nhiệm cho việc dữ liệu có đến nơi, đúng và kịp hay không</mark>, còn analyst và scientist chịu trách nhiệm cho việc dữ liệu được dùng để trả lời câu hỏi gì. Người đọc muốn đi tiếp sang AI nên xem <a href="../ai-engineering/index.html#t-1-1">AI Engineering 1.1 AI engineer là ai và bản đồ nghề</a>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Các vai trò trải dọc theo năm chặng vòng đời dữ liệu: backend ở hệ nguồn, data engineer từ thu thập đến biến đổi, analytics engineer từ biến đổi đến phục vụ, analyst ở phục vụ, scientist và ML engineer từ biến đổi đến phục vụ">
+      <text class="tick" x="250" y="30" text-anchor="middle">Hệ nguồn</text>
+      <text class="tick" x="350" y="30" text-anchor="middle">Thu thập</text>
+      <text class="tick" x="450" y="30" text-anchor="middle">Lưu trữ</text>
+      <text class="tick" x="550" y="30" text-anchor="middle">Biến đổi</text>
+      <text class="tick" x="650" y="30" text-anchor="middle">Phục vụ</text>
+      <line class="axis" x1="200" y1="40" x2="700" y2="40"/>
+
+      <text x="20" y="69">Backend engineer</text>
+      <rect class="bar" x="204" y="56" width="92" height="18" rx="4"/>
+      <text x="20" y="109">Data engineer</text>
+      <rect class="bar hl" x="304" y="96" width="292" height="18" rx="4"/>
+      <text x="20" y="149">Analytics engineer</text>
+      <rect class="bar" x="504" y="136" width="192" height="18" rx="4"/>
+      <text x="20" y="189">Data analyst</text>
+      <rect class="bar" x="604" y="176" width="92" height="18" rx="4"/>
+      <text x="20" y="229">Data scientist, ML</text>
+      <rect class="bar" x="504" y="216" width="192" height="18" rx="4"/>
+    </svg>
+    </div>
+    <figcaption>Mỗi vai trò phủ một đoạn của vòng đời; đoạn chồng nhau giữa data engineer, analytics engineer và analyst là nơi hay xảy ra tranh cãi ai sở hữu định nghĩa metric.</figcaption>
+  </figure>
+
+  <h4>Người dùng dữ liệu và vì sao khác backend</h4>
+  <p>Người dùng dữ liệu trong công ty gồm ban giám đốc (doanh thu, tăng trưởng), marketing (chi phí quảng cáo trên mỗi đơn), tài chính (đối soát, doanh thu ghi nhận), sản phẩm (phễu chuyển đổi) và đội AI (dữ liệu huấn luyện, dữ liệu để truy xuất). Mỗi nhóm hiểu cùng một từ "doanh thu" theo một cách khác nhau. Việc đầu tiên của data engineer thường là ép các cách hiểu đó về một định nghĩa duy nhất, ghi thành code.</p>
+  <p>Khác biệt lớn nhất so với backend: <mark>API sai thì người dùng thấy lỗi ngay, còn dữ liệu sai thì không ai thấy cho tới khi một báo cáo quý lệch với kế toán</mark>. Tác động đến chậm, và lúc đó phải sửa lại cả tháng dữ liệu. Vì vậy data engineer phải chủ động kiểm tra: đếm dòng giữa nguồn và đích, so tổng tiền với sổ cái, cảnh báo khi dữ liệu không về đúng giờ. Một khác biệt nữa là khối lượng: backend nghĩ theo request, data nghĩ theo hàng triệu dòng và theo lịch chạy.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">CEO yêu cầu: "Cho tôi dashboard doanh thu theo giờ, và con số phải đúng với kế toán." Sàn có khoảng 2 triệu đơn mỗi tháng. Trước khi viết một dòng code, bạn cần biết gì?</p>
+    <ol class="steps">
+      <li><b>Nguồn cần có:</b> bảng <code>orders</code> và <code>order_items</code> (giá trị đơn), <code>payments</code> (đã thu tiền chưa), <code>shipments</code> (giao thành công chưa), bảng hoàn tiền, file Excel kế toán (chốt số liệu), cùng bảng voucher và phí vận chuyển.</li>
+      <li><b>Ước lượng quy mô:</b> 2.000.000 đơn / 30 ngày khoảng 66.700 đơn mỗi ngày, tức khoảng 2.800 đơn mỗi giờ trung bình. Với giá trị trung bình giả định 450.000 đồng mỗi đơn, tổng giá trị đơn tạo ra khoảng 66.700 x 450.000 = 30 tỷ đồng mỗi ngày. Dashboard theo giờ chỉ có 24 dòng mỗi ngày: dữ liệu nhỏ, độ khó nằm ở định nghĩa chứ không ở khối lượng.</li>
+      <li><b>Chỗ con số dễ lệch:</b> (a) đơn hủy: nếu 10% đơn hủy thì 3 tỷ đồng bị loại; (b) hoàn tiền: nếu 4% giá trị đơn hoàn tất bị hoàn, khoảng 27 tỷ x 4% = 1,08 tỷ nữa bị trừ; (c) múi giờ: server lưu UTC nên đơn lúc 00:30 giờ Việt Nam rơi vào ngày hôm trước; (d) phí vận chuyển và voucher có tính vào doanh thu không; (e) thời điểm ghi nhận: lúc đặt, lúc thanh toán hay lúc giao thành công.</li>
+      <li><b>Câu hỏi phải hỏi lại:</b> "Doanh thu" là tổng giá trị đơn (GMV), doanh thu thuần, hay phần sàn thu được (hoa hồng)? Tính theo giờ đặt hay giờ thanh toán? Trễ bao lâu thì chấp nhận được (hiện tại, 15 phút, hay hôm sau)? Ai chịu trách nhiệm khi lệch với kế toán và dùng số của ai làm chuẩn?</li>
+      <li><b>Đánh đổi:</b> số "theo giờ, gần thời gian thực" và số "đúng với kế toán" gần như luôn mâu thuẫn, vì số kế toán chốt sau khi có đối soát và hoàn tiền. Giải pháp thường dùng: hai chỉ số được đặt tên rõ ràng, "doanh thu tạm tính" cập nhật theo giờ và "doanh thu đã đối soát" chốt hằng ngày.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> với các giả định trên, doanh thu thuần chỉ khoảng 30 - 3 - 1,08 = 25,92 tỷ đồng mỗi ngày, thấp hơn tổng giá trị đơn khoảng 14%. <mark>Một dashboard "đúng" bắt đầu từ định nghĩa metric được CEO và kế toán cùng chấp nhận</mark>, không phải từ truy vấn SQL.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker và Docker Compose, <code>uv</code> (trình quản lý Python), Python 3.12. Khoảng 25 phút. Đây là hệ nguồn dùng cho cả roadmap; dữ liệu là dữ liệu giả sinh bằng Faker.</p>
+    <ol>
+      <li>Tạo thư mục <code>de-lab</code>, trong đó tạo <code>docker-compose.yml</code>:
+<pre><code>services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: dev
+      POSTGRES_PASSWORD: dev
+      POSTGRES_DB: shop
+    ports: ["5432:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+volumes:
+  pgdata:</code></pre></li>
+      <li>Chạy <code>docker compose up -d</code>. Tạo file <code>seed.py</code> sinh 20.000 người dùng và 100.000 đơn trong 30 ngày gần nhất:
+<pre><code>import random
+from datetime import datetime, timedelta, timezone
+import psycopg
+from faker import Faker
+
+fake, rnd = Faker("vi_VN"), random.Random(42)
+now = datetime.now(timezone.utc)
+DDL = """
+DROP TABLE IF EXISTS orders; DROP TABLE IF EXISTS users;
+CREATE TABLE users (user_id bigint PRIMARY KEY, full_name text, phone text, created_at timestamptz);
+CREATE TABLE orders (order_id bigint PRIMARY KEY, user_id bigint REFERENCES users, seller_id int,
+  status text, total_vnd bigint, shipping_fee_vnd bigint, created_at timestamptz, updated_at timestamptz);
+"""
+with psycopg.connect("postgresql://dev:dev@localhost:5432/shop") as conn:
+    conn.execute(DDL)
+    with conn.cursor() as cur:
+        with cur.copy("COPY users FROM STDIN") as cp:
+            for uid in range(1, 20_001):
+                cp.write_row((uid, fake.name(), fake.phone_number(), now - timedelta(days=rnd.randint(0, 700))))
+        with cur.copy("COPY orders FROM STDIN") as cp:
+            for oid in range(1, 100_001):
+                t = now - timedelta(seconds=rnd.randint(0, 30 * 86400))
+                st = rnd.choices(["completed", "cancelled", "refunded", "shipping"], [80, 10, 4, 6])[0]
+                cp.write_row((oid, rnd.randint(1, 20000), rnd.randint(1, 500), st, rnd.randint(50, 5000) * 1000,
+                              rnd.choice([0, 15000, 25000, 30000]), t, t + timedelta(hours=rnd.randint(0, 72))))</code></pre></li>
+      <li>Chạy: <code>uv run --with faker --with "psycopg[binary]" python seed.py</code>.</li>
+      <li>Mở psql: <code>docker compose exec postgres psql -U dev -d shop</code> và thử hai cách tính "doanh thu":
+<pre><code>SELECT status, count(*) AS so_don, sum(total_vnd) AS tong_vnd
+FROM orders GROUP BY status ORDER BY so_don DESC;
+
+SELECT date_trunc('hour', created_at AT TIME ZONE 'Asia/Ho_Chi_Minh') AS gio,
+       sum(total_vnd) FILTER (WHERE status = 'completed') AS doanh_thu_hoan_tat,
+       sum(total_vnd) AS tong_gia_tri_don
+FROM orders GROUP BY 1 ORDER BY 1 DESC LIMIT 24;</code></pre></li>
+      <li><b>Kết quả mong đợi:</b> bảng đầu có 4 trạng thái, <code>completed</code> khoảng 80.000 đơn, <code>cancelled</code> khoảng 10.000. Bảng thứ hai có 24 dòng theo giờ Việt Nam, và cột "hoàn tất" thấp hơn cột "tổng giá trị đơn" khoảng 20%. Bạn vừa thấy cùng một dữ liệu cho hai con số "doanh thu" khác nhau.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Nhận yêu cầu "làm dashboard" mà không chốt định nghĩa metric. Hai tuần sau mỗi bên có một con số "đúng" riêng.</li>
+      <li>Nhóm theo ngày bằng giờ UTC khi người dùng nghĩ theo giờ Việt Nam: doanh thu cuối ngày chuyển sang ngày hôm sau.</li>
+      <li>Tin rằng job thành công nghĩa là dữ liệu đúng. Không có kiểm tra số dòng và tổng tiền thì lỗi chỉ lộ ra khi kế toán phát hiện.</li>
+      <li>Truy vấn báo cáo nặng trực tiếp trên database production, làm chậm checkout của khách. Xem <a href="#t-2-1">2.1</a>.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Công ty chỉ có vài nghìn dòng và một người xem báo cáo: một bảng tính hoặc truy vấn trên read replica là đủ, chưa cần cả nền tảng dữ liệu.</li>
+      <li>Chưa có câu hỏi kinh doanh cụ thể: đừng xây data lake "để đó phòng khi cần". Bắt đầu từ một câu hỏi và làm ngược lại.</li>
+      <li>Cần số liệu giao dịch tức thời chính xác từng đồng (số dư, tồn kho lúc đặt hàng): đọc từ hệ nguồn, không phải từ kho dữ liệu.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Vòng đời dữ liệu có năm chặng: sinh ra, thu thập, lưu trữ, biến đổi, phục vụ.</li>
+      <li>Bảo mật, quản trị, chất lượng, điều phối và chi phí phải được lo ở mọi chặng.</li>
+      <li>Data engineer lo dữ liệu đến nơi, đúng và kịp; analyst và scientist dùng dữ liệu để trả lời câu hỏi.</li>
+      <li>Dữ liệu sai thường im lặng và tác động chậm, nên phải kiểm tra chủ động.</li>
+      <li>Định nghĩa metric đi trước truy vấn: hỏi lại "doanh thu" là gì.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Kể tên năm chặng của vòng đời dữ liệu và một ví dụ công cụ cho mỗi chặng.</p><details class="ans"><summary>Xem đáp án</summary><p>Sinh ra (PostgreSQL đơn hàng), thu thập (CDC, script batch), lưu trữ (object storage, warehouse), biến đổi (dbt, Spark), phục vụ (BI, bảng cho analyst).</p></details></li>
+      <li><p>Vì sao đơn lúc 00:30 giờ Việt Nam có thể bị tính vào ngày hôm trước trong báo cáo?</p><details class="ans"><summary>Xem đáp án</summary><p>Việt Nam là UTC+7, nên 00:30 ngày 2 giờ Việt Nam là 17:30 UTC ngày 1. Nếu nhóm theo ngày trên timestamp UTC mà không đổi múi giờ, đơn rơi vào ngày 1.</p></details></li>
+      <li><p>Một sàn có 1,5 triệu đơn mỗi tháng. Ước lượng số đơn trung bình mỗi giờ.</p><details class="ans"><summary>Xem đáp án</summary><p>1.500.000 / 30 = 50.000 đơn mỗi ngày; 50.000 / 24 khoảng 2.080 đơn mỗi giờ. Giờ cao điểm cao hơn mức trung bình vài lần.</p></details></li>
+      <li><p>Phỏng vấn: Dashboard doanh thu lệch 5% so với báo cáo kế toán. Bạn điều tra theo thứ tự nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Đầu tiên đối chiếu định nghĩa (GMV hay thuần, thời điểm ghi nhận, phí ship, voucher), sau đó múi giờ và đơn hủy hoặc hoàn tiền, rồi mới tới lỗi pipeline (thiếu dòng, trùng dòng). Thu hẹp bằng cách so tổng theo ngày, rồi theo nhóm trạng thái. Phần lớn chênh lệch đến từ định nghĩa chứ không phải bug.</p></details></li>
+    </ol>
+  </details>
+</section>

@@ -1,0 +1,476 @@
+<section class="topic" id="t-9-1">
+  <header class="t-head">
+    <p class="t-num">9.1</p>
+    <h3>Dự án: Kho dữ liệu bán hàng từ đầu đến dashboard</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: dựng được một kho dữ liệu hoàn chỉnh: nạp tăng dần từ PostgreSQL và Excel vào MinIO, biến đổi bằng dbt trên DuckDB theo bronze, silver, gold, mô hình hóa người bán bằng SCD2, kiểm tra chất lượng, điều phối bằng Airflow và dựng dashboard 4 câu hỏi bằng Metabase.</p>
+    <p class="t-meta"><span class="pill">240 phút</span><span class="pill case">Thực chiến</span></p>
+  </header>
+
+  <p class="why">Đây là dự án ghép các mảnh của tầng 2, 3, 4, 7 và 8 thành một hệ thống chạy được trên laptop. Làm xong bạn có thứ để đưa vào portfolio: một pipeline có test, có lịch sử người bán, có dashboard, và một README kể lại những quyết định thiết kế.</p>
+
+  <h4>Đề bài</h4>
+  <p>Sàn thương mại điện tử cần một kho dữ liệu để trả lời bốn câu hỏi của ban giám đốc. Hệ nguồn là PostgreSQL với <b>1 triệu đơn</b> (30 ngày), 2,3 triệu dòng hàng và 5.000 người bán; kế toán gửi thêm file Excel chi phí marketing theo ngày và kênh. Người bán có hạng (<code>thuong</code> hoặc <code>mall</code>) và hạng này đổi theo thời gian. Bốn câu hỏi:</p>
+  <ol>
+    <li>Doanh thu thuần theo ngày có tăng không?</li>
+    <li>Doanh thu theo hạng người bán <b>như lúc đơn được đặt</b> là bao nhiêu (không phải hạng hiện tại)?</li>
+    <li>Tỉ lệ đơn hủy theo tỉnh của người bán?</li>
+    <li>Chi phí marketing so với doanh thu theo tuần (ROAS) ra sao?</li>
+  </ol>
+  <p>Yêu cầu: nạp tăng dần và chạy lại được không trùng (<a href="#t-3-1">3.1</a>), mô hình chiều có SCD2 (<a href="#t-2-3">2.3</a>), dbt có test (<a href="#t-4-1">4.1</a>, <a href="#t-7-2">7.2</a>), điều phối bằng Airflow (<a href="#t-7-1">7.1</a>), metric thống nhất (<a href="#t-8-1">8.1</a>).</p>
+
+  <h4>Kiến trúc</h4>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 350" role="img" aria-label="Kiến trúc dự án: PostgreSQL và Excel nạp bằng ingest.py vào MinIO bronze; dbt trên DuckDB tạo silver và gold; publish.py chép sang PostgreSQL phục vụ; Metabase đọc; Airflow điều phối ba bước">
+      <g class="n" transform="translate(20,30)"><rect width="190" height="52" rx="10"/><use href="#i-db" x="12" y="14" width="24" height="24"/><text x="44" y="27">PostgreSQL nguồn</text><text class="sub" x="44" y="42">1 triệu đơn</text></g>
+      <g class="n" transform="translate(20,110)"><rect width="190" height="52" rx="10"/><use href="#i-doc" x="12" y="14" width="24" height="24"/><text x="44" y="27">Excel kế toán</text><text class="sub" x="44" y="42">chi phí marketing</text></g>
+      <g class="n" transform="translate(265,30)"><rect width="190" height="52" rx="10"/><use href="#i-worker" x="12" y="14" width="24" height="24"/><text x="44" y="27">ingest.py</text><text class="sub" x="44" y="42">ghi đè partition ngày</text></g>
+      <g class="n alt" transform="translate(510,30)"><rect width="190" height="52" rx="10"/><use href="#i-storage" x="12" y="14" width="24" height="24"/><text x="44" y="27">MinIO: bronze</text><text class="sub" x="44" y="42">Parquet dt=YYYY-MM-DD</text></g>
+      <g class="n alt" transform="translate(265,118)"><rect width="190" height="52" rx="10"/><use href="#i-calendar" x="12" y="14" width="24" height="24"/><text x="44" y="27">Airflow</text><text class="sub" x="44" y="42">daily_sales_dwh</text></g>
+      <g class="n hl" transform="translate(510,200)"><rect width="190" height="52" rx="10"/><use href="#i-pipeline" x="12" y="14" width="24" height="24"/><text x="44" y="27">dbt trên DuckDB</text><text class="sub" x="44" y="42">silver, snapshot, gold</text></g>
+      <g class="n" transform="translate(265,200)"><rect width="190" height="52" rx="10"/><use href="#i-worker" x="12" y="14" width="24" height="24"/><text x="44" y="27">publish.py</text><text class="sub" x="44" y="42">DuckDB sang PostgreSQL</text></g>
+      <g class="n" transform="translate(20,200)"><rect width="190" height="52" rx="10"/><use href="#i-db" x="12" y="14" width="24" height="24"/><text x="44" y="27">PostgreSQL phục vụ</text><text class="sub" x="44" y="42">schema mart</text></g>
+      <g class="n" transform="translate(20,282)"><rect width="190" height="52" rx="10"/><use href="#i-chart" x="12" y="14" width="24" height="24"/><text x="44" y="27">Metabase</text><text class="sub" x="44" y="42">4 câu hỏi</text></g>
+      <path class="e" d="M210 56 H265" marker-end="url(#ah)"/>
+      <path class="e" d="M210 130 L265 74" marker-end="url(#ah)"/>
+      <path class="e hl" d="M455 56 H510" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M605 82 V200" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M510 226 H455" marker-end="url(#ah)"/>
+      <path class="e" d="M265 226 H210" marker-end="url(#ah)"/>
+      <path class="e" d="M115 252 V282" marker-end="url(#ah)"/>
+      <path class="e dash" d="M360 118 V82" marker-end="url(#ah)"/>
+      <path class="e dash" d="M360 170 V200" marker-end="url(#ah)"/>
+      <path class="e dash" d="M455 150 L525 200" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Luồng dữ liệu chạy theo hình chữ S từ nguồn đến Metabase; Airflow (nét đứt) điều phối ba bước ingest, dbt và publish.</figcaption>
+  </figure>
+  <p>Các quyết định chính và lý do:</p>
+  <ul>
+    <li><b>Bronze là bản sao nguyên trạng, có nhiều phiên bản.</b> Mỗi ngày <code>ingest.py</code> ghi các dòng có <code>updated_at</code> trong ngày vào <code>dt=YYYY-MM-DD</code>, <mark>ghi đè đúng một file nên chạy lại không trùng.</mark> Một đơn đổi trạng thái sẽ xuất hiện ở nhiều partition; silver chọn bản mới nhất bằng <code>QUALIFY row_number()</code>.</li>
+    <li><b>Silver là incremental</b> với lookback 3 ngày (xem <a href="#t-4-1">4.1</a>), khóa là <code>order_id</code>.</li>
+    <li><b>SCD2 bằng dbt snapshot:</b> bảng nguồn chỉ giữ hạng hiện tại, nên chỉ có snapshot mới lưu được lịch sử. <mark>Lịch sử chỉ có từ lúc bạn bắt đầu chụp; không dựng lại được quá khứ chưa từng được ghi</mark>.</li>
+    <li><b>Gold nối fact với dimension theo thời điểm:</b> <code>created_at</code> nằm trong <code>[valid_from, valid_to)</code> của phiên bản người bán, <mark>cho ra hạng lúc đặt đơn.</mark></li>
+    <li><b>PostgreSQL phục vụ</b> vì Metabase kết nối PostgreSQL ổn định; DuckDB là engine biến đổi, không phải máy chủ nhiều người dùng.</li>
+  </ul>
+
+  <h4>Mô hình và DAG</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Bảng</th><th>Grain</th><th>Ghi chú</th></tr></thead>
+    <tbody>
+      <tr><td><code>fct_orders</code></td><td>Một dòng mỗi đơn</td><td>Có <code>seller_tier_at_order</code>, <code>net_revenue_vnd</code> (0 nếu hủy, ngược lại tổng hàng trừ voucher)</td></tr>
+      <tr><td><code>dim_seller</code></td><td>Một dòng mỗi phiên bản người bán</td><td>SCD2: <code>valid_from</code>, <code>valid_to</code>, <code>is_current</code></td></tr>
+      <tr><td><code>dim_date</code></td><td>Một dòng mỗi ngày</td><td>Dimension chung cho mọi fact</td></tr>
+      <tr><td><code>fct_marketing_cost</code></td><td>Ngày và kênh</td><td>Từ file Excel, bản nạp mới nhất của mỗi ngày</td></tr>
+    </tbody>
+  </table></div>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 290" role="img" aria-label="DAG daily_sales_dwh: bốn task ingest chạy song song, rồi dbt_build gồm snapshot, model và test, rồi publish chỉ chạy khi dbt thành công">
+      <g class="n" transform="translate(20,20)"><rect width="230" height="52" rx="10"/><use href="#i-worker" x="12" y="14" width="24" height="24"/><text x="44" y="31">ingest_orders</text></g>
+      <g class="n" transform="translate(20,86)"><rect width="230" height="52" rx="10"/><use href="#i-worker" x="12" y="14" width="24" height="24"/><text x="44" y="31">ingest_order_items</text></g>
+      <g class="n" transform="translate(20,152)"><rect width="230" height="52" rx="10"/><use href="#i-worker" x="12" y="14" width="24" height="24"/><text x="44" y="31">ingest_sellers</text></g>
+      <g class="n" transform="translate(20,218)"><rect width="230" height="52" rx="10"/><use href="#i-worker" x="12" y="14" width="24" height="24"/><text x="44" y="31">ingest_marketing_cost</text></g>
+      <g class="n hl" transform="translate(320,98)"><rect width="190" height="52" rx="10"/><use href="#i-pipeline" x="12" y="14" width="24" height="24"/><text x="44" y="27">dbt_build</text><text class="sub" x="44" y="42">snapshot, model, test</text></g>
+      <g class="n" transform="translate(570,98)"><rect width="130" height="52" rx="10"/><use href="#i-package" x="12" y="14" width="24" height="24"/><text x="44" y="31">publish</text></g>
+      <path class="e" d="M250 46 L320 112" marker-end="url(#ah)"/>
+      <path class="e" d="M250 112 L320 118" marker-end="url(#ah)"/>
+      <path class="e" d="M250 178 L320 130" marker-end="url(#ah)"/>
+      <path class="e" d="M250 244 L320 140" marker-end="url(#ah)"/>
+      <path class="e hl" d="M510 124 H570" marker-end="url(#ah-hl)"/>
+      <text class="sub" x="320" y="200">test lỗi: dbt_build đỏ, publish không chạy;</text>
+      <text class="sub" x="320" y="216">Metabase vẫn hiện số của lần chạy trước.</text>
+    </svg>
+    </div>
+    <figcaption>Cổng chất lượng nằm giữa dbt và publish: dữ liệu sai không bao giờ tới dashboard.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán mở rộng: thêm nguồn đánh giá sản phẩm từ MongoDB</h4>
+    <p class="ask">Đội sản phẩm muốn biết điểm đánh giá ảnh hưởng thế nào tới doanh thu. Đánh giá nằm trong MongoDB, collection <code>reviews</code> với tài liệu <code>{_id, order_id, product_id, rating, text, created_at, updated_at, images[]}</code>, khoảng 300.000 đánh giá mỗi tháng. Bạn tự làm: thay đổi gì ở mô hình và pipeline?</p>
+    <ol class="steps">
+      <li><b>Grain và mô hình:</b> một đánh giá là một dòng, <code>fct_reviews</code> (khóa <code>review_id</code> từ <code>_id</code> chuyển sang chuỗi), nối tới <code>fct_orders</code> qua <code>order_id</code>. Điểm trung bình không cộng được (<a href="#t-8-1">8.1</a>): lưu <code>rating</code> theo dòng và tính trung bình bằng tổng điểm chia số đánh giá khi truy vấn.</li>
+      <li><b>Khối lượng:</b> 300.000 mỗi tháng là 3,6 triệu dòng mỗi năm; mỗi dòng khoảng 200 byte (bỏ ảnh, giữ đường dẫn) thì 3,6 triệu × 200 byte = 720 MB mỗi năm, nhỏ. Một ngày khoảng 10.000 tài liệu, nạp tăng dần theo <code>updated_at</code> (cần index trên trường này trong MongoDB).</li>
+      <li><b>Ingest:</b> thêm task <code>ingest_reviews</code> đọc MongoDB, làm phẳng tài liệu (ObjectId thành chuỗi, mảng ảnh thành số lượng hoặc bảng riêng), ghi Parquet vào <code>bronze/reviews/dt=...</code>. Schema MongoDB đổi không báo trước: giữ thêm cột JSON thô trong bronze để không mất trường mới (xem <a href="#t-3-3">3.3</a>).</li>
+      <li><b>Silver và test:</b> khử trùng bản mới nhất theo <code>review_id</code>; test <code>rating</code> thuộc 1 đến 5 (<code>accepted_values</code>), <code>relationships</code> tới đơn hàng; đánh giá có thể đến trước khi đơn kịp vào kho nên cho phép trễ và dùng <code>warn</code> thay vì lỗi cứng. Số điện thoại trong nội dung đánh giá là dữ liệu cá nhân, che trước khi vào gold (<a href="#t-7-4">7.4</a>).</li>
+      <li><b>Gold:</b> thêm <code>dim_product</code> nếu chưa có, và metric <code>avg_rating</code> trong lớp metric; DAG thêm một task ingest và model mới, các phần còn lại giữ nguyên. Nếu muốn tìm theo nội dung đánh giá bằng vector, xem <a href="#t-8-3">8.3 Dữ liệu cho AI</a>.</li>
+    </ol>
+    <p class="result"><b>Kết luận mong đợi:</b> thêm một fact (3,6 triệu dòng mỗi năm, khoảng 720 MB), một task ingest, vài test; mô hình hiện có không phải đổi, đúng ưu điểm của việc ghi rõ grain từ đầu.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker Compose, khoảng 8 GB RAM trống, 6 GB đĩa, kết nối Internet (kéo image, cài extension DuckDB lần đầu), 240 phút. Quy mô: 1 triệu đơn, 2,3 triệu dòng hàng, tổng thời gian chạy máy vài phút. Làm trên máy của mình; các mật khẩu là mật khẩu học.</p>
+    <ol>
+      <li><b>Dựng hạ tầng.</b> Image <code>minio/minio</code> trên Docker Hub đã ngừng phát hành, nên compose dùng bản MinIO đóng băng của Bitnami; có thể thay bằng server tương thích S3 khác. Tạo thư mục dự án <code>shop-dwh</code>, lưu các file sau và chạy:
+<pre><code>mkdir -p dags jobs dbt/models/{bronze,silver,gold} dbt/{snapshots,macros,tests} data sql
+echo "AIRFLOW_UID=$(id -u)" &gt; .env</code></pre>
+<pre><code># Dockerfile
+FROM apache/airflow:2.10.5-python3.12
+RUN python -m venv /home/airflow/venv \
+ &amp;&amp; /home/airflow/venv/bin/pip install --no-cache-dir dbt-duckdb duckdb pyarrow psycopg2-binary pandas openpyxl</code></pre>
+<pre><code># docker-compose.yml
+x-env: &amp;env
+  SRC_DSN: host=postgres dbname=shop user=postgres password=dev
+  SERVING_DSN: host=postgres dbname=serving user=postgres password=dev
+  S3_ENDPOINT: minio:9000
+  DUCKDB_PATH: /opt/airflow/data/shop.duckdb
+  MKT_FILE: /opt/airflow/data/chi_phi_marketing.xlsx
+  HOME: /tmp
+services:
+  postgres:
+    image: postgres:16
+    environment: { POSTGRES_PASSWORD: dev }
+    ports: ["5432:5432"]
+  minio:
+    image: bitnamilegacy/minio:2025.7.23-debian-12-r5
+    environment: { MINIO_ROOT_USER: minioadmin, MINIO_ROOT_PASSWORD: minioadmin }
+    ports: ["9000:9000", "9001:9001"]
+  airflow:
+    build: .
+    command: standalone
+    user: "${AIRFLOW_UID:-50000}:0"
+    environment:
+      &lt;&lt;: *env
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    volumes: ["./dags:/opt/airflow/dags", "./jobs:/opt/airflow/jobs", "./dbt:/opt/airflow/dbt", "./data:/opt/airflow/data"]
+    ports: ["8080:8080"]
+    depends_on: [postgres, minio]
+  metabase:
+    image: metabase/metabase
+    ports: ["3000:3000"]
+    depends_on: [postgres]</code></pre>
+<pre><code>docker compose up -d --build</code></pre></li>
+      <li><b>Sinh dữ liệu nguồn.</b> Lưu <code>sql/seed.sql</code>, tạo hai database và nạp (khoảng 20 đến 40 giây):
+<pre><code>CREATE TABLE sellers (seller_id int PRIMARY KEY, seller_name text NOT NULL, tier text NOT NULL,
+  province text NOT NULL, updated_at timestamptz NOT NULL);
+INSERT INTO sellers
+SELECT g, 'Shop ' || g, CASE WHEN g % 20 = 0 THEN 'mall' ELSE 'thuong' END,
+       (ARRAY['HCM','HN','DN','CT','HP'])[g % 5 + 1], timestamptz '2026-10-01 00:00:00+07'
+FROM generate_series(1, 5000) g;
+CREATE TABLE orders (order_id bigint PRIMARY KEY, customer_id int NOT NULL,
+  seller_id int NOT NULL REFERENCES sellers, status text NOT NULL, voucher_vnd int NOT NULL,
+  shipping_vnd int NOT NULL, created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL);
+INSERT INTO orders
+SELECT g, (random() * 200000)::int + 1, (random() * 4999)::int + 1,
+       CASE WHEN random() &lt; 0.06 THEN 'cancelled' ELSE 'delivered' END,
+       CASE WHEN random() &lt; 0.3 THEN 20000 ELSE 0 END, 15000, ts, ts
+FROM (SELECT g, timestamptz '2026-11-01 00:00:00+07' + (g::float8 / 1000000) * interval '30 days' AS ts
+      FROM generate_series(1, 1000000) g) x;
+CREATE TABLE order_items (order_id bigint NOT NULL REFERENCES orders, item_no int NOT NULL,
+  product_id int NOT NULL, qty int NOT NULL, unit_price_vnd int NOT NULL,
+  updated_at timestamptz NOT NULL, PRIMARY KEY (order_id, item_no));
+INSERT INTO order_items
+SELECT o.order_id, n, (random() * 19999)::int + 1, (random() * 2)::int + 1,
+       (50000 + random() * 450000)::int / 1000 * 1000, o.updated_at
+FROM orders o CROSS JOIN LATERAL generate_series(1, 1 + (o.order_id % 3)::int + (o.order_id % 10 &lt; 3)::int) n;
+CREATE INDEX ON orders (updated_at);  CREATE INDEX ON order_items (updated_at);</code></pre>
+<pre><code>docker compose exec -T postgres psql -U postgres -c "CREATE DATABASE shop" -c "CREATE DATABASE serving"
+docker compose exec -T postgres psql -U postgres -d shop &lt; sql/seed.sql</code></pre></li>
+      <li><b>Viết job ingest và publish.</b> Lưu <code>jobs/ingest.py</code>. Mỗi lần chạy ghi đè một file theo ngày, vì vậy chạy lại không tạo dòng trùng:
+<pre><code>import argparse, datetime as dt, os
+import pandas as pd, psycopg2, pyarrow as pa, pyarrow.fs as pafs, pyarrow.parquet as pq
+
+DSN = os.environ["SRC_DSN"]
+S3 = pafs.S3FileSystem(endpoint_override=os.environ["S3_ENDPOINT"], scheme="http",
+                       access_key="minioadmin", secret_key="minioadmin", allow_bucket_creation=True)
+S3.create_dir("lake")                     # tạo bucket nếu chưa có
+INCREMENTAL = ("orders", "order_items")   # lọc theo updated_at trong ngày
+SNAPSHOT = ("sellers",)                   # chép toàn bảng mỗi ngày
+
+def ingest(table, day):
+    key = f"lake/bronze/{table}/dt={day}/part-0.parquet"
+    if table == "marketing_cost":         # file Excel: đọc cả file
+        df = pd.read_excel(os.environ["MKT_FILE"])
+        df["ngay"] = pd.to_datetime(df["ngay"]).dt.date
+        pq.write_table(pa.Table.from_pandas(df, preserve_index=False), key, filesystem=S3)
+        return len(df)
+    sql, params = f"SELECT * FROM {table}", ()
+    if table in INCREMENTAL:
+        sql += " WHERE updated_at &gt;= %s AND updated_at &lt; %s"
+        params = (f"{day} 00:00:00+07", f"{day + dt.timedelta(days=1)} 00:00:00+07")
+    with psycopg2.connect(DSN) as con, con.cursor() as cur:
+        cur.execute(sql, params)
+        cols, rows = [c.name for c in cur.description], cur.fetchall()
+    if not rows:
+        if S3.get_file_info(key).type == pafs.FileType.File:
+            S3.delete_file(key)           # ngày không còn dòng nào: bỏ partition cũ
+        return 0
+    pq.write_table(pa.table({c: [r[i] for r in rows] for i, c in enumerate(cols)}),
+                   key, filesystem=S3, compression="zstd")
+    return len(rows)
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--table", required=True, choices=INCREMENTAL + SNAPSHOT + ("marketing_cost",))
+    ap.add_argument("--from", dest="d0", required=True, type=dt.date.fromisoformat)
+    ap.add_argument("--to", dest="d1", type=dt.date.fromisoformat)
+    a = ap.parse_args()
+    d = a.d0
+    while d &lt;= (a.d1 or a.d0):
+        print(a.table, d, ingest(a.table, d), "dòng")
+        d += dt.timedelta(days=1)</code></pre>
+Lưu <code>jobs/gen_marketing.py</code> (Excel chi phí, đơn vị đồng) và <code>jobs/publish.py</code> (chép gold sang PostgreSQL phục vụ):
+<pre><code># jobs/gen_marketing.py
+import random, pandas as pd
+random.seed(7)
+rows = [{"ngay": d.date(), "kenh": k, "chi_phi_vnd": random.randint(300, 1200) * 1_000_000}
+        for d in pd.date_range("2026-11-01", "2026-12-31") for k in ("facebook", "google", "tiktok")]
+pd.DataFrame(rows).to_excel("data/chi_phi_marketing.xlsx", index=False)</code></pre>
+<pre><code># jobs/publish.py
+import os, duckdb
+con = duckdb.connect(os.environ["DUCKDB_PATH"])
+con.execute("INSTALL postgres; LOAD postgres;")
+con.execute(f"ATTACH '{os.environ['SERVING_DSN']}' AS pg (TYPE postgres)")
+con.execute("CREATE SCHEMA IF NOT EXISTS pg.mart")
+for t in ["fct_orders", "dim_seller", "dim_date", "fct_marketing_cost"]:
+    con.execute(f"DROP TABLE IF EXISTS pg.mart.{t}")
+    con.execute(f"CREATE TABLE pg.mart.{t} AS SELECT * FROM gold.{t}")
+    print(t, con.execute(f"SELECT count(*) FROM pg.mart.{t}").fetchone()[0], "dòng")</code></pre>
+Nạp lịch sử tháng 11 (sellers và marketing chỉ cần một bản đầu):
+<pre><code>RUN="docker compose exec -w /opt/airflow airflow /home/airflow/venv/bin/python"
+$RUN jobs/gen_marketing.py
+$RUN jobs/ingest.py --table orders --from 2026-11-01 --to 2026-11-30
+$RUN jobs/ingest.py --table order_items --from 2026-11-01 --to 2026-11-30
+$RUN jobs/ingest.py --table sellers --from 2026-11-30
+$RUN jobs/ingest.py --table marketing_cost --from 2026-11-30</code></pre></li>
+      <li><b>Dựng dự án dbt.</b> Các file nhỏ tạo bằng vài lệnh; lớp bronze dùng một macro:
+<pre><code>cd dbt
+cat &gt; dbt_project.yml &lt;&lt;'EOF'
+name: shop
+version: "1.0"
+profile: shop
+models:
+  shop:
+    bronze: {+schema: bronze, +materialized: view}
+    silver: {+schema: silver}
+    gold: {+schema: gold, +materialized: table}
+EOF
+cat &gt; profiles.yml &lt;&lt;'EOF'
+shop:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: "{{ env_var('DUCKDB_PATH') }}"
+      extensions: [httpfs]
+      settings:
+        s3_endpoint: "{{ env_var('S3_ENDPOINT') }}"
+        s3_use_ssl: false
+        s3_url_style: path
+        s3_access_key_id: minioadmin
+        s3_secret_access_key: minioadmin
+      threads: 4
+EOF
+cat &gt; macros/shop.sql &lt;&lt;'EOF'
+{% macro generate_schema_name(custom_schema_name, node) -%}
+  {{ custom_schema_name if custom_schema_name is not none else target.schema }}
+{%- endmacro %}
+{% macro bronze(t) -%}
+select * from read_parquet('s3://lake/bronze/{{ t }}/dt=*/*.parquet', hive_partitioning = true)
+{%- endmacro %}
+EOF
+for t in orders order_items sellers marketing_cost; do echo "{{ bronze('$t') }}" &gt; models/bronze/brz_$t.sql; done</code></pre>
+Silver (<code>models/silver/</code>): hai model incremental và hai view khử trùng:
+<pre><code># slv_orders.sql
+{{ config(materialized='incremental', unique_key='order_id') }}
+select order_id, customer_id, seller_id, status, voucher_vnd, shipping_vnd, created_at, updated_at,
+       cast(created_at at time zone 'Asia/Ho_Chi_Minh' as date) as order_date, dt
+from {{ ref('brz_orders') }}
+{% if is_incremental() %}where dt &gt;= (select max(dt) from {{ this }}) - interval 3 day{% endif %}
+qualify row_number() over (partition by order_id order by updated_at desc, dt desc) = 1
+
+# slv_order_items.sql
+{{ config(materialized='incremental', unique_key=['order_id', 'item_no']) }}
+select order_id, item_no, product_id, cast(qty as bigint) as qty,
+       cast(unit_price_vnd as bigint) as unit_price_vnd, updated_at, dt
+from {{ ref('brz_order_items') }}
+{% if is_incremental() %}where dt &gt;= (select max(dt) from {{ this }}) - interval 3 day{% endif %}
+qualify row_number() over (partition by order_id, item_no order by updated_at desc, dt desc) = 1
+
+# slv_sellers_latest.sql
+select seller_id, seller_name, tier, province, updated_at from {{ ref('brz_sellers') }}
+qualify row_number() over (partition by seller_id order by dt desc) = 1
+
+# slv_marketing_cost.sql
+select ngay as cost_date, kenh as channel, cast(chi_phi_vnd as bigint) as cost_vnd
+from {{ ref('brz_marketing_cost') }}
+qualify row_number() over (partition by ngay, kenh order by dt desc) = 1</code></pre>
+Snapshot SCD2 và gold:
+<pre><code># snapshots/snap_sellers.sql
+{% snapshot snap_sellers %}
+{{ config(target_schema='snapshots', unique_key='seller_id', strategy='timestamp', updated_at='updated_at') }}
+select * from {{ ref('slv_sellers_latest') }}
+{% endsnapshot %}
+
+# models/gold/dim_seller.sql
+select md5(seller_id || '|' || cast(dbt_valid_from as varchar)) as seller_key, seller_id, seller_name,
+       tier, province, dbt_valid_from as valid_from,
+       coalesce(dbt_valid_to, timestamp '9999-12-31') as valid_to, dbt_valid_to is null as is_current
+from {{ ref('snap_sellers') }}
+
+# models/gold/dim_date.sql
+select cast(d as date) as date_key, year(d) as year, month(d) as month, weekofyear(d) as week,
+       isodow(d) as day_of_week, isodow(d) &gt;= 6 as is_weekend
+from generate_series(date '2026-10-01', date '2027-03-31', interval 1 day) t(d)
+
+# models/gold/fct_marketing_cost.sql
+select cost_date, channel, cost_vnd from {{ ref('slv_marketing_cost') }}
+
+# models/gold/fct_orders.sql
+with items as (select order_id, sum(qty * unit_price_vnd) as items_vnd, count(*) as item_count
+               from {{ ref('slv_order_items') }} group by 1)
+select o.order_id, o.order_date, o.customer_id, o.seller_id, s.seller_key,
+       s.tier as seller_tier_at_order, s.province as seller_province, o.status,
+       i.items_vnd, o.voucher_vnd, o.shipping_vnd, i.item_count,
+       case when o.status = 'cancelled' then 0 else i.items_vnd - o.voucher_vnd end as net_revenue_vnd
+from {{ ref('slv_orders') }} o join items i using (order_id)
+join {{ ref('dim_seller') }} s
+  on s.seller_id = o.seller_id and o.created_at &gt;= s.valid_from and o.created_at &lt; s.valid_to</code></pre>
+Test chất lượng (<code>models/gold/schema.yml</code> và <code>tests/assert_revenue_reconciles.sql</code>, dbt 1.10 trở lên):
+<pre><code>models:
+  - name: fct_orders
+    columns:
+      - name: order_id
+        data_tests: [unique, not_null]
+      - name: status
+        data_tests:
+          - accepted_values: {arguments: {values: [delivered, cancelled]}}
+      - name: seller_id
+        data_tests:
+          - relationships: {arguments: {to: ref('dim_seller'), field: seller_id}}
+  - name: dim_seller
+    columns:
+      - name: seller_key
+        data_tests: [unique, not_null]</code></pre>
+<pre><code>-- tests/assert_revenue_reconciles.sql: doanh thu thuần phải bằng cách tính độc lập từ dòng hàng
+with w as (select sum(net_revenue_vnd) as v from {{ ref('fct_orders') }}),
+s as (select sum(i.v - o.voucher_vnd) as v
+      from {{ ref('slv_orders') }} o
+      join (select order_id, sum(qty * unit_price_vnd) as v from {{ ref('slv_order_items') }} group by 1) i
+        using (order_id)
+      where o.status &lt;&gt; 'cancelled')
+select w.v as warehouse_vnd, s.v as source_vnd from w, s where w.v &lt;&gt; s.v</code></pre>
+Chạy lần đầu trong container Airflow: <code>docker compose exec -w /opt/airflow/dbt airflow /home/airflow/venv/bin/dbt build --profiles-dir .</code></li>
+      <li><b>Viết DAG và chạy ngày đầu tiên có thay đổi.</b> Lưu <code>dags/daily_sales_dwh.py</code>:
+<pre><code>from datetime import datetime, timedelta
+from airflow import DAG
+from airflow.operators.bash import BashOperator
+
+PY = "/home/airflow/venv/bin/python"
+with DAG("daily_sales_dwh", start_date=datetime(2026, 12, 1), schedule="@daily", catchup=False,
+         max_active_runs=1, default_args={"retries": 1, "retry_delay": timedelta(minutes=2)}) as dag:
+    ingest = [BashOperator(task_id=f"ingest_{t}",
+                           bash_command=f"{PY} /opt/airflow/jobs/ingest.py --table {t} --from {{{{ ds }}}}")
+              for t in ("orders", "order_items", "sellers", "marketing_cost")]
+    build = BashOperator(task_id="dbt_build",
+                         bash_command="cd /opt/airflow/dbt &amp;&amp; /home/airflow/venv/bin/dbt build --profiles-dir .")
+    publish = BashOperator(task_id="publish", bash_command=f"{PY} /opt/airflow/jobs/publish.py")
+    ingest &gt;&gt; build &gt;&gt; publish</code></pre>
+Mô phỏng ngày 1/12 bằng <code>sql/simulate_day.sql</code>: thêm đơn mới, hủy muộn 1.500 đơn cũ và nâng hạng 250 người bán từ 16/11:
+<pre><code>INSERT INTO orders
+SELECT 1000000 + g, (random() * 200000)::int + 1, (random() * 4999)::int + 1,
+       CASE WHEN random() &lt; 0.06 THEN 'cancelled' ELSE 'delivered' END,
+       CASE WHEN random() &lt; 0.3 THEN 20000 ELSE 0 END, 15000, ts, ts
+FROM (SELECT g, timestamptz '2026-12-01 00:00:00+07' + (g::float8 / 33000) * interval '1 day' AS ts
+      FROM generate_series(1, 33000) g) x;
+INSERT INTO order_items
+SELECT o.order_id, n, (random() * 19999)::int + 1, (random() * 2)::int + 1,
+       (50000 + random() * 450000)::int / 1000 * 1000, o.updated_at
+FROM orders o CROSS JOIN LATERAL generate_series(1, 1 + (o.order_id % 3)::int + (o.order_id % 10 &lt; 3)::int) n
+WHERE o.order_id &gt; 1000000;
+UPDATE orders SET status = 'cancelled', updated_at = timestamptz '2026-12-01 10:00:00+07'
+WHERE order_id &lt;= 1000000 AND status = 'delivered' AND order_id % 600 = 0;
+UPDATE sellers SET tier = 'mall', updated_at = timestamptz '2026-11-16 00:00:00+07'
+WHERE tier = 'thuong' AND seller_id % 20 = 1;</code></pre>
+<pre><code>docker compose exec -T postgres psql -U postgres -d shop &lt; sql/simulate_day.sql
+docker compose exec airflow airflow dags test daily_sales_dwh 2026-12-01</code></pre></li>
+      <li><b>Kiểm SCD2 và cổng chất lượng.</b> Hỏi hạng người bán 21 theo ngày trước và sau 16/11, rồi gây lỗi dữ liệu và xem DAG dừng:
+<pre><code>docker compose exec -T postgres psql -U postgres -d serving -c "SELECT order_date, seller_tier_at_order, count(*) FROM mart.fct_orders WHERE seller_id = 21 AND order_date BETWEEN '2026-11-14' AND '2026-11-17' GROUP BY 1, 2 ORDER BY 1"
+docker compose exec -T postgres psql -U postgres -d shop -c "UPDATE orders SET status = 'canceled', updated_at = timestamptz '2026-12-02 09:00:00+07' WHERE order_id = 1"
+docker compose exec airflow airflow dags test daily_sales_dwh 2026-12-02</code></pre>
+Task <code>dbt_build</code> lỗi ở test <code>accepted_values</code> và <code>publish</code> không chạy. Sửa bằng cách chuẩn hóa ở silver: trong <code>slv_orders.sql</code> thay <code>status</code> bằng <code>case when status = 'canceled' then 'cancelled' else status end as status</code>, rồi chạy lại ngày đó.</li>
+      <li><b>Dashboard và README.</b> Vào <code>localhost:3000</code>, thêm database PostgreSQL (host <code>postgres</code>, database <code>serving</code>, user <code>postgres</code>, mật khẩu <code>dev</code>) và tạo bốn câu hỏi SQL, mỗi câu một biểu đồ:
+<pre><code>-- 1. Doanh thu thuần theo ngày
+SELECT order_date, sum(net_revenue_vnd) AS net_revenue FROM mart.fct_orders GROUP BY 1 ORDER BY 1;
+-- 2. Doanh thu theo hạng người bán như lúc đặt đơn
+SELECT order_date, seller_tier_at_order, sum(net_revenue_vnd) FROM mart.fct_orders GROUP BY 1, 2 ORDER BY 1;
+-- 3. Tỉ lệ hủy theo tỉnh
+SELECT seller_province, round(100.0 * avg((status = 'cancelled')::int), 2) AS cancel_pct
+FROM mart.fct_orders GROUP BY 1 ORDER BY 2 DESC;
+-- 4. ROAS theo tuần
+WITH rev AS (SELECT date_trunc('week', order_date) AS w, sum(net_revenue_vnd) AS revenue FROM mart.fct_orders GROUP BY 1),
+     cost AS (SELECT date_trunc('week', cost_date) AS w, sum(cost_vnd) AS cost FROM mart.fct_marketing_cost GROUP BY 1)
+SELECT rev.w::date AS week, revenue, cost, round(revenue::numeric / cost, 1) AS roas FROM rev JOIN cost USING (w) ORDER BY 1;</code></pre>
+Cuối cùng viết <code>README.md</code> theo mẫu ở mục dưới.</li>
+      <li><b>Kết quả mong đợi:</b> lệnh nạp tháng 11 in 30 dòng cho mỗi bảng, mỗi ngày 33.333 đơn và khoảng 76.665 dòng hàng; <code>dbt build</code> lần đầu qua toàn bộ test (PASS khoảng 20, ERROR 0). Sau ngày 1/12, <code>fct_orders</code> có khoảng 1.032.999 đơn (đơn tại đúng 00:00 ngày kế tiếp thuộc ngày sau), <code>dim_seller</code> có 5.250 dòng (5.000 người bán cộng 250 phiên bản mới), trong đó 5.000 dòng <code>is_current</code>. Truy vấn người bán 21 cho <code>thuong</code> ở ngày 14 và 15/11 và <code>mall</code> từ ngày 16/11 trở đi. Chạy ngày 2/12 với trạng thái <code>canceled</code> thì <code>dbt_build</code> đỏ (<code>Got 1 result, configured to fail if != 0</code>) và Metabase vẫn hiện số cũ. Dashboard có 4 biểu đồ, tỉ lệ hủy mỗi tỉnh khoảng 6% và ROAS mỗi tuần vài trăm lần. Dọn dẹp: <code>docker compose down -v</code>.</li>
+    </ol>
+  </div>
+
+  <h4>README như một case study</h4>
+  <p><mark>Một dự án chỉ có giá trị trong portfolio nếu người đọc hiểu bạn đã nghĩ gì.</mark> Mẫu README ngắn:</p>
+<pre><code># Kho dữ liệu bán hàng: từ PostgreSQL và Excel đến dashboard
+
+## Bài toán
+Ban giám đốc cần 4 con số nhất quán (doanh thu thuần, doanh thu theo hạng người bán lúc đặt đơn,
+tỉ lệ hủy, ROAS). Nguồn: PostgreSQL 1 triệu đơn, Excel chi phí marketing.
+
+## Kiến trúc
+(hình) ingest -> MinIO bronze -> dbt/DuckDB silver, gold -> PostgreSQL -> Metabase; Airflow điều phối.
+
+## Quyết định và lý do
+- Nạp tăng dần, ghi đè partition ngày: chạy lại không trùng.
+- SCD2 bằng dbt snapshot: bảng nguồn không giữ lịch sử hạng người bán.
+- Chặn publish khi test lỗi: dashboard chỉ hiện số đã qua kiểm tra.
+
+## Kết quả và giới hạn
+Số liệu: 1,03 triệu đơn, 5.250 phiên bản người bán, 20 test. Giới hạn: lịch sử SCD2 chỉ từ
+lúc bắt đầu chụp; chưa có CDC nên đơn xóa cứng ở nguồn không bị phát hiện.
+
+## Chạy thử
+docker compose up -d --build, rồi các bước trong thư mục docs/.</code></pre>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Nối fact với dimension SCD2 bằng khóa nghiệp vụ mà bỏ điều kiện thời gian: mỗi đơn nhân theo số phiên bản người bán, doanh thu bị đếm lặp.</li>
+      <li>Bỏ qua <code>--from</code> khi chạy lại ingest: ghi đè nhầm partition. Lúc nào cũng truyền ngày rõ ràng.</li>
+      <li>Giả định snapshot dựng lại được lịch sử cũ: nó chỉ ghi từ lần chạy đầu tiên.</li>
+      <li>Chạy hai tiến trình cùng mở file DuckDB để ghi: DuckDB chỉ cho một bên ghi; DAG đã chạy tuần tự để tránh điều này.</li>
+      <li>Xóa cứng ở nguồn không để lại dấu vết: nạp theo <code>updated_at</code> không thấy; cần CDC (<a href="#t-3-2">3.2</a>) hoặc so khóa định kỳ.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Kiến trúc này (DuckDB một máy) hợp tới vài trăm GB dữ liệu làm việc; vượt ngưỡng đó hoặc cần nhiều người ghi đồng thời thì cân nhắc warehouse hoặc lakehouse (<a href="#t-2-1">2.1</a>).</li>
+      <li>Hạng người bán đổi nhiều lần mỗi ngày: snapshot theo ngày bỏ sót các thay đổi trung gian; cần CDC.</li>
+      <li>Airflow standalone với SQLite chỉ để học; production cần metadata database riêng và executor phù hợp.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Sách "The Data Warehouse Toolkit" của Ralph Kimball và Margy Ross (chương về slowly changing dimension); tài liệu dbt về snapshots và incremental models; tài liệu DuckDB về extension httpfs và postgres.</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Bronze nguyên trạng và nhiều phiên bản; silver lấy bản mới nhất; gold là mô hình chiều có grain rõ.</li>
+      <li>Nạp tăng dần ghi đè partition theo ngày là cách đơn giản nhất để idempotent.</li>
+      <li>SCD2 cần snapshot chạy đều từ sớm; nối theo thời điểm mới cho "như lúc đó".</li>
+      <li>Đặt cổng test giữa biến đổi và phục vụ để dữ liệu sai không tới dashboard.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao ingest ghi đè đúng một file <code>part-0.parquet</code> trong partition của ngày thay vì thêm file mới?</p><details class="ans"><summary>Xem đáp án</summary><p>Chạy lại cùng ngày thay thế nội dung cũ, nên không có dòng trùng; thêm file mới mỗi lần chạy sẽ nhân đôi dữ liệu khi retry hoặc backfill.</p></details></li>
+      <li><p>Người bán 21 lên hạng <code>mall</code> từ 16/11. Đơn đặt ngày 15/11 thuộc hạng nào trong <code>fct_orders</code>, và nhờ điều kiện nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Hạng <code>thuong</code>, vì phiên bản <code>thuong</code> có <code>valid_to</code> bằng 16/11 và <code>created_at</code> của đơn nằm trong <code>[valid_from, valid_to)</code> của phiên bản đó.</p></details></li>
+      <li><p>Phỏng vấn: giải thích kiến trúc bronze, silver, gold trong dự án của bạn và vì sao bronze giữ nhiều phiên bản của một đơn.</p><details class="ans"><summary>Xem đáp án</summary><p>Bronze là bản sao nguyên trạng theo ngày nạp, chỉ ghi thêm, để chạy lại biến đổi khi logic sai. Một đơn đổi trạng thái được nạp lại ở partition ngày đổi nên có nhiều phiên bản; silver chọn bản mới nhất theo <code>updated_at</code>; gold tính chỉ số và nối với dimension theo thời điểm.</p></details></li>
+      <li><p>1,03 triệu đơn, 5.250 dòng <code>dim_seller</code>. Nếu nối thiếu điều kiện thời gian, <code>fct_orders</code> có tối đa bao nhiêu dòng?</p><details class="ans"><summary>Xem đáp án</summary><p>Mỗi đơn khớp mọi phiên bản của người bán: 250 người bán có 2 phiên bản, nên mỗi đơn của họ bị nhân đôi. Số đơn tăng thêm bằng số đơn của 250 người bán đó (khoảng 5% tổng số đơn), và <code>unique order_id</code> sẽ lỗi.</p></details></li>
+    </ol>
+  </details>
+</section>

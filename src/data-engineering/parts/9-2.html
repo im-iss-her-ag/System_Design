@@ -1,0 +1,204 @@
+<section class="topic" id="t-9-2">
+  <header class="t-head">
+    <p class="t-num">9.2</p>
+    <h3>Dự án: Lakehouse Iceberg với Spark và Trino</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: dựng được một lakehouse hoàn chỉnh trên laptop: dữ liệu sự kiện 20 triệu dòng trong bảng Iceberg trên MinIO, Spark nạp và MERGE idempotent, Trino truy vấn, bảo trì chạy theo lịch, đo hiệu năng trước và sau, và khôi phục bảng sau một lần ghi sai bằng time travel.</p>
+    <p class="t-meta"><span class="pill">240 phút</span><span class="pill case">Thực chiến</span></p>
+  </header>
+
+  <p class="why">Dự án này ghép các mục của tầng 5 với Spark của tầng 4: object storage, table format, catalog, nhiều engine trên một bảng, và phần việc mà mọi lakehouse tự vận hành đều phải làm là bảo trì. <mark>Điểm quan trọng nhất bạn mang đi là cảm giác về các con số: bao nhiêu file, bao nhiêu snapshot, bao lâu thì cần gộp.</mark></p>
+
+  <h4>Đề bài</h4>
+  <p>Nền tảng của sàn cần một kho sự kiện clickstream (page_view, add_to_cart, checkout) mà Spark (job nạp, sửa) và Trino (truy vấn tương tác) cùng dùng, với giả định ban đầu là 20 triệu dòng trong 10 ngày. Yêu cầu:</p>
+  <ul>
+    <li>Bảng Iceberg <code>proj.events</code> partition ẩn theo ngày (<code>days(event_ts)</code>) trên MinIO, catalog REST (<a href="#t-5-2">5.2</a>, <a href="#t-5-3">5.3</a>).</li>
+    <li>Nạp theo micro-batch nhỏ (mô phỏng streaming) bằng Spark; ghi lại một batch phải không tạo dòng trùng (MERGE theo <code>event_id</code>).</li>
+    <li>Trino trả lời được phễu theo ngày; đo thời gian truy vấn trước và sau bảo trì.</li>
+    <li>Bảo trì (compaction, gộp manifest, expire snapshot, dọn file mồ côi) chạy theo lịch bằng một script.</li>
+    <li>Phục hồi bảng sau khi ai đó chạy nhầm lệnh xóa, bằng time travel.</li>
+  </ul>
+
+  <h4>Kiến trúc</h4>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 320" role="img" aria-label="Kiến trúc lakehouse dự án: Spark nạp và Spark bảo trì ghi qua REST catalog và MinIO, Trino đọc cùng bảng qua catalog và MinIO">
+      <rect class="zone" x="250" y="14" width="230" height="292" rx="14"/>
+      <text class="zl" x="266" y="38">Lakehouse</text>
+      <g class="n" transform="translate(20,56)"><rect width="190" height="52" rx="10"/><use href="#i-worker" x="12" y="14" width="24" height="24"/><text x="44" y="27">Spark: nạp</text><text class="sub" x="44" y="42">INSERT, MERGE</text></g>
+      <g class="n" transform="translate(20,206)"><rect width="190" height="52" rx="10"/><use href="#i-wrench" x="12" y="14" width="24" height="24"/><text x="44" y="27">Spark: bảo trì</text><text class="sub" x="44" y="42">theo lịch (cron)</text></g>
+      <g class="n hl" transform="translate(270,56)"><rect width="190" height="52" rx="10"/><use href="#i-db" x="12" y="14" width="24" height="24"/><text x="44" y="27">REST catalog</text><text class="sub" x="44" y="42">con trỏ metadata</text></g>
+      <g class="n alt" transform="translate(270,206)"><rect width="190" height="52" rx="10"/><use href="#i-storage" x="12" y="14" width="24" height="24"/><text x="44" y="27">MinIO</text><text class="sub" x="44" y="42">metadata + Parquet</text></g>
+      <g class="n" transform="translate(510,131)"><rect width="190" height="52" rx="10"/><use href="#i-search" x="12" y="14" width="24" height="24"/><text x="44" y="27">Trino</text><text class="sub" x="44" y="42">phễu, đếm theo ngày</text></g>
+      <path class="e hl" d="M210 82 H270" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M210 232 H270" marker-end="url(#ah)"/>
+      <path class="e" d="M510 157 L480 157" marker-end="url(#ah)"/>
+      <path class="e dash" d="M365 108 V206"/>
+      <text class="el" x="375" y="162">cây metadata</text>
+    </svg>
+    </div>
+    <figcaption>Hai nhóm job Spark và Trino dùng chung một bảng qua catalog; bảo trì là một job riêng, chạy ngoài giờ cao điểm.</figcaption>
+  </figure>
+  <p>Các quyết định thiết kế:</p>
+  <ul>
+    <li><b>Partition ẩn theo ngày:</b> truy vấn lọc <code>event_ts</code>, engine tự cắt partition; không có cột <code>dt</code> riêng để người dùng quên lọc.</li>
+    <li><b>Ghi bằng micro-batch nhỏ</b> để thấy hậu quả: <mark>mỗi batch 100.000 dòng là một commit, sinh một file nhỏ.</mark> 200 batch cho 200 file và 200 snapshot.</li>
+    <li><b>MERGE theo <code>event_id</code></b> với điều kiện partition trong <code>ON</code> (để Iceberg cắt partition): <mark>phát lại một batch không thêm dòng nào.</mark></li>
+    <li><b>Merge-on-read</b> cho bảng này vì sau này có sửa và xóa theo dòng (<a href="#t-5-2">5.2</a>); bảo trì có compaction để áp delete file.</li>
+    <li><b>Phiên bản khớp nhau:</b> catalog Iceberg 1.10.1 và client Spark Iceberg 1.10.1. <mark>Lệch phiên bản giữa catalog và client là nguồn lỗi bí ẩn thường gặp</mark> (ví dụ lỗi đọc bảng metadata).</li>
+  </ul>
+
+  <h4>Lịch bảo trì</h4>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 290" role="img" aria-label="Lịch bảo trì trong một ngày: commit liên tục cả ngày, compaction lúc 01:00, expire snapshot lúc 02:00, và hằng tuần dọn file mồ côi cùng gộp manifest lúc 03:00 chủ nhật">
+      <text x="40" y="34">Commit liên tục (mỗi 5 phút ở production)</text>
+      <rect class="bar" x="40" y="42" width="660" height="14" rx="3"/>
+      <text x="40" y="92">Hằng ngày 01:00</text>
+      <g class="n hl" transform="translate(67,100)"><rect width="190" height="40" rx="8"/><text x="95" y="25" text-anchor="middle">Compaction hôm qua</text></g>
+      <text x="40" y="170">Hằng ngày 02:00</text>
+      <g class="n" transform="translate(95,178)"><rect width="190" height="40" rx="8"/><text x="95" y="25" text-anchor="middle">Expire: giữ 7 ngày</text></g>
+      <line class="axis" x1="40" y1="238" x2="700" y2="238"/>
+      <text class="tick" x="40" y="256" text-anchor="middle">00:00</text>
+      <text class="tick" x="205" y="256" text-anchor="middle">06:00</text>
+      <text class="tick" x="370" y="256" text-anchor="middle">12:00</text>
+      <text class="tick" x="535" y="256" text-anchor="middle">18:00</text>
+      <text class="tick" x="700" y="256" text-anchor="middle">24:00</text>
+      <g class="n alt" transform="translate(420,100)"><rect width="270" height="40" rx="8"/><text x="135" y="25" text-anchor="middle">Chủ nhật 03:00: manifests + mồ côi</text></g>
+      <text class="sub" x="40" y="280">Mỗi khối chỉ ghi giờ bắt đầu; compaction và expire cần vài phút đến vài chục phút tùy khối lượng.</text>
+    </svg>
+    </div>
+    <figcaption>Thứ tự bảo trì: gộp file trước, expire snapshot sau; công việc nặng và thưa (manifest, file mồ côi) chạy hằng tuần.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán mở rộng: 500 triệu sự kiện mỗi ngày</h4>
+    <p class="ask">Sau một năm khối lượng tăng lên 500 triệu sự kiện/ngày, đỉnh gấp 4 lần trung bình. Giả định: mỗi dòng sau nén khoảng 40 byte (hãy thay bằng số bạn đo ở lab: bước 5 in kích thước trung bình mỗi dòng), commit mỗi 5 phút với 8 task ghi, file mục tiêu 256 MB, một core Spark ghi được khoảng 20.000 dòng/giây và nén (compaction) khoảng 40 MB/giây. Ước lượng số file, tài nguyên Spark và lịch bảo trì.</p>
+    <ol class="steps">
+      <li><b>Tốc độ:</b> 500.000.000 / 86.400 = khoảng 5.787 sự kiện/giây trung bình; đỉnh 4 × 5.787 = khoảng 23.150 sự kiện/giây.</li>
+      <li><b>Dung lượng:</b> 500 triệu × 40 byte = 20 GB/ngày; một năm khoảng 7,3 TB (20 GB × 365 = 7.300 GB).</li>
+      <li><b>File nếu không bảo trì:</b> 288 commit mỗi ngày × 8 task = 2.304 file/ngày, mỗi file trung bình 20.000 MB / 2.304 = khoảng 8,7 MB; một năm 2.304 × 365 = 840.960 file. Snapshot: 288 mỗi ngày, giữ 7 ngày là 2.016 snapshot.</li>
+      <li><b>File sau compaction:</b> 20.000 MB / 256 MB = khoảng 78 file/ngày, một năm 78 × 365 = khoảng 28.500 file; giảm khoảng 30 lần.</li>
+      <li><b>Spark ghi:</b> đỉnh 23.150 dòng/giây chia 20.000 = khoảng 1,2 core; để dư gấp 4 lần cho nhiễu và dồn việc, chọn 8 core.</li>
+      <li><b>Compaction hằng ngày:</b> 20.000 MB / 40 MB/giây = 500 core-giây; với 8 core mất khoảng 1 phút tính thuần, cộng chi phí khởi động và commit nên dự trù 10 đến 15 phút. Dung lượng tạm thời tăng thêm khoảng 20 GB cho đến khi expire.</li>
+      <li><b>Lịch:</b> compaction cho partition hôm qua lúc 01:00 (partition đã đóng); expire lúc 02:00, giữ 7 ngày và ít nhất 20 snapshot gần nhất; tuần một lần gộp manifest và dọn file mồ côi (ngưỡng tuổi mặc định 3 ngày). Nếu bảng có nhiều sửa theo dòng, nén thêm mỗi vài giờ cho partition hôm nay.</li>
+      <li><b>Đánh đổi:</b> giữ 7 ngày snapshot nghĩa là chỉ phục hồi bằng time travel trong 7 ngày và tốn dung lượng cho file cũ; đổi lại mỗi ngày bạn trả lại khoảng 20 GB sau expire.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> <mark>khoảng 841 nghìn file mỗi năm nếu bỏ mặc so với khoảng 28,5 nghìn sau compaction</mark>; 8 core Spark đủ cho ghi và nén; bảo trì mỗi đêm 10 đến 15 phút.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker Compose, khoảng 6 GB RAM trống, 5 GB đĩa, 240 phút. Dùng lại stack ở 5.2 (MinIO, REST catalog, Spark theo yêu cầu) và Trino ở 5.3. Nếu mới bắt đầu từ mục này, làm bước 1 của 5.2 và 5.3 trước. Quy mô: 20 triệu dòng, nạp mất khoảng 2 đến 5 phút. Làm trên máy của mình.</p>
+    <ol>
+      <li><b>Chuẩn bị.</b> Trong thư mục dự án lưu hàm <code>sq</code> của 5.2 vào file <code>sq.sh</code> (đổi <code>docker compose run --rm -T spark</code> nếu bạn đặt tên service khác). Tạo <code>gen.sh</code> sinh dữ liệu theo khoảng id (mỗi 2 triệu id là một ngày):
+<pre><code>events_select() {   # $1, $2: khoảng id
+cat &lt;&lt;SQL
+SELECT id AS event_id, id * 7919 % 500000 AS user_id,
+       element_at(array('page_view','page_view','page_view','add_to_cart','checkout'), CAST(id % 5 AS INT) + 1) AS event_type,
+       CASE WHEN id % 3 = 0 THEN 'web' ELSE 'app' END AS platform, CAST(id % 20000 AS INT) AS product_id,
+       CASE WHEN id % 5 = 4 THEN 100000 + id * 31 % 900000 ELSE 0 END AS amount_vnd,
+       timestamp_seconds(1796083200 + (id DIV 2000000) * 86400 + ((id % 2000000) * 43 DIV 1000)) AS event_ts
+FROM range($1, $2)
+SQL
+}</code></pre></li>
+      <li><b>Nạp 200 micro-batch.</b> Lưu <code>load.sh</code> và chạy <code>chmod +x load.sh &amp;&amp; ./load.sh</code>:
+<pre><code>#!/bin/bash
+source ./sq.sh; source ./gen.sh
+{
+echo "CREATE NAMESPACE IF NOT EXISTS lake.proj;"
+echo "CREATE TABLE IF NOT EXISTS lake.proj.events (event_id bigint, user_id bigint, event_type string, platform string, product_id int, amount_vnd bigint, event_ts timestamp) USING iceberg PARTITIONED BY (days(event_ts)) TBLPROPERTIES ('format-version'='2', 'write.merge.mode'='merge-on-read');"
+for b in $(seq 0 199); do
+  echo "INSERT INTO lake.proj.events"; events_select $((b*100000)) $(((b+1)*100000)); echo ";"
+done
+} | sq</code></pre>
+Kiểm tra bảng bằng Trino: tổng số dòng, partition ẩn, số file và kích thước file trung bình:
+<pre><code>T="docker compose exec -T trino trino --execute"
+$T 'SELECT count(*) FROM iceberg.proj.events'
+$T 'SELECT "$partition", count(*) FROM iceberg.proj.events GROUP BY 1 ORDER BY 1'
+$T 'SELECT count(*), round(avg(file_size_in_bytes)/1048576.0, 2) AS avg_mb FROM iceberg.proj."events$files"'</code></pre></li>
+      <li><b>Đo truy vấn trước bảo trì.</b> Chạy mỗi truy vấn hai lần: một cho một ngày (partition được cắt), một quét cả 10 ngày. Lấy thời gian chạy phía server từ bảng hệ thống của Trino (không tính thời gian khởi động docker exec):
+<pre><code>Q1="SELECT event_type, count(*) AS n, count(DISTINCT user_id) AS users FROM iceberg.proj.events WHERE event_ts &gt;= TIMESTAMP '2026-12-03 00:00:00' AND event_ts &lt; TIMESTAMP '2026-12-04 00:00:00' GROUP BY 1 ORDER BY 1"
+Q2="SELECT date(event_ts) AS d, event_type, count(*) AS n FROM iceberg.proj.events GROUP BY 1, 2 ORDER BY 1, 2"
+for q in "$Q1" "$Q1" "$Q2" "$Q2"; do $T "$q" &gt; /dev/null; done
+$T "SELECT created, date_diff('millisecond', started, \"end\") AS ms, substr(query, 1, 40) AS q FROM system.runtime.queries WHERE query LIKE 'SELECT event_type, count(*) AS n, count(DISTINCT%' OR query LIKE 'SELECT date(event_ts)%' ORDER BY created"</code></pre>
+Ghi lại bảng "trước": số file, kích thước trung bình, <code>ms</code> của Q1 và Q2.</li>
+      <li><b>MERGE idempotent.</b> Phát lại batch số 5 (id từ 500.000 đến 599.999, thuộc ngày đầu) bằng MERGE: số dòng không đổi vì không có <code>event_id</code> nào chưa tồn tại:
+<pre><code>source ./sq.sh; source ./gen.sh
+sq &lt;&lt;SQL
+CREATE OR REPLACE TEMPORARY VIEW replay AS $(events_select 500000 600000);
+MERGE INTO lake.proj.events t USING replay s
+ON t.event_id = s.event_id AND t.event_ts &gt;= TIMESTAMP '2026-12-01' AND t.event_ts &lt; TIMESTAMP '2026-12-02'
+WHEN NOT MATCHED THEN INSERT *;
+SELECT count(*) AS rows_after_replay FROM lake.proj.events;
+SELECT snapshot_id FROM lake.proj.events.snapshots ORDER BY committed_at DESC LIMIT 1;
+SQL</code></pre>
+Ghi lại <code>snapshot_id</code> in ra: đó là snapshot "tốt".</li>
+      <li><b>Ghi sai và khôi phục.</b> Mô phỏng lỗi người: xóa nhầm toàn bộ sự kiện checkout, rồi quay về snapshot tốt (thay <code>SNAPSHOT_TOT</code>); cũng in kích thước trung bình mỗi dòng cho bài toán mở rộng:
+<pre><code>sq &lt;&lt;'SQL'
+DELETE FROM lake.proj.events WHERE event_type = 'checkout';
+SELECT count(*) AS rows_after_bad_delete FROM lake.proj.events;
+CALL lake.system.rollback_to_snapshot('proj.events', SNAPSHOT_TOT);
+SELECT count(*) AS rows_after_rollback FROM lake.proj.events;
+SELECT sum(file_size_in_bytes) / sum(record_count) AS bytes_per_row FROM lake.proj.events.files;
+SQL</code></pre></li>
+      <li><b>Bảo trì theo lịch.</b> Lưu <code>maintain.sh</code>. Biến <code>RETAIN_DAYS</code> mặc định 7; đặt 0 để thấy tác dụng ngay trong lab:
+<pre><code>#!/bin/bash
+cd "$(dirname "$0")" &amp;&amp; source ./sq.sh
+CUT=$(date -u -d "${RETAIN_DAYS:-7} days ago" '+%Y-%m-%d %H:%M:%S')
+sq &lt;&lt;SQL
+CALL lake.system.rewrite_data_files(table =&gt; 'proj.events');
+CALL lake.system.rewrite_manifests('proj.events');
+CALL lake.system.expire_snapshots(table =&gt; 'proj.events', older_than =&gt; TIMESTAMP '$CUT', retain_last =&gt; 5);
+CALL lake.system.remove_orphan_files(table =&gt; 'proj.events');
+SQL</code></pre>
+Chạy <code>chmod +x maintain.sh &amp;&amp; RETAIN_DAYS=0 ./maintain.sh</code>. Lên lịch hằng đêm bằng cron (<code>crontab -e</code>): <code>0 1 * * * /duong/dan/maintain.sh &gt;&gt; /duong/dan/maintain.log 2&gt;&amp;1</code>; ở production đặt job này trong Airflow như ở 7.1.</li>
+      <li><b>Đo lại và ghi kết quả.</b> Lặp lại lệnh đếm file ở bước 2 và đo Q1, Q2 như bước 3; đếm snapshot bằng <code>$T 'SELECT count(*) FROM iceberg.proj."events$snapshots"'</code>. Điền bảng trước và sau vào README của dự án, kèm tính toán bài toán mở rộng với số byte mỗi dòng bạn đo được.</li>
+      <li><b>Kết quả mong đợi:</b> sau bước 2: 20.000.000 dòng, 10 partition (<code>event_ts_day=2026-12-01</code> đến <code>2026-12-10</code>), 200 file, kích thước trung bình dưới 1 MB. Sau MERGE phát lại: vẫn 20.000.000 dòng. Sau khi xóa nhầm: 16.000.000 dòng (checkout là 20%); sau rollback: lại 20.000.000. Sau <code>maintain.sh</code>: khoảng 10 file (một file mỗi partition, kích thước trung bình hơn 10 MB) và còn 5 snapshot; số dòng vẫn 20.000.000. Trên máy của tôi, truy vấn quét cả 10 ngày (Q2) nhanh hơn khoảng 2 đến 3 lần sau compaction, còn truy vấn một ngày (Q1) gần như không đổi vì partition đó đã chỉ có vài file; con số của bạn sẽ khác, quan trọng là chiều hướng và vì sao. Với dữ liệu tổng hợp này mỗi dòng chỉ khoảng 6 byte sau nén (dữ liệu thật lớn hơn nhiều), nên dùng giả định 40 byte cho phép tính. Dọn dẹp: <code>docker compose down -v</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>MERGE không có điều kiện partition trong <code>ON</code>: Iceberg phải quét cả bảng để tìm dòng khớp, rất chậm khi bảng lớn.</li>
+      <li>Điều kiện partition trong <code>ON</code> không khớp với dữ liệu của batch: dòng ở ngày khác bị coi là "không khớp" và chèn lại thành bản trùng.</li>
+      <li>Phiên bản Iceberg của catalog và client Spark lệch nhau, hoặc khởi động lại container catalog dạng fixture (lưu trong bộ nhớ): bảng "biến mất" dù file còn trên MinIO.</li>
+      <li>Expire snapshot ngay sau một lần ghi sai, trước khi phát hiện: không còn đường quay lại. Đặt thời gian giữ bằng thời gian phát hiện lỗi lâu nhất chấp nhận được.</li>
+      <li>Chạy compaction trên partition hôm nay khi đang có nhiều writer: commit xung đột và phải thử lại.</li>
+      <li>Quên bảo trì sau khi đổi sang merge-on-read: delete file tích tụ và truy vấn chậm dần.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>20 triệu dòng thực ra gọn cho một máy: DuckDB đọc Parquet (<a href="#t-4-5">4.5 DuckDB và xử lý trên một máy</a>) đơn giản hơn nhiều; lakehouse xứng đáng khi có nhiều engine, nhiều writer, cập nhật theo dòng và quy mô tăng tiếp.</li>
+      <li>Catalog fixture chỉ để học: production dùng catalog có lưu bền và có quyền (xem <a href="#t-5-3">5.3</a>).</li>
+      <li>Không có người chịu trách nhiệm bảo trì: chọn dịch vụ lakehouse quản lý.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Tài liệu Apache Iceberg: Spark Writes (MERGE INTO), Spark Procedures và trang Maintenance; tài liệu Trino về Iceberg connector và metadata tables; đặc tả Iceberg REST Catalog.</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Micro-batch nhỏ sinh file nhỏ và snapshot dày; bảo trì là một phần của thiết kế, không phải việc phụ.</li>
+      <li>MERGE theo khóa kèm điều kiện partition cho ghi idempotent và nhanh.</li>
+      <li>Time travel phục hồi nhanh sau ghi sai, miễn là snapshot chưa bị expire.</li>
+      <li>Ước lượng bằng công thức: số file = số commit × số task; số file sau nén = dung lượng / kích thước mục tiêu.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Commit mỗi 10 phút, 6 task ghi, một partition mỗi ngày. Số file mỗi ngày? Nếu dữ liệu 12 GB/ngày thì kích thước trung bình mỗi file?</p><details class="ans"><summary>Xem đáp án</summary><p>144 commit × 6 task = 864 file/ngày; 12.000 MB / 864 = khoảng 13,9 MB mỗi file, nhỏ hơn nhiều so với mục tiêu vài trăm MB.</p></details></li>
+      <li><p>Vì sao điều kiện về ngày được đặt trong <code>ON</code> của MERGE?</p><details class="ans"><summary>Xem đáp án</summary><p>Để Iceberg cắt partition khi so khớp: chỉ đọc dữ liệu của ngày đó thay vì quét cả bảng. Điều kiện phải khớp với dữ liệu của batch, nếu không dòng ở ngày khác sẽ bị chèn lại thành bản trùng.</p></details></li>
+      <li><p>Phỏng vấn: ai đó xóa nhầm dữ liệu một bảng Iceberg lúc 10 giờ, bạn phát hiện lúc 14 giờ. Bạn làm gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Tìm snapshot ngay trước thao tác xóa trong bảng <code>snapshots</code> (theo thời gian commit và loại thao tác), kiểm tra dữ liệu ở snapshot đó bằng time travel, rồi dùng <code>rollback_to_snapshot</code> (hoặc chép dữ liệu cần thiết nếu sau đó còn các ghi hợp lệ khác phải giữ). Thông báo cho người dùng, và xem lại thời gian giữ snapshot, quyền xóa và quy trình phê duyệt.</p></details></li>
+      <li><p>Vì sao compaction làm dung lượng bucket tạm thời tăng?</p><details class="ans"><summary>Xem đáp án</summary><p>File mới được ghi trong khi file cũ vẫn thuộc các snapshot cũ; chỉ khi expire các snapshot đó thì file cũ mới bị xóa và dung lượng giảm.</p></details></li>
+    </ol>
+  </details>
+</section>

@@ -1,0 +1,397 @@
+<section class="topic" id="t-9-4">
+  <header class="t-head">
+    <p class="t-num">9.4</p>
+    <h3>Dự án: Phân loại ticket tiếng Việt: prompt, fine-tune và baseline</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: so sánh công bằng ba cách phân loại ticket (TF-IDF với hồi quy logistic, model lớn qua prompt few-shot, model nhỏ fine-tune bằng QLoRA) trên cùng bộ dữ liệu và cùng tập test, rồi chọn bằng số đo thật về F1 từng lớp, độ trễ, chi phí và độ khó vận hành.</p>
+    <p class="t-meta"><span class="pill">180 phút</span><span class="pill case">Thực chiến</span></p>
+  </header>
+
+  <p class="why">Câu hỏi "dùng LLM hay fine-tune" thường được trả lời bằng cảm tính hoặc bằng điều đang thịnh hành. Dự án này buộc bạn trả lời bằng bảng số: ba phương án, một bộ dữ liệu, một tập test. Kết quả hay gây bất ngờ: baseline rẻ nhất thường mạnh hơn kỳ vọng, và quyết định cuối cùng thường nằm ở vận hành chứ không ở vài điểm F1.</p>
+
+  <h4>Đề bài</h4>
+  <p>Chuỗi điện máy nhận ticket chăm sóc khách hàng tiếng Việt: có dấu, không dấu, viết tắt ("ko", "dc"), lẫn từ tiếng Anh, đôi khi kèm số điện thoại. Mỗi ticket thuộc một trong năm nhóm: <code>bao_hanh</code>, <code>doi_tra</code>, <code>giao_hang</code>, <code>thanh_toan</code> và <code>khieu_nai_gap</code> (có yếu tố an toàn, dọa kiện, báo chí, công an hoặc đòi xử lý ngay). <mark>Nhóm cuối chỉ chiếm khoảng 4%, nhưng bỏ sót nó đắt nhất.</mark> Bạn dùng 3.000 ticket tự sinh, và so ba phương án theo bốn tiêu chí. Dữ liệu và baseline nối tiếp <a href="#t-1-4">1.4 Machine learning căn bản</a>; chuẩn bị dữ liệu theo <a href="#t-7-1">7.1</a>, fine-tune theo <a href="#t-7-2">7.2</a>, đầu ra có cấu trúc theo <a href="#t-3-3">3.3</a>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 360" role="img" aria-label="Ba phương án phân loại ticket cạnh nhau: TF-IDF với hồi quy logistic, prompt few-shot với model lớn, model nhỏ có adapter; kèm so sánh độ trễ, chi phí, vận hành và việc đổi nhãn">
+      <rect class="zone" x="10" y="10" width="220" height="340" rx="14"/>
+      <text class="zl" x="26" y="32">A. TF-IDF + hồi quy</text>
+      <rect class="zone" x="250" y="10" width="220" height="340" rx="14"/>
+      <text class="zl" x="266" y="32">B. Prompt few-shot</text>
+      <rect class="zone" x="490" y="10" width="220" height="340" rx="14"/>
+      <text class="zl" x="506" y="32">C. Fine-tune QLoRA</text>
+
+      <g class="n" transform="translate(30,50)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-chat" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Ticket</text>
+      </g>
+      <g class="n" transform="translate(30,124)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-table" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">TF-IDF</text>
+        <text class="sub" x="44" y="42">n-gram 1-2, bỏ dấu</text>
+      </g>
+      <g class="n" transform="translate(30,198)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-chart" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Hồi quy logistic</text>
+      </g>
+      <g class="n" transform="translate(270,50)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-chat" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Ticket</text>
+      </g>
+      <g class="n" transform="translate(270,124)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Prompt few-shot</text>
+        <text class="sub" x="44" y="42">định nghĩa + 10 ví dụ</text>
+      </g>
+      <g class="n hl" transform="translate(270,198)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-model" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">LLM lớn qua API</text>
+      </g>
+      <g class="n" transform="translate(510,50)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-chat" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Ticket</text>
+      </g>
+      <g class="n" transform="translate(510,124)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Chat template</text>
+        <text class="sub" x="44" y="42">giống lúc huấn luyện</text>
+      </g>
+      <g class="n" transform="translate(510,198)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-model" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Model nhỏ + LoRA</text>
+      </g>
+      <path class="e" d="M120 102 V124" marker-end="url(#ah)"/>
+      <path class="e" d="M120 176 V198" marker-end="url(#ah)"/>
+      <path class="e" d="M360 102 V124" marker-end="url(#ah)"/>
+      <path class="e" d="M360 176 V198" marker-end="url(#ah)"/>
+      <path class="e" d="M600 102 V124" marker-end="url(#ah)"/>
+      <path class="e" d="M600 176 V198" marker-end="url(#ah)"/>
+
+      <text x="26" y="282">Độ trễ: mili giây, CPU</text>
+      <text x="26" y="302">Chi phí: gần như bằng 0</text>
+      <text x="26" y="322">Vận hành: dễ nhất</text>
+      <text x="26" y="342">Đổi nhãn: train lại, vài giây</text>
+      <text x="266" y="282">Độ trễ: giây, qua mạng</text>
+      <text x="266" y="302">Chi phí: token mỗi lần gọi</text>
+      <text x="266" y="322">Vận hành: không train</text>
+      <text x="266" y="342">Đổi nhãn: sửa prompt</text>
+      <text x="506" y="282">Độ trễ: thấp, thường cần GPU</text>
+      <text x="506" y="302">Chi phí: GPU cố định</text>
+      <text x="506" y="322">Vận hành: khó nhất</text>
+      <text x="506" y="342">Đổi nhãn: train lại, đo lại</text>
+    </svg>
+    </div>
+    <figcaption>Ba phương án cùng nhận một ticket và trả một nhãn; khác nhau ở chỗ tri thức nằm ở đâu: trong trọng số hồi quy, trong prompt, hay trong adapter.</figcaption>
+  </figure>
+
+  <h4>Dữ liệu và cách chia</h4>
+  <p>Script sinh 3.000 ticket từ các mẫu câu theo nhóm, trộn thêm: câu phụ gây nhiễu (nhắc tới giao hàng, hóa đơn trong ticket thuộc nhóm khác), các mẫu "khó" mang từ khóa của nhóm khác, 30% câu bỏ dấu, viết tắt, số điện thoại, và 3% nhãn bị gán nhầm có chủ ý để mô phỏng người gán nhãn sai. Nhãn được xác định theo ý định chính của ticket. Chia 80/10/10 phân tầng theo nhãn bằng <code>prep.py</code> của <a href="#t-7-1">7.1</a>: 2.400 mẫu train, 300 validation, 300 test; nhóm <code>khieu_nai_gap</code> trong test chỉ có khoảng 14 mẫu.</p>
+  <p>Hai điều cần nói thẳng. Thứ nhất, dữ liệu tự sinh dễ hơn dữ liệu thật vì văn phong đồng nhất, nên điểm tuyệt đối của mọi phương án đều lạc quan; hãy so sánh giữa các phương án và với sai số, không so với con số ngoài đời. Thứ hai, <mark>với 14 mẫu, chênh một mẫu là hơn 7 điểm phần trăm recall</mark>: sai số khi đo nhóm hiếm lớn hơn nhiều chênh lệch giữa các phương án, đúng như cảnh báo ở <a href="#t-6-1">6.1</a>.</p>
+
+  <h4>Ba phương án và cách so cho công bằng</h4>
+  <ul>
+    <li><b>A. TF-IDF và hồi quy logistic.</b> Biểu diễn mỗi ticket bằng tần suất từ và cặp từ (bỏ dấu, hạ chữ thường để câu không dấu vẫn khớp), huấn luyện trong vài giây trên CPU, <code>class_weight="balanced"</code> để nhóm hiếm không bị bỏ qua. <mark>Đây là baseline: mọi phương án phức tạp hơn phải thắng nó mới đáng tồn tại.</mark></li>
+    <li><b>B. Prompt few-shot với model lớn.</b> Định nghĩa năm nhóm (nhất là ranh giới của <code>khieu_nai_gap</code>) và 10 ví dụ lấy từ tập train, hai ví dụ mỗi nhóm; model chỉ trả tên nhóm. Không có bước huấn luyện, đổi nhãn bằng cách sửa prompt, và <mark>chi phí tỉ lệ với số token trong mỗi lần gọi</mark>. Cơ chế prompt caching tùy nhà cung cấp (xem tài liệu chính thức) có thể giảm phần cố định của prompt.</li>
+    <li><b>C. Model nhỏ fine-tune bằng QLoRA.</b> Huấn luyện adapter trên train.jsonl theo <a href="#t-7-2">7.2</a>, chạy trên Colab. Model học nhãn vào trọng số nên prompt chỉ còn ticket: ngắn, nhanh, nhưng phải có GPU để huấn luyện và để phục vụ, và mỗi lần đổi nhãn là một lần huấn luyện lại.</li>
+  </ul>
+  <p>Cả ba dùng đúng cùng tập test (300 ticket, cùng thứ tự), cùng cách tính F1 theo từng lớp và F1 trung bình macro, nên chênh lệch đến từ phương án chứ không từ cách chấm. Độ trễ đo theo từng ticket một, như khi phục vụ thật. Chi phí so bằng đơn vị tương đối: token vào mỗi lần gọi, thời gian GPU và công vận hành, không ghi giá tiền.</p>
+
+  <p>Hình dưới tính từ bài toán bên dưới: prompt few-shot phình theo số nhãn, còn prompt của model đã fine-tune chỉ chứa ticket.</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 290" role="img" aria-label="Biểu đồ cột token vào mỗi lần gọi: few-shot tăng từ 675 lên 2.975 khi số nhãn từ 5 lên 25, model fine-tune chỉ khoảng 40 token ở cả hai trường hợp">
+      <line class="axis" x1="60" y1="240" x2="680" y2="240"/>
+      <line class="axis" x1="60" y1="40" x2="60" y2="240"/>
+      <text class="tick" x="52" y="244" text-anchor="end">0</text>
+      <text class="tick" x="52" y="144" text-anchor="end">1.500</text>
+      <text class="tick" x="52" y="44" text-anchor="end">3.000</text>
+      <rect class="bar hl" x="160" y="195" width="48" height="45"/>
+      <text class="tick" x="184" y="189" text-anchor="middle">675</text>
+      <rect class="bar" x="232" y="237" width="48" height="3"/>
+      <text class="tick" x="256" y="231" text-anchor="middle">40</text>
+      <rect class="bar hl" x="440" y="42" width="48" height="198"/>
+      <text class="tick" x="464" y="36" text-anchor="middle">2.975</text>
+      <rect class="bar" x="512" y="237" width="48" height="3"/>
+      <text class="tick" x="536" y="231" text-anchor="middle">40</text>
+      <rect class="bar hl" x="90" y="52" width="12" height="12"/>
+      <text class="el" x="110" y="63">few-shot: prompt đầy đủ mỗi lần gọi</text>
+      <rect class="bar" x="90" y="72" width="12" height="12"/>
+      <text class="el" x="110" y="83">fine-tune: chỉ có ticket</text>
+      <text class="tick" x="220" y="262" text-anchor="middle">5 nhãn</text>
+      <text class="tick" x="500" y="262" text-anchor="middle">25 nhãn</text>
+      <text class="tick" x="370" y="284" text-anchor="middle">Token vào mỗi lần gọi (giả định ở bài toán)</text>
+    </svg>
+    </div>
+    <figcaption>Few-shot trả giá bằng token mỗi lần gọi khi số nhãn tăng; fine-tune trả giá một lần lúc huấn luyện và mỗi lần đổi nhãn.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán: từ 5 lên 25 nhãn, dữ liệu mới mỗi tuần</h4>
+    <p class="ask">Nghiệp vụ muốn tách 5 nhóm thành 25 nhóm nhỏ hơn, và mỗi tuần có thêm hàng chục nghìn ticket chưa gán nhãn cùng vài nhãn mới. Lưu lượng 50.000 ticket mỗi ngày. Giả định: mỗi định nghĩa nhãn trong prompt khoảng 25 token, mỗi ví dụ khoảng 45 token, phần hướng dẫn chung 60 token, ticket 40 token. Phương án nào đứng vững?</p>
+    <ol class="steps">
+      <li><b>Prompt few-shot lớn lên:</b> với 5 nhãn và 2 ví dụ mỗi nhãn: 5 x 25 + 10 x 45 + 60 + 40 = 675 token mỗi lần. Với 25 nhãn và 2 ví dụ mỗi nhãn: 25 x 25 + 50 x 45 + 60 + 40 = 625 + 2.250 + 100 = 2.975 token, gấp khoảng 4,4 lần. Mỗi ngày: 50.000 x 2.975 = 148.750.000 token, so với 33.750.000 token ở 5 nhãn. Phần cố định chiếm 2.935 trên 2.975, khoảng 98,7%, nên prompt caching rất đáng thử; xem <a href="#t-3-5">3.5 Kiểm soát chi phí và độ trễ</a>.</li>
+      <li><b>Fine-tune:</b> prompt chỉ còn ticket, khoảng 40 token, bằng 1/74 prompt few-shot ở 25 nhãn (2.975 / 40). Nhưng cần đủ mẫu mỗi nhãn: tối thiểu vài chục đến vài trăm, tức vài nghìn mẫu có nhãn sạch, và mỗi nhãn mới là một chu kỳ gom dữ liệu, huấn luyện, đo lại.</li>
+      <li><b>TF-IDF:</b> huấn luyện lại trong vài giây nên theo kịp dữ liệu mới rất dễ; yếu điểm là khi 25 nhãn khác nhau về ngữ nghĩa tinh tế thì từ khóa không đủ, và cũng cần đủ mẫu mỗi nhãn.</li>
+      <li><b>Đo được không?</b> Tập test 300 mẫu chia cho 25 nhãn là khoảng 12 mẫu mỗi nhãn. Với tỉ lệ đúng 0,8, sai số chuẩn là căn của (0,8 x 0,2 / 12), khoảng 0,115; khoảng tin cậy 95% xấp xỉ cộng trừ 22,6 điểm. Muốn còn cộng trừ khoảng 11 điểm cần khoảng 50 mẫu mỗi nhãn (căn của 0,16 / 50 khoảng 0,0566, nhân 1,96), tức 1.250 mẫu test. <mark>Eval phải lớn lên cùng số nhãn.</mark></li>
+      <li><b>Quyết định:</b> bắt đầu bằng few-shot cộng caching vì đổi nhãn chỉ là sửa prompt và dùng được ngay khi chưa có dữ liệu gán nhãn; dùng chính nó (kèm người kiểm mẫu) để gán nhãn cho ticket mới, rồi khi mỗi nhãn đủ mẫu sạch thì chưng cất sang model rẻ hơn (TF-IDF hoặc model nhỏ fine-tune), phát hành chỉ khi vượt baseline trên eval lớn hơn. Tham khảo <a href="#t-7-3">7.3 Distillation</a>.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> ở 5 nhãn ổn định, baseline thường đủ; ở 25 nhãn đổi liên tục, few-shot linh hoạt nhất nhưng tốn token gấp 4,4 lần mỗi lần gọi, còn fine-tune rẻ mỗi lần gọi nhưng đắt về vòng đời vận hành. Quyết định theo bảng số của bạn và theo tần suất đổi nhãn.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Python 3.12 với <code>uv</code>; Ollama hoặc một API key cho phương án B (<code>llm.py</code> từ <a href="#t-3-1">3.1</a>); Google Colab với GPU cho phương án C, hoặc phương án CPU với model rất nhỏ như ở 7.2. <code>llm.chat(messages, **options)</code> trả đối tượng <code>Result</code> như ở 3.1, đọc chữ qua <code>.content</code>. Khoảng 120 phút làm, 60 phút đọc và viết báo cáo. Chạy phương án B bằng model local trên CPU với 300 ticket có thể mất lâu; khi đó chạy 100 ticket đầu của tập test và ghi rõ n.</p>
+    <ol>
+      <li><b>Sinh 3.000 ticket.</b> Lưu <code>gen_tickets.py</code>: các tập mẫu câu trước, rồi hàm sinh và ghi <code>tickets.csv</code> (cột <code>text</code>, <code>label</code>).
+<pre><code>import csv
+import random
+import re
+import unicodedata
+
+random.seed(11)
+SP = ["tủ lạnh", "máy giặt", "máy lạnh", "tivi", "nồi chiên", "quạt đứng", "lò vi sóng", "máy hút bụi"]
+MAIN = {
+    "bao_hanh": ["{sp} còn bảo hành không", "cho hỏi bảo hành {sp} mấy năm", "{sp} hỏng thì mang đi đâu bảo hành",
+                 "{sp} mới dùng 8 tháng bị lỗi, có được sửa miễn phí không", "trung tâm bảo hành {sp} gần Q7 ở đâu",
+                 "đơn {od} {sp} hết bảo hành chưa"],
+    "doi_tra": ["tôi muốn đổi {sp} vì không vừa ý", "{sp} mua 5 ngày, trả lại được không", "thủ tục đổi trả {sp} thế nào",
+                "đổi {sp} màu khác được không", "trả {sp} thì bao lâu nhận lại tiền", "đơn {od} muốn hoàn {sp}"],
+    "giao_hang": ["khi nào giao {sp} tới nhà", "đơn {od} giao trễ rồi", "đổi địa chỉ giao {sp} được không",
+                  "{sp} giao buổi chiều được không", "shipper chưa gọi, đơn {od} đang ở đâu", "phí ship {sp} về Thủ Đức bao nhiêu"],
+    "thanh_toan": ["xuất hóa đơn VAT cho {sp}", "trả góp {sp} lãi bao nhiêu", "thanh toán {sp} bị trừ tiền hai lần",
+                   "đơn {od} chuyển khoản rồi mà chưa xác nhận", "mua {sp} bằng thẻ tín dụng có giảm không", "sai tên công ty trên hóa đơn {od}"],
+    "khieu_nai_gap": ["{sp} vừa chập cháy, cần xử lý ngay", "{sp} bị nổ, con tôi suýt bị thương", "tôi sẽ báo công an nếu hôm nay không giải quyết {sp}",
+                      "bảo hành {sp} ba lần chưa xong, tôi sẽ báo báo chí", "nhân viên chửi khách, gọi quản lý ngay cho tôi",
+                      "{sp} bị rò điện giật tay, yêu cầu thu hồi ngay", "giao nhầm {sp} hai lần, đòi hoàn tiền trong hôm nay", "tôi sẽ kiện và đăng lên mạng vụ {sp}"],
+}</code></pre>
+<pre><code>HARD = {
+    "bao_hanh": ["{sp} từng bị chập điện năm ngoái, giờ còn bảo hành không", "đơn {od} giao trễ nhưng {sp} vẫn bảo hành đủ chứ"],
+    "doi_tra": ["đổi {sp} mới thì có cần hóa đơn VAT không", "trả {sp} xong tiền hoàn về thẻ hay về ví"],
+    "giao_hang": ["đã thanh toán đơn {od} nhưng shipper chưa giao {sp}", "đơn {od} giao trễ 2 ngày rồi, nhờ kiểm tra giúp mình"],
+    "thanh_toan": ["hoàn tiền {sp} bị trừ hai lần giúp mình", "đơn {od} thanh toán rồi mà hệ thống báo chưa giao"],
+    "khieu_nai_gap": ["đây là lần thứ ba tôi gọi, hôm nay phải có người xử lý {sp}", "{sp} nóng bất thường, có mùi khét",
+                      "tôi rất bức xúc, yêu cầu giải quyết {sp} trong hôm nay", "thái độ nhân viên quá tệ, tôi yêu cầu gặp quản lý"],
+}
+SIDE = ["hôm trước shop giao hàng nhanh lắm", "lần trước mình đổi hàng cũng ổn", "mình có xuất hóa đơn rồi", "máy còn bảo hành đến năm sau", "mình mua ở Cầu Giấy", ""]
+OPEN = ["", "", "chào shop,", "alo ad ơi,", "e muốn hỏi,"]
+CLOSE = ["", "", " cảm ơn shop", " nhờ phản hồi sớm", " thanks"]
+SHORT = {"không": "ko", "được": "dc", "sản phẩm": "sp", "mình": "mk", "nhanh": "nhah"}
+COUNT = {"bao_hanh": 900, "doi_tra": 750, "thanh_toan": 630, "giao_hang": 600, "khieu_nai_gap": 120}</code></pre>
+<pre><code>def strip(s):
+    s = unicodedata.normalize("NFD", s).replace("đ", "d").replace("Đ", "D")
+    return "".join(c for c in s if unicodedata.category(c) != "Mn")
+
+
+def make(label):
+    pool = HARD[label] if random.random() &lt; 0.35 else MAIN[label]
+    main = random.choice(pool).format(sp=random.choice(SP), od=f"DH{random.randint(100000, 999999)}")
+    parts = [random.choice(OPEN), main, random.choice(SIDE) if random.random() &lt; 0.4 else ""]
+    text = " ".join(p for p in parts if p) + random.choice(CLOSE)
+    if random.random() &lt; 0.15:
+        text += f", gọi lại số 09{random.randint(0, 99999999):08d}"
+    for k, v in SHORT.items():
+        if random.random() &lt; 0.25:
+            text = text.replace(k, v)
+    return strip(text) if random.random() &lt; 0.3 else text
+</code></pre>
+<pre><code>seen, rows = set(), []
+for label, n in COUNT.items():
+    while sum(r[1] == label for r in rows) &lt; n:
+        t = make(label)
+        key = re.sub(r"\W+", " ", t.lower())
+        if key not in seen:
+            seen.add(key)
+            rows.append((t, label))
+random.shuffle(rows)
+# nhiễu nhãn 3% có chủ ý (người gán nhãn nhầm), để error analysis tìm ra
+rows = [(t, random.choice(list(COUNT)) if random.random() &lt; 0.03 else y) for t, y in rows]
+with open("tickets.csv", "w", encoding="utf-8", newline="") as f:
+    w = csv.writer(f)
+    w.writerow(["text", "label"])
+    w.writerows(rows)
+print(len(rows), "ticket")</code></pre>
+      Chạy <code>uv run python gen_tickets.py</code>, rồi kiểm tra phân bố và đọc thử: <code>uv run python -c "import pandas as pd; d = pd.read_csv('tickets.csv'); print(d.label.value_counts().to_dict()); print(d.sample(15).to_string())"</code> (cần <code>uv add pandas scikit-learn</code>). <b>Kết quả mong đợi:</b> in <code>3000 ticket</code>; số mẫu mỗi nhóm khoảng 900, 750, 620, 600, 140 (lệch vài chục mẫu vì nhiễu nhãn 3%); khi đọc 15 dòng bạn thấy câu có dấu, không dấu, viết tắt và vài nhãn trông sai, vì nhiễu được thêm có chủ ý.</li>
+      <li><b>Chia tập.</b> Chạy <code>prep.py</code> của <a href="#t-7-1">7.1</a> trên <code>tickets.csv</code> (nó che số điện thoại, loại trùng và chia 80/10/10 phân tầng, xuất <code>train.jsonl</code>, <code>val.jsonl</code>, <code>test.jsonl</code>). <b>Kết quả mong đợi:</b> ba file với khoảng 2.400, 300, 300 dòng, tỉ lệ nhãn gần bằng nhau giữa ba tập, nhóm <code>khieu_nai_gap</code> trong test khoảng 14 mẫu. Từ đây tập test chỉ dùng để báo cáo.</li>
+      <li><b>Baseline TF-IDF.</b> Lưu <code>data.py</code> (đọc file chia tập, hàm bỏ dấu), <code>tfidf.py</code> và <code>report.py</code> (bảng điểm chung cho cả ba phương án).
+<pre><code>import json
+import unicodedata
+
+LABELS = ["bao_hanh", "doi_tra", "giao_hang", "thanh_toan", "khieu_nai_gap"]
+
+
+def load(name):
+    rows = [json.loads(line)["messages"] for line in open(f"{name}.jsonl", encoding="utf-8")]
+    return [r[1]["content"] for r in rows], [r[2]["content"] for r in rows]
+
+
+def fold(s):
+    s = unicodedata.normalize("NFD", s.lower().replace("đ", "d"))
+    return "".join(c for c in s if unicodedata.category(c) != "Mn")</code></pre>
+<pre><code>import json
+import time
+
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import make_pipeline
+
+from data import fold, load
+
+Xtr, ytr = load("train")
+Xte, yte = load("test")
+clf = make_pipeline(TfidfVectorizer(preprocessor=fold, ngram_range=(1, 2), sublinear_tf=True),
+                    LogisticRegression(max_iter=1000, class_weight="balanced"))
+clf.fit(Xtr, ytr)
+pred, sec = [], []
+for x in Xte:                                   # đo từng câu một như khi phục vụ thật
+    t0 = time.perf_counter()
+    pred.append(str(clf.predict([x])[0]))
+    sec.append(time.perf_counter() - t0)
+json.dump({"pred": pred, "sec": sec}, open("res_tfidf.json", "w"))
+print("xong", len(pred), "ticket")</code></pre>
+<pre><code>import json
+import os
+import statistics
+
+from sklearn.metrics import precision_recall_fscore_support
+
+from data import LABELS, load
+
+_, y = load("test")
+for name in ("tfidf", "fewshot", "ft"):
+    if not os.path.exists(f"res_{name}.json"):
+        continue
+    r = json.load(open(f"res_{name}.json"))
+    n, yt = len(r["pred"]), y[:len(r["pred"])]
+    p, rc, f1, sup = precision_recall_fscore_support(yt, r["pred"], labels=LABELS, zero_division=0)
+    print(f"== {name}: n={n}, macro-F1={f1.mean():.3f}, độ trễ trung vị={statistics.median(r['sec']) * 1000:.0f} ms")
+    for i, lab in enumerate(LABELS):
+        print(f"   {lab:14} P={p[i]:.2f} R={rc[i]:.2f} F1={f1[i]:.2f} (n={sup[i]})")</code></pre>
+      Chạy <code>uv run python tfidf.py &amp;&amp; uv run python report.py</code>. <b>Kết quả mong đợi:</b> một khối <code>== tfidf</code> có F1 từng lớp, F1 macro và độ trễ trung vị cỡ dưới 1 mili giây; trên dữ liệu tự sinh F1 thường rất cao, nhóm <code>khieu_nai_gap</code> thấp và dao động nhất vì chỉ có khoảng 14 mẫu.</li>
+      <li><b>Few-shot với model lớn.</b> Lưu <code>fewshot.py</code>: prompt gồm định nghĩa năm nhóm và 10 ví dụ cố định, chạy <code>temperature=0</code>, đọc nhãn từ câu trả lời, ghi <code>res_fewshot.json</code>.
+<pre><code>import json
+import random
+import sys
+import time
+
+import llm
+from data import LABELS, load
+
+DEF = """Phân loại ticket chăm sóc khách hàng của chuỗi điện máy vào đúng một nhóm:
+bao_hanh: hỏi về bảo hành, sửa chữa, trung tâm bảo hành.
+doi_tra: đổi hoặc trả hàng, hoàn tiền sau khi trả.
+giao_hang: thời gian, địa chỉ, phí, trạng thái giao hàng.
+thanh_toan: hóa đơn VAT, trả góp, lỗi thanh toán.
+khieu_nai_gap: có yếu tố an toàn (cháy, nổ, giật điện), dọa kiện, báo chí, công an, hoặc đòi xử lý ngay kèm bức xúc.
+Chỉ trả về đúng tên nhóm, không giải thích."""
+
+Xtr, ytr = load("train")
+Xte, yte = load("test")
+random.seed(3)
+shots = []
+for lab in LABELS:                                   # 2 ví dụ mỗi nhóm, cố định cho cả lần chạy
+    shots += random.sample([(x, y) for x, y in zip(Xtr, ytr) if y == lab], 2)
+random.shuffle(shots)
+msgs = [{"role": "system", "content": DEF}]
+for x, y in shots:
+    msgs += [{"role": "user", "content": x}, {"role": "assistant", "content": y}]
+N = int(sys.argv[1]) if len(sys.argv) &gt; 1 else len(Xte)
+pred, sec = [], []
+for x in Xte[:N]:
+    t0 = time.perf_counter()
+    out = llm.chat(msgs + [{"role": "user", "content": x}], temperature=0, max_tokens=12).content.strip().lower()
+    sec.append(time.perf_counter() - t0)
+    pred.append(next((lab for lab in LABELS if lab in out), "khong_ro"))
+json.dump({"pred": pred, "sec": sec}, open("res_fewshot.json", "w"))
+print("xong", N, "ticket; không đọc được nhãn:", pred.count("khong_ro"))</code></pre>
+      Chạy <code>uv run python fewshot.py 300</code> (hoặc <code>100</code> với model local chậm), rồi <code>uv run python report.py</code>. Ghi lại tổng token vào từ file log của <code>llm.py</code> chia cho số lần gọi. <b>Kết quả mong đợi:</b> khối <code>== fewshot</code> bên cạnh <code>== tfidf</code>; độ trễ trung vị cỡ giây hoặc hơn; dòng cuối của script cho biết bao nhiêu câu trả lời không đọc được nhãn (nếu nhiều, sửa prompt rồi chạy lại).</li>
+      <li><b>Fine-tune và đo trên Colab.</b> Tải <code>train.jsonl</code>, <code>val.jsonl</code>, <code>test.jsonl</code> và <code>data.py</code> lên Colab, chạy lab của <a href="#t-7-2">7.2</a> để có thư mục <code>adapter</code>, rồi chạy <code>predict_ft.py</code> bên dưới trên tập test với cùng model nền. Tải <code>res_ft.json</code> về cạnh các file kia. Dùng đúng chat template của model, như cảnh báo ở 7.2.
+<pre><code>import json
+import time
+
+import torch
+from peft import PeftModel
+from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
+
+from data import LABELS
+
+MODEL = "Qwen/Qwen2.5-1.5B-Instruct"     # đúng model đã dùng ở 7.2
+rows = [json.loads(line)["messages"] for line in open("test.jsonl", encoding="utf-8")]
+tok = AutoTokenizer.from_pretrained(MODEL)
+bnb = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=torch.float16)
+model = AutoModelForCausalLM.from_pretrained(MODEL, quantization_config=bnb, device_map="auto")
+model = PeftModel.from_pretrained(model, "adapter").eval()
+pred, sec = [], []
+for m in rows:
+    prompt = tok.apply_chat_template(m[:2], add_generation_prompt=True, tokenize=False)
+    inputs = tok(prompt, return_tensors="pt").to(model.device)
+    t0 = time.perf_counter()
+    with torch.no_grad():
+        out = model.generate(**inputs, max_new_tokens=8, do_sample=False)
+    sec.append(time.perf_counter() - t0)
+    text = tok.decode(out[0][inputs["input_ids"].shape[1]:], skip_special_tokens=True).strip().lower()
+    pred.append(next((lab for lab in LABELS if lab in text), "khong_ro"))
+json.dump({"pred": pred, "sec": sec}, open("res_ft.json", "w"))
+print("xong", len(pred))</code></pre>
+      <b>Kết quả mong đợi:</b> <code>res_ft.json</code> có 300 nhãn và thời gian từng ticket; <code>report.py</code> in thêm khối <code>== ft</code>. API của <code>transformers</code>, <code>peft</code>, <code>trl</code> đổi theo phiên bản; nếu lỗi tham số, xem tài liệu của đúng phiên bản bạn cài.</li>
+      <li><b>So sánh và đọc lỗi.</b> Chạy <code>uv run python report.py</code> lấy bảng cuối. Điền bảng tổng hợp: F1 macro, F1 và recall của <code>khieu_nai_gap</code>, độ trễ trung vị, token vào mỗi lần gọi (A: 0; B: đo ở bước 4; C: chỉ ticket), và độ khó vận hành bạn cảm nhận (thời gian dựng, thứ phải duy trì). Rồi tìm các ticket mà cả ba phương án đều sai: thường là nhãn bị gán nhầm (nhiễu 3% đã thêm), không phải lỗi model. <b>Kết quả mong đợi:</b> chênh lệch F1 giữa các phương án nhỏ so với sai số của tập test 300 mẫu (nhất là nhóm hiếm), nên <mark>quyết định dựa nhiều vào chi phí và vận hành</mark>.</li>
+      <li><b>Báo cáo.</b> Viết <code>README.md</code> dạng case study: dữ liệu và cách chia, bảng số đo thật, các ca sai điển hình, phân tích bài toán 25 nhãn với số của bạn, và kết luận chọn gì cho 5 nhãn và cho 25 nhãn. <b>Kết quả mong đợi:</b> một trang người khác đọc 5 phút là hiểu bạn chọn gì và vì sao, kể cả điều kiện làm bạn đổi lựa chọn.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>So phương án bằng các tập test khác nhau, hoặc bằng prompt khác nhau giữa lúc huấn luyện và lúc chạy. Cùng tập, cùng cách chấm, cùng thứ tự.</li>
+      <li>Chọn ví dụ few-shot hoặc chỉnh prompt theo tập test rồi báo điểm test đó. Chỉnh trên validation, test chỉ chạy cuối.</li>
+      <li>Báo F1 macro cao mà bỏ qua recall của nhóm hiếm: nhóm <code>khieu_nai_gap</code> có ít mẫu nhất nhưng là nhóm mất tiền nhất khi bỏ sót.</li>
+      <li>Kết luận từ chênh vài điểm trên 14 mẫu. Hãy báo kèm số mẫu và khoảng sai số.</li>
+      <li>Quên so sánh với baseline rẻ. Một fine-tune phức tạp không hơn TF-IDF là tốn công vô ích.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Fine-tune khi baseline hoặc few-shot đã đạt mục tiêu sản phẩm: bạn chỉ thêm một thứ phải vận hành.</li>
+      <li>LLM qua API cho từng ticket khi khối lượng rất lớn, nhãn ổn định và dữ liệu đủ: baseline hoặc model nhỏ rẻ và nhanh hơn nhiều.</li>
+      <li>TF-IDF khi phân biệt nhãn phụ thuộc ngữ nghĩa tinh tế (phủ định, ngữ cảnh) hoặc khi chưa có dữ liệu gán nhãn.</li>
+    </ul>
+  </div>
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <ul>
+      <li>Tài liệu scikit-learn về đánh giá phân loại: <code>classification_report</code>, macro và micro averaging.</li>
+      <li>Bài báo "Language Models are Few-Shot Learners" (Brown và cộng sự): nền tảng của prompt few-shot.</li>
+      <li>Bài báo "LoRA" (Hu và cộng sự) và "QLoRA" (Dettmers và cộng sự), cùng tài liệu của thư viện <code>peft</code> và <code>trl</code>.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Luôn bắt đầu bằng baseline rẻ; phương án phức tạp phải thắng nó trên cùng tập test.</li>
+      <li>Báo F1 từng lớp và số mẫu của từng lớp, đặc biệt nhóm hiếm.</li>
+      <li>Few-shot trả giá bằng token mỗi lần gọi và tăng theo số nhãn; fine-tune trả giá bằng vòng đời huấn luyện và vận hành.</li>
+      <li>Chênh lệch nhỏ hơn sai số đo thì quyết định bằng chi phí và vận hành.</li>
+      <li>Ca mà mọi phương án đều sai thường là nhãn sai: sửa dữ liệu trước khi sửa model.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Prompt few-shot 25 nhãn dùng 625 token định nghĩa, 50 ví dụ 45 token, 100 token hướng dẫn và ticket. Mỗi ngày 50.000 ticket thì tổng token vào là bao nhiêu?</p><details class="ans"><summary>Xem đáp án</summary><p>625 + 2.250 + 100 = 2.975 token mỗi lần; 50.000 x 2.975 = 148.750.000 token mỗi ngày.</p></details></li>
+      <li><p>Test có 12 mẫu cho một nhãn, tỉ lệ đúng 0,8. Sai số 95% xấp xỉ bao nhiêu và vì sao quan trọng?</p><details class="ans"><summary>Xem đáp án</summary><p>Sai số chuẩn là căn của (0,8 x 0,2 / 12), khoảng 0,115, nhân 1,96 được khoảng 22,6 điểm. Nghĩa là chênh vài điểm giữa hai phương án trên nhãn đó chỉ là nhiễu; cần thêm mẫu test hoặc báo kèm khoảng sai số.</p></details></li>
+      <li><p>Phỏng vấn: team muốn fine-tune model cho tác vụ phân loại, bạn cần hỏi và làm gì trước?</p><details class="ans"><summary>Xem đáp án</summary><p>Hỏi mục tiêu chất lượng và chi phí, số nhãn và tần suất đổi, lượng dữ liệu gán nhãn sạch. Dựng eval trước, chạy baseline TF-IDF và few-shot, so trên cùng tập test. Chỉ fine-tune khi hai cách trên không đạt mục tiêu hoặc quá đắt ở khối lượng thực tế, và đã có người vận hành.</p></details></li>
+      <li><p>Cả ba phương án đều sai trên cùng 9 ticket. Bạn nghĩ gì trước tiên?</p><details class="ans"><summary>Xem đáp án</summary><p>Khả năng cao nhãn bị gán sai hoặc định nghĩa nhãn mơ hồ. Đọc từng ca, sửa nhãn hoặc làm rõ định nghĩa trong hướng dẫn gán nhãn, rồi chạy lại. Sửa dữ liệu thường hiệu quả hơn đổi model.</p></details></li>
+    </ol>
+  </details>
+</section>

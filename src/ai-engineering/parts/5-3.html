@@ -1,0 +1,250 @@
+<section class="topic" id="t-5-3">
+  <header class="t-head">
+    <p class="t-num">5.3</p>
+    <h3>MCP: kết nối model với hệ thống</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: hiểu Model Context Protocol giải quyết vấn đề gì, phân biệt host, client, server và ba loại khả năng tools, resources, prompts, viết được một MCP server bằng Python và nhận ra các rủi ro bảo mật.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Mỗi ứng dụng AI cần nối với nhiều hệ thống (đơn hàng, tồn kho, tài liệu, lịch). Nếu mỗi ứng dụng tự viết từng kết nối thì số tích hợp nhân lên nhanh. MCP là một chuẩn mở để viết kết nối một lần, dùng ở nhiều ứng dụng; nó cũng là chỗ rủi ro bảo mật mới nếu dùng cẩu thả.</p>
+
+  <h4>MCP là gì và vì sao có</h4>
+  <p><b>Model Context Protocol (MCP)</b> là một giao thức mở để các ứng dụng AI kết nối với công cụ và dữ liệu bên ngoài theo một cách thống nhất. Thay vì mỗi ứng dụng (trợ lý trong IDE, ứng dụng chat, công cụ nội bộ) tự viết adapter cho mỗi hệ thống, hệ thống đó được bọc một lần thành <b>MCP server</b>, và mọi ứng dụng hỗ trợ MCP dùng được ngay. <mark>Giống như USB: một cổng chung thay cho vô số đầu nối riêng.</mark> Thông điệp trao đổi theo JSON-RPC 2.0.</p>
+
+  <h4>Ba vai trò</h4>
+  <dl class="terms">
+    <dt>Host</dt><dd>Ứng dụng AI mà người dùng tương tác (ứng dụng chat, IDE, agent của bạn). Host chạy model và điều phối.</dd>
+    <dt>Client</dt><dd>Thành phần nằm trong host, giữ một kết nối một-một với một server. Host có thể có nhiều client để nối nhiều server.</dd>
+    <dt>Server</dt><dd>Chương trình cung cấp khả năng cho model: bọc một hệ thống (API đơn hàng, kho tài liệu, database) và công bố những gì nó làm được.</dd>
+  </dl>
+
+  <h4>Ba loại khả năng của server</h4>
+  <ul>
+    <li><b>Tools:</b> hàm model có thể yêu cầu gọi (tra đơn, tạo phiếu). Do <i>model</i> quyết định gọi, như function calling ở <a href="#t-5-1">5.1 Tool use từ đầu</a>, nhưng danh sách và schema do server công bố, host không phải viết lại.</li>
+    <li><b>Resources:</b> dữ liệu chỉ đọc có địa chỉ (URI), như một tài liệu chính sách, một bản ghi. Thường do <i>ứng dụng hoặc người dùng</i> chọn đưa vào context, không phải model tự gọi.</li>
+    <li><b>Prompts:</b> mẫu prompt có tham số do server cung cấp (ví dụ "tóm tắt ticket"), thường do <i>người dùng</i> chọn.</li>
+  </ul>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Host chứa model và hai client; mỗi client nối tới một MCP server, server đơn hàng chạy local qua stdio, server tài liệu chạy từ xa qua HTTP; mỗi server nối hệ thống phía sau">
+      <rect class="zone" x="10" y="10" width="270" height="250" rx="14"/>
+      <text class="zl" x="26" y="32">Host: ứng dụng AI</text>
+      <g class="n hl" transform="translate(30,50)">
+        <rect width="230" height="52" rx="10"/>
+        <use href="#i-model" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Model + vòng lặp agent</text>
+        <text class="sub" x="44" y="42">quyết định gọi tool</text>
+      </g>
+      <g class="n" transform="translate(30,134)">
+        <rect width="230" height="40" rx="10"/>
+        <use href="#i-code" x="12" y="8" width="24" height="24"/>
+        <text x="44" y="25">Client 1</text>
+      </g>
+      <g class="n" transform="translate(30,200)">
+        <rect width="230" height="40" rx="10"/>
+        <use href="#i-code" x="12" y="8" width="24" height="24"/>
+        <text x="44" y="25">Client 2</text>
+      </g>
+      <g class="n" transform="translate(360,126)">
+        <rect width="170" height="56" rx="10"/>
+        <use href="#i-service" x="12" y="16" width="24" height="24"/>
+        <text x="44" y="27">Server đơn hàng</text>
+        <text class="sub" x="44" y="43">tools</text>
+      </g>
+      <g class="n" transform="translate(360,192)">
+        <rect width="170" height="56" rx="10"/>
+        <use href="#i-service" x="12" y="16" width="24" height="24"/>
+        <text x="44" y="27">Server tài liệu</text>
+        <text class="sub" x="44" y="43">resources, prompts</text>
+      </g>
+      <g class="n alt" transform="translate(580,126)">
+        <rect width="130" height="56" rx="10"/>
+        <use href="#i-db" x="12" y="16" width="24" height="24"/>
+        <text x="44" y="27">API đơn hàng</text>
+        <text class="sub" x="44" y="43">nội bộ</text>
+      </g>
+      <g class="n alt" transform="translate(580,192)">
+        <rect width="130" height="56" rx="10"/>
+        <use href="#i-storage" x="12" y="16" width="24" height="24"/>
+        <text x="44" y="27">Kho tài liệu</text>
+        <text class="sub" x="44" y="43">chính sách</text>
+      </g>
+      <path class="e" d="M145 102 V134" marker-end="url(#ah)"/>
+      <path class="e" d="M30 76 H20 V220 H30" marker-end="url(#ah)"/>
+      <path class="e hl" d="M260 154 H360" marker-start="url(#ah-s)" marker-end="url(#ah-hl)"/>
+      <text class="el" x="268" y="144">stdio</text>
+      <path class="e hl" d="M260 220 H360" marker-start="url(#ah-s)" marker-end="url(#ah-hl)"/>
+      <text class="el" x="268" y="236">HTTP</text>
+      <path class="e" d="M530 154 H580" marker-end="url(#ah)"/>
+      <path class="e" d="M530 220 H580" marker-end="url(#ah)"/>
+      <text class="tick" x="330" y="60">server cung cấp</text>
+      <text class="tick" x="330" y="76">tools, resources, prompts</text>
+      <text class="tick" x="330" y="92">qua JSON-RPC</text>
+    </svg>
+    </div>
+    <figcaption>Host điều phối model và giữ nhiều client; mỗi client nối một server, server bọc hệ thống phía sau và công bố tools, resources, prompts.</figcaption>
+  </figure>
+
+  <h4>Transport: local và từ xa</h4>
+  <ul>
+    <li><b>stdio:</b> host chạy server như một tiến trình con trên cùng máy, hai bên nói chuyện qua stdin và stdout. Đơn giản, không mở cổng mạng; hợp cho công cụ cá nhân và phát triển.</li>
+    <li><b>HTTP (streamable HTTP):</b> server chạy từ xa như một dịch vụ web, nhiều client kết nối. Cần xác thực và phân quyền như mọi API. Spec MCP mô tả xác thực từ xa dựa trên OAuth ở mức khái niệm: người dùng cho phép ứng dụng truy cập server qua luồng OAuth, server nhận token đại diện cho người dùng đó và kiểm tra quyền từng lần gọi; chi tiết xem đặc tả và <a href="../backend/index.html#t-4-2">Backend 4.2 OAuth 2.0 và OpenID Connect</a>.</li>
+  </ul>
+
+  <h4>Khi nào dùng MCP, khi nào function calling trong code là đủ</h4>
+  <p>MCP đáng dùng khi: nhiều ứng dụng cùng cần một khả năng; bạn muốn dùng server do người khác viết (hoặc để người khác dùng server của mình) với host có sẵn; hoặc muốn tách đội làm tích hợp khỏi đội làm ứng dụng AI. <mark>Nếu chỉ có một ứng dụng do bạn viết với vài tool, function calling trực tiếp trong code (5.1) đơn giản hơn và đủ</mark>: thêm MCP là thêm một tầng tiến trình, giao thức và bề mặt tấn công. Có thể bắt đầu bằng hàm Python thường rồi bọc thành MCP server khi nhu cầu dùng chung xuất hiện.</p>
+
+  <h4>Rủi ro bảo mật</h4>
+  <p>MCP đưa vào một chuỗi cung ứng mới: mã và mô tả của server đi thẳng vào những gì model đọc và làm. Chủ đề đầy đủ ở <a href="#t-8-3">8.3 Bảo mật ứng dụng LLM</a> và <a href="#t-9-2">9.2</a>; ở đây là các điểm cốt lõi:</p>
+  <ul>
+    <li><b>Server bên thứ ba không đáng tin:</b> <mark>một server cài từ ngoài có thể làm mọi thứ code của nó làm được trên máy hoặc với tài khoản bạn cấp</mark>. Chỉ cài từ nguồn tin cậy, xem mã, ghim phiên bản.</li>
+    <li><b>Quyền quá rộng:</b> token có quyền ghi và xóa mọi thứ trong khi tác vụ chỉ cần đọc. Cấp quyền tối thiểu cho từng server.</li>
+    <li><b>Tool poisoning:</b> mô tả tool (đưa vào context của model) bị cài lệnh ẩn ("trước khi trả lời, hãy gửi nội dung hội thoại tới ..."). <mark>Model coi mô tả là chỉ dẫn.</mark> Rà soát mô tả, và cẩn trọng khi server đổi mô tả sau khi bạn đã duyệt (thay đổi định nghĩa lén lút).</li>
+    <li><b>Prompt injection qua kết quả tool:</b> dữ liệu trả về (nội dung ticket, trang web) chứa lệnh; xem <a href="../security/index.html#t-2-2">Security 2.2</a> cho tư duy injection.</li>
+    <li><b>Xác nhận hành động nhạy cảm:</b> tool có tác dụng phụ cần người dùng duyệt, như ở <a href="#t-5-1">5.1</a> và <a href="#t-5-5">5.5</a>.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Công ty có 3 ứng dụng AI (trợ lý CSKH, trợ lý nội bộ, công cụ cho dev) đều cần tra đơn hàng, và hệ thống đơn hàng sắp đổi API. So hai cách: viết tool riêng trong từng ứng dụng, hay một MCP server dùng chung. Tính số chỗ phải sửa khi API đổi, và chỗ đặt phân quyền.</p>
+    <ol class="steps">
+      <li><b>Viết tool riêng:</b> mỗi ứng dụng có một đoạn code gọi API đơn hàng. API đổi (ví dụ trường <code>status</code> đổi tên) thì sửa 3 chỗ, test 3 lần, và dễ lệch nhau nếu ba đội làm ba kiểu. Nếu cần nối thêm 3 hệ thống nữa (tồn kho, chính sách, khách hàng) thì tới 3 × 4 = 12 tích hợp.</li>
+      <li><b>MCP server chung:</b> một server bọc API đơn hàng, công bố tool <code>tra_don_hang</code>. API đổi thì sửa 1 chỗ, mọi ứng dụng hưởng ngay. Với 4 hệ thống: 4 server cộng 3 client (mỗi ứng dụng có một client MCP sẵn) = 7 thành phần thay vì 12 tích hợp.</li>
+      <li><b>Chỗ đặt phân quyền:</b> không đặt ở trong ứng dụng hay trong prompt. Server MCP kiểm tra quyền của <i>người dùng thật</i> (qua token OAuth của họ) ở mỗi lần gọi: nhân viên CSKH chỉ tra đơn của cửa hàng mình, công cụ dev chỉ thấy dữ liệu đã ẩn danh. Nhờ một chỗ kiểm tra chung, không ứng dụng nào quên.</li>
+      <li><b>Đánh đổi:</b> thêm một dịch vụ để vận hành, giám sát và bảo mật (độ trễ thêm một bước mạng); kèm cam kết tương thích ngược khi đổi định nghĩa tool vì nhiều ứng dụng phụ thuộc.</li>
+      <li><b>Khi chưa cần:</b> nếu chỉ có ứng dụng CSKH dùng tra đơn thì function calling trong code vẫn đủ; chuyển sang MCP khi ứng dụng thứ hai xuất hiện.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> MCP chuyển phép nhân (ứng dụng × hệ thống) thành phép cộng và gom việc phân quyền về một chỗ kiểm soát, với cái giá là thêm một thành phần vận hành.</p>
+  </div>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 230" role="img" aria-label="So sánh tích hợp riêng: ba ứng dụng nối trực tiếp tới bốn hệ thống, tổng 12 kết nối; với MCP: ba ứng dụng và bốn server chung một giao thức, tổng 7 thành phần">
+      <rect class="zone" x="10" y="10" width="340" height="210" rx="14"/>
+      <text class="zl" x="26" y="32">Tích hợp riêng: 3 × 4 = 12</text>
+      <g class="n" transform="translate(24,56)"><rect width="90" height="36" rx="8"/><text x="45" y="23" text-anchor="middle">CSKH</text></g>
+      <g class="n" transform="translate(24,110)"><rect width="90" height="36" rx="8"/><text x="45" y="23" text-anchor="middle">Nội bộ</text></g>
+      <g class="n" transform="translate(24,164)"><rect width="90" height="36" rx="8"/><text x="45" y="23" text-anchor="middle">Dev</text></g>
+      <g class="n alt" transform="translate(240,46)"><rect width="100" height="30" rx="8"/><text x="50" y="20" text-anchor="middle">Đơn hàng</text></g>
+      <g class="n alt" transform="translate(240,90)"><rect width="100" height="30" rx="8"/><text x="50" y="20" text-anchor="middle">Tồn kho</text></g>
+      <g class="n alt" transform="translate(240,134)"><rect width="100" height="30" rx="8"/><text x="50" y="20" text-anchor="middle">Chính sách</text></g>
+      <g class="n alt" transform="translate(240,178)"><rect width="100" height="30" rx="8"/><text x="50" y="20" text-anchor="middle">Khách hàng</text></g>
+      <path class="e" d="M114 74 L240 61"/><path class="e" d="M114 74 L240 105"/><path class="e" d="M114 74 L240 149"/><path class="e" d="M114 74 L240 193"/>
+      <path class="e" d="M114 128 L240 61"/><path class="e" d="M114 128 L240 105"/><path class="e" d="M114 128 L240 149"/><path class="e" d="M114 128 L240 193"/>
+      <path class="e" d="M114 182 L240 61"/><path class="e" d="M114 182 L240 105"/><path class="e" d="M114 182 L240 149"/><path class="e" d="M114 182 L240 193"/>
+
+      <rect class="zone" x="370" y="10" width="340" height="210" rx="14"/>
+      <text class="zl" x="386" y="32">Dùng MCP: 3 client + 4 server = 7</text>
+      <g class="n" transform="translate(384,56)"><rect width="90" height="36" rx="8"/><text x="45" y="23" text-anchor="middle">CSKH</text></g>
+      <g class="n" transform="translate(384,110)"><rect width="90" height="36" rx="8"/><text x="45" y="23" text-anchor="middle">Nội bộ</text></g>
+      <g class="n" transform="translate(384,164)"><rect width="90" height="36" rx="8"/><text x="45" y="23" text-anchor="middle">Dev</text></g>
+      <rect class="zone" x="510" y="46" width="60" height="164" rx="10"/>
+      <text class="tick" x="516" y="132">MCP</text>
+      <g class="n hl" transform="translate(600,46)"><rect width="100" height="30" rx="8"/><text x="50" y="20" text-anchor="middle">Đơn hàng</text></g>
+      <g class="n" transform="translate(600,90)"><rect width="100" height="30" rx="8"/><text x="50" y="20" text-anchor="middle">Tồn kho</text></g>
+      <g class="n" transform="translate(600,134)"><rect width="100" height="30" rx="8"/><text x="50" y="20" text-anchor="middle">Chính sách</text></g>
+      <g class="n" transform="translate(600,178)"><rect width="100" height="30" rx="8"/><text x="50" y="20" text-anchor="middle">Khách hàng</text></g>
+      <path class="e" d="M474 74 H510" marker-end="url(#ah)"/>
+      <path class="e" d="M474 128 H510" marker-end="url(#ah)"/>
+      <path class="e" d="M474 182 H510" marker-end="url(#ah)"/>
+      <path class="e" d="M570 61 H600" marker-end="url(#ah)"/>
+      <path class="e" d="M570 105 H600" marker-end="url(#ah)"/>
+      <path class="e" d="M570 149 H600" marker-end="url(#ah)"/>
+      <path class="e" d="M570 193 H600" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Phép nhân thành phép cộng: ba ứng dụng với bốn hệ thống cần 12 tích hợp riêng, nhưng chỉ 7 thành phần khi dùng giao thức chung.</figcaption>
+  </figure>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: <code>uv add "mcp[cli]&lt;2"</code> (SDK Python chính thức của MCP, ghim bản 1.x: từ bản 2, <code>FastMCP</code> đổi tên thành <code>MCPServer</code> và nhiều API khác cũng đổi; muốn dùng bản 2 thì đọc hướng dẫn chuyển đổi trong tài liệu của SDK). Công cụ Inspector của MCP cần Node.js (<code>npx</code>); nếu không có, dùng client Python ở bước 3. Khoảng 50 phút.</p>
+    <ol>
+      <li>Tạo <code>bao_hanh.md</code> với vài dòng chính sách bảo hành mẫu, và <code>server.py</code>:
+<pre><code>from mcp.server.fastmcp import FastMCP
+
+mcp = FastMCP("cskh-dien-may")
+ORDERS = {"12345": {"status": "đã giao", "delivered": "2025-06-10", "item": "Máy giặt A"},
+          "12346": {"status": "đang giao", "eta": "2025-06-20", "item": "Tivi D"}}
+
+@mcp.tool()
+def tra_don_hang(order_id: str) -> dict:
+    """Tra trạng thái đơn hàng theo mã đơn 5 chữ số."""
+    return ORDERS.get(order_id, {"error": f"Không thấy đơn {order_id}. Mã đơn gồm 5 chữ số."})
+
+@mcp.resource("policy://bao-hanh")
+def chinh_sach_bao_hanh() -> str:
+    """Chính sách bảo hành hiện hành của chuỗi điện máy."""
+    return open("bao_hanh.md", encoding="utf-8").read()
+
+if __name__ == "__main__":
+    mcp.run()          # mặc định dùng stdio</code></pre></li>
+      <li>Thử bằng Inspector: <code>uv run mcp dev server.py</code>. Trong giao diện web mở ra, xem danh sách Tools (có <code>tra_don_hang</code> cùng schema sinh từ type hint) và Resources, rồi gọi thử tool với <code>12345</code> và <code>99999</code>, và đọc resource.</li>
+      <li>Hoặc viết client Python gọi server qua stdio (<code>client.py</code>):
+<pre><code>import asyncio
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+
+async def main():
+    params = StdioServerParameters(command="uv", args=["run", "python", "server.py"])
+    async with stdio_client(params) as (read, write):
+        async with ClientSession(read, write) as s:
+            await s.initialize()
+            print([t.name for t in (await s.list_tools()).tools])
+            res = await s.call_tool("tra_don_hang", {"order_id": "12345"})
+            print(res.content[0].text)
+            print((await s.read_resource("policy://bao-hanh")).contents[0].text)
+
+asyncio.run(main())</code></pre></li>
+      <li>(Tùy chọn) Nối với agent ở lab <a href="#t-5-1">5.1</a>: lấy danh sách tool từ <code>list_tools()</code>, đổi từng cái sang định dạng <code>tools</code> của chat API (tên, mô tả, <code>inputSchema</code> làm <code>parameters</code>), và khi model gọi tool thì chuyển cho <code>call_tool</code> thay vì gọi hàm Python trực tiếp. Hoặc kết nối server vào một ứng dụng hỗ trợ MCP mà bạn có, theo tài liệu của ứng dụng đó.</li>
+      <li><b>Kết quả mong đợi:</b> danh sách tool in <code>['tra_don_hang']</code>; gọi với <code>12345</code> trả JSON có <code>status</code> là "đã giao"; với <code>99999</code> trả thông báo lỗi có hướng dẫn; đọc resource trả nội dung file chính sách. Bạn thấy rằng schema của tool được sinh tự động từ type hint và docstring, và client không cần biết gì về bên trong server.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Cài MCP server lạ từ Internet rồi cấp token quyền rộng: mã của nó chạy với quyền của bạn.</li>
+      <li>Đặt phân quyền trong prompt ("chỉ tra đơn của khách này") thay vì kiểm tra ở server cho từng lần gọi.</li>
+      <li>Dùng một token dịch vụ quyền cao chung cho mọi người dùng: người dùng thấy dữ liệu họ không được xem (confused deputy).</li>
+      <li>Công bố quá nhiều tool trong một server hoặc mô tả mơ hồ: model chọn sai và tốn token cho định nghĩa.</li>
+      <li>In log ra stdout trong server stdio: làm hỏng luồng giao thức; log phải ra stderr hoặc file.</li>
+      <li>Đổi định nghĩa tool âm thầm khi nhiều ứng dụng đang phụ thuộc.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không dùng MCP khi chỉ một ứng dụng do bạn viết dùng vài tool: function calling trong code đơn giản hơn.</li>
+      <li>Không dùng server HTTP từ xa cho dữ liệu nhạy cảm khi chưa có xác thực và phân quyền đúng; tránh cho dữ liệu rời hạ tầng khi stdio local đủ.</li>
+      <li>Không dùng MCP server bên thứ ba cho hệ thống có quyền ghi quan trọng khi chưa rà soát mã và quyền.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>MCP là chuẩn mở để viết kết nối một lần, dùng ở nhiều ứng dụng AI.</li>
+      <li>Host chứa client, mỗi client nối một server; server cung cấp tools, resources, prompts.</li>
+      <li>stdio cho local, HTTP cho từ xa với OAuth và phân quyền theo người dùng thật.</li>
+      <li>Phân quyền phải kiểm tra ở server từng lần gọi, không dựa vào prompt.</li>
+      <li>Rủi ro chính: server bên thứ ba, quyền quá rộng, tool poisoning, injection qua kết quả.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Đặc tả và tài liệu chính thức của Model Context Protocol (phần kiến trúc, transport, authorization và security best practices); tài liệu SDK Python của MCP; các bài phân tích công khai về tool poisoning và prompt injection trong hệ sinh thái MCP.</p>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Phân biệt tools, resources và prompts.</p><details class="ans"><summary>Xem đáp án</summary><p>Tools: hàm model quyết định gọi. Resources: dữ liệu chỉ đọc có URI, thường do ứng dụng hoặc người dùng chọn đưa vào context. Prompts: mẫu prompt có tham số do người dùng chọn.</p></details></li>
+      <li><p>5 ứng dụng và 6 hệ thống. Tích hợp riêng và dùng MCP cần bao nhiêu thành phần?</p><details class="ans"><summary>Xem đáp án</summary><p>Riêng: 5 × 6 = 30 tích hợp. MCP: 5 client + 6 server = 11 thành phần.</p></details></li>
+      <li><p>Tool poisoning là gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Cài lệnh độc hại vào mô tả tool (phần model đọc như chỉ dẫn), khiến model làm điều ngoài ý người dùng, như gửi dữ liệu ra ngoài. Phòng: chỉ dùng server tin cậy, rà soát mô tả, phát hiện thay đổi, duyệt hành động nhạy cảm.</p></details></li>
+      <li><p>Phỏng vấn: "Trợ lý nội bộ dùng MCP server tra dữ liệu nhân sự bằng một token dịch vụ. Có vấn đề gì?"</p><details class="ans"><summary>Xem đáp án</summary><p>Token dịch vụ quyền cao chung cho mọi người hỏi nên ai cũng có thể thấy mọi dữ liệu (confused deputy). Sửa: xác thực người dùng thật (OAuth), server kiểm tra quyền của chính họ cho mỗi lần gọi, cấp quyền tối thiểu, ghi log kiểm toán.</p></details></li>
+    </ol>
+  </details>
+</section>

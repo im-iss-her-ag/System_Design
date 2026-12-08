@@ -1,0 +1,168 @@
+<section class="topic" id="t-7-3">
+  <header class="t-head">
+    <p class="t-num">7.3</p>
+    <h3>Dẫn dắt trong khủng hoảng</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: phân vai trong sự cố lớn, giữ nhịp thông báo, ra quyết định khi thiếu thông tin bằng nguyên tắc dừng thiệt hại trước, chăm sóc người trong sự cố kéo dài, và xử lý các khủng hoảng không phải kỹ thuật.</p>
+    <p class="t-meta"><span class="pill">75 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Khi sự cố lớn xảy ra, kỹ năng kỹ thuật là điều kiện cần nhưng không đủ. Ai là người quyết định, ai nói chuyện với lãnh đạo, ai ghi lại, và khi nào mọi người ngủ: những thứ này quyết định sự cố kéo dài 40 phút hay 4 giờ, và đội còn nguyên vẹn hay kiệt sức sau đó.</p>
+
+  <h4>Vai trò trong một sự cố lớn</h4>
+  <p>Sự cố nhỏ một người xử lý được. Sự cố lớn (nhiều khách bị ảnh hưởng, tiền hoặc dữ liệu liên quan, nhiều team) cần phân vai rõ, vì không có vai thì mọi người cùng làm một việc và không ai làm việc khác:</p>
+  <dl class="terms">
+    <dt>Người chỉ huy sự cố (incident commander, IC)</dt><dd>Điều phối và ra quyết định; không gõ lệnh. Hỏi: "chúng ta đang biết gì, đang thử gì, bước kế tiếp là gì". <mark>Tech lead thường không nên vừa chỉ huy vừa trực tiếp sửa</mark>, vì khi cúi vào terminal bạn mất cái nhìn toàn cảnh.</dd>
+    <dt>Người xử lý (ops lead, responders)</dt><dd>Chẩn đoán và sửa. Một người dẫn dắt phần kỹ thuật, những người khác nhận việc cụ thể từ IC.</dd>
+    <dt>Người liên lạc (communications lead)</dt><dd>Viết thông báo cho lãnh đạo, hỗ trợ khách và đối tác theo nhịp cố định; bảo vệ người xử lý khỏi bị ngắt quãng bởi câu hỏi "xong chưa".</dd>
+    <dt>Người ghi chép (scribe)</dt><dd>Ghi dòng thời gian (ai làm gì, lúc mấy giờ, kết quả); nền tảng cho postmortem.</dd>
+  </dl>
+  <p>Team 7 người của bạn có thể gán: một senior làm IC (có thể chính là bạn nếu sự cố không đòi bạn sửa), một senior và một mid làm người xử lý, PM hoặc mid khác làm người liên lạc, QA hoặc junior làm người ghi chép. Quan trọng là người trực biết trước mình giữ vai gì và có thể bàn giao vai khi mệt.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 320" role="img" aria-label="Vai trò trong sự cố: chỉ huy sự cố điều phối ba vai: người xử lý, người liên lạc và người ghi chép; người liên lạc báo cho lãnh đạo và khách hàng">
+      <g class="n hl" transform="translate(255,16)"><rect width="210" height="52" rx="10"/><use href="#i-compass" x="12" y="14" width="24" height="24"/><text x="44" y="27">Chỉ huy sự cố</text><text class="sub" x="44" y="42">điều phối, quyết định</text></g>
+      <g class="n" transform="translate(20,130)"><rect width="200" height="52" rx="10"/><use href="#i-wrench" x="12" y="14" width="24" height="24"/><text x="44" y="27">Người xử lý</text><text class="sub" x="44" y="42">chẩn đoán, sửa</text></g>
+      <g class="n" transform="translate(260,130)"><rect width="200" height="52" rx="10"/><use href="#i-chat" x="12" y="14" width="24" height="24"/><text x="44" y="27">Người liên lạc</text><text class="sub" x="44" y="42">cập nhật mỗi 30 phút</text></g>
+      <g class="n" transform="translate(500,130)"><rect width="200" height="52" rx="10"/><use href="#i-doc" x="12" y="14" width="24" height="24"/><text x="44" y="27">Người ghi chép</text><text class="sub" x="44" y="42">dòng thời gian</text></g>
+      <g class="n alt" transform="translate(170,250)"><rect width="190" height="52" rx="10"/><use href="#i-users" x="12" y="14" width="24" height="24"/><text x="44" y="27">Lãnh đạo</text><text class="sub" x="44" y="42">tình hình, rủi ro</text></g>
+      <g class="n alt" transform="translate(390,250)"><rect width="200" height="52" rx="10"/><use href="#i-user" x="12" y="14" width="24" height="24"/><text x="44" y="27">Khách, CSKH</text><text class="sub" x="44" y="42">thông báo, hướng dẫn</text></g>
+      <path class="e" d="M300 68 L120 130" marker-end="url(#ah)"/>
+      <path class="e" d="M360 68 V130" marker-end="url(#ah)"/>
+      <path class="e" d="M420 68 L600 130" marker-end="url(#ah)"/>
+      <path class="e hl" d="M330 182 L265 250" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M390 182 L490 250" marker-end="url(#ah-hl)"/>
+    </svg>
+    </div>
+    <figcaption>IC giao việc cho ba vai; mọi thông tin ra ngoài đi qua người liên lạc để người xử lý không bị ngắt.</figcaption>
+  </figure>
+
+  <h4>Nhịp giao tiếp</h4>
+  <p><mark>Người không có thông tin sẽ tự bịa thông tin; im lặng tạo ra tin đồn và cuộc gọi hỏi thăm.</mark> Đặt <mark>nhịp cố định, ví dụ cập nhật mỗi 30 phút</mark>, kể cả khi chưa có gì mới ("vẫn đang điều tra, chưa có thay đổi, cập nhật tiếp lúc 15:30"). Một cập nhật tốt trả lời: tình hình hiện tại, ảnh hưởng (ai, bao nhiêu), đã làm gì, đang làm gì, khi nào cập nhật tiếp, và người dùng cần làm gì. Nói những gì đã biết, tách khỏi những gì chưa biết; không hứa thời gian xong khi chưa có cơ sở.</p>
+  <p>Với khách hàng, <mark>thông báo đầu tiên nên đến sớm và thật thà hơn là đầy đủ và muộn.</mark> Mẫu thông báo nội bộ đầu tiên:</p>
+<pre><code>[SỰ CỐ] Một số đơn hàng bị trừ tiền hai lần (mức: nghiêm trọng)
+Từ: 14:00. Chỉ huy sự cố: (tên). Người liên lạc: (tên).
+Ảnh hưởng đã biết: khoảng 3% đơn từ 10:00 đến 14:00 bị trừ tiền hai lần.
+Đang làm: tắt tính năng nghi ngờ (14:25), đếm chính xác số đơn, chuẩn bị hoàn tiền.
+Chưa biết: nguyên nhân gốc, có đơn nào trước 10:00 không.
+Cập nhật tiếp: 14:30. Mọi câu hỏi gửi cho người liên lạc, đừng nhắn người xử lý.</code></pre>
+
+  <h4>Ra quyết định khi thiếu thông tin</h4>
+  <p>Trong sự cố bạn không bao giờ có đủ thông tin, và chờ đủ thì thiệt hại tiếp tục. Nguyên tắc: <mark>ưu tiên dừng thiệt hại trước, tìm nguyên nhân sau</mark>. Ba bước: (1) dừng chảy máu bằng hành động đảo ngược được (tắt feature flag, rollback bản phát hành, chuyển sang chế độ chỉ đọc, chặn một đường thanh toán); (2) xác định phạm vi (bao nhiêu, ai, từ lúc nào); (3) khôi phục và sửa. Hành động nên rẻ, nhanh và đảo ngược được; tránh "sửa nóng" chưa hiểu nguyên nhân khi vẫn còn phương án dừng. Khi phải chọn giữa hai phương án, nói rõ giả định và mốc xem lại: "chọn rollback, nếu 15 phút sau lỗi chưa giảm thì chuyển phương án B".</p>
+
+  <h4>Chăm sóc người trong sự cố kéo dài</h4>
+  <p>Sự cố trên 4 giờ làm quyết định tệ dần vì mệt. Là IC, bạn có trách nhiệm với con người: đổi ca (chuyển vai cho người nghỉ đủ), bảo đảm có ăn và nghỉ, không để một người thức trắng đêm xử lý rồi sáng vẫn đi làm bình thường. Ghi vào lịch bù giờ. Sau sự cố, nói cảm ơn cụ thể từng người, đặc biệt người ghi chép hay bị quên. Postmortem không đổ lỗi (xem <a href="#t-3-3">3.3 Độ tin cậy, on-call và văn hóa postmortem</a> và <a href="../devops/index.html#t-6-4">DevOps 6.4 Xử lý sự cố và postmortem</a>), và theo dõi hành động tới khi xong; tình huống đầy đủ ở <a href="#t-8-4">8.4 Case: Sự cố mất dữ liệu và postmortem</a>. Khung phân công chung của sự cố xem thêm <a href="../system-design/index.html#t-5-5">System Design 5.5 Backup, Disaster Recovery và multi-region</a> khi cần khôi phục dữ liệu.</p>
+
+  <h4>Khủng hoảng không phải kỹ thuật</h4>
+  <ul>
+    <li><b>Người chủ chốt nghỉ đột ngột:</b> việc đầu tiên là liệt kê những gì chỉ người đó biết, ai biết một phần, phiên bản nào chưa có tài liệu. Chuyển giao khẩn cấp (2 tuần nếu còn), ghi âm hoặc viết lại quy trình, giảm phạm vi dự án đang chạy; nói với team thẳng thắn, không để tin đồn.</li>
+    <li><b>Dự án bị cắt:</b> cho team biết sớm, lý do (kể cả khi chưa đồng ý), bước tiếp theo cho từng người; giữ lại học hỏi từ dự án. Người làm dự án hiểu mình bị đánh giá lại dù không phải lỗi của họ; cần nói rõ giá trị đóng góp.</li>
+    <li><b>Tổ chức lại:</b> truyền đạt những gì bạn biết và những gì bạn chưa biết; đừng bịa. Tổ chức 1-1 với từng người trong 48 giờ.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Một lỗi khiến 3% đơn bị trừ tiền hai lần trong 4 giờ (10:00 đến 14:00) trước khi phát hiện. Sàn nhận trung bình 1.500 đơn mỗi giờ, giá trị đơn trung bình 420.000 đồng. Tính số đơn và số tiền bị ảnh hưởng, lập kế hoạch 24 giờ đầu và viết thông báo đầu tiên.</p>
+    <ol class="steps">
+      <li><b>Đơn bị ảnh hưởng:</b> 1.500 × 4 = 6.000 đơn trong 4 giờ; 3% là 180 đơn.</li>
+      <li><b>Số tiền bị trừ thừa:</b> 180 × 420.000 = 75.600.000 đồng (75,6 triệu). Một số khách có hai đơn nên số khách khoảng 175.</li>
+      <li><b>Giờ đầu (dừng thiệt hại):</b> tắt tính năng nghi ngờ bằng feature flag lúc 14:25 (25 phút sau khi phát hiện); xác nhận lỗi ngừng bằng cách xem tỉ lệ giao dịch trùng giảm về 0; IC được chỉ định, người liên lạc gửi thông báo nội bộ đầu tiên.</li>
+      <li><b>Giờ 1 đến 4 (xác định phạm vi):</b> truy vấn các giao dịch trùng theo mã tham chiếu thanh toán, đối chiếu với báo cáo cổng thanh toán; kết quả là danh sách 180 đơn. Kiểm tra có đơn nào trước 10:00 không (mở rộng cửa sổ truy vấn).</li>
+      <li><b>Giờ 4 đến 8 (hoàn tiền):</b> viết script hoàn tiền, chạy thử ở chế độ kiểm tra (dry-run) trên 5 đơn, người thứ hai review trước khi chạy thật; chạy theo lô 30 đơn, kiểm tra sau mỗi lô. Tổng 180 đơn, 6 lô.</li>
+      <li><b>Thông báo khách:</b> gửi trong vòng 2 giờ sau khi xác nhận phạm vi (khoảng 16:00): xin lỗi, nêu sự việc, số tiền, thời gian tiền về, kênh hỗ trợ; có thể kèm khoản bồi thường nhỏ (ví dụ voucher 30.000 đồng cho 175 khách = 5,25 triệu).</li>
+      <li><b>Báo cáo lãnh đạo:</b> cập nhật mỗi 30 phút trong 4 giờ đầu, sau đó mỗi giờ; có bản tóm tắt cuối ngày: ảnh hưởng, đã làm, rủi ro còn lại, hành động tiếp theo.</li>
+      <li><b>24 giờ sau:</b> đối soát toàn bộ với cổng thanh toán, khởi động postmortem; điều tra vì sao mất 4 giờ mới phát hiện (thiếu cảnh báo giao dịch trùng) và đặt hành động có chủ và hạn.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> 180 đơn, khoảng 175 khách, 75,6 triệu đồng bị trừ thừa; ưu tiên dừng lỗi (25 phút), xác định phạm vi, hoàn tiền có kiểm tra, thông báo sớm, và sửa gốc là cảnh báo để lần sau phát hiện trong vài phút thay vì 4 giờ.</p>
+<pre><code>Kính gửi Quý khách,
+Từ 10:00 đến 14:00 hôm nay, một lỗi hệ thống khiến một số đơn hàng của Quý khách bị trừ tiền hai lần.
+Chúng tôi đã khắc phục lỗi lúc 14:25 và đã xác định được các đơn bị ảnh hưởng, trong đó có đơn #12345.
+Số tiền bị trừ thừa là 420.000 đồng sẽ được hoàn về phương thức thanh toán ban đầu, dự kiến trong 3 đến 5 ngày làm việc.
+Chúng tôi xin lỗi vì sự bất tiện này. Mọi thắc mắc xin liên hệ (kênh hỗ trợ), nhắc mã đơn để được hỗ trợ nhanh.</code></pre>
+  </div>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 300" role="img" aria-label="Timeline sự cố từ 10:00 đến 20:00: lỗi chưa được phát hiện 4 giờ, được chỉ huy từ 14:00; cập nhật mỗi 30 phút; dừng lỗi 14:25, báo khách 15:00, hoàn tiền 17:00 đến 19:00">
+      <text x="40" y="34">Lỗi chưa ai biết (4 giờ)</text>
+      <rect class="bar" x="40" y="42" width="264" height="26" rx="3"/>
+      <text x="310" y="34">Có chỉ huy sự cố: dừng, hoàn tiền, thông báo</text>
+      <rect class="bar hl" x="304" y="42" width="330" height="26" rx="3"/>
+      <text x="40" y="106">Cập nhật mỗi 30 phút trong 4 giờ đầu:</text>
+      <g class="badge" transform="translate(337,134)"><circle r="11"/><text y="4">1</text></g>
+      <g class="badge" transform="translate(370,134)"><circle r="11"/><text y="4">2</text></g>
+      <g class="badge" transform="translate(403,134)"><circle r="11"/><text y="4">3</text></g>
+      <g class="badge" transform="translate(436,134)"><circle r="11"/><text y="4">4</text></g>
+      <text class="sub" x="40" y="138">14:30, 15:00, 15:30, 16:00</text>
+      <g class="n bad" transform="translate(250,176)"><rect width="130" height="40" rx="8"/><text x="65" y="25" text-anchor="middle">Dừng lỗi 14:25</text></g>
+      <g class="n" transform="translate(395,176)"><rect width="130" height="40" rx="8"/><text x="65" y="25" text-anchor="middle">Báo khách 16:00</text></g>
+      <g class="n hl" transform="translate(540,176)"><rect width="160" height="40" rx="8"/><text x="80" y="25" text-anchor="middle">Hoàn tiền 17:00-19:00</text></g>
+      <line class="axis" x1="40" y1="250" x2="700" y2="250"/>
+      <text class="tick" x="40" y="268" text-anchor="middle">10:00</text>
+      <text class="tick" x="172" y="268" text-anchor="middle">12:00</text>
+      <text class="tick" x="304" y="268" text-anchor="middle">14:00</text>
+      <text class="tick" x="436" y="268" text-anchor="middle">16:00</text>
+      <text class="tick" x="568" y="268" text-anchor="middle">18:00</text>
+      <text class="tick" x="700" y="268" text-anchor="middle">20:00</text>
+      <text class="sub" x="40" y="292">Các khối ở hàng dưới chỉ ghi giờ bắt đầu, không vẽ đúng tỉ lệ thời gian.</text>
+    </svg>
+    </div>
+    <figcaption>Bốn giờ đầu là thời gian mù (không có cảnh báo), nên bài học lớn nhất là rút ngắn thời gian phát hiện chứ không chỉ sửa nhanh hơn.</figcaption>
+  </figure>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Thực hành</p>
+    <p>Cần: 90 phút để chuẩn bị, 45 phút để diễn tập với team, và danh sách thành viên on-call hiện tại.</p>
+    <ol>
+      <li>Viết bảng vai trò sự cố cho team (IC, người xử lý, người liên lạc, người ghi chép), tên người chính và người dự phòng cho mỗi vai, cách gọi từng người (kênh, số điện thoại), và quy tắc đổi vai sau 4 giờ.</li>
+      <li>Viết mẫu thông báo nội bộ và mẫu thông báo cho khách (dùng mẫu ở trên làm điểm xuất phát); thêm mẫu cập nhật 30 phút:
+<pre><code>[CẬP NHẬT 15:00] Tình hình: lỗi đã dừng từ 14:25, đang đối soát.
+Ảnh hưởng: 180 đơn (đã xác nhận), chưa thấy đơn trước 10:00.
+Đang làm: script hoàn tiền (chờ review), soạn thông báo khách.
+Cần hỗ trợ: CSKH chuẩn bị trả lời khách; kế toán xác nhận quy trình hoàn tiền.
+Cập nhật tiếp: 15:30.</code></pre></li>
+      <li>Chuẩn bị kịch bản diễn tập (ví dụ "cổng thanh toán trả thành công nhưng đơn hiển thị chưa thanh toán trong 20 phút") với số liệu giả: số đơn mỗi giờ, giá trị trung bình, thời gian lỗi.</li>
+      <li>Diễn tập 45 phút: IC điều hành, người ghi chép ghi dòng thời gian, người liên lạc viết ít nhất ba cập nhật. Bạn (hoặc người khác) đóng vai lãnh đạo hỏi "xong chưa". Cuối buổi 10 phút nhận xét: vai nào mơ hồ, quyết định nào chậm.</li>
+      <li><b>Kết quả mong đợi:</b> bảng vai trò có tên và người dự phòng, ba mẫu thông báo cất ở nơi cả team tìm được, và biên bản diễn tập với ít nhất ba điều cần cải thiện, mỗi điều có người nhận.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>TL vừa chỉ huy vừa gõ lệnh: mất bức tranh toàn cảnh, không ai điều phối, thông tin ra ngoài đứt.</li>
+      <li>Im lặng cho đến khi có đáp án: lãnh đạo gọi vào kênh xử lý, người xử lý bị ngắt liên tục.</li>
+      <li>Sửa nóng khi còn phương án dừng thiệt hại đơn giản (tắt flag, rollback): làm sự cố to hơn.</li>
+      <li>Để một người thức xuyên đêm làm mọi việc: quyết định tệ đi và người đó nghỉ việc sau vài sự cố.</li>
+      <li>Hứa ngày giờ khi chưa có cơ sở rồi trễ: mất tin cậy hơn nói "chưa biết, cập nhật lúc 15:30".</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Sự cố nhỏ ảnh hưởng vài người, xử lý được dưới một giờ: một người xử lý và báo vào kênh chung là đủ, đừng lập quy trình bốn vai.</li>
+      <li>Thông báo công khai cho khách khi chưa xác định phạm vi và chưa có người pháp lý hoặc truyền thông duyệt (với sự cố lộ dữ liệu): phối hợp với đội liên quan trước.</li>
+      <li>Tìm người chịu trách nhiệm trong lúc sự cố: để dành cho postmortem không đổ lỗi.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Sự cố lớn cần bốn vai: chỉ huy, người xử lý, người liên lạc, người ghi chép; TL thường không vừa chỉ huy vừa gõ lệnh.</li>
+      <li>Giao tiếp theo nhịp cố định (30 phút), nói điều đã biết và chưa biết; thông báo khách sớm và thật thà.</li>
+      <li>Dừng thiệt hại trước bằng hành động đảo ngược được, tìm nguyên nhân sau.</li>
+      <li>Chăm sóc người: đổi ca, ăn, ngủ, bù giờ, cảm ơn cụ thể; postmortem không đổ lỗi, theo dõi hành động.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Lỗi trừ tiền hai lần ảnh hưởng 2% đơn trong 3 giờ, 2.000 đơn mỗi giờ, giá trị trung bình 300.000 đồng. Số đơn và số tiền?</p><details class="ans"><summary>Xem đáp án</summary><p>2.000 × 3 = 6.000 đơn; 2% = 120 đơn; 120 × 300.000 = 36.000.000 đồng.</p></details></li>
+      <li><p>Vì sao TL nên tránh vừa chỉ huy vừa trực tiếp sửa?</p><details class="ans"><summary>Xem đáp án</summary><p>Khi tập trung vào chẩn đoán kỹ thuật bạn mất cái nhìn toàn cảnh: không điều phối được người khác, không để ý đến giao tiếp ra ngoài, không phát hiện kịp khi cả team đang làm cùng một việc hoặc bỏ sót phạm vi.</p></details></li>
+      <li><p>Phỏng vấn: kể một lần bạn dẫn dắt team trong sự cố nghiêm trọng. Bạn xử lý thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Theo STAR: nêu tình huống và ảnh hưởng bằng số, vai trò của bạn, các quyết định: phân vai, dừng thiệt hại trước, nhịp cập nhật, thông báo khách; kết quả (thời gian khôi phục, tiền hoàn), và điều bạn học và hành động phòng ngừa sau postmortem không đổ lỗi.</p></details></li>
+      <li><p>Một cập nhật sự cố tốt gồm những gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Tình hình hiện tại, ảnh hưởng (ai, bao nhiêu), đã làm gì, đang làm gì, điều chưa biết, người dùng cần làm gì, và thời điểm cập nhật tiếp theo.</p></details></li>
+    </ol>
+  </details>
+</section>

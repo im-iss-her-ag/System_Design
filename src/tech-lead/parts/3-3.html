@@ -1,0 +1,179 @@
+<section class="topic" id="t-3-3">
+  <header class="t-head">
+    <p class="t-num">3.3</p>
+    <h3>Độ tin cậy, on-call và văn hóa postmortem</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: đặt SLO cho dịch vụ của team, dùng error budget để thương lượng ưu tiên, tổ chức on-call bền vững và dẫn postmortem không đổ lỗi.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Tech lead chịu trách nhiệm để hệ thống của team chạy ổn, kể cả khi bạn không ngồi trước màn hình. Nếu không có SLO, "ổn" nghĩa là sếp chưa phàn nàn. Nếu on-call gây kiệt sức, người giỏi sẽ nghỉ. Nếu sau sự cố người ta tìm người đổ lỗi, lần sau sự cố sẽ bị giấu. Ba thứ này là việc của TL, không chỉ của DevOps.</p>
+
+  <h4>SLO và error budget</h4>
+  <p>Phần kỹ thuật của SLI, SLO, SLA nằm ở <a href="../system-design/index.html#t-5-1">System Design 5.1</a>. Ở góc nhìn TL, hai điểm: <b>SLO</b> (mục tiêu độ tin cậy) là thỏa thuận với PM và lãnh đạo về mức "đủ tốt", và <b>error budget</b> (ngân sách lỗi) là phần được phép hỏng. Ví dụ: SLO của API đặt đơn là 99,9% yêu cầu thành công trong 30 ngày. Ngân sách lỗi = 0,1% = 43.200 phút × 0,001 = <b>43,2 phút</b> mỗi 30 ngày (nếu tính theo thời gian dịch vụ không đạt). <mark>Error budget biến tranh luận "độ tin cậy hay tính năng" thành con số</mark>: còn ngân sách thì ra tính năng nhanh; hết ngân sách thì ưu tiên sửa độ tin cậy cho tới khi hồi.</p>
+  <p>Cách làm cho team: chọn 2 đến 3 SLI cho luồng quan trọng (tỉ lệ đặt đơn thành công, p95 thời gian thanh toán, độ trễ hiển thị đơn), đặt SLO dựa trên dữ liệu 3 tháng gần nhất (không đặt 99,99% khi hiện tại đang 99,5%), thống nhất với PM rằng khi hết ngân sách thì làm gì. Mẫu câu thương lượng: "Tháng này mình đã dùng 38 trong 43 phút ngân sách. Em đề xuất tuần sau dành 2 người sửa nguyên nhân sự cố thứ ba thay vì tính năng X; nếu không, rủi ro vượt SLO là cao."</p>
+
+  <h4>On-call bền vững</h4>
+  <p>On-call là việc phải trả lời khi hệ thống báo lỗi, kể cả ngoài giờ. <mark>Bền vững nghĩa là sau một năm người trực vẫn còn ở lại.</mark> Các thành phần:</p>
+  <ul>
+    <li><b>Lịch xoay vòng:</b> xoay theo tuần giữa các thành viên đủ khả năng (5 người thì mỗi người trực 1 trong 5 tuần). Có người trực chính và người trực phụ. Bàn giao 15 phút mỗi thứ Hai: tuần qua có gì, việc nào chưa xong.</li>
+    <li><b>Người mới vào lịch dần:</b> đi cùng một ca (shadow) trước, rồi mới trực chính khi đã qua ít nhất một lần diễn tập.</li>
+    <li><b>Bù giờ và hỗ trợ:</b> thống nhất với sếp và HR cách bù (nghỉ bù hoặc phụ cấp theo chính sách công ty, phù hợp với quy định lao động). Quy tắc nhỏ nhưng quan trọng: bị đánh thức giữa đêm thì sáng hôm sau được vào muộn.</li>
+    <li><b>Giới hạn:</b> đặt ngưỡng số lần bị gọi ngoài giờ mỗi ca (ví dụ 5 lần mỗi tuần trực) và <mark>coi vượt ngưỡng là vấn đề kỹ thuật cần sửa, không phải là chuyện "chịu khó"</mark>.</li>
+    <li><b>Runbook:</b> mỗi cảnh báo quan trọng có một trang cho người trực lúc 2 giờ sáng (mẫu dưới).</li>
+  </ul>
+<pre><code>RUNBOOK: Cảnh báo "payment_success_rate thấp"
+Ý nghĩa: tỉ lệ thanh toán thành công dưới 97% trong 10 phút.
+Tác động: khách không thanh toán được, mất doanh thu mỗi phút.
+Kiểm tra trước (5 phút):
+  1. Trang trạng thái cổng thanh toán có báo sự cố không?
+  2. Dashboard "Payment" có lỗi 5xx tăng đột ngột không?
+  3. Có deploy trong 1 giờ qua không? (nếu có: cân nhắc rollback)
+Xử lý: ...  Rollback: ...
+Gọi ai: phụ trách cổng thanh toán (tên, số), TL nếu quá 20 phút chưa rõ nguyên nhân.
+Khi xong: ghi vào kênh #incident và mở ticket postmortem nếu quá 15 phút ảnh hưởng.</code></pre>
+
+  <h4>Vai trò khi có sự cố</h4>
+  <p>Khi sự cố lớn, mỗi người làm một việc: <b>người chỉ huy</b> (điều phối, quyết định, không tự đào log), <b>người xử lý kỹ thuật</b> (điều tra và sửa), <b>người liên lạc</b> (cập nhật cho PM, hỗ trợ khách, lãnh đạo theo nhịp 15 hoặc 30 phút). Với team nhỏ một người có thể kiêm hai vai, nhưng không nên kiêm cả chỉ huy và điều tra. Là TL, thường bạn làm chỉ huy; nếu bạn là người giỏi nhất, hãy cưỡng lại phản xạ nhảy vào code. Chi tiết quy trình: <a href="../devops/index.html#t-6-4">DevOps 6.4 Xử lý sự cố và postmortem</a> và <a href="../devops/index.html#t-6-3">6.3 Alerting và on-call</a>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 240" role="img" aria-label="Vòng đời sự cố: phát hiện, phân loại, khắc phục, postmortem, hành động, đóng; có đường quay lại từ hành động tới phát hiện biểu thị giảm lặp lại; MTTD đo từ lúc lỗi tới phát hiện, MTTR đo tới lúc khôi phục">
+      <g class="n" transform="translate(10,40)"><rect width="100" height="44" rx="8"/><text x="50" y="27" text-anchor="middle">Phát hiện</text></g>
+      <g class="n" transform="translate(126,40)"><rect width="100" height="44" rx="8"/><text x="50" y="27" text-anchor="middle">Phân loại</text></g>
+      <g class="n hl" transform="translate(242,40)"><rect width="100" height="44" rx="8"/><text x="50" y="27" text-anchor="middle">Khắc phục</text></g>
+      <g class="n" transform="translate(358,40)"><rect width="100" height="44" rx="8"/><text x="50" y="27" text-anchor="middle">Postmortem</text></g>
+      <g class="n hl" transform="translate(474,40)"><rect width="100" height="44" rx="8"/><text x="50" y="27" text-anchor="middle">Hành động</text></g>
+      <g class="n" transform="translate(590,40)"><rect width="100" height="44" rx="8"/><text x="50" y="27" text-anchor="middle">Đóng</text></g>
+      <path class="e" d="M110 62 H126" marker-end="url(#ah)"/>
+      <path class="e" d="M226 62 H242" marker-end="url(#ah)"/>
+      <path class="e" d="M342 62 H358" marker-end="url(#ah)"/>
+      <path class="e" d="M458 62 H474" marker-end="url(#ah)"/>
+      <path class="e" d="M574 62 H590" marker-end="url(#ah)"/>
+      <path class="e dash" d="M524 84 V120 H60 V84" marker-end="url(#ah)"/>
+      <text class="el" x="292" y="138" text-anchor="middle">hành động xong thì lần sau ít bị gọi hơn</text>
+      <line class="axis" x1="10" y1="176" x2="226" y2="176"/>
+      <text class="tick" x="118" y="196" text-anchor="middle">thời gian phát hiện (MTTD)</text>
+      <line class="axis" x1="10" y1="210" x2="342" y2="210"/>
+      <text class="tick" x="176" y="230" text-anchor="middle">thời gian khôi phục (MTTR)</text>
+    </svg>
+    </div>
+    <figcaption>Vòng đời sự cố không kết thúc khi dịch vụ chạy lại; nó kết thúc khi hành động sau postmortem được hoàn thành và lần sau ít bị gọi hơn.</figcaption>
+  </figure>
+
+  <h4>Postmortem không đổ lỗi</h4>
+  <p>Postmortem là buổi nhìn lại sự cố để học, không để tìm người chịu phạt. Nếu người xử lý sai thao tác vì giao diện dễ nhầm, thì nguyên nhân gốc là giao diện, không phải người. <mark>Câu hỏi đúng là "điều gì trong hệ thống khiến sai lầm này dễ xảy ra?", không phải "ai gây ra?"</mark>. Cấu trúc ngắn:</p>
+<pre><code>POSTMORTEM: &lt;tên sự cố&gt;   Ngày: ...   Người viết: ...
+Tóm tắt (3 dòng): chuyện gì xảy ra, ảnh hưởng gì (số đơn, số phút, số khách).
+Dòng thời gian: 14:02 cảnh báo; 14:09 xác nhận; 14:31 rollback; 14:40 hồi phục.
+Nguyên nhân gốc: (hỏi "vì sao" 5 lần, dừng ở nguyên nhân hệ thống)
+Điều làm tốt: ...
+Điều chưa tốt: ...
+Hành động: [ ] việc cụ thể | người | hạn | ticket
+Bài học cho team khác: ...</code></pre>
+  <p><mark>Theo dõi hành động tới khi xong: postmortem mà hành động bị bỏ quên là postmortem thất bại.</mark> Mỗi tuần nhìn danh sách hành động mở, đặt chúng cùng độ ưu tiên với tính năng, và ghi nhận công khai người hoàn thành. Bối cảnh Việt Nam: nếu người sai thường bị nói trước cả nhóm, người ta sẽ giấu; TL nên là người đầu tiên nói "mình cũng từng làm sai như vậy" và công khai cảm ơn người báo lỗi sớm.</p>
+
+  <h4>Chỉ số và toil</h4>
+  <p>Ba số theo dõi hằng quý: số sự cố (chia theo mức nghiêm trọng), MTTD (thời gian từ lúc lỗi bắt đầu đến lúc phát hiện), MTTR (thời gian khôi phục). <b>Toil</b> là công việc vận hành lặp tay, tự động hóa được, không tạo giá trị lâu dài (restart tay, chạy script đối soát mỗi sáng). Cho toil một giới hạn: ghi giờ trong 2 tuần, đặt mục tiêu dưới khoảng 30% thời gian vận hành của một người, tự động hóa việc tốn nhiều giờ nhất trước.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Team có 5 người trực, xoay vòng theo tuần. Trung bình 14 lần bị gọi ngoài giờ mỗi tuần trực, 60% là cảnh báo không cần hành động. Giả định mỗi lần bị gọi mất khoảng 25 phút kể cả lấy lại giấc ngủ, và 40% xảy ra ban đêm (22:00 đến 6:00). Tính gánh nặng mỗi người, đặt mục tiêu, liệt kê hành động giảm cảnh báo nhiễu và tính số lần còn lại.</p>
+    <ol class="steps">
+      <li><b>Gánh nặng một tuần trực:</b> 14 lần × 25 phút = 350 phút ≈ <b>5,8 giờ</b>. Ban đêm: 14 × 40% = <b>5,6 lần</b> bị đánh thức mỗi tuần trực. Mỗi người trực 1 trong 5 tuần, tức khoảng 10 tuần trực mỗi năm (52 ÷ 5 ≈ 10,4).</li>
+      <li><b>Phân loại:</b> cảnh báo nhiễu = 14 × 60% = <b>8,4 lần</b>; cần hành động = 14 − 8,4 = <b>5,6 lần</b>. Giờ lãng phí cho cảnh báo nhiễu = 8,4 × 25 = 210 phút = 3,5 giờ mỗi tuần.</li>
+      <li><b>Phân tích 8,4 lần nhiễu</b> (từ log cảnh báo 4 tuần): trùng lặp (một sự cố bắn nhiều cảnh báo) 3,0; ngưỡng quá nhạy, bật tắt liên tục 2,8; không khẩn, đợi sáng được 1,6; tự khắc phục được (restart) 1,0.</li>
+      <li><b>Hành động và số giảm:</b> (a) gộp cảnh báo theo nhóm, chỉ bắn cảnh báo gốc: bỏ 2,5 trong 3,0. (b) thêm điều kiện kéo dài 10 phút và nới ngưỡng: bỏ 2,4 trong 2,8. (c) chuyển 1,6 cảnh báo không khẩn thành ticket ban ngày: bỏ 1,6. (d) tự động restart khi lỗi quen thuộc: bỏ 0,8 trong 1,0. Tổng bỏ = 2,5 + 2,4 + 1,6 + 0,8 = <b>7,3 lần</b>.</li>
+      <li><b>Còn lại sau đợt 1:</b> nhiễu còn 8,4 − 7,3 = 1,1; cộng 5,6 cần hành động = <b>6,7 lần</b> mỗi tuần (giảm từ 14, tức 52%). Ban đêm còn khoảng 6,7 × 40% ≈ 2,7 lần.</li>
+      <li><b>Đợt 2 (quý sau):</b> hai nguyên nhân lặp lại chiếm khoảng 2,5 trong 5,6 lần cần hành động; sửa gốc giảm 70%: bỏ 1,75. Còn 6,7 − 1,75 ≈ <b>4,95 lần</b>, đạt mục tiêu 5 lần mỗi tuần trực.</li>
+      <li><b>Mục tiêu và chỉ số:</b> dưới 7 lần mỗi tuần trực vào cuối quý 1, dưới 5 vào cuối quý 2; không quá 2 lần ban đêm mỗi tuần trực; 100% cảnh báo còn lại có runbook; theo dõi số lần bị gọi mỗi tuần và tỉ lệ cần hành động (mục tiêu trên 80%).</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> từ 14 xuống khoảng 7 rồi khoảng 5 lần mỗi tuần trực, bằng cách xử lý 4 nhóm cảnh báo nhiễu trước (bỏ 7,3 trong 8,4 lần) rồi sửa nguyên nhân lặp. Các tỉ lệ bắt được là ước lượng; đo lại bằng log cảnh báo mỗi tuần.</p>
+  </div>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 250" role="img" aria-label="Biểu đồ số lần bị gọi theo tuần trong 12 tuần: 4 tuần đầu khoảng 14, đợt 1 giảm còn 7, đợt 2 giảm còn 5; đường nét đứt là mục tiêu 5 lần mỗi tuần">
+      <line class="axis" x1="70" y1="210" x2="650" y2="210"/>
+      <line class="axis" x1="70" y1="20" x2="70" y2="210"/>
+      <text class="tick" x="62" y="214" text-anchor="end">0</text>
+      <text class="tick" x="62" y="114" text-anchor="end">10</text>
+      <rect class="bar" x="80" y="70" width="36" height="140"/>
+      <rect class="bar" x="128" y="60" width="36" height="150"/>
+      <rect class="bar" x="176" y="80" width="36" height="130"/>
+      <rect class="bar" x="224" y="70" width="36" height="140"/>
+      <rect class="bar hl" x="272" y="110" width="36" height="100"/>
+      <rect class="bar hl" x="320" y="120" width="36" height="90"/>
+      <rect class="bar hl" x="368" y="130" width="36" height="80"/>
+      <rect class="bar hl" x="416" y="140" width="36" height="70"/>
+      <rect class="bar" x="464" y="150" width="36" height="60"/>
+      <rect class="bar" x="512" y="150" width="36" height="60"/>
+      <rect class="bar" x="560" y="160" width="36" height="50"/>
+      <rect class="bar" x="608" y="160" width="36" height="50"/>
+      <path class="e dash" d="M70 160 H650"/>
+      <text class="tick" x="656" y="164">mục tiêu 5</text>
+      <text class="tick" x="170" y="236" text-anchor="middle">Tuần 1-4: hiện tại</text>
+      <text class="tick" x="362" y="236" text-anchor="middle">Tuần 5-8: đợt 1</text>
+      <text class="tick" x="554" y="236" text-anchor="middle">Tuần 9-12: đợt 2</text>
+    </svg>
+    </div>
+    <figcaption>Số lần bị gọi mỗi tuần trực theo kế hoạch minh họa: đợt 1 xử lý cảnh báo nhiễu, đợt 2 sửa nguyên nhân lặp lại.</figcaption>
+  </figure>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Thực hành</p>
+    <p>Cần: lịch sử cảnh báo của 4 tuần gần nhất (xuất từ công cụ cảnh báo của team), một bảng tính, 60 phút phân tích và khoảng 90 phút sửa.</p>
+    <ol>
+      <li>Xuất danh sách cảnh báo thành bảng: thời điểm, tên cảnh báo, ai nhận, bao lâu thì xử lý xong.</li>
+      <li>Với mỗi dòng, trả lời một câu: "người nhận làm được hành động cụ thể nào mà nếu không làm thì khách bị ảnh hưởng?". Gắn nhãn A (cần hành động) hoặc N (nhiễu). Nếu N, ghi lý do: trùng, ngưỡng nhạy, không khẩn, tự hết, tự động hóa được.</li>
+      <li>Nhóm theo tên cảnh báo, đếm số lần. Chọn 3 cảnh báo nhiễu nhiều nhất.</li>
+      <li>Sửa hoặc xóa 3 cảnh báo đó theo lý do (gộp, nới ngưỡng và thêm thời gian kéo dài, hạ xuống ticket, hoặc tự động hóa). Ghi lại ngày thay đổi.</li>
+      <li>Viết một postmortem mẫu cho một sự cố gần đây theo khung ở trên và ở <a href="../devops/index.html#t-6-4">DevOps 6.4</a>; chia sẻ với team ở retro, nhấn mạnh phần "hệ thống nào khiến điều này dễ xảy ra".</li>
+      <li><b>Kết quả mong đợi:</b> bảng phân loại 4 tuần (tỉ lệ A và N), 3 cảnh báo nhiễu đã sửa hoặc xóa, số lần bị gọi mục tiêu cho quý, và một postmortem 1 trang có hành động có người và hạn.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Đặt SLO 99,99% vì "nghe chuyên nghiệp" khi hiện tại 99,5%: team phải chữa cháy liên tục mà không đạt.</li>
+      <li>On-call chỉ có hai người giỏi nhất: họ kiệt sức và nghỉ. Đưa mọi người đủ khả năng vào lịch, kèm runbook.</li>
+      <li>Postmortem kết thúc bằng "cần cẩn thận hơn": đó không phải hành động. Hành động phải là việc cụ thể có người, hạn.</li>
+      <li>Giấu sự cố nhỏ để team "không lo": lần sau bạn mất lòng tin khi sự cố lớn lộ ra.</li>
+      <li>Cảnh báo cho mọi thứ: không có gì còn ý nghĩa khi mọi thứ đều báo.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không cần on-call 24/7 nếu dịch vụ nội bộ có thể chờ tới sáng; đặt on-call theo giờ làm việc.</li>
+      <li>Không cần postmortem đầy đủ cho mọi sự cố nhỏ; ngưỡng ví dụ: ảnh hưởng khách quá 15 phút hoặc mất dữ liệu.</li>
+      <li>Không áp error budget cứng cho dịch vụ mới chưa có dữ liệu nền; đo 2 đến 3 tháng trước khi đặt SLO.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Betsy Beyer, Chris Jones, Jennifer Petoff, Niall Murphy (biên tập), <i>Site Reliability Engineering</i> (SLO, error budget, toil, postmortem). Thêm: <i>The Site Reliability Workbook</i>. Về kỹ thuật cảnh báo và tổ chức on-call: <a href="../devops/index.html#t-6-3">DevOps 6.3</a>. Case áp dụng: <a href="#t-8-4">8.4 Sự cố mất dữ liệu và postmortem</a>.</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>SLO là thỏa thuận về mức "đủ tốt"; error budget biến độ tin cậy thành con số để thương lượng ưu tiên.</li>
+      <li>On-call bền vững cần lịch xoay, runbook, bù giờ và giới hạn số lần bị gọi.</li>
+      <li>Khi có sự cố, tách vai: chỉ huy, xử lý kỹ thuật, liên lạc.</li>
+      <li>Postmortem không đổ lỗi tìm nguyên nhân hệ thống; hành động phải có người, hạn và được theo dõi tới khi xong.</li>
+      <li>Đo số sự cố, MTTD, MTTR; giảm toil bằng tự động hóa.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>SLO 99,95% trong 30 ngày cho phép tối đa bao nhiêu phút không đạt?</p><details class="ans"><summary>Xem đáp án</summary><p>43.200 phút × 0,0005 = 21,6 phút.</p></details></li>
+      <li><p>Một cảnh báo bắn nhưng người nhận không làm được gì cụ thể. Nên làm gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Xóa, hạ xuống ticket ban ngày, nới ngưỡng, hoặc tự động hóa hành động; không để nó đánh thức người.</p></details></li>
+      <li><p>Vì sao postmortem phải theo dõi hành động tới khi xong?</p><details class="ans"><summary>Xem đáp án</summary><p>Nếu hành động không được làm thì nguyên nhân gốc còn đó và sự cố sẽ lặp lại; postmortem chỉ có giá trị khi thay đổi hệ thống.</p></details></li>
+      <li><p>Phỏng vấn: "Team bị kiệt sức vì on-call. Anh/chị làm gì?"</p><details class="ans"><summary>Xem đáp án</summary><p>Đo số lần bị gọi và tỉ lệ cần hành động; xử lý cảnh báo nhiễu trước; mở rộng lịch trực cho nhiều người đủ khả năng; bổ sung runbook; thống nhất bù giờ; đặt ngưỡng số lần mỗi ca và coi vượt ngưỡng là việc kỹ thuật cần sửa; dùng error budget để xin thời gian cho việc đó.</p></details></li>
+    </ol>
+  </details>
+</section>

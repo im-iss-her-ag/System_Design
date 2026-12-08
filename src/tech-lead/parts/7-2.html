@@ -1,0 +1,152 @@
+<section class="topic" id="t-7-2">
+  <header class="t-head">
+    <p class="t-num">7.2</p>
+    <h3>Ngân sách, chi phí và business case</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: hiểu chi phí thật của một team kỹ thuật, viết business case một trang cho dự án kỹ thuật với thời gian hoàn vốn và NPV đơn giản, và trình bày với tài chính và lãnh đạo bằng ngôn ngữ của họ.</p>
+    <p class="t-meta"><span class="pill">75 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Đề xuất kỹ thuật được duyệt khi nó trả lời được câu hỏi của người giữ tiền: tốn bao nhiêu, thu về bao nhiêu, bao lâu hoàn vốn, và nếu không làm thì sao. Tech lead biết rõ vấn đề kỹ thuật nhưng thường nói bằng thuật ngữ; mục này đổi chúng thành con số.</p>
+
+  <h4>Chi phí của một team</h4>
+  <p>Chi phí của team gồm ba phần: <b>người</b> (lương, thưởng, bảo hiểm, thiết bị, phần chia chi phí văn phòng), <b>hạ tầng</b> (cloud, máy chủ, băng thông) và <b>công cụ</b> (giấy phép, dịch vụ bên ngoài). Với phần lớn team sản phẩm, người chiếm tỉ trọng lớn nhất. Ví dụ minh họa (tỉ lệ, không phải số thật của công ty nào): người 75%, hạ tầng 18%, công cụ 7%.</p>
+  <p>Hệ quả hay bị quên: <mark>một người-năm thường đắt hơn mức tiết kiệm cloud mà bạn đang tối ưu</mark>. Với team 7 người và tỉ lệ trên, một người-năm chiếm khoảng 75% / 7 = 10,7% tổng chi phí; giảm hóa đơn cloud 20% chỉ tiết kiệm 0,2 × 18% = 3,6%. Dự án tối ưu cloud tốn 1,5 người-tháng (khoảng 1,5 / 84 = 1,8% giờ công cả năm, tức khoảng 1,3% tổng chi phí) vẫn hoàn vốn trong khoảng 0,4 năm (1,3 / 3,6), nhưng một dự án tốn 6 người-tháng để tiết kiệm 3,6% thì không. Vì vậy mọi đề xuất phải đặt giờ công của team vào bên chi phí.</p>
+  <p><b>Chi phí cơ hội</b> là thứ bạn không làm được khi làm việc này. Hai người dành 6 tuần cho một dự án nghĩa là 6 tuần đó họ không làm tính năng; hãy ghi tính năng nào bị lùi. Phần quản lý chi phí cloud và FinOps xem <a href="../system-design/index.html#t-6-3">System Design 6.3 Chi phí và FinOps</a> và <a href="../devops/index.html#t-7-4">DevOps 7.4 Platform engineering, FinOps và nghề DevOps/SRE</a>; mục <a href="#t-2-6">2.6 Build hay buy, chọn công nghệ và quản lý phụ thuộc</a> bàn tổng chi phí sở hữu.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Cơ cấu chi phí ví dụ của một team: người 75 phần trăm, hạ tầng 18, công cụ 7; so với một người-năm bằng 10,7 phần trăm và tiết kiệm cloud 20 phần trăm bằng 3,6 phần trăm tổng chi phí">
+      <text x="40" y="34">Cơ cấu chi phí ví dụ của team (100%)</text>
+      <rect class="bar hl" x="40" y="46" width="450" height="30" rx="3"/>
+      <rect class="bar" x="490" y="46" width="108" height="30" rx="3"/>
+      <rect class="bar" x="598" y="46" width="42" height="30" rx="3"/>
+      <text class="tick" x="265" y="96" text-anchor="middle">Người 75%</text>
+      <text class="tick" x="544" y="96" text-anchor="middle">Hạ tầng 18%</text>
+      <text class="tick" x="619" y="114" text-anchor="middle">Công cụ 7%</text>
+      <text x="40" y="150">So sánh hai khoản (phần trăm tổng chi phí)</text>
+      <rect class="bar hl" x="40" y="162" width="64" height="26" rx="3"/>
+      <text class="tick" x="114" y="180">1 người-năm: 10,7%</text>
+      <rect class="bar" x="40" y="204" width="22" height="26" rx="3"/>
+      <text class="tick" x="72" y="222">Giảm cloud 20%: 3,6%</text>
+      <text class="sub" x="40" y="258">Thước đo: 6 đơn vị chiều rộng mỗi 1% (người 75% = 450). Số liệu minh họa.</text>
+    </svg>
+    </div>
+    <figcaption>Cơ cấu minh họa cho thấy vì sao giờ công của team là khoản lớn nhất cần cân khi đề xuất dự án.</figcaption>
+  </figure>
+
+  <h4>Business case cho dự án kỹ thuật</h4>
+  <p>Business case một trang gồm sáu phần: <b>vấn đề</b> (kèm chi phí hiện tại đo được), <b>giải pháp</b> và phương án thay thế (kể cả "không làm gì"), <b>chi phí giải pháp</b> (một lần và định kỳ, gồm giờ công), <b>lợi ích đo được</b> (tiền, giờ công, rủi ro giảm), <b>thời gian hoàn vốn</b> và <b>rủi ro</b> cùng phương án thoát. <mark>Lợi ích không đo được bằng số thì ghi là giả định, không ghi như sự thật</mark>.</p>
+  <p>Hai công cụ tính đơn giản là đủ cho 90% trường hợp:</p>
+  <ul>
+    <li><b>Thời gian hoàn vốn (payback)</b> = chi phí một lần / tiết kiệm mỗi kỳ. Dễ hiểu, không xét giá trị thời gian của tiền.</li>
+    <li><b>NPV (giá trị hiện tại ròng)</b> = tổng tiết kiệm mỗi năm chia cho (1 + r) mũ số năm, trừ chi phí ban đầu; r là tỉ lệ chiết khấu (ví dụ 10%, hỏi tài chính con số họ dùng). NPV dương nghĩa là dự án đáng làm so với việc để tiền yên. ROI đơn giản = (tổng lợi ích − chi phí) / chi phí.</li>
+  </ul>
+  <p><mark>Luôn kèm một kịch bản xấu (lợi ích chỉ đạt 60%)</mark> để người duyệt thấy dự án có chịu được sai số không. Sau khi làm, <mark>theo dõi lợi ích thật so với ước tính và báo lại</mark>; nếu bạn báo hụt thì lần sau tài chính tin con số của bạn hơn, nếu bạn không báo thì lần sau con số của bạn bị chiết khấu.</p>
+
+  <h4>Chi phí cloud của team và trách nhiệm tối ưu</h4>
+  <p><mark>Team nào tạo hạ tầng thì chịu trách nhiệm hóa đơn của nó:</mark> gắn nhãn (tag) theo team và service, xem chi phí mỗi tháng, giải thích khi tăng bất thường. Đừng chờ đội hạ tầng nhắc. Ba khoản thường đáng xem: môi trường dev và staging bật cả ngày, dữ liệu và log giữ quá lâu, tài nguyên không ai dùng. Chuẩn hóa chi phí theo đơn vị kinh doanh (chi phí trên mỗi nghìn đơn) để nói chuyện với lãnh đạo.</p>
+
+  <h4>Trình bày với tài chính và lãnh đạo</h4>
+  <p>Mở bằng kết luận và con số: "đề xuất tốn 400 đơn vị một lần, tiết kiệm 570 mỗi năm, hoàn vốn trong 8,4 tháng". Tài chính quan tâm: chi phí một lần và định kỳ, thời điểm phát sinh, mức chắc chắn của ước tính, và liệu khoản này thay thế hay cộng thêm vào chi phí hiện có. Chuẩn bị sẵn câu trả lời cho: "nếu không làm thì sao", "nếu lợi ích chỉ đạt một nửa thì sao", "ai chịu trách nhiệm theo dõi". Xem thêm <a href="#t-6-2">6.2 Trình bày và thuyết phục</a>.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Đề xuất chuyển database PostgreSQL tự vận hành sang dịch vụ quản lý. Đơn vị tiền tệ tương đối (đv), 1 giờ công kỹ sư tính 1 đv. Hiện tại mỗi năm: máy chủ 360 đv; vận hành 40 giờ mỗi tháng; 3 sự cố, mỗi sự cố 20 giờ xử lý và 150 đv doanh thu mất. Dịch vụ quản lý: 600 đv mỗi năm; vận hành 10 giờ mỗi tháng; 1 sự cố mỗi năm, 10 giờ xử lý và 50 đv doanh thu mất. Chi phí chuyển: 300 giờ công và 2 tháng chạy song song cả hai (mỗi tháng dịch vụ quản lý 50 đv). Tính chênh lệch hằng năm, chi phí chuyển, thời gian hoàn vốn, NPV 3 năm (r = 10%) và viết business case một trang.</p>
+    <ol class="steps">
+      <li><b>Chi phí hiện tại mỗi năm:</b> máy chủ 360; vận hành 40 × 12 = 480 giờ = 480; sự cố 3 × (20 + 150) = 510. Tổng 360 + 480 + 510 = 1.350 đv.</li>
+      <li><b>Chi phí dịch vụ quản lý mỗi năm:</b> dịch vụ 600; vận hành 10 × 12 = 120; sự cố 1 × (10 + 50) = 60. Tổng 780 đv.</li>
+      <li><b>Tiết kiệm mỗi năm:</b> 1.350 − 780 = 570 đv.</li>
+      <li><b>Chi phí chuyển một lần:</b> 300 giờ = 300 đv; chạy song song 2 × 50 = 100 đv. Tổng 400 đv.</li>
+      <li><b>Hoàn vốn:</b> 400 / 570 = 0,70 năm, khoảng 8,4 tháng.</li>
+      <li><b>NPV 3 năm (r = 10%):</b> hệ số chiết khấu 1/1,1 + 1/1,21 + 1/1,331 = 0,909 + 0,826 + 0,751 = 2,487. PV tiết kiệm = 570 × 2,487 = 1.417,5. NPV = 1.417,5 − 400 = khoảng 1.018 đv. ROI không chiết khấu = (570 × 3 − 400) / 400 = 3,27, tức 327%.</li>
+      <li><b>Kịch bản xấu (tiết kiệm chỉ đạt 60% = 342 mỗi năm):</b> hoàn vốn 400 / 342 = 1,17 năm (14 tháng); NPV = 342 × 2,487 − 400 = khoảng 450 đv, vẫn dương.</li>
+      <li><b>Rủi ro chưa tính:</b> giá dịch vụ tăng theo dữ liệu. Nếu dịch vụ tăng 20% mỗi năm (600, 720, 864) và máy chủ tự vận hành tăng 10% mỗi năm, tiết kiệm mỗi năm là 570, 486, 382 và NPV 3 năm còn khoảng 807 đv: vẫn dương nhưng thấp hơn đáng kể. Cần điều khoản thoát (xuất dữ liệu, khả năng quay về tự vận hành) và xem lại chi phí hằng quý.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> chi phí chuyển 400 đv, tiết kiệm 570 đv mỗi năm, hoàn vốn khoảng 8,4 tháng (14 tháng ở kịch bản xấu), NPV 3 năm khoảng 1.018 đv (khoảng 807 nếu giá dịch vụ tăng nhanh). Đáng làm, kèm điều khoản thoát và theo dõi chi phí.</p>
+<pre><code>BUSINESS CASE: Chuyển database sang dịch vụ quản lý
+Vấn đề: DB tự vận hành tốn 1.350 đv/năm (máy 360, vận hành 480 giờ, 3 sự cố/năm 510).
+Đề xuất: dịch vụ quản lý, 780 đv/năm. Không làm gì: chi phí giữ nguyên, rủi ro sự cố 3 lần/năm.
+Chi phí chuyển: 400 đv một lần (300 giờ công + 2 tháng chạy song song).
+Lợi ích: tiết kiệm 570 đv/năm; hoàn vốn 8,4 tháng; NPV 3 năm ~1.018 đv (r = 10%).
+Kịch bản xấu (60% lợi ích): hoàn vốn 14 tháng, NPV ~450 đv.
+Rủi ro: giá tăng theo dữ liệu, khóa nhà cung cấp. Giảm thiểu: điều khoản xuất dữ liệu, xem lại hằng quý.
+Cần quyết định: duyệt 300 giờ công và ngân sách chạy song song trong quý này.
+Người theo dõi lợi ích: (tên); báo lại sau 3 và 6 tháng.</code></pre>
+  </div>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 290" role="img" aria-label="Dòng tiền tích lũy theo 24 tháng: kịch bản cơ sở hoàn vốn ở khoảng tháng 8,4 và kịch bản 60 phần trăm hoàn vốn ở khoảng tháng 14">
+      <line class="axis" x1="60" y1="230" x2="700" y2="230"/>
+      <line class="axis" x1="60" y1="40" x2="60" y2="230"/>
+      <line class="axis" x1="60" y1="167" x2="700" y2="167"/>
+      <polyline class="line hl" points="60,230 700,50"/>
+      <polyline class="line" points="60,230 700,122"/>
+      <text class="tick" x="52" y="171" text-anchor="end">0</text>
+      <text class="tick" x="52" y="234" text-anchor="end">-400</text>
+      <text class="tick" x="52" y="54" text-anchor="end">+740</text>
+      <text class="tick" x="60" y="250" text-anchor="middle">0</text>
+      <text class="tick" x="220" y="250" text-anchor="middle">6</text>
+      <text class="tick" x="380" y="250" text-anchor="middle">12</text>
+      <text class="tick" x="540" y="250" text-anchor="middle">18</text>
+      <text class="tick" x="700" y="250" text-anchor="middle">24 tháng</text>
+      <text x="290" y="216">hoàn vốn 8,4 tháng</text>
+      <text x="440" y="160">kịch bản 60%: 14 tháng</text>
+      <text class="sub" x="60" y="280">Đơn vị đv; dòng tiền tích lũy bắt đầu ở -400 (chi phí chuyển), mỗi tháng thêm 47,5 (cơ sở) hoặc 28,5 (60%).</text>
+    </svg>
+    </div>
+    <figcaption>Điểm đường cắt trục 0 là thời gian hoàn vốn; đường thấp hơn cho người duyệt thấy rủi ro nếu lợi ích đạt thấp.</figcaption>
+  </figure>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Thực hành</p>
+    <p>Cần: 90 phút, hóa đơn cloud hoặc chi phí hạ tầng 3 tháng gần nhất của team (hoặc số liệu mẫu), danh sách service, và một bảng tính.</p>
+    <ol>
+      <li>Lấy hóa đơn, phân bổ từng dòng chi phí cho service hoặc môi trường (prod, staging, dev). Khoản nào chưa có nhãn thì nhờ đội hạ tầng hoặc đoán có ghi chú. Kết quả là bảng service, chi phí tháng, chi phí trên mỗi nghìn đơn (nếu có).</li>
+      <li>Tìm 3 khoản có thể giảm (ví dụ môi trường dev bật cả ngày, log giữ quá lâu, tài nguyên không dùng, instance quá lớn). Ước lượng tiết kiệm mỗi năm và công sức (giờ) cho mỗi khoản.</li>
+      <li>Chọn khoản có hoàn vốn nhanh nhất hoặc NPV cao nhất và viết business case một trang theo mẫu trên; tính hoàn vốn, NPV 3 năm (hỏi tài chính tỉ lệ chiết khấu, mặc định 10%) và kịch bản 60%.</li>
+      <li>Ghi rõ chi phí cơ hội: tính năng hoặc việc nào bị lùi để lấy giờ công cho khoản này.</li>
+      <li>Gửi bản nháp cho một người hiểu tài chính (hoặc PM) và hỏi câu cụ thể: "con số nào bạn không tin?". Sửa theo góp ý.</li>
+      <li><b>Kết quả mong đợi:</b> bảng phân bổ chi phí có đủ dòng, danh sách 3 khoản tiết kiệm có số, và một business case một trang với hoàn vốn, NPV và kịch bản xấu đã được một người ngoài team đọc.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Quên tính giờ công: dự án "miễn phí" nhưng tốn ba người-tháng thì không miễn phí.</li>
+      <li>Chỉ kể lợi ích tốt nhất, bỏ kịch bản xấu: người duyệt tự dựng kịch bản xấu của họ, thường khắt khe hơn.</li>
+      <li>Lợi ích mơ hồ ("nhanh hơn", "ít lỗi hơn") không quy ra giờ, tiền hoặc sự cố: không ai theo dõi được.</li>
+      <li>Bỏ qua chi phí tăng theo quy mô (giá dịch vụ theo dữ liệu): con số năm đầu đẹp, năm ba khác.</li>
+      <li>Không báo lại kết quả sau khi làm: mất uy tín cho đề xuất sau.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Việc nhỏ dưới vài ngày công: làm luôn, đừng viết business case; chi phí viết lớn hơn lợi ích.</li>
+      <li>Việc bắt buộc (vá lỗ hổng nghiêm trọng, tuân thủ pháp lý): trình bày rủi ro và hạn chót, không cần hoàn vốn.</li>
+      <li>NPV chi tiết khi dữ liệu đầu vào chỉ là phỏng đoán: dùng khoảng (thấp, cơ sở, cao) và hoàn vốn đơn giản là đủ.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Giờ công thường là khoản lớn nhất của team; đặt nó vào chi phí mọi đề xuất.</li>
+      <li>Business case một trang: vấn đề, giải pháp và "không làm gì", chi phí, lợi ích đo được, hoàn vốn, rủi ro.</li>
+      <li>Hoàn vốn = chi phí một lần / tiết kiệm mỗi kỳ; NPV chiết khấu tiết kiệm tương lai; luôn kèm kịch bản xấu.</li>
+      <li>Theo dõi và báo lại lợi ích thật sau khi làm.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Dự án tốn 240 giờ công (1 giờ = 1 đv) và 60 đv khác, tiết kiệm 200 đv mỗi năm. Hoàn vốn?</p><details class="ans"><summary>Xem đáp án</summary><p>Chi phí 240 + 60 = 300 đv; 300 / 200 = 1,5 năm, tức 18 tháng.</p></details></li>
+      <li><p>Tiết kiệm 100 đv mỗi năm trong 3 năm, chi phí ban đầu 200, r = 10%. NPV?</p><details class="ans"><summary>Xem đáp án</summary><p>PV = 100 × 2,487 = 248,7; NPV = 248,7 − 200 = khoảng 48,7 đv, dương nhưng mỏng; kịch bản xấu có thể âm.</p></details></li>
+      <li><p>Phỏng vấn: bạn thuyết phục lãnh đạo duyệt một dự án thay thế hệ thống cũ thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Định lượng chi phí hiện tại (giờ công, sự cố, tiền), chi phí giải pháp gồm cả giờ công và chi phí chuyển, lợi ích đo được, hoàn vốn và NPV, kịch bản xấu, rủi ro và điều khoản thoát; nêu rõ chi phí cơ hội và người theo dõi lợi ích.</p></details></li>
+      <li><p>Vì sao tối ưu cloud 20% có thể không đáng nếu tốn 6 người-tháng, trong ví dụ cơ cấu 75/18/7 của team 7 người?</p><details class="ans"><summary>Xem đáp án</summary><p>Tiết kiệm 20% × 18% = 3,6% tổng chi phí mỗi năm, trong khi 6 người-tháng là 6 / 84 = 7,1% giờ công cả năm, tức khoảng 5,4% tổng chi phí; hoàn vốn mất hơn một năm, trong khi cùng giờ công có thể tạo giá trị lớn hơn ở việc khác.</p></details></li>
+    </ol>
+  </details>
+</section>

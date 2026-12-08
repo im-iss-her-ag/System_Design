@@ -1,0 +1,134 @@
+<section class="topic" id="t-7-4">
+  <header class="t-head">
+    <p class="t-num">7.4</p>
+    <h3>Bảo mật, tuân thủ và rủi ro ở cấp team</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: nhận trách nhiệm bảo mật cho những gì team làm ra, thêm threat model vào design doc, quản lý quyền truy cập production, xử lý lỗ hổng phụ thuộc theo mức độ và hạn, và xây văn hóa báo lỗi không bị phạt.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Đội bảo mật không thể biết hết mọi thứ team bạn làm; người biết rõ nhất service lưu gì, ai gọi nó, ai có quyền vào là bạn. <mark>Trách nhiệm bảo mật của sản phẩm nằm ở team làm ra nó</mark>, và tech lead là người giữ trách nhiệm đó.</p>
+
+  <h4>Phần nào là của team bạn</h4>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 320" role="img" aria-label="Các lớp trách nhiệm bảo mật: code và phụ thuộc, truy cập và secret, dữ liệu cá nhân là của team; hạ tầng và mạng chia sẻ với đội hạ tầng; quy trình báo lỗi và phản ứng chia sẻ với đội bảo mật">
+      <g class="n hl" transform="translate(20,20)"><rect width="440" height="52" rx="10"/><use href="#i-code" x="12" y="14" width="24" height="24"/><text x="44" y="27">Code và phụ thuộc</text><text class="sub" x="44" y="42">review, quét lỗ hổng, cập nhật thư viện</text></g>
+      <g class="n hl" transform="translate(20,86)"><rect width="440" height="52" rx="10"/><use href="#i-key" x="12" y="14" width="24" height="24"/><text x="44" y="27">Truy cập và secret</text><text class="sub" x="44" y="42">ai vào production, xem lại định kỳ, thu hồi khi nghỉ</text></g>
+      <g class="n hl" transform="translate(20,152)"><rect width="440" height="52" rx="10"/><use href="#i-lock" x="12" y="14" width="24" height="24"/><text x="44" y="27">Dữ liệu và dữ liệu cá nhân</text><text class="sub" x="44" y="42">lưu gì, mã hóa, thời hạn giữ, ai thấy</text></g>
+      <g class="n alt" transform="translate(20,218)"><rect width="440" height="52" rx="10"/><use href="#i-network" x="12" y="14" width="24" height="24"/><text x="44" y="27">Hạ tầng và mạng</text><text class="sub" x="44" y="42">chia sẻ với đội hạ tầng: cấu hình, patch</text></g>
+      <g class="n alt" transform="translate(20,284)"><rect width="440" height="32" rx="10"/><text x="220" y="21" text-anchor="middle">Phát hiện, báo cáo, ứng phó: chia sẻ với đội bảo mật</text></g>
+      <text x="490" y="50">Team bạn: chủ sở hữu</text>
+      <text class="sub" x="490" y="68">(khối vàng)</text>
+      <text x="490" y="248">Chia sẻ: làm cùng đội khác</text>
+      <text class="sub" x="490" y="266">(khối xám)</text>
+    </svg>
+    </div>
+    <figcaption>Ba lớp đầu hoàn toàn nằm trong tầm kiểm soát của team; hai lớp còn lại cần phối hợp nhưng team vẫn phải biết và hỏi.</figcaption>
+  </figure>
+
+  <h4>Threat modeling trong design doc</h4>
+  <p>Threat modeling là nghĩ như kẻ tấn công trước khi viết code. Với team, cách thực dụng là thêm một mục ngắn trong design doc (<a href="#t-2-1">2.1 Viết design doc và RFC</a>): tài sản cần bảo vệ (dữ liệu, tiền, quyền), ranh giới tin cậy (đâu là nơi dữ liệu đi qua người hoặc hệ thống không tin cậy), các mối đe dọa theo khung STRIDE (giả mạo, sửa đổi, chối bỏ, lộ thông tin, từ chối dịch vụ, nâng quyền), và biện pháp cho mỗi mối đe dọa lớn. <mark>Một buổi 60 phút với 3 người thường tìm ra những lỗ hổng thiết kế mà review code không thấy.</mark> Chi tiết phương pháp xem <a href="../security/index.html#t-3-1">Security 3.1 Secure SDLC và threat modeling</a>.</p>
+<pre><code>## Threat model (tóm tắt)
+Tài sản: số dư và lịch sử giao dịch của cửa hàng; token gọi cổng thanh toán.
+Ranh giới tin cậy: client app -> API; API -> cổng thanh toán; webhook từ cổng -> API.
+| Mối đe dọa (STRIDE)             | Ở đâu                | Biện pháp                          | Còn lại |
+| Giả mạo webhook thanh toán      | endpoint /webhook    | kiểm chữ ký, danh sách IP, replay  | thấp    |
+| Lộ dữ liệu cửa hàng khác (IDOR) | GET /orders/:id      | kiểm quyền theo cửa hàng, test     | thấp    |
+| Từ chối dịch vụ                 | POST /orders         | giới hạn tốc độ, hàng đợi          | trung bình |
+Câu hỏi mở: lưu bao lâu thông tin khách? Ai được xem log chứa số điện thoại?</code></pre>
+
+  <h4>Quản lý quyền truy cập</h4>
+  <p>Quyền truy cập production tích tụ theo thời gian: người chuyển team vẫn giữ quyền, tài khoản tạm không được thu hồi, quyền ghi được cấp "cho tiện". Tech lead nên có ba thói quen: (1) <mark>danh sách ai có quyền gì vào production và vì sao, xem lại ít nhất mỗi quý</mark>; (2) quyền tối thiểu: chỉ người on-call có quyền ghi, người khác chỉ đọc, và một tài khoản khẩn cấp (break-glass) có ghi nhật ký riêng; (3) thu hồi trong ngày khi người nghỉ hoặc chuyển team, gắn việc này vào checklist chuyển team. Phần secret xem <a href="../security/index.html#t-3-3">Security 3.3 An ninh chuỗi cung ứng phần mềm</a> cho phụ thuộc và <a href="#t-3-2">3.2 Tiêu chuẩn engineering của team</a> để đưa vào quy tắc chung.</p>
+
+  <h4>Lỗ hổng phụ thuộc: mức độ và hạn</h4>
+  <p>Quét phụ thuộc thường cho ra hàng chục cảnh báo; xử lý hết ngay là không thực tế, bỏ qua tất cả là nguy hiểm. Cách thực dụng là <mark>đặt hạn xử lý theo mức độ và coi hạn như cam kết của team</mark>: critical trong 7 ngày, high trong 30 ngày, medium trong 90 ngày, low trong lần bảo trì kế tiếp (con số hạn là ví dụ; thống nhất với đội bảo mật). Mức độ trong báo cáo (thường theo CVSS) chưa phải tất cả: ưu tiên cao hơn nếu lỗ hổng đã bị khai thác ngoài thực tế (ví dụ có trong danh mục lỗ hổng đã bị khai thác của CISA), nếu thư viện nằm trên đường đi của dữ liệu người dùng, hoặc nếu service tiếp xúc Internet. Ưu tiên thấp hơn nếu thư viện chỉ dùng trong công cụ build. Chi tiết quy trình xem <a href="../security/index.html#t-5-5">Security 5.5 Quản lý lỗ hổng</a>.</p>
+  <p>Cũng cần một cách xử lý <b>ngoại lệ</b>: nếu chưa nâng cấp được (thư viện cũ, thay đổi phá vỡ), ghi lý do, biện pháp giảm thiểu tạm thời và ngày xem lại, thay vì để cảnh báo lơ lửng.</p>
+
+  <h4>Dữ liệu cá nhân và tuân thủ</h4>
+  <p>Ở mức nguyên tắc (bạn tự tra văn bản hiện hành và hỏi bộ phận pháp lý): thu thập tối thiểu, dùng đúng mục đích đã thông báo, có thời hạn lưu giữ, người dùng có quyền xem và xóa, giữ dữ liệu ở nơi và với người được phép. Ở cấp team: biết service lưu dữ liệu cá nhân nào, tránh ghi dữ liệu cá nhân vào log, che dữ liệu khi không cần, có cách xóa. Nếu team xử lý số thẻ thanh toán, tiêu chuẩn của ngành thẻ yêu cầu nghiêm ngặt; cách đơn giản và phổ biến nhất là không lưu số thẻ mà dùng token do cổng thanh toán cấp. Phần dữ liệu và quy định ở góc nhìn nền tảng dữ liệu xem <a href="../data-engineering/index.html#t-7-4">Data Engineering 7.4</a>.</p>
+
+  <h4>Làm việc với đội bảo mật và văn hóa báo lỗi</h4>
+  <p>Đội bảo mật thành đồng minh khi bạn mời họ sớm (review thiết kế) thay vì bị họ chặn muộn (trước ngày ra mắt). Với team, đặt một quy ước: <mark>ai báo một lỗi bảo mật, kể cả lỗi do chính mình gây ra, không bị phạt</mark>; xử lý lỗi trước, tìm nguyên nhân hệ thống sau. Nếu người báo lỗi bị chê, lần sau không ai báo, và bạn biết lỗi qua kẻ tấn công. Gắn thêm: chia sẻ bài học của mỗi sự cố bảo mật trong buổi họp team.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Team có 23 tài khoản có quyền production, trong đó 6 người đã chuyển team; có 48 lỗ hổng phụ thuộc mở: 3 critical, 11 high, 20 medium, 14 low. Hạn: critical 7 ngày, high 30 ngày, medium 90 ngày, low khi bảo trì. Ước lượng giờ công: critical 4 giờ mỗi lỗ hổng, high 3, medium 1,5, low 0,5. Lập kế hoạch 30 ngày và tính khối lượng.</p>
+    <ol class="steps">
+      <li><b>Quyền truy cập, ngày 1 đến 2:</b> thu hồi quyền của 6 người đã chuyển team (23 − 6 = 17 tài khoản). Việc này không phụ thuộc điều tra gì khác, làm trước.</li>
+      <li><b>Quyền tối thiểu, tuần 1:</b> xem lại 17 tài khoản còn lại, mỗi tài khoản 15 phút (17 × 15 = 255 phút, khoảng 4,3 giờ; tính cả 6 tài khoản đã thu hồi là 23 × 15 = khoảng 6 giờ). Mục tiêu 10 tài khoản: 4 người on-call có quyền ghi, 4 người chỉ đọc (log, metric), 2 tài khoản khẩn cấp có ghi nhật ký. Giảm từ 23 xuống 10 là giảm 57%.</li>
+      <li><b>Lỗ hổng critical, tuần 1:</b> 3 × 4 = 12 giờ; hạn 7 ngày. Làm trước, xác minh có bị khai thác hay không.</li>
+      <li><b>Lỗ hổng high, tuần 2 đến 4:</b> 11 × 3 = 33 giờ; hạn 30 ngày. Gộp theo thư viện (nhiều cảnh báo chung một bản nâng cấp).</li>
+      <li><b>Medium và low, lập lịch:</b> medium 20 × 1,5 = 30 giờ trong quý; low 14 × 0,5 = 7 giờ gộp vào bảo trì.</li>
+      <li><b>Threat model:</b> thêm mục vào mẫu design doc và chạy thử một buổi 2 giờ với 3 người cho luồng thanh toán: 6 giờ công.</li>
+      <li><b>Tổng khối lượng 30 ngày:</b> critical 12 + high 33 + xem quyền 6 + threat model 6 = 57 giờ. Với team 7 người (khoảng 7 × 160 = 1.120 giờ mỗi tháng), 57 giờ là khoảng 5,1% năng lực; hoàn toàn khả thi nếu dành khoảng 10% cho bảo mật như một quy ước.</li>
+      <li><b>Sau 30 ngày:</b> 23 → 10 tài khoản, 0 critical, 0 high; còn 20 medium (30 giờ) và 14 low (7 giờ) có lịch; đặt rà soát quyền mỗi quý và quét phụ thuộc trong CI.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> 57 giờ công (khoảng 5% năng lực của một tháng) đưa quyền truy cập từ 23 xuống 10 và xóa mọi lỗ hổng critical và high; phần còn lại có hạn và chủ sở hữu.</p>
+  </div>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 260" role="img" aria-label="Hạn xử lý lỗ hổng theo mức độ: critical 7 ngày với 3 lỗ hổng, high 30 ngày với 11, medium 90 ngày với 20, low 180 ngày với 14">
+      <line class="axis" x1="120" y1="20" x2="120" y2="210"/>
+      <text x="20" y="52">Critical</text><rect class="bar hl" x="124" y="36" width="21" height="24" rx="3"/><text class="tick" x="154" y="53">7 ngày, 3 lỗ hổng, 12 giờ</text>
+      <text x="20" y="102">High</text><rect class="bar" x="124" y="86" width="90" height="24" rx="3"/><text class="tick" x="224" y="103">30 ngày, 11 lỗ hổng, 33 giờ</text>
+      <text x="20" y="152">Medium</text><rect class="bar" x="124" y="136" width="270" height="24" rx="3"/><text class="tick" x="404" y="153">90 ngày, 20, 30 giờ</text>
+      <text x="20" y="202">Low</text><rect class="bar" x="124" y="186" width="540" height="24" rx="3"/><text class="tick" x="500" y="224" text-anchor="middle">khi bảo trì, 14 lỗ hổng, 7 giờ</text>
+      <text class="sub" x="124" y="250">Chiều dài thanh tỉ lệ với hạn: 3 điểm ảnh mỗi ngày (low vẽ 180 ngày để so sánh).</text>
+    </svg>
+    </div>
+    <figcaption>Hạn tăng nhanh theo mức độ giảm; nhờ vậy chỉ 45 giờ đầu (critical và high) nằm trong 30 ngày, còn lại gộp vào kế hoạch thường lệ.</figcaption>
+  </figure>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Thực hành</p>
+    <p>Cần: 90 phút, danh sách tài khoản có quyền production và secret của team (xin đội hạ tầng nếu cần), báo cáo quét phụ thuộc gần nhất, và mẫu design doc của team.</p>
+    <ol>
+      <li>Lập bảng quyền truy cập: người, loại quyền (ghi, chỉ đọc, admin), hệ thống (production DB, cloud console, secret manager, CI), lý do cần, lần xem cuối. Đánh dấu người đã chuyển team hoặc nghỉ.</li>
+      <li>Đề xuất thu hồi hoặc hạ quyền: với mỗi người ghi "giữ", "hạ xuống chỉ đọc" hoặc "thu hồi" kèm lý do; gửi cho đội hạ tầng hoặc người có thẩm quyền xử lý.</li>
+      <li>Rà secret: liệt kê secret mà team dùng (khóa API, mật khẩu DB, token CI), nơi lưu, người xoay vòng, lần xoay cuối. Secret nào nằm trong code hoặc biến môi trường không quản lý được đưa vào danh sách cần chuyển.</li>
+      <li>Lấy báo cáo quét phụ thuộc, đếm theo mức độ, đặt hạn theo bảng ở trên và ước giờ công; xếp lịch vào sprint.</li>
+      <li>Thêm mục "Threat model" vào mẫu design doc của team (dùng mẫu ở trên) và thử áp dụng cho một thiết kế đang viết trong buổi 60 phút với 2 đến 3 người.</li>
+      <li><b>Kết quả mong đợi:</b> bảng quyền truy cập đã rà với đề xuất thu hồi gửi đi, danh sách secret có người xoay vòng, kế hoạch lỗ hổng có hạn và giờ công, và mẫu design doc có mục threat model đã dùng thử một lần.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Coi bảo mật là việc của đội bảo mật: lỗ hổng thiết kế đến từ team và chỉ team biết.</li>
+      <li>Không thu hồi quyền khi người chuyển team: tài khoản "ngủ quên" là đường vào ưa thích của kẻ tấn công.</li>
+      <li>Dùng chung một tài khoản quản trị: không biết ai làm gì khi có sự cố.</li>
+      <li>Xử lý cảnh báo theo thứ tự xuất hiện thay vì theo mức độ và khả năng bị khai thác.</li>
+      <li>Phạt hoặc chê người báo lỗi: lỗi sau này bạn chỉ biết qua kẻ tấn công.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Threat model đầy đủ cho mọi thay đổi nhỏ: dùng cho tính năng chạm tiền, dữ liệu cá nhân, xác thực, hoặc thay đổi kiến trúc; chỉnh sửa giao diện nhỏ thì không cần.</li>
+      <li>Hạn cứng cho mọi lỗ hổng không xét ngữ cảnh: lỗ hổng trong công cụ build chạy cục bộ không đáng xếp ngang lỗ hổng trên đường dữ liệu người dùng.</li>
+      <li>Tự diễn giải quy định pháp lý thay cho pháp lý: ở mức team chỉ giữ nguyên tắc và hỏi người có chuyên môn.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Team làm ra sản phẩm thì chịu trách nhiệm bảo mật của nó; tech lead giữ trách nhiệm đó.</li>
+      <li>Thêm threat model (STRIDE) vào design doc; xem lại quyền production mỗi quý, thu hồi khi người chuyển hoặc nghỉ.</li>
+      <li>Đặt hạn theo mức độ lỗ hổng, ưu tiên theo khả năng bị khai thác và vị trí trên đường dữ liệu.</li>
+      <li>Báo lỗi bảo mật không bị phạt; mời đội bảo mật sớm.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Team có 15 lỗ hổng high, mỗi cái 3 giờ, và 40 lỗ hổng medium mỗi cái 1,5 giờ. Tổng giờ công?</p><details class="ans"><summary>Xem đáp án</summary><p>15 × 3 = 45 giờ; 40 × 1,5 = 60 giờ; tổng 105 giờ. Phần high (45 giờ) trong 30 ngày, medium (60 giờ) trong quý.</p></details></li>
+      <li><p>Vì sao thu hồi quyền khi người chuyển team nên làm ngay trong ngày?</p><details class="ans"><summary>Xem đáp án</summary><p>Người đó không còn lý do công việc để có quyền, và tài khoản không ai theo dõi là rủi ro: bị lộ khó phát hiện, lỗi thao tác không thuộc trách nhiệm họ. Chi phí thu hồi thấp, rủi ro khi để lâu cao.</p></details></li>
+      <li><p>Phỏng vấn: bạn bảo đảm tính năng mới xử lý tiền của team an toàn thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Threat model trong design doc (tài sản, ranh giới tin cậy, STRIDE), review code có góc nhìn bảo mật, kiểm tra quyền theo từng đối tượng (tránh IDOR), kiểm chữ ký webhook, quét phụ thuộc trong CI, quyền production tối thiểu, và nhật ký kiểm toán; mời đội bảo mật review trước khi ra mắt.</p></details></li>
+      <li><p>Lỗ hổng critical nằm trong thư viện chỉ dùng cho script build cục bộ, lỗ hổng high nằm trên thư viện parse dữ liệu người dùng ở service công khai. Cái nào làm trước?</p><details class="ans"><summary>Xem đáp án</summary><p>Thường là cái high ở service công khai: nó nằm trên đường dữ liệu người dùng và tiếp xúc Internet nên khả năng bị khai thác cao hơn; lỗ hổng critical trong công cụ build cục bộ có rủi ro thực tế thấp hơn, dù vẫn cần xử lý theo hạn.</p></details></li>
+    </ol>
+  </details>
+</section>

@@ -1,0 +1,255 @@
+<section class="topic" id="t-5-5">
+  <header class="t-head">
+    <p class="t-num">5.5</p>
+    <h3>Multi-agent, agent chạy dài và con người trong vòng lặp</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: quyết định khi nào chia nhiều agent, thiết kế agent chạy lâu có checkpoint và ngân sách, đặt người duyệt đúng chỗ theo mức rủi ro, và chạy code do model sinh trong sandbox.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill adv">Nâng cao</span></p>
+  </header>
+
+  <p class="why">Khi agent bắt đầu làm việc có hậu quả thật (hoàn tiền, gửi email, chạy code), câu hỏi không còn là "nó thông minh đến đâu" mà là "nó được phép làm gì một mình, và chuyện gì xảy ra khi nó sai". Mục này là phần kỹ thuật để trả lời hai câu đó.</p>
+
+  <h4>Khi nào chia nhiều agent</h4>
+  <p>Mặc định: <b>một agent với vài tool</b> (<a href="#t-5-1">5.1</a>) và workflow rõ ràng (<a href="#t-5-2">5.2</a>) là đủ cho phần lớn việc. Multi-agent chỉ đáng khi có lý do cụ thể:</p>
+  <ul>
+    <li><b>Context riêng:</b> một việc con đọc rất nhiều nội dung (duyệt 50 tài liệu) mà bên chính chỉ cần kết luận. Giao cho subagent với context riêng, nó trả lại vài dòng tóm tắt, context của agent chính không bị phình (<a href="#t-5-4">5.4</a>).</li>
+    <li><b>Việc song song, độc lập:</b> nhiều subagent làm cùng lúc rồi gộp, giảm thời gian chờ.</li>
+    <li><b>Chuyên môn và quyền khác nhau:</b> agent tra cứu chỉ có tool đọc; agent xử lý đổi trả có tool ghi và chạy dưới quy tắc chặt hơn. Tách quyền theo agent là một lớp phòng thủ.</li>
+  </ul>
+  <p>Cái giá: <mark>mỗi agent là một context riêng tốn token (thường nhiều lần so với một agent), thêm lỗi phối hợp (hiểu sai nhiệm vụ giao, mất thông tin giữa các agent), và khó debug hơn nhiều</mark>. <mark>Nếu bạn chia agent chỉ vì "mỗi agent một vai nghe đẹp" thì thường chỉ làm rối.</mark></p>
+  <dl class="terms">
+    <dt>Subagent</dt><dd>Agent được agent chính (orchestrator) gọi như một tool: nhận nhiệm vụ, chạy vòng lặp riêng với context riêng, trả kết quả. Agent chính giữ quyền điều khiển.</dd>
+    <dt>Handoff (chuyển giao)</dt><dd>Agent hiện tại chuyển quyền điều khiển cho một agent khác (ví dụ từ agent tổng quát sang agent thanh toán), kèm phần ngữ cảnh cần thiết. Người dùng từ đó nói chuyện với agent mới.</dd>
+  </dl>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Orchestrator giao việc cho ba subagent có context riêng: tra cứu đơn, tra cứu chính sách, soạn thư; mỗi subagent chỉ trả về kết luận ngắn; luồng duyệt của con người chèn vào trước hành động có hậu quả">
+      <g class="n hl" transform="translate(20,100)">
+        <rect width="170" height="56" rx="10"/>
+        <use href="#i-worker" x="12" y="16" width="24" height="24"/>
+        <text x="44" y="27">Orchestrator</text>
+        <text class="sub" x="44" y="43">giữ mục tiêu, tổng hợp</text>
+      </g>
+      <g class="n" transform="translate(290,20)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-search" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Subagent tra cứu</text>
+        <text class="sub" x="44" y="42">tool đọc, context riêng</text>
+      </g>
+      <g class="n" transform="translate(290,98)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Subagent soạn thư</text>
+        <text class="sub" x="44" y="42">context riêng</text>
+      </g>
+      <g class="n" transform="translate(290,176)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-wrench" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Subagent đổi trả</text>
+        <text class="sub" x="44" y="43">tool ghi, quyền chặt</text>
+      </g>
+      <g class="n alt" transform="translate(560,176)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-user" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Người duyệt</text>
+        <text class="sub" x="44" y="42">trên ngưỡng</text>
+      </g>
+      <path class="e" d="M190 118 L290 52" marker-end="url(#ah)"/>
+      <path class="e" d="M190 128 H290" marker-end="url(#ah)"/>
+      <path class="e" d="M190 138 L290 200" marker-end="url(#ah)"/>
+      <path class="e dash" d="M480 36 H520 V90 H150 V100" marker-end="url(#ah)"/>
+      <text class="el" x="360" y="84">kết luận ngắn</text>
+      <path class="e hl" d="M480 202 H560" marker-end="url(#ah-hl)"/>
+      <text class="el" x="487" y="196">xin duyệt</text>
+      <text class="tick" x="20" y="256">Mỗi subagent có context riêng và chỉ trả kết luận; hành động có hậu quả đi qua người duyệt.</text>
+    </svg>
+    </div>
+    <figcaption>Orchestrator giữ mục tiêu và giao việc con cho subagent có context riêng; tool có tác dụng phụ được tách vào agent quyền chặt và đi qua bước người duyệt.</figcaption>
+  </figure>
+
+  <h4>Agent chạy dài</h4>
+  <p>Agent chạy hàng chục phút đến vài giờ (nghiên cứu, xử lý hàng loạt, sửa code) gặp những vấn đề mà vòng lặp 5 vòng không có:</p>
+  <ul>
+    <li><b>Checkpoint (điểm lưu):</b> sau mỗi bước, lưu trạng thái (messages hoặc ghi chú tiến độ, các tool đã chạy, kết quả) vào database hoặc file. Process chết thì chạy lại từ checkpoint, không từ đầu.</li>
+    <li><b>Tiếp tục an toàn:</b> khi chạy lại, không được thực hiện lại hành động có tác dụng phụ đã làm. Ghi lại id từng lần gọi tool và dùng idempotency key (<a href="../backend/index.html#t-3-4">Backend 3.4</a>).</li>
+    <li><b>Ngân sách:</b> giới hạn theo token, tiền, số bước và thời gian thực. Vượt thì dừng và báo, không cố chạy tiếp.</li>
+    <li><b>Chạy nền:</b> đặt vào hàng đợi và worker thay vì giữ một request HTTP mở (<a href="../backend/index.html#t-5-2">Backend 5.2 Background job, queue và lịch chạy</a>); báo tiến độ cho người dùng.</li>
+    <li><b>Quan sát:</b> ghi trace của mọi bước (<a href="#t-8-2">8.2 LLMOps</a>) để xem lại agent đã làm gì và vì sao.</li>
+  </ul>
+
+  <h4>Con người trong vòng lặp</h4>
+  <p><b>Human-in-the-loop</b> là chèn người vào những điểm có hậu quả. Hai kiểu: <b>duyệt trước hành động</b> (agent đề xuất, người đồng ý, rồi mới chạy) và <b>chuyển cho người</b> khi model không chắc (ca mơ hồ, khách đang tức giận, ngoài phạm vi). Thiết kế tốt:</p>
+  <ul>
+    <li><b>Theo mức rủi ro, không phải duyệt tất cả:</b> hành động nhỏ, hoàn tác được thì tự chạy; hành động lớn, không hoàn tác được thì chờ duyệt. <mark>Duyệt mọi thứ làm người duyệt bấm đồng ý máy móc.</mark></li>
+    <li><b>Trình bày đủ để quyết định:</b> tóm tắt yêu cầu, bằng chứng (đơn, chính sách), hành động đề xuất, số tiền; không bắt người duyệt đọc cả quỹ đạo.</li>
+    <li><b>Lưu trạng thái khi chờ:</b> agent không giữ process mở; lưu checkpoint, báo yêu cầu duyệt, và tiếp tục khi có phản hồi (duyệt, từ chối kèm lý do, hết hạn thì mặc định từ chối).</li>
+    <li><b>Ghi log kiểm toán:</b> ai duyệt, lúc nào, dựa trên thông tin gì.</li>
+  </ul>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 250" role="img" aria-label="Luồng duyệt chèn vào vòng agent: agent muốn gọi tool có tác dụng phụ, kiểm tra ngưỡng; dưới ngưỡng thì chạy ngay, trên ngưỡng thì lưu trạng thái và chờ người duyệt; duyệt thì chạy, từ chối thì phản hồi quay lại agent">
+      <g class="n" transform="translate(20,40)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Agent</text>
+        <text class="sub" x="44" y="42">muốn gọi tool ghi</text>
+      </g>
+      <g class="n hl" transform="translate(220,40)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-shield" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Kiểm tra rủi ro</text>
+        <text class="sub" x="44" y="42">số tiền, loại hành động</text>
+      </g>
+      <g class="n" transform="translate(470,20)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-check" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Chạy ngay</text>
+        <text class="sub" x="44" y="42">dưới ngưỡng, có log</text>
+      </g>
+      <g class="n" transform="translate(220,150)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Lưu trạng thái</text>
+        <text class="sub" x="44" y="42">checkpoint, chờ</text>
+      </g>
+      <g class="n alt" transform="translate(430,150)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-user" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Người duyệt</text>
+        <text class="sub" x="44" y="42">xem bằng chứng</text>
+      </g>
+      <g class="n" transform="translate(590,150)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-code" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Chạy tool</text>
+        <text class="sub" x="44" y="42">idempotent</text>
+      </g>
+      <path class="e" d="M170 66 H220" marker-end="url(#ah)"/>
+      <path class="e" d="M370 56 L470 46" marker-end="url(#ah)"/>
+      <text class="el" x="388" y="42">dưới ngưỡng</text>
+      <path class="e hl" d="M295 92 V150" marker-end="url(#ah-hl)"/>
+      <text class="el" x="304" y="124">trên ngưỡng</text>
+      <path class="e" d="M370 176 H430" marker-end="url(#ah)"/>
+      <path class="e hl" d="M560 176 H590" marker-end="url(#ah-hl)"/>
+      <text class="el" x="560" y="168">duyệt</text>
+      <path class="e bad" d="M495 202 V234 H95 V92" marker-end="url(#ah-bad)"/>
+      <text class="el" x="250" y="230">từ chối hoặc hết hạn: phản hồi quay về agent</text>
+    </svg>
+    </div>
+    <figcaption>Luồng duyệt: hành động trên ngưỡng rủi ro lưu trạng thái và chờ người; từ chối quay về agent như một kết quả tool.</figcaption>
+  </figure>
+
+  <h4>Chạy code do model sinh: sandbox</h4>
+  <p>Một số agent viết và chạy code (phân tích dữ liệu, tính toán). Code đó là đầu vào không đáng tin: nó có thể sai, vô tình phá hủy, hoặc bị tiêm lệnh độc hại. <mark>Không bao giờ chạy code do model sinh trực tiếp trên máy chủ ứng dụng hay máy cá nhân có quyền</mark>. Dùng <b>sandbox</b>: một môi trường cách ly với quyền tối thiểu, thường là container (<a href="../devops/index.html#t-2-1">DevOps 2.1 Container hoạt động thế nào</a>) với: không mạng (<code>--network none</code>), giới hạn bộ nhớ, CPU, số tiến trình và thời gian chạy, hệ thống tệp chỉ đọc ngoài thư mục làm việc, chạy bằng user không đặc quyền, không có bí mật (biến môi trường, khóa) bên trong. Với yêu cầu cách ly mạnh hơn, các dịch vụ sandbox riêng hoặc máy ảo siêu nhẹ là lựa chọn; xem <a href="../security/index.html#t-4-3">Security 4.3 Bảo mật container và Kubernetes</a>. Cuối cùng, agent viết code cũng là việc hằng ngày của AI engineer: công cụ lập trình có agent giúp nhanh hơn, nhưng test và eval là rào chắn, và bạn vẫn đọc và chịu trách nhiệm về code được merge.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Agent đổi trả có thể tạo phiếu đổi trả trị giá tới 30 triệu đồng. Mỗi ngày có 400 yêu cầu, phân bố giá trị: 60% dưới 2 triệu (trung bình 1 triệu), 25% từ 2 đến 5 triệu (trung bình 3,5 triệu), 10% từ 5 đến 15 triệu, 5% từ 15 đến 30 triệu. Thiết kế mức tự chủ: dưới ngưỡng nào tự làm, trên ngưỡng nào chờ duyệt; tính số phiếu phải duyệt tay mỗi ngày. Giả định: model quyết định sai 2% trên phiếu tự chạy, mỗi lần duyệt tay mất 3 phút.</p>
+    <ol class="steps">
+      <li><b>Số phiếu mỗi nhóm:</b> 400 × 60% = 240; 400 × 25% = 100; 400 × 10% = 40; 400 × 5% = 20.</li>
+      <li><b>Phương án A, ngưỡng tự chạy 2 triệu:</b> phải duyệt 100 + 40 + 20 = 160 phiếu mỗi ngày, 160 × 3 = 480 phút = 8 giờ công, tức gần một người làm toàn thời gian. Phiếu tự chạy 240, tổng giá trị 240 × 1 = 240 triệu; sai 2% là khoảng 4,8 triệu mỗi ngày có thể phải thu hồi.</li>
+      <li><b>Phương án B, ngưỡng 5 triệu:</b> duyệt 40 + 20 = 60 phiếu, 60 × 3 = 180 phút = 3 giờ công mỗi ngày. Tự chạy 340 phiếu, giá trị 240 + 100 × 3,5 = 590 triệu; sai 2% là khoảng 11,8 triệu mỗi ngày.</li>
+      <li><b>So sánh:</b> A duyệt nhiều hơn B 100 phiếu (thêm 5 giờ công) để giảm rủi ro mỗi ngày từ khoảng 11,8 xuống 4,8 triệu, tức bớt 7 triệu. Chọn theo khẩu vị rủi ro và khả năng thu hồi sai sót; nếu mọi phiếu tự chạy còn có thể hủy trong 24 giờ thì B hợp lý.</li>
+      <li><b>Thiết kế đề xuất:</b> dưới 2 triệu: tự chạy kèm log và lấy mẫu kiểm tra khoảng 10% mỗi ngày (khoảng 24 phiếu); từ 2 đến 5 triệu: tự chạy nếu điều kiện chính sách rõ và kiểm tra bằng code đều qua, ngược lại chờ duyệt; trên 5 triệu: luôn chờ duyệt; trên 15 triệu: cần cấp duyệt cao hơn. Mọi mức: kiểm tra quyền sở hữu đơn, idempotency key, chuyển người khi model không chắc.</li>
+      <li><b>Đánh đổi:</b> ngưỡng cao làm tăng tốc độ nhưng tăng thiệt hại tiềm ẩn; ngưỡng thấp làm quá tải người duyệt và chậm khách. Điều chỉnh ngưỡng dần theo số liệu sai sót thực tế.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> với ngưỡng 5 triệu chỉ 60 phiếu (3 giờ công) cần duyệt tay mỗi ngày; ngưỡng thấp hơn mua thêm an toàn bằng thêm công duyệt, nên đặt ngưỡng theo rủi ro chấp nhận được và điều chỉnh theo số liệu.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: agent ở lab <a href="#t-5-1">5.1</a>, <code>llm.py</code>, Docker. Khoảng 60 phút. Chỉ chạy code thử nghiệm trong container như dưới đây, trên máy của bạn.</p>
+    <ol>
+      <li>Thêm tool tạo đổi trả với bước chờ duyệt vào <code>agent.py</code>. Thêm định nghĩa tool (với <code>amount_vnd</code> kiểu <code>integer</code>) vào <code>TOOLS</code>, và hàm kiểm soát:
+<pre><code>LIMIT, DONE = 2_000_000, {}
+
+def tao_doi_tra(order_id, amount_vnd, reason):
+    key = f"{order_id}-{amount_vnd}"                 # idempotency key đơn giản
+    if key in DONE: return {"status": "da_tao_truoc_do", "request_id": DONE[key]}
+    DONE[key] = f"DT-{len(DONE) + 1:04d}"
+    return {"status": "da_tao", "request_id": DONE[key]}
+FUNCS["tao_doi_tra"] = tao_doi_tra
+
+def guarded(name, raw_args, msgs):
+    args = json.loads(raw_args)
+    if name == "tao_doi_tra" and int(args["amount_vnd"]) &gt; LIMIT:
+        json.dump(msgs, open("state.json", "w", encoding="utf-8"), ensure_ascii=False)   # checkpoint trước khi chờ
+        print(f"\n[CẦN DUYỆT] {name} {args}")
+        if input("Duyệt? (y/n): ").strip().lower() != "y":
+            return {"status": "tu_choi", "ghi_chu": "Người duyệt từ chối, hãy báo khách và đề nghị chuyển nhân viên."}
+    return FUNCS[name](**args)</code></pre>
+      Trong vòng lặp, thay <code>call_tool(...)</code> bằng một lời gọi dùng <code>guarded(t.function.name, t.function.arguments, msgs)</code> (bọc <code>json.dumps</code> và xử lý lỗi như trước).</li>
+      <li>Chạy hai câu: "đổi giúp tôi đơn 12345, tủ lạnh lỗi, 1.500.000 đồng" (dưới ngưỡng, tự chạy) và "...15.000.000 đồng" (trên ngưỡng, dừng chờ). Gõ <code>y</code>, rồi chạy lại và gõ <code>n</code> để xem phản ứng của agent khi bị từ chối. Mở <code>state.json</code> để thấy checkpoint.</li>
+      <li>Chạy code do model sinh trong sandbox (<code>sandbox.py</code>):
+<pre><code>import os, subprocess, uuid
+os.makedirs("work", exist_ok=True)
+
+def run_sandboxed(code, timeout=10):
+    open("work/job.py", "w", encoding="utf-8").write(code)
+    name = "sbx-" + uuid.uuid4().hex[:8]
+    cmd = ["docker", "run", "--rm", "--name", name, "--network", "none", "--memory", "256m", "--cpus", "0.5",
+           "--pids-limit", "64", "--read-only", "--tmpfs", "/tmp", "--cap-drop", "ALL",
+           "--security-opt", "no-new-privileges", "--user", "65534:65534",
+           "-v", f"{os.getcwd()}/work:/work:ro", "-w", "/work", "python:3.12-slim", "python", "job.py"]
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return (p.stdout + p.stderr)[-2000:]
+    except subprocess.TimeoutExpired:
+        subprocess.run(["docker", "kill", name], capture_output=True)
+        return "HẾT GIỜ: đã dừng container"
+
+print(run_sandboxed("print(sum(range(1000)))"))
+print(run_sandboxed("import urllib.request\nurllib.request.urlopen('http://example.com', timeout=3)"))
+print(run_sandboxed("open('/work/x.txt','w').write('hi')"))
+print(run_sandboxed("while True: pass", timeout=5))</code></pre></li>
+      <li><b>Kết quả mong đợi:</b> yêu cầu 1,5 triệu tạo phiếu ngay; yêu cầu 15 triệu dừng và in <code>[CẦN DUYỆT]</code>, <code>state.json</code> chứa lịch sử, gõ <code>y</code> thì tạo phiếu, gõ <code>n</code> thì model nhận kết quả "tu_choi" và báo khách phù hợp. Trong sandbox: lệnh đầu in <code>499500</code>; lệnh thứ hai lỗi mạng (không có mạng); lệnh thứ ba lỗi hệ thống tệp chỉ đọc; vòng lặp vô hạn bị dừng sau 5 giây. Dùng <code>docker ps</code> để xác nhận không còn container sót lại.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Chia nhiều agent "cho đẹp kiến trúc": tốn token nhiều lần, thêm lỗi phối hợp, không cải thiện chất lượng.</li>
+      <li>Duyệt mọi hành động: người duyệt mệt và bấm đồng ý máy móc; duyệt phải theo mức rủi ro.</li>
+      <li>Hành động có tác dụng phụ không idempotent: chạy lại sau lỗi tạo hai phiếu, hoàn tiền hai lần.</li>
+      <li>Giữ process mở chờ người duyệt hàng giờ thay vì lưu trạng thái và tiếp tục sau.</li>
+      <li>Sandbox vẫn có mạng hoặc mount thư mục chứa bí mật: code do model sinh lấy được khóa và gửi ra ngoài.</li>
+      <li>Kiểm tra ngưỡng bằng prompt ("đừng hoàn quá 2 triệu") thay vì bằng code ở tầng thực thi tool.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không dùng multi-agent khi một agent với vài tool giải được; thử đơn giản trước và đo.</li>
+      <li>Không cho agent tự chủ trên hành động không hoàn tác được (xóa dữ liệu, chuyển tiền lớn) mà không có người duyệt.</li>
+      <li>Không dùng code execution khi tính toán có thể làm bằng tool có sẵn, đã kiểm chứng; mỗi bề mặt thực thi là thêm rủi ro.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Một agent trước; chia nhiều agent chỉ khi cần context riêng, song song hoặc tách quyền, và chấp nhận tốn kém hơn.</li>
+      <li>Agent chạy dài cần checkpoint, idempotency, ngân sách và chạy nền.</li>
+      <li>Người duyệt theo mức rủi ro, có đủ bằng chứng, lưu trạng thái khi chờ, ghi log kiểm toán.</li>
+      <li>Ngưỡng tự chủ là đánh đổi giữa công duyệt và thiệt hại tiềm ẩn; điều chỉnh bằng số liệu.</li>
+      <li>Code do model sinh chạy trong sandbox: không mạng, giới hạn tài nguyên, quyền tối thiểu, không bí mật.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Bài "How we built our multi-agent research system" của Anthropic (2025) về cái giá và cách phối hợp của multi-agent; tài liệu Docker về <code>docker run</code> (các cờ giới hạn tài nguyên và bảo mật); tài liệu của LangGraph về persistence và human-in-the-loop.</p>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Nêu hai lý do chính đáng để dùng subagent.</p><details class="ans"><summary>Xem đáp án</summary><p>Việc con đọc nhiều nội dung nên cần context riêng và chỉ trả kết luận; việc độc lập chạy song song; hoặc tách quyền (agent chỉ đọc và agent có quyền ghi).</p></details></li>
+      <li><p>500 yêu cầu mỗi ngày, 70% dưới ngưỡng tự chạy, phần còn lại duyệt tay 4 phút mỗi phiếu. Tổng thời gian duyệt?</p><details class="ans"><summary>Xem đáp án</summary><p>150 phiếu × 4 phút = 600 phút = 10 giờ mỗi ngày.</p></details></li>
+      <li><p>Vì sao agent chờ duyệt phải lưu trạng thái thay vì giữ process?</p><details class="ans"><summary>Xem đáp án</summary><p>Chờ người có thể mất hàng giờ; giữ process tốn tài nguyên và mất hết nếu chết. Lưu checkpoint cho phép tiếp tục sau, kể cả sau lỗi hay khởi động lại.</p></details></li>
+      <li><p>Phỏng vấn: "Agent của bạn sinh code Python để phân tích dữ liệu khách hàng. Bảo đảm an toàn thế nào?"</p><details class="ans"><summary>Xem đáp án</summary><p>Chạy trong sandbox cách ly (container không mạng, giới hạn CPU, RAM, tiến trình, thời gian, hệ thống tệp chỉ đọc, user không đặc quyền), không có khóa hay biến môi trường bí mật, chỉ mount dữ liệu cần thiết ở chế độ chỉ đọc, ghi log mã đã chạy, và coi mã và đầu ra là không đáng tin.</p></details></li>
+    </ol>
+  </details>
+</section>

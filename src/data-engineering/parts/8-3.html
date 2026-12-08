@@ -1,0 +1,195 @@
+<section class="topic" id="t-8-3">
+  <header class="t-head">
+    <p class="t-num">8.3</p>
+    <h3>Dữ liệu cho AI</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: dựng pipeline tài liệu cho RAG như một pipeline dữ liệu bình thường (cập nhật tăng dần theo hash), lưu embedding, và chuẩn bị dữ liệu huấn luyện và đánh giá có phiên bản, tách tập đúng, chống rò rỉ.</p>
+    <p class="t-meta"><span class="pill">75 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Phần lớn công sức của một dự án AI thực tế nằm ở dữ liệu: lấy, làm sạch, cập nhật, phiên bản hóa, và biết nó từ đâu ra. Đó chính là việc của data engineer. Một hệ RAG hay một mô hình tốt đến đâu cũng trả lời sai nếu pipeline đưa dữ liệu cũ, trùng hoặc lộ dữ liệu không được xem.</p>
+
+  <h4>Pipeline tài liệu cho RAG là pipeline dữ liệu</h4>
+  <p>RAG (retrieval-augmented generation, sinh câu trả lời có tra cứu tài liệu) cần một kho đoạn văn đã được nhúng thành vector để tìm theo ngữ nghĩa. Phần mô hình và truy vấn thuộc roadmap AI Engineering (<a href="../ai-engineering/index.html#t-4-2">AI 4.2 RAG cơ bản</a>, <a href="../ai-engineering/index.html#t-4-3">AI 4.3 Xử lý tài liệu cho RAG</a>); phần data engineer lo là <mark>làm cho kho đoạn văn luôn đúng, mới và truy vết được</mark>. Các bước:</p>
+  <ol>
+    <li><b>Nạp:</b> lấy tài liệu từ nguồn (file trên object storage, trang wiki, bảng đánh giá sản phẩm) theo thời gian cập nhật, như ở <a href="#t-3-1">3.1 Ingestion theo lô từ database</a> và <a href="#t-3-3">3.3 Lấy dữ liệu từ API và SaaS</a>.</li>
+    <li><b>Parse và làm sạch:</b> trích văn bản từ PDF, HTML, bỏ phần lặp (menu, chân trang), chuẩn hóa Unicode tiếng Việt, loại hoặc che dữ liệu cá nhân.</li>
+    <li><b>Chunk:</b> cắt thành đoạn khoảng vài trăm token, có chồng lấn nhẹ để không cắt đứt ý; giữ metadata (nguồn, tiêu đề, trang, quyền truy cập, thời gian cập nhật).</li>
+    <li><b>So hash:</b> tính hash nội dung từng đoạn, so với bảng đã nhúng; <mark>chỉ đoạn mới hoặc đổi mới được nhúng lại.</mark></li>
+    <li><b>Embed:</b> gọi mô hình embedding theo lô.</li>
+    <li><b>Ghi:</b> upsert vector vào kho; xóa các đoạn của tài liệu đã bị xóa hoặc sửa mất.</li>
+  </ol>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 260" role="img" aria-label="Pipeline tài liệu cho RAG: nguồn, parse, chunk rồi so hash, embed và ghi vào pgvector; chỉ chunk có hash mới hoặc đổi được nhúng lại">
+      <g class="n" transform="translate(10,24)"><rect width="210" height="52" rx="10"/><use href="#i-storage" x="12" y="14" width="24" height="24"/><text x="44" y="27">Nguồn</text><text class="sub" x="44" y="42">tài liệu, đánh giá</text></g>
+      <g class="n" transform="translate(255,24)"><rect width="210" height="52" rx="10"/><use href="#i-doc" x="12" y="14" width="24" height="24"/><text x="44" y="27">Parse, làm sạch</text><text class="sub" x="44" y="42">bỏ lặp, che PII</text></g>
+      <g class="n" transform="translate(500,24)"><rect width="210" height="52" rx="10"/><use href="#i-layers" x="12" y="14" width="24" height="24"/><text x="44" y="27">Chunk</text><text class="sub" x="44" y="42">khoảng 500 token, metadata</text></g>
+      <g class="n hl" transform="translate(500,124)"><rect width="210" height="52" rx="10"/><use href="#i-tag" x="12" y="14" width="24" height="24"/><text x="44" y="27">So hash</text><text class="sub" x="44" y="42">chỉ chunk mới hoặc đổi</text></g>
+      <g class="n" transform="translate(255,124)"><rect width="210" height="52" rx="10"/><use href="#i-vector" x="12" y="14" width="24" height="24"/><text x="44" y="27">Embed</text><text class="sub" x="44" y="42">theo lô, mô hình cố định</text></g>
+      <g class="n" transform="translate(10,124)"><rect width="210" height="52" rx="10"/><use href="#i-db" x="12" y="14" width="24" height="24"/><text x="44" y="27">pgvector</text><text class="sub" x="44" y="42">upsert, xóa chunk cũ</text></g>
+      <path class="e" d="M220 50 H255" marker-end="url(#ah)"/>
+      <path class="e" d="M465 50 H500" marker-end="url(#ah)"/>
+      <path class="e" d="M605 76 V124" marker-end="url(#ah)"/>
+      <path class="e hl" d="M500 150 H465" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M255 150 H220" marker-end="url(#ah)"/>
+      <text class="sub" x="10" y="214">Orchestrator điều phối theo partition ngày; mỗi bước idempotent nhờ khóa chunk_id và content_hash.</text>
+      <text class="sub" x="10" y="234">Ví dụ lần đầu 2,03 triệu chunk phải nhúng; mỗi ngày chỉ khoảng 5.540 chunk đổi.</text>
+    </svg>
+    </div>
+    <figcaption>Hash nội dung là chìa khóa của cập nhật tăng dần: nhúng lại toàn bộ mỗi ngày vừa đắt vừa chậm trong khi hầu hết nội dung không đổi.</figcaption>
+  </figure>
+
+  <h4>Lưu embedding</h4>
+  <p>Lưu vector ở đâu tùy quy mô và yêu cầu: PostgreSQL với extension pgvector (đủ cho vài triệu vector và đội đã có PostgreSQL), một vector database chuyên dụng, hoặc cột vector trong lakehouse cho phân tích hàng loạt. Bảng lưu cần tối thiểu: <code>chunk_id</code>, <code>source_id</code>, <code>content_hash</code>, tên và phiên bản <b>mô hình embedding</b>, vector, metadata quyền truy cập, thời gian. Hai điểm hay bị quên. Thứ nhất, <mark>đổi mô hình embedding nghĩa là nhúng lại toàn bộ</mark>, vì vector của hai mô hình không so sánh được; hãy lưu tên mô hình và xây bảng mới theo kiểu blue-green (như ở <a href="#t-7-6">7.6 CI/CD và kiểm thử cho pipeline dữ liệu</a>). Thứ hai, quyền truy cập của tài liệu phải đi cùng từng chunk để lúc truy vấn lọc theo quyền; nếu không, RAG sẽ trả lời bằng nội dung người hỏi không được xem.</p>
+  <p>Dung lượng vector tính được: số chunk × số chiều × 4 byte (float32). Với 2.027.000 chunk và vector 768 chiều: 2.027.000 × 768 × 4 = khoảng 6,2 GB, chưa kể chỉ mục tìm kiếm gần đúng (HNSW) và bảng metadata.</p>
+
+  <h4>Dữ liệu huấn luyện và đánh giá</h4>
+  <ul>
+    <li><b>Phiên bản hóa dữ liệu:</b> mỗi lần huấn luyện phải gắn với đúng một phiên bản dữ liệu (snapshot Iceberg, tag của công cụ như DVC hoặc lakeFS, hoặc đường dẫn bất biến). <mark>Không có phiên bản dữ liệu thì không tái lập được kết quả và không so sánh được hai mô hình.</mark></li>
+    <li><b>Tách tập (train, validation, test):</b> <mark>tách theo khóa ổn định, không tách ngẫu nhiên từng dòng.</mark> Ví dụ <code>hash(customer_id) % 10</code> nhỏ hơn 8 là train; mọi dòng của một khách ở cùng một tập. Với dữ liệu theo thời gian, tách theo thời gian (train đến tháng 9, validation tháng 10, test tháng 11) để mô phỏng việc dự đoán tương lai.</li>
+    <li><b>Chống rò rỉ (leakage):</b> khi thông tin của tập test lọt vào lúc huấn luyện, điểm đánh giá đẹp giả tạo. Nguồn phổ biến: cùng khách ở cả hai tập, đoạn văn trùng lặp giữa train và test (phải khử trùng trước khi tách), đặc trưng dùng dữ liệu sau thời điểm dự đoán, nhãn suy ra từ chính đặc trưng.</li>
+    <li><b>Nhãn và chất lượng nhãn:</b> hướng dẫn gán nhãn rõ ràng, nhiều người gán cùng một mẫu để đo độ đồng thuận (ví dụ hai người gán 200 mẫu, đồng ý 170 mẫu thì tỉ lệ đồng ý thô là 85%; dùng thêm hệ số kappa để loại phần trùng do may rủi), kiểm tra mẫu định kỳ. <mark>Nhãn nhiễu giới hạn chất lượng mô hình hơn hầu hết những thay đổi kiến trúc.</mark></li>
+    <li><b>Lineage tới mô hình:</b> ghi lại mô hình v7 huấn luyện từ dataset v3, snapshot nào, commit code nào. Khi phát hiện dữ liệu có vấn đề (dữ liệu cá nhân, nhãn sai) bạn biết mô hình nào bị ảnh hưởng.</li>
+  </ul>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 260" role="img" aria-label="Lineage từ dữ liệu tới mô hình: snapshot dữ liệu thô, dataset v3 đã lọc và tách, mô hình v7, báo cáo đánh giá; registry ghi lại toàn bộ chuỗi phiên bản">
+      <g class="n alt" transform="translate(20,40)"><rect width="150" height="52" rx="10"/><text x="75" y="27" text-anchor="middle">Dữ liệu thô</text><text class="sub" x="75" y="42" text-anchor="middle">snapshot 4123</text></g>
+      <g class="n" transform="translate(200,40)"><rect width="150" height="52" rx="10"/><text x="75" y="27" text-anchor="middle">Dataset v3</text><text class="sub" x="75" y="42" text-anchor="middle">lọc PII, đã tách</text></g>
+      <g class="n hl" transform="translate(380,40)"><rect width="150" height="52" rx="10"/><text x="75" y="27" text-anchor="middle">Mô hình v7</text><text class="sub" x="75" y="42" text-anchor="middle">code + tham số</text></g>
+      <g class="n" transform="translate(560,40)"><rect width="150" height="52" rx="10"/><text x="75" y="27" text-anchor="middle">Báo cáo eval</text><text class="sub" x="75" y="42" text-anchor="middle">trên tập test</text></g>
+      <path class="e" d="M170 66 H200" marker-end="url(#ah)"/>
+      <path class="e" d="M350 66 H380" marker-end="url(#ah)"/>
+      <path class="e" d="M530 66 H560" marker-end="url(#ah)"/>
+      <g class="n alt" transform="translate(20,170)"><rect width="690" height="52" rx="10"/><text x="345" y="27" text-anchor="middle">Registry lineage</text><text class="sub" x="345" y="42" text-anchor="middle">mô hình v7 ← dataset v3 ← snapshot 4123 ← commit a1b2c3, ngày huấn luyện</text></g>
+      <path class="e dash" d="M95 170 V92" marker-end="url(#ah)"/>
+      <path class="e dash" d="M275 170 V92" marker-end="url(#ah)"/>
+      <path class="e dash" d="M455 170 V92" marker-end="url(#ah)"/>
+      <path class="e dash" d="M635 170 V92" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Mỗi bước ghi vào registry phiên bản của bước trước nên đi ngược từ một mô hình tới dữ liệu gốc là một truy vấn, không phải một cuộc điều tra.</figcaption>
+  </figure>
+
+  <h4>Dữ liệu phi cấu trúc, dữ liệu cá nhân, và LLM trong pipeline</h4>
+  <p>Tài liệu, ảnh, âm thanh nằm trong lake như file (xem <a href="#t-5-1">5.1 Object storage và data lake</a>) cùng một bảng metadata: đường dẫn, hash, loại, nguồn, chủ sở hữu, quyền, thời gian nạp. Kết quả parse lưu thành Parquet có cột văn bản và metadata, để truy vấn và phiên bản hóa như dữ liệu có cấu trúc. Dữ liệu cá nhân trong tập huấn luyện đòi hỏi cẩn trọng: che hoặc loại trước khi huấn luyện, kiểm tra mục đích sử dụng được đồng ý, và nhớ rằng một mô hình đã huấn luyện không dễ "quên" một khách; vì vậy lineage tới dữ liệu quan trọng (xem <a href="#t-7-4">7.4 Quản trị dữ liệu, bảo mật và dữ liệu cá nhân</a> và <a href="../ai-engineering/index.html#t-8-4">AI 8.4 Guardrail, an toàn nội dung và dữ liệu cá nhân</a>).</p>
+  <p>LLM cũng là công cụ biến đổi dữ liệu theo lô: phân loại đánh giá thành chủ đề, trích thông tin có cấu trúc từ văn bản tự do. Xử lý như mọi bước pipeline: chạy theo lô trên orchestrator, đầu ra có schema và được validate, lưu kết quả kèm hash đầu vào và tên mô hình, chỉ chạy lại các dòng đổi, đo chi phí bằng số token, và lấy mẫu để kiểm tra chất lượng thủ công. Chi tiết gọi mô hình ở <a href="../ai-engineering/index.html#t-7-1">AI 7.1 Khi nào fine-tune và chuẩn bị dữ liệu</a>.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Đội AI cần index 3.000 tài liệu và 2 triệu đánh giá sản phẩm để làm RAG, cập nhật hằng ngày. Giả định: tài liệu trung bình 4.000 token; chunk 500 token, chồng lấn 50 token (bước 450); đánh giá trung bình 60 token, mỗi đánh giá là một chunk; gọi embedding theo lô 100 chunk mỗi lần. Hằng ngày: 2% tài liệu thay đổi, có 4.000 đánh giá mới và 1.000 đánh giá được sửa. Thiết kế pipeline trên orchestrator, tính số chunk và số lần gọi embedding cho lần đầu và mỗi ngày.</p>
+    <ol class="steps">
+      <li><b>Số chunk tài liệu:</b> 4.000 / 450 = 8,9 nên khoảng 9 chunk mỗi tài liệu; 3.000 × 9 = 27.000 chunk. Đánh giá: 2.000.000 chunk. Tổng 2.027.000 chunk.</li>
+      <li><b>Lần đầu:</b> 2.027.000 / 100 = khoảng 20.270 lần gọi embedding. Số token nhúng: tài liệu 27.000 × 500 = 13,5 triệu; đánh giá 2.000.000 × 60 = 120 triệu; tổng khoảng 133,5 triệu token. Tính chi phí bằng số token này nhân giá mô hình bạn dùng.</li>
+      <li><b>Mỗi ngày (theo hash):</b> tài liệu đổi 2% × 3.000 = 60 tài liệu × 9 = 540 chunk; đánh giá 4.000 + 1.000 = 5.000 chunk. Tổng 5.540 chunk, tức 5.540 / 100 = khoảng 56 lần gọi, khoảng 540 × 500 + 5.000 × 60 = 570.000 token.</li>
+      <li><b>So với nhúng lại toàn bộ mỗi ngày:</b> 20.270 / 56 = khoảng 362 lần nhiều hơn số lần gọi, và 133,5 triệu / 0,57 triệu = khoảng 234 lần nhiều hơn số token. Hash là điều kiện để chi phí hằng ngày thấp.</li>
+      <li><b>Pipeline:</b> asset hoặc task theo partition ngày: (1) lấy tài liệu và đánh giá có <code>updated_at</code> mới hơn lần trước, (2) parse và chunk, (3) so <code>content_hash</code> với bảng vector, (4) nhúng phần mới và đổi, (5) upsert theo <code>chunk_id</code> và xóa vector của chunk không còn (tài liệu bị xóa hoặc sửa ngắn đi), (6) kiểm tra: số vector bằng số chunk mong đợi, không có vector rỗng, chunk có quyền truy cập. Chạy lại cùng một ngày cho cùng kết quả.</li>
+      <li><b>Dung lượng:</b> 2.027.000 × 768 × 4 = khoảng 6,2 GB vector (mô hình 768 chiều), cộng chỉ mục.</li>
+      <li><b>Khi đổi mô hình embedding:</b> nhúng lại 2,03 triệu chunk (như lần đầu) vào bảng mới, chạy song song, đo chất lượng truy hồi trên bộ câu hỏi chuẩn, rồi mới chuyển truy vấn sang bảng mới.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> lần đầu khoảng 20.270 lần gọi (khoảng 133,5 triệu token); mỗi ngày khoảng 56 lần gọi (khoảng 0,57 triệu token) nhờ so hash; vector khoảng 6,2 GB.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker, Python 3.12 với <code>pip install sentence-transformers psycopg2-binary</code> (kéo theo PyTorch, khoảng vài GB đĩa; mô hình tải về khoảng 0,5 GB lần đầu), RAM khoảng 3 GB, 45 phút. Dùng mô hình embedding đa ngôn ngữ chạy trên CPU. Có thể bọc hàm đồng bộ thành asset Dagster (<code>pip install dagster dagster-webserver</code>) hoặc task Airflow.</p>
+    <ol>
+      <li>Chạy PostgreSQL có pgvector và tạo bảng nguồn 5.000 đánh giá cùng bảng vector (384 chiều, đúng với mô hình sẽ dùng):
+<pre><code>docker run --name pgv -e POSTGRES_PASSWORD=dev -p 5432:5432 -d pgvector/pgvector:pg16
+docker exec -i pgv psql -U postgres &lt;&lt;'SQL'
+CREATE EXTENSION vector;
+CREATE TABLE reviews AS
+SELECT g AS review_id, (g % 500) + 1 AS product_id,
+       'Sản phẩm ' || g || ': ' || (ARRAY['giao hàng nhanh, đóng gói cẩn thận',
+         'chất lượng không như mô tả','giá hợp lý, sẽ mua lại','màu sắc khác ảnh',
+         'pin yếu sau vài ngày','dịch vụ người bán tốt'])[g % 6 + 1] AS body
+FROM generate_series(1, 5000) g;
+ALTER TABLE reviews ADD PRIMARY KEY (review_id);
+CREATE TABLE review_vec (review_id bigint PRIMARY KEY, content_hash text NOT NULL,
+  model text NOT NULL, embedding vector(384));
+SQL</code></pre></li>
+      <li>Lưu <code>embed_reviews.py</code>: chỉ nhúng review mới, đã đổi nội dung (so <code>md5</code>) hoặc nhúng bằng mô hình khác, rồi xóa vector của review không còn:
+<pre><code>import psycopg2
+from sentence_transformers import SentenceTransformer
+
+MODEL = "paraphrase-multilingual-MiniLM-L12-v2"
+
+def sync() -&gt; int:
+    con = psycopg2.connect("host=localhost dbname=postgres user=postgres password=dev")
+    cur = con.cursor()
+    cur.execute("""SELECT r.review_id, r.body, md5(r.body) FROM reviews r
+                   LEFT JOIN review_vec v USING (review_id)
+                   WHERE v.review_id IS NULL OR v.content_hash &lt;&gt; md5(r.body)
+                      OR v.model &lt;&gt; %s""", (MODEL,))
+    rows = cur.fetchall()
+    if rows:
+        vecs = SentenceTransformer(MODEL).encode(
+            [r[1] for r in rows], batch_size=64, normalize_embeddings=True)
+        for (rid, _, h), v in zip(rows, vecs):
+            lit = "[" + ",".join(f"{x:.6f}" for x in v) + "]"
+            cur.execute("""INSERT INTO review_vec VALUES (%s, %s, %s, %s::vector)
+                           ON CONFLICT (review_id) DO UPDATE SET content_hash = EXCLUDED.content_hash,
+                           model = EXCLUDED.model, embedding = EXCLUDED.embedding""",
+                        (rid, h, MODEL, lit))
+    cur.execute("DELETE FROM review_vec WHERE review_id NOT IN (SELECT review_id FROM reviews)")
+    print("đã nhúng:", len(rows), "| đã xóa:", cur.rowcount)
+    con.commit()
+    return len(rows)
+
+if __name__ == "__main__":
+    sync()</code></pre></li>
+      <li>Chạy lần đầu <code>python embed_reviews.py</code> (vài phút trên CPU). Rồi tạo chỉ mục và thử tìm đoạn gần nghĩa:
+<pre><code>docker exec -i pgv psql -U postgres -c "CREATE INDEX ON review_vec USING hnsw (embedding vector_cosine_ops)"
+docker exec -i pgv psql -U postgres -c "SELECT r.review_id, r.body FROM review_vec v JOIN reviews r USING (review_id) ORDER BY v.embedding &lt;=&gt; (SELECT embedding FROM review_vec WHERE review_id = 1) LIMIT 5"</code></pre></li>
+      <li>Mô phỏng một ngày thay đổi: sửa 100 review, thêm 50 review mới, xóa 20 review, rồi chạy lại script:
+<pre><code>docker exec -i pgv psql -U postgres -c "UPDATE reviews SET body = body || ' (đã sửa)' WHERE review_id BETWEEN 1 AND 100"
+docker exec -i pgv psql -U postgres -c "INSERT INTO reviews SELECT g, (g % 500) + 1, 'Sản phẩm mới ' || g || ': giao hàng chậm' FROM generate_series(5001, 5050) g"
+docker exec -i pgv psql -U postgres -c "DELETE FROM reviews WHERE review_id BETWEEN 4981 AND 5000"
+python embed_reviews.py</code></pre></li>
+      <li>Chạy lại <code>python embed_reviews.py</code> lần nữa và đếm: <code>SELECT count(*) FROM review_vec</code>.</li>
+      <li><b>Kết quả mong đợi:</b> lần đầu in <code>đã nhúng: 5000 | đã xóa: 0</code>; truy vấn gần nghĩa trả về các review có cùng nội dung ý kiến (ví dụ cùng câu "giao hàng nhanh") và review 1 đứng đầu với khoảng cách 0. Sau ngày thay đổi in <code>đã nhúng: 150 | đã xóa: 20</code> (100 đã sửa cộng 50 mới); lần chạy kế tiếp in <code>đã nhúng: 0 | đã xóa: 0</code> (idempotent) và <code>count(*)</code> bằng 5.030 (5.000 + 50 − 20). Dọn dẹp: <code>docker rm -f pgv</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Trộn vector của hai mô hình embedding trong một bảng: tìm kiếm cho kết quả vô nghĩa mà không báo lỗi.</li>
+      <li>Không lưu quyền truy cập cùng chunk: RAG trả lời bằng nội dung người hỏi không được xem.</li>
+      <li>Chỉ thêm vector mới mà không xóa vector của tài liệu đã sửa hoặc xóa: câu trả lời dựa trên nội dung cũ.</li>
+      <li>Tách train và test sau khi đã sinh mẫu từ cùng một tài liệu: rò rỉ, điểm đánh giá quá đẹp.</li>
+      <li>Huấn luyện trên dữ liệu không có phiên bản: không tái lập được, không biết mô hình dùng dữ liệu nào.</li>
+      <li>Đưa dữ liệu cá nhân vào tập huấn luyện hoặc prompt mà không kiểm mục đích và đồng ý.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Vài chục tài liệu thay đổi hiếm: một script chạy tay và lưu vector trong pgvector là đủ, chưa cần orchestrator.</li>
+      <li>Vector database chuyên dụng khi pgvector trên PostgreSQL đã có sẵn và vài triệu vector chạy ổn: ít hệ thống phải vận hành hơn.</li>
+      <li>Dùng LLM để biến đổi dữ liệu khi một quy tắc hoặc regex là đủ: rẻ, nhanh, tất định hơn.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Pipeline RAG: nạp, làm sạch, chunk, so hash, embed, ghi; chỉ nhúng chunk mới hoặc đổi.</li>
+      <li>Lưu tên mô hình embedding cùng vector; đổi mô hình là nhúng lại toàn bộ; quyền truy cập đi theo chunk.</li>
+      <li>Vector = số chunk × số chiều × 4 byte (float32), cộng chỉ mục.</li>
+      <li>Dữ liệu huấn luyện cần phiên bản, tách tập theo khóa hoặc thời gian, chống rò rỉ, và lineage tới mô hình.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>500.000 chunk, vector 1.024 chiều float32. Dung lượng vector?</p><details class="ans"><summary>Xem đáp án</summary><p>500.000 × 1.024 × 4 = 2.048.000.000 byte, khoảng 2 GB (chưa kể chỉ mục).</p></details></li>
+      <li><p>Vì sao so <code>content_hash</code> trước khi nhúng?</p><details class="ans"><summary>Xem đáp án</summary><p>Hầu hết nội dung không đổi giữa hai lần chạy; so hash cho phép chỉ nhúng chunk mới hoặc đổi, giảm hàng trăm lần số lần gọi và token mỗi ngày, và làm pipeline idempotent.</p></details></li>
+      <li><p>Phỏng vấn: bộ dữ liệu có nhiều đánh giá giống hệt nhau và nhiều đánh giá của cùng một khách. Bạn chia train và test thế nào để tránh rò rỉ?</p><details class="ans"><summary>Xem đáp án</summary><p>Khử trùng lặp trước khi tách; tách theo khóa ổn định (hash của customer_id) để mọi dòng của một khách ở cùng một tập; nếu dữ liệu có thứ tự thời gian thì tách theo thời gian; ghi cách tách và phiên bản dữ liệu vào registry để tái lập.</p></details></li>
+      <li><p>Vì sao phải lưu tên mô hình embedding cùng vector?</p><details class="ans"><summary>Xem đáp án</summary><p>Vector của hai mô hình khác nhau (hoặc hai phiên bản) nằm trong không gian khác nhau và không so sánh được. Lưu tên mô hình để phát hiện lẫn lộn và để biết khi nào cần nhúng lại toàn bộ.</p></details></li>
+    </ol>
+  </details>
+</section>

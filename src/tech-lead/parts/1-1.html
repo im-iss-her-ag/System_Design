@@ -1,0 +1,209 @@
+<section class="topic" id="t-1-1">
+  <header class="t-head">
+    <p class="t-num">1.1</p>
+    <h3>Tech lead là ai</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: phân biệt tech lead với engineering manager, staff engineer và architect, biết mình chịu trách nhiệm những gì, và viết được bản mô tả vai trò để thống nhất với sếp.</p>
+    <p class="t-meta"><span class="pill">75 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Phần lớn tech lead ở Việt Nam được "phong" bằng một câu nói: "em làm tech lead nhé". Không ai nói em được quyết cái gì, chịu trách nhiệm cái gì, và đo bằng gì. Kết quả là bạn làm hết mọi việc không ai nhận, kiệt sức, rồi vẫn bị đánh giá như một senior developer. Mục này giúp bạn gọi tên vai trò trước khi cố làm tốt nó.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <p>Tech lead trước hết là <mark>một vai trò chứ không chỉ là chức danh</mark>. Có người mang chức danh "Tech Lead" nhưng chỉ code giỏi; có người không mang chức danh nào mà vẫn là người cả team tìm đến khi cần quyết một thiết kế khó. Vai trò đó được định nghĩa bằng việc bạn làm: dẫn dắt về kỹ thuật cho một team nhỏ (thường 4 đến 10 người), chịu trách nhiệm để team giao được thứ đúng, chạy ổn, và người trong team lớn lên.</p>
+  <p>Năm trục trách nhiệm của một tech lead, bạn sẽ gặp lại chúng xuyên suốt roadmap này:</p>
+  <ul>
+    <li><b>Định hướng kỹ thuật:</b> kiến trúc, lựa chọn công nghệ, nợ kỹ thuật (Tầng 2).</li>
+    <li><b>Chất lượng:</b> review, tiêu chuẩn, độ tin cậy (Tầng 3).</li>
+    <li><b>Giao hàng:</b> ước lượng, kế hoạch, phạm vi, ra mắt (Tầng 4).</li>
+    <li><b>Con người:</b> 1-1, phản hồi, tuyển dụng, động lực (Tầng 5).</li>
+    <li><b>Giao tiếp:</b> viết, trình bày, ảnh hưởng ra ngoài team (Tầng 6).</li>
+  </ul>
+
+  <dl class="terms">
+    <dt>Tech lead (TL)</dt><dd>Dẫn dắt kỹ thuật cho một team, vẫn tham gia code. Không nhất thiết quản lý hành chính (lương thưởng, tuyển, sa thải). Đầu ra: team giao đúng, chạy ổn, quyết định kỹ thuật tốt.</dd>
+    <dt>Engineering manager (EM)</dt><dd>Chịu trách nhiệm về con người và tổ chức: tuyển, đánh giá, phát triển sự nghiệp, giữ người, ngân sách. Thường không code hoặc rất ít. Đầu ra: team khỏe, đủ người, đúng người.</dd>
+    <dt>Staff engineer</dt><dd>Nhánh chuyên gia (IC, individual contributor) ở cấp cao hơn senior; tác động vượt ra ngoài một team, không quản lý người. Đầu ra: các quyết định và hệ thống tốt hơn trên nhiều team.</dd>
+    <dt>Architect</dt><dd>Chịu trách nhiệm kiến trúc ở phạm vi rộng hơn một team; ở nhiều công ty Việt Nam là chức danh, ở công ty khác là một việc của staff engineer. Rủi ro: xa code thật.</dd>
+    <dt>Team lead</dt><dd>Cách gọi lẫn lộn: có nơi là TL, có nơi là EM, có nơi là trưởng nhóm hành chính. Luôn hỏi lại "team lead ở đây chịu trách nhiệm gì" thay vì đoán.</dd>
+  </dl>
+
+  <h4>Bốn archetype của staff engineer</h4>
+  <p>Will Larson, trong sách <i>Staff Engineer: Leadership beyond the management track</i>, mô tả bốn kiểu staff engineer: <b>tech lead</b> (dẫn dắt một team hoặc một nhóm team về kỹ thuật), <b>architect</b> (chịu trách nhiệm hướng kỹ thuật cho một mảng), <b>solver</b> (đi giải quyết vấn đề khó nhất, hết việc thì sang chỗ khác) và <b>right hand</b> (cánh tay phải của một lãnh đạo, mở rộng tầm với của người đó). Ý của Larson: <mark>cùng cấp bậc nhưng công việc hằng ngày của mỗi kiểu rất khác nhau</mark>, và công ty nào cũng định nghĩa một kiểu riêng. Vì vậy câu "tech lead ở công ty X làm gì" không có đáp án chung; đáp án nằm ở thỏa thuận giữa bạn và sếp. Góc nhìn của architect xem thêm <a href="../system-design/index.html#t-7-4">System Design 7.4 Kỹ năng của architect</a>; con đường rẽ sang staff engineer hoặc EM ở <a href="#t-8-6">8.6</a>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 340" role="img" aria-label="Bản đồ vai trò trên hai trục: trục ngang là độ sâu kỹ thuật, trục dọc là mức dẫn dắt con người; engineering manager ở góc con người cao, architect và solver ở góc kỹ thuật cao, tech lead ở giữa">
+      <rect class="zone" x="70" y="20" width="630" height="280" rx="14"/>
+      <line class="axis" x1="70" y1="300" x2="700" y2="300"/>
+      <line class="axis" x1="70" y1="20" x2="70" y2="300"/>
+      <text class="tick" x="385" y="326" text-anchor="middle">Độ sâu kỹ thuật và phạm vi code (thấp → cao)</text>
+      <text class="tick" x="20" y="160" text-anchor="middle" transform="rotate(-90 20 160)">Dẫn dắt con người (thấp → cao)</text>
+
+      <g class="n" transform="translate(90,40)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-users" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Eng. manager</text>
+        <text class="sub" x="44" y="42">con người, tổ chức</text>
+      </g>
+      <g class="n hl" transform="translate(280,130)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-compass" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Tech lead</text>
+        <text class="sub" x="44" y="42">cả hai, một team</text>
+      </g>
+      <g class="n" transform="translate(110,150)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-user" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Team lead</text>
+        <text class="sub" x="44" y="42">tùy công ty</text>
+      </g>
+      <g class="n" transform="translate(500,60)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-chat" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Right hand</text>
+        <text class="sub" x="44" y="42">mở rộng sếp</text>
+      </g>
+      <g class="n" transform="translate(500,160)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-layers" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Architect</text>
+        <text class="sub" x="44" y="42">hướng cho một mảng</text>
+      </g>
+      <g class="n" transform="translate(500,240)">
+        <rect width="170" height="42" rx="10"/>
+        <use href="#i-bug" x="12" y="9" width="24" height="24"/>
+        <text x="44" y="26">Solver</text>
+      </g>
+    </svg>
+    </div>
+    <figcaption>Các vai trò không tách bạch: tech lead nằm giữa, cần đủ cả kỹ thuật lẫn con người; EM nghiêng về con người, architect và solver nghiêng về kỹ thuật.</figcaption>
+  </figure>
+
+  <h4>Ai quyết định gì: RACI mức đơn giản</h4>
+  <p>Mâu thuẫn giữa TL, EM và PM (product manager) phần lớn đến từ việc không ai nói ra "việc này của ai". RACI viết ngắn: <b>R</b> (responsible) là người làm, <b>A</b> (accountable) là người chịu trách nhiệm cuối và có quyền quyết, <b>C</b> được hỏi ý kiến, <b>I</b> được báo. Mỗi việc chỉ có đúng một A.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Việc</th><th>TL</th><th>EM (hoặc sếp)</th><th>PM</th></tr></thead>
+    <tbody>
+      <tr><td>Làm gì, theo thứ tự nào (giá trị khách hàng)</td><td>C</td><td>I</td><td>A</td></tr>
+      <tr><td>Làm thế nào (thiết kế, công nghệ)</td><td>A</td><td>I</td><td>C</td></tr>
+      <tr><td>Ngày giao và phạm vi</td><td>R (ước lượng, rủi ro)</td><td>I</td><td>A (đàm phán)</td></tr>
+      <tr><td>Chất lượng, tiêu chuẩn code</td><td>A</td><td>I</td><td>C</td></tr>
+      <tr><td>Tuyển người, quyết định nhận</td><td>R (phỏng vấn, đề xuất)</td><td>A</td><td>C</td></tr>
+      <tr><td>Đánh giá hiệu suất, lương thưởng</td><td>C (đóng góp ý kiến)</td><td>A</td><td>C</td></tr>
+      <tr><td>Phân công việc trong team</td><td>A</td><td>I</td><td>C</td></tr>
+    </tbody>
+  </table></div>
+  <p>Bảng trên là điểm khởi đầu để bạn gạch sửa với sếp, không phải chuẩn chung. Khi công ty chưa có EM, các dòng A của EM thường rơi vào sếp của bạn hoặc rơi vào khoảng trống; hãy hỏi thẳng.</p>
+
+  <h4>Còn code bao nhiêu và code gì</h4>
+  <p>Con số hay gặp là <mark>30 đến 60% thời gian cho code ở TL của team 5 đến 8 người</mark>, thấp hơn khi team lớn hoặc đang nhiều người mới. Đây là kinh nghiệm phổ biến, không phải quy luật. Quan trọng hơn là <mark>code gì</mark>: chọn việc không nằm trên đường găng của người khác. Spike (thử nghiệm ngắn để trả lời một câu hỏi kỹ thuật), prototype, công cụ nội bộ, sửa lỗi khó, refactor có ranh giới rõ. Tránh nhận ticket lớn nằm trên luồng chính của sprint, vì mỗi lần bạn bị cuộc họp kéo đi là cả team chờ.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Team "Đơn hàng và thanh toán" có 7 người. Công ty chưa có EM, sếp (trưởng khối kỹ thuật, quản lý 8 team) nói "em làm tech lead nhé". Bạn liệt kê 12 việc hiện đang không ai làm hoặc làm không đều, rồi phải quyết việc nào của bạn, việc nào của PM, việc nào của sếp, và còn lại bao nhiêu giờ code.</p>
+    <ol class="steps">
+      <li><b>Làm rõ:</b> hỏi sếp ba câu: "Em có quyền đề xuất tuyển và đánh giá không, hay anh giữ?", "Em được quyết thiết kế đến mức nào?", "Anh đo em bằng gì?". Giả sử trả lời: sếp giữ quyết định tuyển và đánh giá cuối, bạn đề xuất và đóng góp ý kiến.</li>
+      <li><b>Phân 12 việc:</b> TL nhận 7 việc: review thiết kế và PR quan trọng 4 giờ/tuần; viết design doc và ADR 3; 1-1 với 6 người, mỗi người 30 phút = 3; điều phối với Hạ tầng, Dữ liệu, Mobile 2; dẫn sự cố và xếp lịch on-call 1,5; báo cáo tình hình cho sếp 1; phỏng vấn và onboarding 2,5. PM nhận 3 việc: viết yêu cầu và tiêu chí chấp nhận, chốt thứ tự ưu tiên, làm việc với khách và bộ phận hỗ trợ. Sếp nhận 2 việc: ngân sách và số lượng người, đánh giá hiệu suất cuối kỳ.</li>
+      <li><b>Tính giờ:</b> việc của TL = 4 + 3 + 3 + 2 + 1,5 + 1 + 2,5 = <b>17 giờ</b>. Nghi thức của team (standup 5 × 15 phút = 1,25 giờ; planning, refinement, retro khoảng 2,75 giờ) = <b>4 giờ</b>. Tổng 21 giờ. Tuần 40 giờ còn 19 giờ; trừ khoảng 4 giờ đệm cho tin nhắn, ngắt quãng và chuyển ngữ cảnh còn <b>15 giờ code</b>, tức 15/40 = 37,5%.</li>
+      <li><b>Đánh giá:</b> 37,5% nằm trong khoảng 30 đến 60%, nhưng chỉ khi tuần không có sự cố. Một tuần có sự cố lớn thì tụt còn khoảng 8 giờ. Vì vậy đừng nhận ticket nằm trên luồng chính.</li>
+      <li><b>Truyền đạt:</b> gửi sếp bảng 12 việc kèm người nhận và số giờ, hỏi "anh thấy chỗ nào cần đổi?". Bạn đang đổi một lời giao việc mơ hồ thành một thỏa thuận có thể kiểm tra.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> TL của team 7 người tốn khoảng 21 giờ/tuần cho việc không phải code, còn khoảng 15 giờ để code, và chỉ nên code việc không chặn người khác. Việc nào không ai nhận thì phải có tên người trước khi bạn lặng lẽ nhận hết.</p>
+  </div>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 200" role="img" aria-label="Phân bổ 40 giờ một tuần của tech lead: code 15 giờ, review và thiết kế 7 giờ, con người 5,5 giờ, điều phối và báo cáo 4,5 giờ, nghi thức team 4 giờ, đệm 4 giờ">
+      <text class="zl" x="40" y="30">Một tuần 40 giờ của TL team 7 người (1 giờ = 16 đơn vị)</text>
+      <rect class="bar hl" x="40" y="50" width="238" height="48"/>
+      <rect class="bar" x="282" y="50" width="110" height="48"/>
+      <rect class="bar" x="396" y="50" width="86" height="48"/>
+      <rect class="bar" x="486" y="50" width="70" height="48"/>
+      <rect class="bar" x="560" y="50" width="62" height="48"/>
+      <rect class="bar" x="626" y="50" width="62" height="48"/>
+      <text class="tick" x="159" y="78" text-anchor="middle">Code 15h</text>
+      <text class="tick" x="337" y="78" text-anchor="middle">Review 7h</text>
+      <text class="tick" x="439" y="78" text-anchor="middle">Người 5,5h</text>
+      <text class="tick" x="521" y="78" text-anchor="middle">Điều phối</text>
+      <text class="tick" x="591" y="78" text-anchor="middle">Họp 4h</text>
+      <text class="tick" x="657" y="78" text-anchor="middle">Đệm 4h</text>
+      <line class="axis" x1="40" y1="116" x2="688" y2="116"/>
+      <text class="tick" x="40" y="136">0</text>
+      <text class="tick" x="344" y="136" text-anchor="middle">20 giờ</text>
+      <text class="tick" x="688" y="136" text-anchor="end">40 giờ</text>
+      <text x="40" y="170">Điều phối và báo cáo = 4,5 giờ (2 + 1 + 1,5).</text>
+    </svg>
+    </div>
+    <figcaption>Gần 60% tuần của TL không phải code; con số này là tin tốt nếu bạn đã tính trước, là cú sốc nếu bạn không.</figcaption>
+  </figure>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Thực hành</p>
+    <p>Cần: 45 phút, một trang giấy hoặc doc trống, và một cuộc hẹn 20 phút với sếp trong tuần này.</p>
+    <ol>
+      <li>Chép mẫu dưới đây, điền cho vị trí của chính bạn. Chỉ số thành công viết dạng đo được, tối đa 4 chỉ số.
+<pre><code>BẢN MÔ TẢ VAI TRÒ: Tech lead team &lt;tên team&gt;
+Ngày: ...   Người duyệt: &lt;sếp&gt;   Xem lại: sau 3 tháng
+
+1. Mục đích (1 câu): Team giao được &lt;...&gt;, chạy ổn, và ai trong team cũng lớn lên.
+2. Trách nhiệm (chọn 5-7): định hướng kỹ thuật, review thiết kế, chất lượng,
+   ước lượng và rủi ro, điều phối team khác, kèm junior, trực sự cố...
+3. Quyền quyết định:
+   - Tôi tự quyết: ...
+   - Tôi quyết sau khi hỏi: ...
+   - Tôi đề xuất, &lt;sếp&gt; quyết: tuyển, đánh giá, ngân sách
+4. Không thuộc vai trò này: ...
+5. Chỉ số thành công (3 tháng): ví dụ cycle time, số sự cố, người trong team
+   trả lời "hiểu mình đang làm gì và vì sao" (khảo sát 1 câu)
+6. Thời gian dự kiến: code ...%, họp ...%, người ...%</code></pre></li>
+      <li>Đếm: mục 4 (không thuộc vai trò) có ít nhất 2 dòng chưa? Nếu không, bạn chưa đặt ranh giới.</li>
+      <li>Gửi sếp trước 1 ngày, rồi gặp 20 phút. Mở đầu bằng: "Em muốn thống nhất để làm đúng việc anh cần. Anh xem chỗ nào em hiểu sai giúp em."</li>
+      <li>Sửa theo góp ý, lưu ở nơi cả team đọc được.</li>
+      <li><b>Kết quả mong đợi:</b> một bản 1 trang đã được sếp đồng ý bằng văn bản (tin nhắn "OK" cũng được), có ít nhất 3 chỉ số và 2 dòng "không thuộc vai trò".</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Làm TL nhưng giữ nguyên khối lượng code của senior: bạn trở thành điểm nghẽn, tuần nào cũng trễ review và trễ code.</li>
+      <li>Đo mình bằng việc cá nhân làm được, thay vì bằng việc team giao được (xem <a href="#t-1-2">1.2</a>).</li>
+      <li>Nhận mọi việc không ai nhận mà không nói ra. Sau 3 tháng sếp tưởng đó là việc mặc định của bạn.</li>
+      <li>Bắt chước vai trò của công ty khác: TL ở công ty sản phẩm lớn và TL ở công ty outsource làm việc rất khác nhau.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không cần RACI đầy đủ cho team 3 người ngồi chung bàn; một cuộc nói chuyện 15 phút là đủ.</li>
+      <li>Không dùng bốn archetype của Larson để dán nhãn đồng nghiệp; chúng mô tả công việc, không phải tính cách.</li>
+      <li>Nếu công ty đã có mô tả vai trò chính thức, đừng viết thêm bản thứ hai; chỉ ghi chỗ bạn hiểu khác và hỏi lại sếp.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Will Larson, <i>Staff Engineer: Leadership beyond the management track</i> (bốn archetype và cách vai trò khác nhau theo công ty). Will Larson, <i>The Engineering Manager's Handbook</i> hoặc <i>An Elegant Puzzle</i> (góc nhìn của quản lý). Camille Fournier, <i>The Manager's Path</i> (các nấc từ tech lead tới quản lý cấp cao).</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Tech lead là vai trò gồm năm trục: định hướng, chất lượng, giao hàng, con người, giao tiếp.</li>
+      <li>EM giữ con người và tổ chức; staff engineer tác động vượt một team; TL nằm giữa và dẫn dắt một team.</li>
+      <li>Larson mô tả bốn archetype staff engineer; công ty định nghĩa vai trò khác nhau, nên phải thỏa thuận bằng văn bản.</li>
+      <li>Mỗi quyết định có đúng một người A (accountable).</li>
+      <li>Code 30 đến 60% thời gian, và chỉ nhận việc không chặn người khác.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Khác biệt chính giữa tech lead và engineering manager là gì?</p><details class="ans"><summary>Xem đáp án</summary><p>TL dẫn dắt kỹ thuật và vẫn code; EM chịu trách nhiệm con người và tổ chức (tuyển, đánh giá, phát triển, ngân sách). Ở team nhỏ một người có thể làm cả hai, nhưng cần ghi rõ phần nào là phần nào.</p></details></li>
+      <li><p>Kể bốn archetype của staff engineer theo Will Larson.</p><details class="ans"><summary>Xem đáp án</summary><p>Tech lead, architect, solver, right hand.</p></details></li>
+      <li><p>Vì sao TL không nên nhận ticket lớn nằm trên luồng chính của sprint?</p><details class="ans"><summary>Xem đáp án</summary><p>Vì TL bị họp và ngắt quãng nhiều nhất; ticket của TL trễ thì kéo cả luồng trễ theo. Nên nhận spike, công cụ, refactor có ranh giới.</p></details></li>
+      <li><p>Phỏng vấn: "Anh/chị chuyển từ senior sang tech lead, điều gì thay đổi lớn nhất?"</p><details class="ans"><summary>Xem đáp án</summary><p>Đầu ra không còn là code của mình mà là kết quả của team: giao đúng, chạy ổn, người lớn lên. Thời gian dịch từ code sang review, thiết kế, 1-1, điều phối; thành công đo bằng team, không bằng số việc cá nhân. Nêu ví dụ cụ thể về tuần làm việc của mình.</p></details></li>
+    </ol>
+  </details>
+</section>

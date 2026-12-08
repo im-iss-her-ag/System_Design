@@ -1,0 +1,229 @@
+<section class="topic" id="t-7-2">
+  <header class="t-head">
+    <p class="t-num">7.2</p>
+    <h3>Chất lượng dữ liệu và data contract</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: chọn chỗ đặt kiểm tra dọc pipeline, viết test dbt cho giá trị hợp lệ, số dòng và độ tươi, xử lý khi test lỗi, và dùng data contract để chặn thay đổi phá vỡ từ đội nguồn.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill adv">Nâng cao</span></p>
+  </header>
+
+  <p class="why"><mark>Dữ liệu sai không gây lỗi 500.</mark> Nó chạy êm, hiện lên dashboard, và người ta ra quyết định dựa trên nó. Kiểm tra chất lượng là cách duy nhất để biến "sai lặng lẽ" thành "sai ồn ào, bị chặn trước khi tới người dùng".</p>
+
+  <h4>Sáu chiều chất lượng</h4>
+  <p>Nói "dữ liệu tốt" là chưa đủ cụ thể. Chia thành các chiều để mỗi chiều có một loại kiểm tra:</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Chiều</th><th>Câu hỏi</th><th>Ví dụ kiểm tra</th></tr></thead>
+    <tbody>
+      <tr><td>Đầy đủ</td><td>Có thiếu dòng hay thiếu giá trị không?</td><td><code>not_null</code> trên <code>order_id</code>; số dòng hôm nay so với hôm qua</td></tr>
+      <tr><td>Hợp lệ</td><td>Giá trị có đúng định dạng và miền cho phép không?</td><td><code>accepted_values</code> cho <code>status</code>; số điện thoại đúng mẫu</td></tr>
+      <tr><td>Duy nhất</td><td>Có bản ghi trùng không?</td><td><code>unique</code> trên <code>order_id</code></td></tr>
+      <tr><td>Nhất quán</td><td>Các bảng và hệ thống có khớp nhau không?</td><td><code>relationships</code> giữa <code>order_items</code> và <code>orders</code>; tổng tiền dòng bằng tổng tiền đơn</td></tr>
+      <tr><td>Kịp thời</td><td>Dữ liệu có mới đủ không?</td><td>Freshness của source; giờ cập nhật bảng cuối cùng</td></tr>
+      <tr><td>Đúng</td><td>Có khớp với thực tế không?</td><td>Đối soát doanh thu với sổ cái kế toán hoặc báo cáo cổng thanh toán</td></tr>
+    </tbody>
+  </table></div>
+  <p><mark>Chiều "đúng" là khó nhất vì cần một nguồn sự thật bên ngoài</mark>; hai chiều đầu là rẻ nhất và bắt được phần lớn sự cố hằng ngày.</p>
+
+  <h4>Kiểm tra đặt ở đâu</h4>
+  <p>Mỗi điểm bắt được một loại lỗi, và lỗi càng bắt sớm càng rẻ sửa. <mark>Kiểm tra càng gần nguồn thì lỗi càng rẻ sửa, nhưng chỉ kiểm tra sau biến đổi mới bắt được lỗi logic của chính bạn</mark>, nên cần cả hai.</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 290" role="img" aria-label="Các điểm đặt kiểm tra dọc pipeline từ nguồn qua raw, staging, marts tới dashboard, và ba cách phản ứng khi test lỗi">
+      <g class="n" transform="translate(20,20)"><rect width="124" height="52" rx="10"/><use href="#i-db" x="12" y="14" width="24" height="24"/><text x="44" y="31">Nguồn</text></g>
+      <g class="n" transform="translate(160,20)"><rect width="124" height="52" rx="10"/><use href="#i-storage" x="12" y="14" width="24" height="24"/><text x="44" y="31">Raw</text></g>
+      <g class="n hl" transform="translate(300,20)"><rect width="124" height="52" rx="10"/><use href="#i-layers" x="12" y="14" width="24" height="24"/><text x="44" y="31">Staging</text></g>
+      <g class="n hl" transform="translate(440,20)"><rect width="124" height="52" rx="10"/><use href="#i-table" x="12" y="14" width="24" height="24"/><text x="44" y="31">Marts</text></g>
+      <g class="n" transform="translate(580,20)"><rect width="124" height="52" rx="10"/><use href="#i-chart" x="12" y="14" width="24" height="24"/><text x="44" y="31">Dashboard</text></g>
+      <path class="e" d="M144 46 H160" marker-end="url(#ah)"/>
+      <path class="e" d="M284 46 H300" marker-end="url(#ah)"/>
+      <path class="e" d="M424 46 H440" marker-end="url(#ah)"/>
+      <path class="e" d="M564 46 H580" marker-end="url(#ah)"/>
+
+      <text class="sub" x="20" y="100">contract trong CI</text>
+      <text class="sub" x="20" y="116">freshness của source</text>
+      <text class="sub" x="160" y="100">số dòng khớp nguồn</text>
+      <text class="sub" x="160" y="116">schema không đổi</text>
+      <text class="sub" x="300" y="100">not_null, unique</text>
+      <text class="sub" x="300" y="116">accepted_values</text>
+      <text class="sub" x="440" y="100">relationships</text>
+      <text class="sub" x="440" y="116">ngưỡng số dòng</text>
+      <text class="sub" x="440" y="132">quy tắc nghiệp vụ</text>
+      <text class="sub" x="580" y="100">đối soát tài chính</text>
+      <text class="sub" x="580" y="116">doanh thu khớp sổ cái</text>
+
+      <text x="20" y="176">Khi một kiểm tra lỗi:</text>
+      <g class="n bad" transform="translate(20,190)"><rect width="200" height="52" rx="10"/><text x="100" y="27" text-anchor="middle">Dừng pipeline</text><text class="sub" x="100" y="42" text-anchor="middle">lỗi nặng, sai doanh thu</text></g>
+      <g class="n" transform="translate(260,190)"><rect width="200" height="52" rx="10"/><text x="100" y="27" text-anchor="middle">Cảnh báo, chạy tiếp</text><text class="sub" x="100" y="42" text-anchor="middle">lỗi nhẹ, có ghi nhận</text></g>
+      <g class="n alt" transform="translate(500,190)"><rect width="200" height="52" rx="10"/><text x="100" y="27" text-anchor="middle">Cách ly dòng sai</text><text class="sub" x="100" y="42" text-anchor="middle">ghi vào bảng rejected</text></g>
+    </svg>
+    </div>
+    <figcaption>Đặt kiểm tra ở từng chặng với mục đích khác nhau; mức phản ứng khi lỗi tùy mức độ nghiêm trọng.</figcaption>
+  </figure>
+
+  <h4>Công cụ kiểm tra</h4>
+  <p>Với dự án dbt (<a href="#t-4-1">4.1 ELT với dbt</a>), bắt đầu bằng test có sẵn: <code>unique</code>, <code>not_null</code>, <code>accepted_values</code>, <code>relationships</code>, khai báo trong file YAML. Test tự viết là một câu SQL trả về các dòng vi phạm; test lỗi nếu có dòng nào được trả về. Gói <code>dbt_utils</code> bổ sung nhiều test dùng lại được (ví dụ <code>expression_is_true</code>, <code>recency</code>). Great Expectations và Soda là công cụ độc lập hơn, hữu ích khi bạn muốn kiểm tra dữ liệu ngoài dbt (tầng raw, file Parquet) hoặc có thư viện kiểm tra phong phú hơn; đổi lại thêm một công cụ phải vận hành. Nguyên tắc: dùng thứ gần với nơi dữ liệu được biến đổi nhất, thêm công cụ mới chỉ khi dbt không đáp ứng được.</p>
+  <p>Hai loại kiểm tra đáng làm ngoài giá trị từng dòng. Thứ nhất, <b>test theo ngưỡng</b>: số dòng hôm nay không giảm quá 30% so với hôm qua, tổng tiền không lệch quá một mức. Ngưỡng cố định đơn giản; ngưỡng so với cùng thứ trong 4 tuần trước (cùng ngày trong tuần) đỡ báo nhầm vào cuối tuần. Thứ hai, <b>phát hiện bất thường theo phân bố</b>: tỉ lệ đơn hủy rơi từ 4% xuống 0% qua một đêm là dấu hiệu rõ hơn bất kỳ test giá trị nào.</p>
+
+  <h4>Khi test lỗi thì làm gì</h4>
+  <ul>
+    <li><b>Dừng (block):</b> test lỗi thì không đi tiếp xuống bảng phía dưới. Dùng cho lỗi làm sai tiền hoặc khóa chính. Dashboard giữ số hôm qua, tốt hơn số sai.</li>
+    <li><b>Cảnh báo (warn):</b> ghi nhận, báo người phụ trách, pipeline vẫn chạy. Dùng cho lỗi nhẹ hoặc test mới chưa tin cậy. Trong dbt đặt <code>severity: warn</code> cho test đó.</li>
+    <li><b>Cách ly (quarantine):</b> dòng vi phạm tách ra bảng riêng để xem xét, dòng hợp lệ đi tiếp. Dbt có tùy chọn lưu các dòng lỗi của test vào bảng (<code>store_failures</code>). Phù hợp khi vài dòng xấu không đáng chặn cả bảng.</li>
+  </ul>
+  <p>Quá nhiều cảnh báo thì không ai đọc. <mark>Mỗi test phải có người sở hữu và hành động rõ ràng khi nó lỗi</mark>; test không ai xử lý là nhiễu, hãy xóa hoặc sửa ngưỡng.</p>
+
+  <h4>Đối soát với hệ thống tài chính</h4>
+  <p>Con số doanh thu cuối cùng phải khớp sổ cái kế toán hoặc báo cáo đối soát của cổng thanh toán. Cách làm: mỗi ngày tính tổng thanh toán thành công trong kho và so với số của kế toán theo cùng định nghĩa và cùng múi giờ; chênh lệch trong mức dung sai đã thỏa thuận thì qua, ngoài mức đó thì tạo cảnh báo. <mark>Dung sai do kế toán quyết định, không phải data engineer.</mark> Đối soát thường lộ ra các lỗi mà test giá trị không thấy: đơn hoàn tiền chưa tính, phí cổng thanh toán, chênh lệch múi giờ.</p>
+
+  <h4>Data contract</h4>
+  <p>Phần lớn sự cố chất lượng bắt nguồn từ đội sản phẩm đổi dữ liệu mà không biết đội dữ liệu phụ thuộc vào nó. Data contract là thỏa thuận chính thức giữa bên tạo và bên dùng dữ liệu: schema, ý nghĩa các cột, giá trị cho phép, độ tươi, và cách báo trước khi đổi. <mark>Contract chỉ có tác dụng khi được kiểm tra tự động ở CI của đội nguồn</mark>, không phải một tài liệu nằm trong wiki. Ví dụ dạng tự đặt (đã có chuẩn mở như Open Data Contract Standard nếu bạn muốn dùng định dạng chung):</p>
+<pre><code>dataset: orders
+version: 1
+owner: team-don-hang-thanh-toan
+columns:
+  - name: order_id
+    type: string
+    required: true
+    unique: true
+  - name: status
+    type: string
+    allowed: [pending, paid, shipped, delivered, cancelled, refunded]
+  - name: total_vnd
+    type: integer
+    description: "Tổng tiền sau voucher, đơn vị đồng"
+freshness: { max_age_hours: 6 }
+change_policy: "đổi phá vỡ phải tăng version và báo trước 14 ngày"</code></pre>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 330" role="img" aria-label="Data contract nằm giữa đội nguồn và đội dữ liệu: CI của đội nguồn kiểm tra thay đổi so với contract và chặn PR phá vỡ; đội dữ liệu sinh test từ contract">
+      <rect class="zone" x="10" y="14" width="270" height="306" rx="14"/>
+      <text class="zl" x="26" y="38">Đội Đơn hàng (nguồn)</text>
+      <rect class="zone" x="440" y="14" width="270" height="306" rx="14"/>
+      <text class="zl" x="456" y="38">Đội Dữ liệu</text>
+
+      <g class="n" transform="translate(30,60)"><rect width="230" height="52" rx="10"/><use href="#i-code" x="12" y="14" width="24" height="24"/><text x="44" y="27">Code và enum</text><text class="sub" x="44" y="42">status: cancelled</text></g>
+      <g class="n" transform="translate(30,150)"><rect width="230" height="52" rx="10"/><use href="#i-pipeline" x="12" y="14" width="24" height="24"/><text x="44" y="27">CI của đội nguồn</text><text class="sub" x="44" y="42">so schema với contract</text></g>
+      <g class="n bad" transform="translate(30,240)"><rect width="230" height="52" rx="10"/><use href="#i-x" x="12" y="14" width="24" height="24"/><text x="44" y="27">PR bị chặn</text><text class="sub" x="44" y="42">phá contract: cần version v2</text></g>
+
+      <g class="n hl" transform="translate(300,150)"><rect width="120" height="52" rx="10"/><use href="#i-doc" x="12" y="14" width="24" height="24"/><text x="44" y="27">Contract</text><text class="sub" x="44" y="42">orders.v1</text></g>
+
+      <g class="n" transform="translate(460,60)"><rect width="230" height="52" rx="10"/><use href="#i-worker" x="12" y="14" width="24" height="24"/><text x="44" y="27">Ingestion</text><text class="sub" x="44" y="42">kiểm schema khi nạp</text></g>
+      <g class="n" transform="translate(460,150)"><rect width="230" height="52" rx="10"/><use href="#i-test" x="12" y="14" width="24" height="24"/><text x="44" y="27">dbt tests</text><text class="sub" x="44" y="42">sinh từ contract</text></g>
+      <g class="n" transform="translate(460,240)"><rect width="230" height="52" rx="10"/><use href="#i-chart" x="12" y="14" width="24" height="24"/><text x="44" y="27">Dashboard</text><text class="sub" x="44" y="42">số liệu ổn định</text></g>
+
+      <path class="e" d="M145 112 V150" marker-end="url(#ah)"/>
+      <path class="e bad" d="M145 202 V240" marker-end="url(#ah-bad)"/>
+      <path class="e hl" d="M260 176 H300" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M420 176 H460" marker-end="url(#ah-hl)"/>
+      <path class="e dash" d="M360 150 V86 H460" marker-end="url(#ah)"/>
+      <path class="e" d="M575 112 V150" marker-end="url(#ah)"/>
+      <path class="e" d="M575 202 V240" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Contract là một file có version nằm giữa hai đội; thay đổi phá vỡ bị chặn ở CI của đội nguồn thay vì lộ ra trên dashboard.</figcaption>
+  </figure>
+  <p>Cách thực thi tối thiểu ở phía nguồn: một bước CI đọc file contract và so với enum hoặc schema trong code (hoặc kiểm tra một mẫu payload bằng JSON Schema); lệch thì PR không merge, trừ khi tăng version contract và có ghi chú báo trước. Phía dữ liệu: ingestion kiểm schema khi nạp, <code>accepted_values</code> sinh từ danh sách giá trị cho phép trong contract. Các dịch vụ của đội backend (xem <a href="../backend/index.html#t-3-2">Backend 3.2 Validation, serialization và hợp đồng API</a>) đã quen với ý tưởng này ở tầng API; data contract mở rộng nó sang dữ liệu chảy ra khỏi hệ thống.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Đội backend đổi trạng thái đơn từ <code>cancelled</code> thành <code>canceled</code> trong một lần deploy lúc 22:00. Sáng hôm sau doanh thu thuần trên dashboard tăng 4%. Truy nguyên, chỉ ra test nào lẽ ra bắt được, đề xuất data contract.</p>
+    <ol class="steps">
+      <li><b>Truy nguyên:</b> doanh thu thuần được tính bằng tổng tiền đơn có <code>status NOT IN ('cancelled', 'refunded')</code>. Đơn hủy sau 22:00 mang giá trị <code>canceled</code> không còn bị loại, nên được cộng nhầm vào doanh thu.</li>
+      <li><b>Kiểm tra bằng số:</b> 2 triệu đơn mỗi tháng là khoảng 66.700 đơn/ngày; tỉ lệ hủy 4% là khoảng 2.668 đơn hủy. Với giá trị đơn trung bình 350.000 đồng, số tiền cộng nhầm = 2.668 × 350.000 = khoảng 934 triệu đồng. Doanh thu thuần đúng = (66.700 − 2.668) × 350.000 = khoảng 22,41 tỷ đồng. Chênh lệch tương đối = 934 triệu / 22,41 tỷ = khoảng 4,2%, khớp với 4% quan sát được.</li>
+      <li><b>Test lẽ ra bắt được:</b> (a) <code>accepted_values</code> trên <code>status</code> ở staging sẽ lỗi ngay lần chạy đầu tiên sau deploy vì xuất hiện giá trị lạ; (b) test phân bố: tỉ lệ <code>cancelled</code> rớt từ khoảng 4% xuống gần 0%; (c) đối soát với kế toán, vốn sẽ thấy doanh thu thuần cao hơn sổ cái khoảng 934 triệu.</li>
+      <li><b>Phản ứng:</b> test (a) cấu hình dừng, nên dashboard giữ số ngày hôm trước và cảnh báo người trực; sửa mapping trong staging thành <code>CASE WHEN status IN ('cancelled', 'canceled') THEN 'cancelled' ...</code>, chạy lại phần bị ảnh hưởng.</li>
+      <li><b>Data contract:</b> contract <code>orders.v1</code> liệt kê giá trị <code>status</code> cho phép; CI của đội đơn hàng so enum trong code với contract, nên PR đổi chính tả bị chặn cho tới khi tăng version lên v2 và báo đội dữ liệu trước 14 ngày. Hai bên thống nhất bước chuyển (gửi cả hai giá trị trong giai đoạn quá độ).</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> chênh 4% tương ứng khoảng 934 triệu đồng mỗi ngày bị tính nhầm. Một test <code>accepted_values</code> và một contract kiểm tra ở CI nguồn đủ để chặn sự cố này trước khi tới dashboard.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: dự án dbt-duckdb từ 4.1 (hoặc bất kỳ dự án có model <code>stg_orders</code> với cột <code>status</code> và <code>order_date</code>, nguồn <code>raw.orders</code>), dbt 1.10 trở lên (dbt 1.8 và 1.9 dùng <code>data_tests:</code> nhưng đặt <code>values</code> ngay dưới <code>accepted_values</code> không có <code>arguments</code>; bản cũ hơn dùng <code>tests:</code>). Khoảng 40 phút. Tên bảng, schema điều chỉnh theo dự án của bạn.</p>
+    <ol>
+      <li>Khai báo test giá trị và freshness. Trong <code>models/staging/schema.yml</code>:
+<pre><code>models:
+  - name: stg_orders
+    columns:
+      - name: order_id
+        data_tests: [unique, not_null]
+      - name: status
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [pending, paid, shipped, delivered, cancelled, refunded]</code></pre>
+Trong <code>models/staging/sources.yml</code>:
+<pre><code>sources:
+  - name: raw
+    schema: raw
+    loaded_at_field: updated_at
+    freshness:
+      warn_after: {count: 12, period: hour}
+      error_after: {count: 24, period: hour}
+    tables:
+      - name: orders</code></pre></li>
+      <li>Viết test số dòng theo ngưỡng, <code>tests/assert_orders_rowcount_stable.sql</code>. Test lỗi khi có ngày mà số đơn thấp hơn 70% so với ngày liền trước (sụt quá 30%):
+<pre><code>with daily as (
+  select order_date, count(*) as n
+  from {{ ref('stg_orders') }}
+  group by 1
+), cmp as (
+  select order_date, n, lag(n) over (order by order_date) as prev_n
+  from daily
+)
+select * from cmp
+where prev_n is not null and n &lt; prev_n * 0.7</code></pre></li>
+      <li>Chạy ở trạng thái sạch: <code>dbt build --select stg_orders</code> và <code>dbt source freshness</code>. Mọi test phải qua (nếu <code>updated_at</code> trong dữ liệu mẫu cũ hơn 24 giờ, freshness sẽ lỗi; cập nhật dữ liệu hoặc nới ngưỡng cho lab).</li>
+      <li>Cố ý đưa dữ liệu sai vào nguồn (chỉ trên DuckDB của bạn). Thêm một đơn có trạng thái viết sai và xóa phần lớn đơn của một ngày để vi phạm ngưỡng; thay <code>shop.duckdb</code> và tên cột cho khớp:
+<pre><code>duckdb shop.duckdb "INSERT INTO raw.orders (order_id, status, updated_at, created_at, total_vnd) VALUES (999999999, 'canceled', now(), now(), 350000);"
+duckdb shop.duckdb "DELETE FROM raw.orders WHERE created_at::date = (SELECT max(created_at::date) FROM raw.orders) AND order_id % 10 &lt;&gt; 0;"
+dbt test --select stg_orders</code></pre></li>
+      <li>Đổi <code>accepted_values</code> sang <code>severity: warn</code> (thêm <code>config: {severity: warn}</code> dưới test) rồi chạy lại để thấy khác biệt giữa dừng và cảnh báo.</li>
+      <li><b>Kết quả mong đợi:</b> <code>accepted_values_stg_orders_status</code> lỗi với <code>Got 1 result, configured to fail if != 0</code>; <code>assert_orders_rowcount_stable</code> lỗi vì ngày cuối còn khoảng 10% số đơn; sau khi chuyển sang <code>warn</code>, test accepted_values báo <code>WARN</code> nhưng <code>dbt test</code> không còn thoát với lỗi cho test đó. Khôi phục dữ liệu (nạp lại nguồn) rồi chạy lại để mọi test qua.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Test nhiều mà không ai sở hữu: cảnh báo trôi qua mỗi ngày và người ta quen bỏ qua, đến lúc lỗi thật cũng bị bỏ qua.</li>
+      <li>Chỉ test sau biến đổi: lỗi nguồn lan khắp pipeline rồi mới bị phát hiện, khó truy ngược.</li>
+      <li>Ngưỡng số dòng cố định cho dữ liệu có chu kỳ tuần: cuối tuần luôn báo nhầm. Dùng so sánh cùng thứ trong tuần.</li>
+      <li>Contract chỉ là tài liệu, không có kiểm tra tự động ở CI: đội nguồn không biết mình vừa phá nó.</li>
+      <li>Tin test là đủ: test giá trị không bắt được lỗi logic nghiệp vụ, như định nghĩa doanh thu sai (cần đối soát).</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Dữ liệu khám phá một lần, không ai dùng lại: kiểm tra thủ công đủ, đừng dựng khung test.</li>
+      <li>Contract chặt cho dữ liệu đang thay đổi nhanh trong giai đoạn thăm dò sản phẩm: bắt đầu với vài cột quan trọng (khóa, tiền, trạng thái) thay vì mọi cột.</li>
+      <li>Chặn pipeline bằng test chưa được kiểm chứng độ tin cậy: chạy ở chế độ cảnh báo vài tuần trước khi đặt ở chế độ dừng.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Sách "Fundamentals of Data Engineering" của Joe Reis và Matt Housley (phần về quản trị và chất lượng dữ liệu); tài liệu dbt về data tests, source freshness và unit tests; tài liệu của Great Expectations và Soda; đặc tả Open Data Contract Standard.</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Sáu chiều: đầy đủ, hợp lệ, duy nhất, nhất quán, kịp thời, đúng; mỗi chiều có loại kiểm tra riêng.</li>
+      <li>Kiểm tra ở nguồn, khi nạp và sau biến đổi; lỗi nặng thì dừng, lỗi nhẹ thì cảnh báo, dòng xấu thì cách ly.</li>
+      <li>Mỗi test cần chủ sở hữu và hành động; test không ai xử lý là nhiễu.</li>
+      <li>Đối soát với sổ cái bắt lỗi logic mà test giá trị bỏ sót; dung sai do kế toán quyết định.</li>
+      <li>Data contract có hiệu lực khi được kiểm tra tự động ở CI của đội nguồn.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Test <code>accepted_values</code> trên <code>status</code> thuộc chiều chất lượng nào? Test <code>relationships</code> giữa <code>order_items.order_id</code> và <code>orders.order_id</code>?</p><details class="ans"><summary>Xem đáp án</summary><p><code>accepted_values</code> thuộc chiều hợp lệ (giá trị trong miền cho phép). <code>relationships</code> thuộc chiều nhất quán (mọi dòng hàng có đơn tương ứng).</p></details></li>
+      <li><p>Bảng có 66.000 đơn hôm qua; hôm nay còn 44.000. Ngưỡng "không giảm quá 30%" có lỗi không?</p><details class="ans"><summary>Xem đáp án</summary><p>Ngưỡng là 66.000 × 0,7 = 46.200. 44.000 nhỏ hơn 46.200 nên test lỗi (giảm khoảng 33%). Nên kiểm tra thêm xem hôm qua có phải ngày đặc biệt như khuyến mãi không.</p></details></li>
+      <li><p>Phỏng vấn: bạn đặt kiểm tra chất lượng dữ liệu ở những điểm nào và xử lý ra sao khi lỗi?</p><details class="ans"><summary>Xem đáp án</summary><p>Ở nguồn (contract, freshness), khi nạp (số dòng khớp nguồn, schema), sau biến đổi (unique, not_null, accepted_values, relationships, ngưỡng, quy tắc nghiệp vụ) và đối soát với tài chính. Lỗi nặng ảnh hưởng tiền hoặc khóa thì dừng pipeline và giữ số cũ, lỗi nhẹ thì cảnh báo, dòng sai thì cách ly; mỗi test có người sở hữu.</p></details></li>
+      <li><p>Vì sao data contract phải được kiểm tra ở CI của đội nguồn chứ không chỉ ở đội dữ liệu?</p><details class="ans"><summary>Xem đáp án</summary><p>Đội dữ liệu chỉ phát hiện thay đổi sau khi nó đã vào production, tức khi dữ liệu sai đã chảy đi. Kiểm tra ở CI của đội nguồn chặn thay đổi phá vỡ ngay trước khi merge, rẻ hơn nhiều và đặt trách nhiệm đúng chỗ.</p></details></li>
+    </ol>
+  </details>
+</section>

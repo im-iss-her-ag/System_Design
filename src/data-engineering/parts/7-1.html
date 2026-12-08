@@ -1,0 +1,233 @@
+<section class="topic" id="t-7-1">
+  <header class="t-head">
+    <p class="t-num">7.1</p>
+    <h3>Điều phối pipeline: Airflow và Dagster</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: thiết kế DAG idempotent theo partition thời gian, hiểu logical date và backfill, cô lập lỗi giữa các nhánh, và chạy được Airflow bằng Docker Compose gọi job ingest và dbt.</p>
+    <p class="t-meta"><span class="pill">120 phút</span><span class="pill adv">Nâng cao</span></p>
+  </header>
+
+  <p class="why">Một nền tảng dữ liệu có hàng chục job phụ thuộc lẫn nhau. Orchestrator (công cụ điều phối) là thứ biết job nào chạy khi nào, sau cái gì, thử lại ra sao, và cho bạn chạy lại quá khứ. Thiết kế DAG tốt quyết định bạn xử lý một nguồn lỗi 3 ngày trong một buổi chiều hay trong một tuần.</p>
+
+  <h4>Vì sao cron không đủ</h4>
+  <p>Cron chạy lệnh theo giờ, nhưng không biết gì về nhau. Với một pipeline thật bạn cần những thứ cron không có:</p>
+  <ul>
+    <li><b>Phụ thuộc:</b> chạy <code>dbt build</code> chỉ sau khi ingest xong, dù ingest mất 12 hay 40 phút.</li>
+    <li><b>Retry và cảnh báo:</b> task lỗi tạm thời thử lại 2 lần cách nhau 5 phút; lỗi hẳn thì báo người trực.</li>
+    <li><b>Backfill:</b> chạy lại cho 3 ngày trước bằng một lệnh, mỗi ngày với đúng tham số ngày của nó.</li>
+    <li><b>Giám sát và lịch sử:</b> thấy run nào thành công, task nào lỗi, mất bao lâu, log ở đâu.</li>
+    <li><b>Giới hạn đồng thời:</b> không để 6 job cùng đập vào database nguồn.</li>
+  </ul>
+  <p>Đây là lý do <a href="#t-1-4">1.4 Linux, Docker và Git cho data engineer</a> chỉ dạy cron cho việc đơn giản, còn pipeline nhiều bước dùng orchestrator.</p>
+
+  <h4>Airflow: các khái niệm chính</h4>
+  <dl class="terms">
+    <dt>DAG</dt><dd>Đồ thị có hướng không chu trình các task, viết bằng Python. DAG định nghĩa cấu trúc và lịch, không chứa dữ liệu.</dd>
+    <dt>Task và operator</dt><dd>Task là một bước. Operator là loại bước: <code>BashOperator</code> chạy lệnh, <code>PythonOperator</code> chạy hàm, và nhiều operator cho dịch vụ khác. Với TaskFlow API bạn viết hàm Python gắn <code>@task</code>.</dd>
+    <dt>Sensor</dt><dd>Task chờ một điều kiện (file xuất hiện, partition sẵn sàng). Dùng chế độ giải phóng worker khi chờ để không giữ slot.</dd>
+    <dt>Schedule và data interval</dt><dd>Mỗi lần chạy (run) gắn với một khoảng dữ liệu <code>[data_interval_start, data_interval_end)</code>. <mark>Một run xử lý khoảng dữ liệu đã kết thúc, nên chạy sau khi khoảng đó đóng</mark>.</dd>
+    <dt>Logical date</dt><dd>Mốc thời gian đại diện cho run, trong Airflow 2 bằng đầu khoảng dữ liệu; biến <code>{{ ds }}</code> cho ngày này. Ví dụ run ngày 5 chạy lúc 00:00 ngày 6 nhưng <code>ds</code> bằng ngày 5.</dd>
+    <dt>Catchup và backfill</dt><dd>Catchup tạo run cho các khoảng bị lỡ từ <code>start_date</code> tới giờ; backfill chạy lại các khoảng quá khứ theo yêu cầu.</dd>
+    <dt>Pool</dt><dd>Giới hạn số task chạy đồng thời trên một tài nguyên chung, ví dụ database nguồn.</dd>
+    <dt>XCom</dt><dd>Cơ chế truyền giá trị nhỏ giữa task (đường dẫn file, một con số). <mark>Không truyền dữ liệu lớn qua XCom</mark>: nó lưu trong database metadata của Airflow.</dd>
+  </dl>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 300" role="img" aria-label="Logical date và thời điểm chạy thật: run có ds bằng ngày 12-04 chạy lúc 00:00 ngày 12-05 sau khi khoảng dữ liệu kết thúc">
+      <text x="80" y="30">Data interval: khoảng dữ liệu mỗi run phải xử lý</text>
+      <g class="n" transform="translate(80,40)"><rect width="172" height="34" rx="8"/><text x="86" y="22" text-anchor="middle">interval 12-04</text></g>
+      <g class="n hl" transform="translate(264,40)"><rect width="172" height="34" rx="8"/><text x="86" y="22" text-anchor="middle">interval 12-05</text></g>
+      <g class="n" transform="translate(448,40)"><rect width="172" height="34" rx="8"/><text x="86" y="22" text-anchor="middle">interval 12-06</text></g>
+
+      <line class="axis" x1="60" y1="120" x2="700" y2="120"/>
+      <text class="tick" x="80" y="140" text-anchor="middle">12-04 00:00</text>
+      <text class="tick" x="260" y="140" text-anchor="middle">12-05 00:00</text>
+      <text class="tick" x="440" y="140" text-anchor="middle">12-06 00:00</text>
+      <text class="tick" x="620" y="140" text-anchor="middle">12-07 00:00</text>
+
+      <g class="n" transform="translate(190,180)"><rect width="140" height="52" rx="10"/><text x="70" y="27" text-anchor="middle">Run ds = 12-04</text><text class="sub" x="70" y="42" text-anchor="middle">bắt đầu 12-05 00:00</text></g>
+      <g class="n hl" transform="translate(370,180)"><rect width="140" height="52" rx="10"/><text x="70" y="27" text-anchor="middle">Run ds = 12-05</text><text class="sub" x="70" y="42" text-anchor="middle">bắt đầu 12-06 00:00</text></g>
+      <g class="n" transform="translate(550,180)"><rect width="140" height="52" rx="10"/><text x="70" y="27" text-anchor="middle">Run ds = 12-06</text><text class="sub" x="70" y="42" text-anchor="middle">bắt đầu 12-07 00:00</text></g>
+      <path class="e" d="M260 180 V126" marker-end="url(#ah)"/>
+      <path class="e hl" d="M440 180 V126" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M620 180 V126" marker-end="url(#ah)"/>
+
+      <text x="80" y="266">ds là đầu khoảng dữ liệu, không phải ngày chạy.</text>
+      <text class="sub" x="80" y="286">Job phải đọc theo ds hoặc data_interval, không dùng giờ hiện tại, để chạy lại ra đúng kết quả.</text>
+    </svg>
+    </div>
+    <figcaption>Run mang ds = 12-05 xử lý dữ liệu ngày 5 nhưng chỉ bắt đầu lúc 00:00 ngày 6, khi khoảng dữ liệu đã đóng.</figcaption>
+  </figure>
+
+  <h4>Dagster: tư duy theo asset</h4>
+  <p>Dagster đảo góc nhìn: thay vì mô tả "các task chạy theo thứ tự", bạn khai báo các asset (bảng, file, model) và asset nào phụ thuộc asset nào; orchestrator suy ra việc cần chạy. Asset có thể chia partition theo ngày, nên "materialize partition 2026-12-05" cũng là backfill. Lineage (dòng dữ liệu) tự có từ khai báo. Đoạn mã tối thiểu:</p>
+<pre><code>from dagster import asset, DailyPartitionsDefinition, AssetExecutionContext
+
+daily = DailyPartitionsDefinition(start_date="2026-12-01")
+
+@asset(partitions_def=daily)
+def raw_orders(context: AssetExecutionContext):
+    day = context.partition_key          # ví dụ "2026-12-05"
+    ...                                  # ghi đè đúng partition của ngày đó
+
+@asset(partitions_def=daily, deps=[raw_orders])
+def fct_orders(context: AssetExecutionContext):
+    ...</code></pre>
+  <p>Airflow mạnh ở hệ sinh thái operator và độ phổ biến; Dagster mạnh ở mô hình asset, test cục bộ và lineage. Cả hai đủ dùng; chọn theo kỹ năng của đội và nơi bạn cần nhìn dữ liệu (theo task hay theo bảng). Phần còn lại của mục dùng Airflow vì đây là công cụ bạn sẽ gặp nhiều nhất.</p>
+
+  <h4>Bốn nguyên tắc thiết kế DAG</h4>
+  <ol>
+    <li><b>Task idempotent:</b> <mark>chạy lại cùng một khoảng dữ liệu phải cho cùng kết quả, không nhân đôi.</mark> Ghi đè partition của ngày đó thay vì nối thêm (xem <a href="#t-3-1">3.1 Ingestion theo lô từ database</a>).</li>
+    <li><b>Tham số hóa theo thời gian:</b> task nhận <code>ds</code> hoặc data interval từ orchestrator, không gọi <code>now()</code>. Nhờ vậy backfill ra đúng dữ liệu của ngày cũ.</li>
+    <li><b>Logic nặng nằm ngoài file DAG:</b> file DAG được scheduler đọc lại liên tục nên chỉ khai báo cấu trúc. Truy vấn, gọi API và xử lý dữ liệu nằm trong module hoặc job riêng. <mark>Không kết nối database hay gọi API ở cấp module của file DAG</mark>.</li>
+    <li><b>Orchestrator điều phối, không xử lý dữ liệu:</b> Airflow gọi Spark, dbt, script; đừng đọc cả bảng triệu dòng vào bộ nhớ worker Airflow.</li>
+  </ol>
+  <p>Gọi dbt từ orchestrator thường là chạy <code>dbt build</code> (có thể chọn theo tag hoặc selector) kèm biến ngày chạy, như ở <a href="#t-4-1">4.1 ELT với dbt</a>. Đặt retry cho lỗi tạm thời, cảnh báo cho lỗi cuối, và SLA (hạn chót hoàn thành) để biết khi pipeline trễ; liên hệ giám sát ở <a href="#t-7-3">7.3 Observability, lineage và sự cố dữ liệu</a>.</p>
+
+  <h4>Cô lập lỗi giữa các nhánh</h4>
+  <p><mark>Mặc định một task chỉ chạy khi mọi task đứng trước thành công</mark> (trigger rule <code>all_success</code>). Một nguồn lỗi sẽ kéo cả pipeline đứng. Muốn các nhánh độc lập tiếp tục chạy, tách DAG thành các nhánh theo miền dữ liệu, mỗi nhánh có bước biến đổi riêng, và dùng trigger rule cho bước cuối (ví dụ <code>all_done</code> chạy khi mọi nhánh đã kết thúc dù thành công hay lỗi). Đổi lại bước cuối phải biết nhánh nào lỗi để cảnh báo trên dashboard thay vì phát hành số liệu cũ trong im lặng.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 392" role="img" aria-label="DAG hằng ngày: bốn nguồn lõi ingest song song rồi dbt lõi; hai nguồn mở rộng, trong đó ads lỗi, rồi dbt mở rộng bị bỏ qua; bước làm mới dashboard chạy với trigger rule all_done">
+      <g class="n" transform="translate(20,20)"><rect width="180" height="52" rx="10"/><use href="#i-worker" x="12" y="14" width="24" height="24"/><text x="44" y="31">ingest_orders</text></g>
+      <g class="n" transform="translate(20,80)"><rect width="180" height="52" rx="10"/><use href="#i-worker" x="12" y="14" width="24" height="24"/><text x="44" y="31">ingest_payments</text></g>
+      <g class="n" transform="translate(20,140)"><rect width="180" height="52" rx="10"/><use href="#i-worker" x="12" y="14" width="24" height="24"/><text x="44" y="31">ingest_users</text></g>
+      <g class="n" transform="translate(20,200)"><rect width="180" height="52" rx="10"/><use href="#i-worker" x="12" y="14" width="24" height="24"/><text x="44" y="31">ingest_products</text></g>
+      <g class="n" transform="translate(20,270)"><rect width="180" height="52" rx="10"/><use href="#i-worker" x="12" y="14" width="24" height="24"/><text x="44" y="31">ingest_shipments</text></g>
+      <g class="n bad" transform="translate(20,330)"><rect width="180" height="52" rx="10"/><use href="#i-x" x="12" y="14" width="24" height="24"/><text x="44" y="31">ingest_ads</text></g>
+
+      <g class="n hl" transform="translate(300,102)"><rect width="170" height="52" rx="10"/><use href="#i-pipeline" x="12" y="14" width="24" height="24"/><text x="44" y="27">dbt_core</text><text class="sub" x="44" y="42">chạy bình thường</text></g>
+      <g class="n alt" transform="translate(300,290)"><rect width="170" height="52" rx="10"/><use href="#i-pipeline" x="12" y="14" width="24" height="24"/><text x="44" y="27">dbt_ext</text><text class="sub" x="44" y="42">upstream_failed</text></g>
+      <g class="n" transform="translate(520,196)"><rect width="185" height="52" rx="10"/><use href="#i-chart" x="12" y="14" width="24" height="24"/><text x="44" y="27">refresh_dashboard</text><text class="sub" x="44" y="42">trigger_rule = all_done</text></g>
+
+      <path class="e" d="M200 46 L300 116" marker-end="url(#ah)"/>
+      <path class="e" d="M200 106 L300 124" marker-end="url(#ah)"/>
+      <path class="e" d="M200 166 L300 134" marker-end="url(#ah)"/>
+      <path class="e" d="M200 226 L300 142" marker-end="url(#ah)"/>
+      <path class="e" d="M200 296 L300 304" marker-end="url(#ah)"/>
+      <path class="e bad" d="M200 356 L300 330" marker-end="url(#ah-bad)"/>
+      <path class="e hl" d="M470 128 L520 214" marker-end="url(#ah-hl)"/>
+      <path class="e dash" d="M470 316 L520 238" marker-end="url(#ah)"/>
+      <text x="520" y="272">chạy dù một nhánh lỗi,</text>
+      <text class="sub" x="520" y="290">gắn cảnh báo "dữ liệu ads cũ"</text>
+    </svg>
+    </div>
+    <figcaption>Nguồn ads lỗi chỉ chặn nhánh dbt_ext; nhánh lõi và bước làm mới dashboard vẫn chạy, kèm cảnh báo về dữ liệu cũ.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Pipeline hằng ngày: ingest 6 nguồn, <code>dbt build</code>, làm mới dashboard. Thời lượng task: orders 12 phút, payments 8, shipments 15 (API đối tác), ads 10, products 6, users 5; dbt 20 phút; làm mới dashboard 3 phút. Database nguồn chỉ cho 3 truy vấn nặng cùng lúc (pool 3). Nguồn API ads lỗi 3 ngày. Thiết kế và tính thời gian.</p>
+    <ol class="steps">
+      <li><b>Chạy tuần tự (cron):</b> 12 + 8 + 15 + 10 + 6 + 5 = 56 phút ingest, cộng 20 và 3 là 79 phút.</li>
+      <li><b>Song song với pool 3:</b> bắt đầu 15, 12, 10 lúc phút 0. Task 10 xong ở phút 10 nhận task 8 (xong ở 18); task 12 xong ở phút 12 nhận task 6 (xong ở 18); task 15 xong ở phút 15 nhận task 5 (xong ở 20). Ingest xong ở phút 20; tổng 20 + 20 + 3 = 43 phút. Không giới hạn pool thì ingest dừng ở 15 phút (task dài nhất), tổng 38 phút; pool đổi 5 phút lấy việc bảo vệ database nguồn.</li>
+      <li><b>Ngày ads lỗi:</b> chia hai nhánh như sơ đồ. Nhánh lõi (orders, payments, users, products) chạy dbt_core bình thường, dashboard làm mới với cờ "ads chưa cập nhật". Nhánh mở rộng (shipments, ads) dừng ở dbt_ext. Không ai phải can thiệp lúc 2 giờ sáng cho những chỉ số không dùng ads.</li>
+      <li><b>Backfill 3 ngày khi ads sống lại:</b> nếu chạy lại cả DAG cho từng ngày tuần tự, mỗi ngày 15 + 20 + 3 = 38 phút (nhánh dài nhất) thì 3 ngày là 114 phút. Cách tốt hơn: chỉ ingest lại ads cho 3 ngày (3 × 10 = 30 phút tuần tự, hoặc 10 phút nếu API cho phép 3 luồng song song), rồi chạy dbt một lần với model incremental có lookback (xem 4.1) và làm mới dashboard một lần: 30 + 20 + 3 = 53 phút, hoặc 10 + 20 + 3 = 33 phút. <mark>Tiết kiệm nhờ chạy bước đắt nhất một lần ở cuối.</mark></li>
+      <li><b>Điều kiện để làm được:</b> ingest idempotent theo ngày (ghi đè partition), dbt incremental xử lý được nhiều ngày một lần, và task nhận <code>ds</code> thay vì <code>now()</code>.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> 43 phút mỗi ngày bình thường (pool 3), nhánh lõi vẫn chạy khi ads lỗi, và backfill 3 ngày mất khoảng 53 phút thay vì 114 phút nhờ chạy dbt một lần.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker Compose, khoảng 8 GB RAM trống, 60 phút. Lab dùng Airflow 2.10 theo hướng dẫn "Running Airflow in Docker" của tài liệu chính thức (tải <code>docker-compose.yaml</code> đúng phiên bản trong tài liệu đó). Nếu dùng Airflow 3, cú pháp import và lệnh backfill khác; xem tài liệu phiên bản đó. Giả định bạn có job ingest từ 3.1 và dự án dbt từ 4.1; chưa có thì dùng lệnh <code>echo</code> thay thế để thử cấu trúc.</p>
+    <ol>
+      <li>Chuẩn bị thư mục và biến môi trường. Thư viện thêm cho dev đặt qua <code>_PIP_ADDITIONAL_REQUIREMENTS</code> trong <code>.env</code> (chỉ phù hợp học, production nên build image riêng). Trong <code>docker-compose.yaml</code>, thêm hai volume <code>./jobs:/opt/airflow/jobs</code> và <code>./dbt:/opt/airflow/dbt</code> vào mục <code>volumes</code> của <code>x-airflow-common</code>.
+<pre><code>mkdir -p ./dags ./logs ./plugins ./config ./jobs ./dbt
+echo "AIRFLOW_UID=$(id -u)" &gt; .env
+echo "_PIP_ADDITIONAL_REQUIREMENTS=dbt-duckdb" &gt;&gt; .env
+docker compose up airflow-init
+docker compose up -d</code></pre>
+Giao diện ở <code>localhost:8080</code>, tài khoản mặc định <code>airflow</code>/<code>airflow</code>.</li>
+      <li>Tạo pool giới hạn truy vấn nguồn:
+<pre><code>docker compose exec airflow-scheduler airflow pools set source_db 3 "database nguon"</code></pre></li>
+      <li>Lưu <code>dags/daily_sales.py</code>. Hai nhánh theo mục trên; <code>jobs/ingest.py</code> là job từ 3.1 nhận <code>--source</code> và <code>--date</code>; dbt chọn model theo tag <code>core</code> hoặc <code>ext</code> (đặt <code>+tags</code> trong <code>dbt_project.yml</code> của bạn):
+<pre><code>from datetime import datetime, timedelta
+from airflow import DAG
+from airflow.operators.bash import BashOperator
+from airflow.utils.trigger_rule import TriggerRule
+
+def ingest(source):
+    return BashOperator(
+        task_id=f"ingest_{source}",
+        bash_command=f"python /opt/airflow/jobs/ingest.py --source {source} --date {{{{ ds }}}}",
+        pool="source_db",
+    )
+
+def dbt(tag):
+    return BashOperator(
+        task_id=f"dbt_{tag}",
+        bash_command=("cd /opt/airflow/dbt && dbt build --select tag:" + tag +
+                      " --vars '{\"run_date\": \"{{ ds }}\"}'"),
+    )
+
+with DAG(
+    dag_id="daily_sales",
+    start_date=datetime(2026, 12, 1),
+    schedule="@daily",
+    catchup=False,
+    max_active_runs=1,
+    default_args={"retries": 2, "retry_delay": timedelta(minutes=5)},
+) as dag:
+    dbt_core, dbt_ext = dbt("core"), dbt("ext")
+    for s in ["orders", "payments", "users", "products"]:
+        ingest(s) &gt;&gt; dbt_core
+    for s in ["shipments", "ads"]:
+        ingest(s) &gt;&gt; dbt_ext
+    refresh = BashOperator(task_id="refresh_dashboard", bash_command="echo refresh",
+                           trigger_rule=TriggerRule.ALL_DONE)
+    [dbt_core, dbt_ext] &gt;&gt; refresh</code></pre></li>
+      <li>Bật DAG trong giao diện và Trigger một run. Xem Graph view và log từng task. Rồi giả lập lỗi: đổi tạm lệnh của <code>ingest_ads</code> thành <code>exit 1</code> (ví dụ <code>bash_command="exit 1"</code> cho nguồn ads), chờ DAG nạp lại và trigger run mới.</li>
+      <li>Khôi phục lệnh đúng của <code>ingest_ads</code>, rồi backfill 3 ngày quá khứ:
+<pre><code>docker compose exec airflow-scheduler airflow dags backfill -s 2026-12-05 -e 2026-12-07 daily_sales</code></pre></li>
+      <li><b>Kết quả mong đợi:</b> ở run có lỗi, <code>ingest_ads</code> màu đỏ (sau 2 lần retry), <code>dbt_ext</code> ở trạng thái <code>upstream_failed</code>, trong khi <code>dbt_core</code> thành công và <code>refresh_dashboard</code> vẫn chạy. Lệnh backfill tạo run cho ngày 5, 6, 7 với <code>ds</code> tương ứng (xem trong log tham số <code>--date</code>), và job ingest ghi đúng partition của từng ngày; chạy lại lần nữa không làm trùng dữ liệu nhờ ghi đè partition. Dọn dẹp: <code>docker compose down -v</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Dùng <code>datetime.now()</code> trong task: backfill cho ra dữ liệu của hôm nay thay vì ngày cũ.</li>
+      <li>Chạy truy vấn hay gọi API ở cấp module của file DAG: scheduler gọi chúng mỗi vài giây.</li>
+      <li>Nhét dữ liệu lớn vào XCom: database metadata phình và chậm.</li>
+      <li>Bật <code>catchup=True</code> cho DAG có <code>start_date</code> cách xa: tạo hàng trăm run cùng lúc và đập vào nguồn.</li>
+      <li>Retry cho task không idempotent: lỗi giữa chừng rồi thử lại sinh dữ liệu trùng.</li>
+      <li>Hiểu nhầm logical date: báo cáo "hôm nay" thực ra chạy với ds của hôm qua.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Một hai job đơn giản độc lập: cron kèm <code>flock</code> và log đủ dùng (<a href="#t-1-4">1.4</a>); orchestrator thêm cụm cần vận hành.</li>
+      <li>Xử lý theo sự kiện từng bản ghi, độ trễ dưới giây: đó là việc của streaming (<a href="#t-6-2">6.2</a>), không phải Airflow.</li>
+      <li>Công cụ ELT đã có lịch riêng (Airbyte, dbt Cloud) và pipeline chỉ là một đường thẳng: dùng lịch của công cụ đó cho đến khi cần phụ thuộc chéo.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Tài liệu Apache Airflow: phần Core Concepts (DAG, Tasks, Trigger Rules, Pools, Data Interval) và hướng dẫn Running Airflow in Docker; sách "Data Pipelines with Apache Airflow" của Bas Harenslak và Julian de Ruiter; tài liệu Dagster về software-defined assets và partitions.</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Orchestrator cho phụ thuộc, retry, backfill, giám sát; cron không có những thứ này.</li>
+      <li>Run xử lý một khoảng dữ liệu đã đóng; ds là đầu khoảng, không phải ngày chạy.</li>
+      <li>Task phải idempotent, tham số hóa theo ds, và không chứa logic nặng trong file DAG.</li>
+      <li>Tách nhánh theo miền dữ liệu để một nguồn lỗi không chặn cả pipeline; bước cuối phải báo dữ liệu cũ.</li>
+      <li>Backfill: chạy lại phần ingest theo từng ngày, bước biến đổi nặng chạy một lần cuối.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>DAG <code>@daily</code>, run có <code>ds = 2026-12-05</code> bắt đầu lúc nào và xử lý dữ liệu nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Bắt đầu lúc 00:00 ngày 2026-12-06 (khi khoảng dữ liệu đã đóng) và xử lý dữ liệu của ngày 2026-12-05.</p></details></li>
+      <li><p>6 task ingest dài 9, 7, 7, 6, 4, 3 phút, pool 2 slot. Ingest mất bao lâu (xếp task dài trước, task kế vào slot nào rảnh trước)?</p><details class="ans"><summary>Xem đáp án</summary><p>Phút 0: chạy 9 và 7. Phút 7: slot 2 rảnh, nhận 7 (xong ở 14). Phút 9: slot 1 rảnh, nhận 6 (xong ở 15). Phút 14: slot 2 nhận 4 (xong ở 18). Phút 15: slot 1 nhận 3 (xong ở 18). Tổng 18 phút. Tổng công việc là 36 phút chia hai slot, đúng 18 phút.</p></details></li>
+      <li><p>Phỏng vấn: pipeline chạy lại sau khi lỗi giữa chừng và dữ liệu bị nhân đôi. Bạn sửa gốc rễ thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Làm task idempotent: ghi đè partition của khoảng dữ liệu (hoặc MERGE theo khóa) thay vì nối thêm; task nhận ds từ orchestrator thay vì dùng giờ hiện tại; ghi vào chỗ tạm rồi đổi chỗ nguyên tử khi xong. Retry và backfill khi đó an toàn.</p></details></li>
+      <li><p>Vì sao không nên đặt truy vấn database ngay ở đầu file DAG?</p><details class="ans"><summary>Xem đáp án</summary><p>Scheduler phân tích lại file DAG liên tục (vài giây một lần), nên truy vấn đó chạy hàng nghìn lần mỗi ngày, làm chậm scheduler và đập vào database. Logic động nên nằm trong task khi chạy.</p></details></li>
+    </ol>
+  </details>
+</section>

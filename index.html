@@ -216,6 +216,44 @@ pre code{background:none;padding:0;overflow-wrap:normal;white-space:pre}
 .dg .line.hl{stroke:var(--ink);stroke-width:3}
 .dg .tick{font-size:11px;fill:var(--muted)}
 
+/* highlights: author marks (soft underline band) and reader highlights (full colour, saved per browser) */
+mark{color:inherit;background:linear-gradient(transparent 56%,light-dark(rgba(255,230,0,.62),rgba(255,230,0,.34)) 56%);padding:0 1px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.no-auth mark:not(.uh){background:none;padding:0}
+mark.uh{color:#111;background:var(--hc);padding:1px 0;border-radius:2px;cursor:context-menu}
+mark.uh code{color:#111;background:rgba(255,255,255,.45)}
+.c-y{--hc:#ffe866}.c-g{--hc:#a8e6b8}.c-b{--hc:#b6d7ff}.c-p{--hc:#ffc2d8}
+mark.uh.flash{outline:2px solid var(--ink);outline-offset:2px}
+.hmenu{position:fixed;z-index:60;width:228px;background:var(--bg);color:var(--ink);border:1.5px solid var(--ink);border-radius:6px;padding:8px;box-shadow:0 10px 28px rgba(0,0,0,.2);font-size:14px;line-height:1.3}
+.hmenu[hidden]{display:none}
+.hm-h{margin:2px 6px 8px!important;font-weight:700;font-size:13px;color:var(--muted)}
+.hm-sw{display:flex;gap:8px;padding:0 6px 10px;margin-bottom:4px;border-bottom:1px solid var(--line)}
+.hm-sw button{width:34px;height:34px;flex:none;border:1.5px solid var(--line);border-radius:50%;background:var(--hc);cursor:pointer;padding:0}
+.hm-sw button:hover,.hm-sw button[aria-checked=true]{border-color:var(--ink);box-shadow:inset 0 0 0 2px var(--bg)}
+.hm-i{display:flex;width:100%;align-items:center;gap:8px;min-height:36px;padding:0 8px;border:0;border-radius:4px;background:none;color:inherit;font:500 14px inherit;cursor:pointer;text-align:left}
+.hm-i:hover,.hm-i:focus-visible{background:var(--zone)}
+.hm-i[hidden]{display:none}
+.hm-tip{margin:6px 8px 2px!important;font-size:12px;color:var(--muted)}
+.hm-tip[hidden]{display:none}
+.hm-i kbd{margin-left:auto;font:12px ui-monospace,Menlo,monospace;color:var(--muted)}
+.hlp{margin-top:56px;border-bottom:1.5px solid var(--ink)}
+.hlp+.toc{margin-top:18px}
+.hlp summary{list-style:none;cursor:pointer;font-weight:800;font-size:16px;display:flex;gap:8px;align-items:center;min-height:44px}
+.hlp summary::-webkit-details-marker{display:none}
+.hlp summary b{margin-left:auto;min-width:26px;padding:1px 8px;border-radius:99px;background:var(--zone);font-size:13px;text-align:center;font-variant-numeric:tabular-nums}
+.hl-empty{font-size:14px;color:var(--muted);margin:0 0 10px}
+.hl-list{list-style:none;margin:0;padding:0}
+.hl-list a{display:grid;grid-template-columns:10px minmax(0,1fr);gap:2px 10px;padding:7px 4px;border-bottom:1px solid var(--line);text-decoration:none;font-size:14px;line-height:1.4}
+.hl-list a:hover{background:var(--zone)}
+.hl-list i{width:10px;height:10px;margin-top:5px;border-radius:50%;background:var(--hc);box-shadow:0 0 0 1px rgba(0,0,0,.25)}
+.hl-list span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.hl-list small{grid-column:2;color:var(--muted);font-size:12px}
+.hl-act{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.hl-act button{min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink);font:600 13px inherit;cursor:pointer}
+.hl-act button:hover{border-color:var(--ink)}
+.hl-auth{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted);margin:0 0 12px;cursor:pointer}
+@media(max-width:1000px){.hlp{border:1.5px solid var(--ink);border-radius:4px;padding:4px 14px;margin-top:20px}.hlp+.toc{margin-top:10px}}
+@media print{.hmenu,.hlp{display:none}}
+
 /* end */
 .end{margin-top:96px;padding-top:24px;border-top:6px solid var(--ink)}
 .books{list-style:none;padding:0;margin:14px 0}
@@ -256,8 +294,8 @@ body{font-size:16px}
 @media(prefers-reduced-motion:reduce){.meter i{transition:none}}
 
 /* hub: a street of buildings, one per roadmap, standing on one ground line */
-.street{margin:40px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0 28px;position:relative}
-.street::after{content:"";position:absolute;left:-24px;right:-24px;top:202px;height:4px;background:var(--ink)}
+.street{margin:40px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:56px 28px;position:relative}
+.tower .gnd{background:var(--ink);margin:0 -18px}
 .lot a{display:flex;flex-direction:column;height:100%;text-decoration:none;color:inherit;border-radius:2px}
 .lot a:focus-visible{outline:3px solid var(--ink);outline-offset:6px}
 .tower{height:206px;display:flex;flex-direction:column;justify-content:flex-end;padding:0 4px}
@@ -287,7 +325,7 @@ body{font-size:16px}
 .hub-sec{padding-top:56px;padding-bottom:24px}
 .hub-sec h2{font-size:28px;font-weight:800;letter-spacing:-.02em;margin:0}
 .hub-sec .sum{max-width:720px}
-@media(max-width:1100px){.street{grid-template-columns:repeat(3,minmax(0,1fr));gap:48px 28px}.street::after{display:none}.tower .gnd{background:var(--ink);margin:0 -14px}}
+@media(max-width:1100px){.street{grid-template-columns:repeat(3,minmax(0,1fr));gap:48px 28px}.tower .gnd{margin:0 -14px}}
 @media(max-width:720px){.street{grid-template-columns:repeat(2,minmax(0,1fr));gap:40px 20px}.paths{grid-template-columns:minmax(0,1fr)}.lot h3{font-size:20px}}
 @media(max-width:460px){.street{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){.tower .cap{transition:none}}
@@ -363,6 +401,12 @@ body{font-size:16px}
 <symbol id="i-bus" viewBox="0 0 24 24"><path d="M2 10h20M2 14h20M6 10V5.6M12 14v4.4M18 10V5.6"/><circle cx="6" cy="4" r="1.6"/><circle cx="12" cy="20" r="1.6"/><circle cx="18" cy="4" r="1.6"/></symbol>
 <symbol id="i-power" viewBox="0 0 24 24"><path d="M9 2.5v5M15 2.5v5M6.5 7.5h11V11a5.5 5.5 0 0 1-11 0z"/><path d="M12 16.5v5"/></symbol>
 <symbol id="i-car" viewBox="0 0 24 24"><path d="M3.5 16.5v-4.5l2.2-5h12.6l2.2 5v4.5z"/><path d="M3.5 12h17"/><circle cx="7.5" cy="16.5" r="2"/><circle cx="16.5" cy="16.5" r="2"/></symbol>
+<symbol id="i-model" viewBox="0 0 24 24"><circle cx="5" cy="6.5" r="2"/><circle cx="5" cy="17.5" r="2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="6.5" r="2"/><circle cx="19" cy="17.5" r="2"/><path d="M6.8 7.5l3.3 3.2M6.8 16.5l3.3-3.2M13.9 10.7l3.3-3.2M13.9 13.3l3.3 3.2"/></symbol>
+<symbol id="i-vector" viewBox="0 0 24 24"><path d="M4 3.5v16.5h16.5"/><path d="M4 20 16.5 7.5"/><path d="M11 7.5h5.5V13"/><circle cx="9" cy="17" r="1"/><circle cx="18" cy="15" r="1"/></symbol>
+<symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9h18M3 14.5h18M9.5 9v11"/></symbol>
+<symbol id="i-warehouse" viewBox="0 0 24 24"><path d="M2.5 9.5 12 4l9.5 5.5V20.5h-19z"/><path d="M6.5 20.5V13h11v7.5M6.5 16.7h11"/></symbol>
+<symbol id="i-chat" viewBox="0 0 24 24"><path d="M3.5 5h17v11H10l-5 4v-4H3.5z"/><path d="M7.5 9.3h9M7.5 12.3h5.5"/></symbol>
+<symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15.8 8.2-2.4 5.2-5.2 2.4 2.4-5.2z"/></symbol>
 </svg>
 
 <header class="band hero">
@@ -370,11 +414,11 @@ body{font-size:16px}
   <div class="hero-top">
     <div>
       <h1>Developer Roadmaps</h1>
-      <p class="lede">Năm lộ trình tự học bằng tiếng Việt cho developer. Mỗi lộ trình là một tòa nhà, học từ móng lên mái: mỗi tầng là một chặng, mỗi ô là một mục có sơ đồ, bài toán có số liệu, thực hành và câu hỏi tự kiểm tra. Học xong mục nào, ô đó sáng lên.</p>
+      <p class="lede">Tám lộ trình tự học bằng tiếng Việt cho developer. Mỗi lộ trình là một tòa nhà, học từ móng lên mái: mỗi tầng là một chặng, mỗi ô là một mục có sơ đồ, bài toán có số liệu, thực hành và câu hỏi tự kiểm tra. Học xong mục nào, ô đó sáng lên.</p>
     </div>
     <div class="stats">
-      <p class="stat"><b>5 lộ trình</b><span>dùng chung một bộ ký hiệu</span></p>
-      <p class="stat"><b>179 mục</b><span>khoảng 178 giờ đọc và làm bài</span></p>
+      <p class="stat"><b>8 lộ trình</b><span>dùng chung một bộ ký hiệu</span></p>
+      <p class="stat"><b>303 mục</b><span>khoảng 378 giờ đọc và làm bài</span></p>
     </div>
   </div>
   <ul class="street" aria-label="Các lộ trình">
@@ -383,6 +427,9 @@ body{font-size:16px}
       <li class="lot" data-key="rm-devops-v1" data-n="32"><a href="devops/index.html"><div class="tower" aria-hidden="true"><div class="cap"></div><div class="hf" style="--n:4"><i data-t="7-1"></i><i data-t="7-2"></i><i data-t="7-3"></i><i data-t="7-4"></i></div><div class="hf" style="--n:5"><i data-t="6-1"></i><i data-t="6-2"></i><i data-t="6-3"></i><i data-t="6-4"></i><i data-t="6-5"></i></div><div class="hf" style="--n:5"><i data-t="5-1"></i><i data-t="5-2"></i><i data-t="5-3"></i><i data-t="5-4"></i><i data-t="5-5"></i></div><div class="hf" style="--n:5"><i data-t="4-1"></i><i data-t="4-2"></i><i data-t="4-3"></i><i data-t="4-4"></i><i data-t="4-5"></i></div><div class="hf" style="--n:4"><i data-t="3-1"></i><i data-t="3-2"></i><i data-t="3-3"></i><i data-t="3-4"></i></div><div class="hf" style="--n:4"><i data-t="2-1"></i><i data-t="2-2"></i><i data-t="2-3"></i><i data-t="2-4"></i></div><div class="hf base" style="--n:5"><i data-t="1-1"></i><i data-t="1-2"></i><i data-t="1-3"></i><i data-t="1-4"></i><i data-t="1-5"></i></div><div class="gnd"></div></div><h3>DevOps</h3><p class="desc">Linux, container, CI/CD, Kubernetes, cloud, Terraform, monitoring và xử lý sự cố.</p><p class="meta"><span>32 mục · 7 tầng · ~33 giờ</span><b data-pct>0%</b></p><p class="wip">Đã đủ nội dung</p></a></li>
       <li class="lot" data-key="rm-security-v1" data-n="32"><a href="security/index.html"><div class="tower" aria-hidden="true"><div class="cap"></div><div class="hf" style="--n:4"><i data-t="7-1"></i><i data-t="7-2"></i><i data-t="7-3"></i><i data-t="7-4"></i></div><div class="hf" style="--n:3"><i data-t="6-1"></i><i data-t="6-2"></i><i data-t="6-3"></i></div><div class="hf" style="--n:5"><i data-t="5-1"></i><i data-t="5-2"></i><i data-t="5-3"></i><i data-t="5-4"></i><i data-t="5-5"></i></div><div class="hf" style="--n:4"><i data-t="4-1"></i><i data-t="4-2"></i><i data-t="4-3"></i><i data-t="4-4"></i></div><div class="hf" style="--n:4"><i data-t="3-1"></i><i data-t="3-2"></i><i data-t="3-3"></i><i data-t="3-4"></i></div><div class="hf" style="--n:7"><i data-t="2-1"></i><i data-t="2-2"></i><i data-t="2-3"></i><i data-t="2-4"></i><i data-t="2-5"></i><i data-t="2-6"></i><i data-t="2-7"></i></div><div class="hf base" style="--n:5"><i data-t="1-1"></i><i data-t="1-2"></i><i data-t="1-3"></i><i data-t="1-4"></i><i data-t="1-5"></i></div><div class="gnd"></div></div><h3>Security</h3><p class="desc">Mật mã, lỗ hổng web và API, bảo mật trong pipeline, cloud, phát hiện xâm nhập và pentest có ủy quyền.</p><p class="meta"><span>32 mục · 7 tầng · ~32 giờ</span><b data-pct>0%</b></p><p class="wip">Đã đủ nội dung</p></a></li>
       <li class="lot" data-key="rm-embedded-v1" data-n="34"><a href="embedded/index.html"><div class="tower" aria-hidden="true"><div class="cap"></div><div class="hf" style="--n:4"><i data-t="7-1"></i><i data-t="7-2"></i><i data-t="7-3"></i><i data-t="7-4"></i></div><div class="hf" style="--n:5"><i data-t="6-1"></i><i data-t="6-2"></i><i data-t="6-3"></i><i data-t="6-4"></i><i data-t="6-5"></i></div><div class="hf" style="--n:4"><i data-t="5-1"></i><i data-t="5-2"></i><i data-t="5-3"></i><i data-t="5-4"></i></div><div class="hf" style="--n:5"><i data-t="4-1"></i><i data-t="4-2"></i><i data-t="4-3"></i><i data-t="4-4"></i><i data-t="4-5"></i></div><div class="hf" style="--n:6"><i data-t="3-1"></i><i data-t="3-2"></i><i data-t="3-3"></i><i data-t="3-4"></i><i data-t="3-5"></i><i data-t="3-6"></i></div><div class="hf" style="--n:5"><i data-t="2-1"></i><i data-t="2-2"></i><i data-t="2-3"></i><i data-t="2-4"></i><i data-t="2-5"></i></div><div class="hf base" style="--n:5"><i data-t="1-1"></i><i data-t="1-2"></i><i data-t="1-3"></i><i data-t="1-4"></i><i data-t="1-5"></i></div><div class="gnd"></div></div><h3>Embedded</h3><p class="desc">Điện cơ bản, C cho vi điều khiển, ngoại vi STM32, UART, I2C, SPI, CAN, FreeRTOS và ba dự án phần cứng.</p><p class="meta"><span>34 mục · 7 tầng · ~36 giờ</span><b data-pct>0%</b></p><p class="wip">Đã đủ nội dung</p></a></li>
+      <li class="lot" data-key="rm-data-v1" data-n="39"><a href="data-engineering/index.html"><div class="tower" aria-hidden="true"><div class="cap"></div><div class="hf" style="--n:5"><i data-t="9-1"></i><i data-t="9-2"></i><i data-t="9-3"></i><i data-t="9-4"></i><i data-t="9-5"></i></div><div class="hf" style="--n:3"><i data-t="8-1"></i><i data-t="8-2"></i><i data-t="8-3"></i></div><div class="hf" style="--n:6"><i data-t="7-1"></i><i data-t="7-2"></i><i data-t="7-3"></i><i data-t="7-4"></i><i data-t="7-5"></i><i data-t="7-6"></i></div><div class="hf" style="--n:3"><i data-t="6-1"></i><i data-t="6-2"></i><i data-t="6-3"></i></div><div class="hf" style="--n:3"><i data-t="5-1"></i><i data-t="5-2"></i><i data-t="5-3"></i></div><div class="hf" style="--n:5"><i data-t="4-1"></i><i data-t="4-2"></i><i data-t="4-3"></i><i data-t="4-4"></i><i data-t="4-5"></i></div><div class="hf" style="--n:4"><i data-t="3-1"></i><i data-t="3-2"></i><i data-t="3-3"></i><i data-t="3-4"></i></div><div class="hf" style="--n:4"><i data-t="2-1"></i><i data-t="2-2"></i><i data-t="2-3"></i><i data-t="2-4"></i></div><div class="hf base" style="--n:6"><i data-t="1-1"></i><i data-t="1-2"></i><i data-t="1-3"></i><i data-t="1-4"></i><i data-t="1-5"></i><i data-t="1-6"></i></div><div class="gnd"></div></div><h3>Data Engineering</h3><p class="desc">Mô hình hóa dữ liệu, ingestion và CDC, dbt, Spark, lakehouse Iceberg, Kafka streaming, Airflow và chất lượng dữ liệu.</p><p class="meta"><span>39 mục · 9 tầng · ~66 giờ</span><b data-pct>0%</b></p><p class="wip">Đã đủ nội dung</p></a></li>
+      <li class="lot" data-key="rm-ai-v1" data-n="44"><a href="ai-engineering/index.html"><div class="tower" aria-hidden="true"><div class="cap"></div><div class="hf" style="--n:5"><i data-t="9-1"></i><i data-t="9-2"></i><i data-t="9-3"></i><i data-t="9-4"></i><i data-t="9-5"></i></div><div class="hf" style="--n:5"><i data-t="8-1"></i><i data-t="8-2"></i><i data-t="8-3"></i><i data-t="8-4"></i><i data-t="8-5"></i></div><div class="hf" style="--n:4"><i data-t="7-1"></i><i data-t="7-2"></i><i data-t="7-3"></i><i data-t="7-4"></i></div><div class="hf" style="--n:4"><i data-t="6-1"></i><i data-t="6-2"></i><i data-t="6-3"></i><i data-t="6-4"></i></div><div class="hf" style="--n:5"><i data-t="5-1"></i><i data-t="5-2"></i><i data-t="5-3"></i><i data-t="5-4"></i><i data-t="5-5"></i></div><div class="hf" style="--n:5"><i data-t="4-1"></i><i data-t="4-2"></i><i data-t="4-3"></i><i data-t="4-4"></i><i data-t="4-5"></i></div><div class="hf" style="--n:5"><i data-t="3-1"></i><i data-t="3-2"></i><i data-t="3-3"></i><i data-t="3-4"></i><i data-t="3-5"></i></div><div class="hf" style="--n:5"><i data-t="2-1"></i><i data-t="2-2"></i><i data-t="2-3"></i><i data-t="2-4"></i><i data-t="2-5"></i></div><div class="hf base" style="--n:6"><i data-t="1-1"></i><i data-t="1-2"></i><i data-t="1-3"></i><i data-t="1-4"></i><i data-t="1-5"></i><i data-t="1-6"></i></div><div class="gnd"></div></div><h3>AI Engineering</h3><p class="desc">Toán và deep learning, bên trong LLM, RAG, agent và MCP, eval, fine-tune, serving và bảo mật ứng dụng LLM.</p><p class="meta"><span>44 mục · 9 tầng · ~75 giờ</span><b data-pct>0%</b></p><p class="wip">Đã đủ nội dung</p></a></li>
+      <li class="lot" data-key="rm-lead-v1" data-n="41"><a href="tech-lead/index.html"><div class="tower" aria-hidden="true"><div class="cap"></div><div class="hf" style="--n:6"><i data-t="8-1"></i><i data-t="8-2"></i><i data-t="8-3"></i><i data-t="8-4"></i><i data-t="8-5"></i><i data-t="8-6"></i></div><div class="hf" style="--n:4"><i data-t="7-1"></i><i data-t="7-2"></i><i data-t="7-3"></i><i data-t="7-4"></i></div><div class="hf" style="--n:5"><i data-t="6-1"></i><i data-t="6-2"></i><i data-t="6-3"></i><i data-t="6-4"></i><i data-t="6-5"></i></div><div class="hf" style="--n:6"><i data-t="5-1"></i><i data-t="5-2"></i><i data-t="5-3"></i><i data-t="5-4"></i><i data-t="5-5"></i><i data-t="5-6"></i></div><div class="hf" style="--n:5"><i data-t="4-1"></i><i data-t="4-2"></i><i data-t="4-3"></i><i data-t="4-4"></i><i data-t="4-5"></i></div><div class="hf" style="--n:5"><i data-t="3-1"></i><i data-t="3-2"></i><i data-t="3-3"></i><i data-t="3-4"></i><i data-t="3-5"></i></div><div class="hf" style="--n:6"><i data-t="2-1"></i><i data-t="2-2"></i><i data-t="2-3"></i><i data-t="2-4"></i><i data-t="2-5"></i><i data-t="2-6"></i></div><div class="hf base" style="--n:4"><i data-t="1-1"></i><i data-t="1-2"></i><i data-t="1-3"></i><i data-t="1-4"></i></div><div class="gnd"></div></div><h3>Tech Lead</h3><p class="desc">Design doc, quyết định và chiến lược kỹ thuật, ước lượng, 1-1, feedback, tuyển dụng, stakeholder và năm tình huống thực chiến.</p><p class="meta"><span>41 mục · 8 tầng · ~59 giờ</span><b data-pct>0%</b></p><p class="wip">Đã đủ nội dung</p></a></li>
   </ul>
 </div>
 </header>
@@ -390,7 +437,7 @@ body{font-size:16px}
 <section class="band hub-sec" id="thu-tu">
 <div class="in">
   <h2>Nên học theo thứ tự nào</h2>
-  <p class="sum">Các lộ trình liên kết chéo với nhau: mục nào cần kiến thức của lộ trình khác đều có link sang. Chọn đường theo đích bạn muốn tới, không cần học hết cả năm.</p>
+  <p class="sum">Các lộ trình liên kết chéo với nhau: mục nào cần kiến thức của lộ trình khác đều có link sang. Chọn đường theo đích bạn muốn tới, không cần học hết cả tám.</p>
   <ul class="paths">
     <li><b>Developer web, muốn vững backend và kiến trúc</b><p>Đường phổ biến nhất cho người đi lên từ frontend.</p>
       <ol><li><a href="backend/index.html">Backend</a></li><li><a href="system-design/index.html">System Design</a></li><li><a href="devops/index.html">DevOps</a></li><li><a href="security/index.html">Security</a></li></ol></li>
@@ -400,6 +447,12 @@ body{font-size:16px}
       <ol><li><a href="backend/index.html">Backend tầng 1–4</a></li><li><a href="security/index.html">Security</a></li><li><a href="devops/index.html#d-3">DevOps tầng 3</a></li></ol></li>
     <li><b>Muốn làm phần cứng, IoT hoặc ô tô</b><p>Nhánh riêng, cần mua board và đồ đo.</p>
       <ol><li><a href="embedded/index.html">Embedded</a></li><li><a href="security/index.html#t-1-4">Security 1.4</a></li><li><a href="system-design/index.html#t-3-3">System Design 3.3</a></li></ol></li>
+    <li><b>Muốn làm AI engineer</b><p>Cần nền backend để đưa model vào sản phẩm, và nền dữ liệu để làm RAG tốt.</p>
+      <ol><li><a href="backend/index.html">Backend tầng 1–3</a></li><li><a href="ai-engineering/index.html">AI Engineering</a></li><li><a href="data-engineering/index.html#d-7">Data Engineering tầng 7–8</a></li></ol></li>
+    <li><b>Muốn làm data engineer</b><p>Đường hợp với người mạnh SQL, đi lên từ backend hoặc phân tích dữ liệu.</p>
+      <ol><li><a href="backend/index.html#d-2">Backend tầng 2</a></li><li><a href="data-engineering/index.html">Data Engineering</a></li><li><a href="system-design/index.html#t-4-6">System Design 4.6</a></li></ol></li>
+    <li><b>Senior muốn lên tech lead</b><p>Học sau khi đã vững ít nhất một lộ trình kỹ thuật.</p>
+      <ol><li><a href="system-design/index.html#d-7">System Design ngày 7</a></li><li><a href="tech-lead/index.html">Tech Lead</a></li><li><a href="devops/index.html#t-6-4">DevOps 6.4</a></li></ol></li>
   </ul>
 </div>
 </section>

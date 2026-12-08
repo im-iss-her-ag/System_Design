@@ -1,0 +1,267 @@
+<section class="topic" id="t-4-1">
+  <header class="t-head">
+    <p class="t-num">4.1</p>
+    <h3>ELT với dbt</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: tổ chức biến đổi dữ liệu thành các model SQL có phụ thuộc, test và tài liệu; chọn materialization đúng; và viết model incremental xử lý được dữ liệu cập nhật muộn.</p>
+    <p class="t-meta"><span class="pill">120 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Sau khi dữ liệu thô đã nằm trong warehouse, phần lớn công việc của data engineer là biến nó thành bảng sạch, đúng và đọc được. Nếu làm bằng một đống script SQL chạy tay theo thứ tự nhớ trong đầu, mỗi lần đổi một cột là một lần hồi hộp. dbt biến phần việc đó thành code có phụ thuộc, test và tài liệu, review được qua pull request.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <p>ELT nghĩa là nạp dữ liệu thô vào kho trước (Extract, Load), rồi biến đổi ngay trong kho bằng SQL (Transform). Lý do ELT thắng ETL ở kho hiện đại đã nói ở <a href="#t-2-1">2.1 OLTP, OLAP và kiến trúc kho dữ liệu</a>: engine của kho đủ mạnh, và giữ dữ liệu thô cho phép chạy lại biến đổi bất cứ lúc nào. <mark>dbt không di chuyển dữ liệu, cũng không tính toán gì; nó biên dịch các file SQL thành câu lệnh tạo bảng hoặc view, gửi cho warehouse chạy theo đúng thứ tự phụ thuộc.</mark></p>
+  <p>Một model dbt là một file <code>.sql</code> chứa đúng một câu <code>SELECT</code>. Bạn không viết <code>CREATE TABLE</code>; dbt bọc câu SELECT thành thứ bạn chọn (view, table...). Hàm <code>{{ ref('stg_orders') }}</code> trỏ tới model khác và đồng thời khai báo phụ thuộc: từ các <code>ref</code> dbt dựng đồ thị có hướng không chu trình (DAG) và biết build model nào trước.</p>
+  <dl class="terms">
+    <dt>source</dt><dd>Bảng thô do ai đó nạp vào, khai báo trong file YAML và gọi bằng <code>{{ source('raw', 'orders') }}</code>. Là điểm duy nhất để biết "dữ liệu thô đến từ đâu".</dd>
+    <dt>ref</dt><dd>Tham chiếu tới model khác. Cho phép đổi tên schema giữa các môi trường (dev, prod) mà không sửa SQL.</dd>
+    <dt>materialization</dt><dd>Cách dbt lưu kết quả một model: view, table, incremental hay ephemeral.</dd>
+    <dt>test</dt><dd>Một truy vấn tìm các dòng vi phạm kỳ vọng; trả về 0 dòng nghĩa là đạt.</dd>
+    <dt>seed</dt><dd>File CSV nhỏ trong repo (bảng mã tỉnh thành, ánh xạ trạng thái) được nạp thành bảng bằng <code>dbt seed</code>.</dd>
+  </dl>
+
+  <h4>Cấu trúc dự án</h4>
+  <p>Cấu trúc ba lớp được cộng đồng dbt dùng rộng rãi, khớp với tầng silver và gold của <a href="#t-2-4">2.4 Data Vault, One Big Table và kiến trúc medallion</a>:</p>
+  <ul>
+    <li><b>staging</b> (<code>stg_</code>): một model cho mỗi bảng nguồn. Chỉ làm sạch nhẹ: đổi tên cột cho thống nhất, ép kiểu, quy tiền về số nguyên đồng, bỏ cột thừa. Không join. Thường là view.</li>
+    <li><b>intermediate</b> (<code>int_</code>): các bước trung gian có logic nghiệp vụ, như gộp thanh toán vào đơn hay tính phân bổ phí vận chuyển. Dùng khi một khối logic được nhiều mart dùng chung.</li>
+    <li><b>marts</b> (<code>fct_</code>, <code>dim_</code>): bảng phục vụ phân tích theo mô hình chiều (<a href="#t-2-2">2.2 Mô hình chiều: fact, dimension và grain</a>). Thường là table hoặc incremental.</li>
+  </ul>
+  <p>Quy ước đặt tên giúp mọi người đoán được nội dung: <code>stg_orders</code> hay <code>stg_shop__orders</code>, <code>fct_orders</code>, <code>dim_customer</code>. Mỗi model có mô tả trong YAML, và cột khóa có test.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 220" role="img" aria-label="DAG dbt: hai bảng nguồn raw.orders và raw.users đi qua hai model staging rồi tới fct_orders và dim_customer và cuối cùng là BI">
+      <rect class="zone" x="10" y="10" width="170" height="200" rx="14"/>
+      <text class="zl" x="22" y="30">Sources</text>
+      <rect class="zone" x="205" y="10" width="170" height="200" rx="14"/>
+      <text class="zl" x="217" y="30">Staging (view)</text>
+      <rect class="zone" x="400" y="10" width="170" height="200" rx="14"/>
+      <text class="zl" x="412" y="30">Marts (table)</text>
+
+      <g class="n alt" transform="translate(20,48)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">raw.orders</text>
+      </g>
+      <g class="n alt" transform="translate(20,140)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">raw.users</text>
+      </g>
+      <g class="n" transform="translate(215,48)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-table" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">stg_orders</text>
+      </g>
+      <g class="n" transform="translate(215,140)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-table" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">stg_users</text>
+      </g>
+      <g class="n hl" transform="translate(410,48)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-warehouse" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">fct_orders</text>
+      </g>
+      <g class="n" transform="translate(410,140)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-table" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">dim_customer</text>
+      </g>
+      <g class="n" transform="translate(610,94)">
+        <rect width="90" height="52" rx="10"/>
+        <use href="#i-chart" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">BI</text>
+      </g>
+
+      <path class="e" d="M170 74 H215" marker-end="url(#ah)"/>
+      <path class="e" d="M170 166 H215" marker-end="url(#ah)"/>
+      <path class="e hl" d="M365 74 H410" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M365 166 H410" marker-end="url(#ah)"/>
+      <path class="e" d="M560 74 L610 108" marker-end="url(#ah)"/>
+      <path class="e" d="M560 166 L610 132" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>DAG của dbt dựng từ <code>source</code> và <code>ref</code>: build theo thứ tự trái sang phải, test chạy ngay sau từng model.</figcaption>
+  </figure>
+
+  <h4>Materialization: chọn cách lưu</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Loại</th><th>Cách hoạt động</th><th>Ưu</th><th>Nhược</th><th>Dùng khi</th></tr></thead>
+    <tbody>
+      <tr><td>view</td><td>Chỉ lưu câu SELECT</td><td>Không tốn chỗ, luôn mới</td><td>Mỗi lần truy vấn phải tính lại</td><td>Staging, logic nhẹ</td></tr>
+      <tr><td>table</td><td>Tạo lại toàn bộ bảng mỗi lần chạy</td><td>Truy vấn nhanh, đơn giản</td><td>Tốn tính toán khi dữ liệu lớn</td><td>Mart vừa và nhỏ</td></tr>
+      <tr><td>incremental</td><td>Chỉ xử lý dữ liệu mới hoặc đổi rồi ghi vào bảng có sẵn</td><td>Chạy nhanh trên bảng lớn</td><td>Phức tạp hơn; dễ sai khi dữ liệu đến muộn</td><td>Fact lớn, chỉ thêm theo thời gian</td></tr>
+      <tr><td>ephemeral</td><td>Chèn vào model dùng nó như một CTE</td><td>Không tạo đối tượng trong kho</td><td>Khó debug riêng, bị tính lại ở mọi nơi dùng</td><td>Bước trung gian nhỏ, dùng một nơi</td></tr>
+    </tbody>
+  </table></div>
+  <p>Quy tắc ngón tay cái: <mark>bắt đầu bằng view cho staging và table cho mart; chỉ chuyển sang incremental khi thời gian build đã thành vấn đề thật.</mark> <mark>Incremental mua tốc độ bằng độ phức tạp</mark>, và bạn phải test cả trường hợp chạy lần đầu lẫn các lần sau.</p>
+
+  <h4>Model incremental</h4>
+  <p>Ở lần chạy đầu, model incremental xây toàn bộ bảng. Các lần sau, dbt chạy câu SELECT của bạn nhưng với điều kiện chỉ lấy dữ liệu mới, rồi gộp vào bảng đích. Khối <code>{% if is_incremental() %}</code> chỉ có hiệu lực từ lần chạy thứ hai (khi bảng đã tồn tại và không dùng <code>--full-refresh</code>); <code>{{ this }}</code> là chính bảng đích. <code>unique_key</code> cho dbt biết dòng nào cần được thay thế thay vì chèn thêm, nên đơn hàng được cập nhật không bị trùng.</p>
+<pre><code>{{ config(materialized='incremental', unique_key='order_id') }}
+
+select order_id, user_id, status, total_vnd, updated_at
+from {{ ref('stg_orders') }}
+{% if is_incremental() %}
+where updated_at &gt;= (select max(updated_at) from {{ this }}) - interval 7 day
+{% endif %}</code></pre>
+  <p>Điểm mấu chốt là <b>cửa sổ lookback</b> (nhìn lại): đơn hàng có thể được cập nhật muộn (hoàn tiền, đổi trạng thái giao). Nếu chỉ lấy <code>updated_at</code> lớn hơn mốc cũ, bạn bỏ sót các thay đổi đến sau mốc đó nhưng mang thời gian cũ. Lùi mốc đi một khoảng bằng độ trễ tối đa bạn chấp nhận (ở bài toán dưới là 7 ngày), và để <code>unique_key</code> thay các dòng đã có. <mark>Chọn lookback bằng cách đo độ trễ thực tế của nguồn, rồi để dư một chút; lookback nhỏ hơn độ trễ thực thì dữ liệu sai lặng lẽ.</mark> Cách ghi (merge, xóa rồi chèn, chèn thêm) phụ thuộc adapter; xem tài liệu dbt về <code>incremental_strategy</code> và tài liệu của adapter bạn dùng. Thỉnh thoảng nên chạy <code>--full-refresh</code> để dọn lệch tích lũy.</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 240" role="img" aria-label="Model incremental: dữ liệu cũ giữ nguyên, cửa sổ lookback 7 ngày được tính lại và thay theo unique_key, cộng phần dữ liệu mới">
+      <g class="n alt" transform="translate(40,40)">
+        <rect width="330" height="52" rx="10"/>
+        <text x="165" y="31" text-anchor="middle">Dữ liệu đã build, giữ nguyên</text>
+      </g>
+      <g class="n hl" transform="translate(380,40)">
+        <rect width="210" height="52" rx="10"/>
+        <text x="105" y="27" text-anchor="middle">Lookback 7 ngày</text>
+        <text class="sub" x="105" y="42" text-anchor="middle">tính lại, thay theo unique_key</text>
+      </g>
+      <g class="n" transform="translate(600,40)">
+        <rect width="80" height="52" rx="10"/>
+        <text x="40" y="31" text-anchor="middle">Mới</text>
+      </g>
+      <line class="axis" x1="380" y1="104" x2="380" y2="122"/>
+      <line class="axis" x1="600" y1="104" x2="600" y2="122"/>
+      <text class="tick" x="380" y="138" text-anchor="middle">max(updated_at) trừ 7 ngày</text>
+      <text class="tick" x="600" y="138" text-anchor="middle">max(updated_at) hiện có</text>
+      <text x="40" y="184">Rebuild toàn bộ: xử lý 500 triệu dòng mỗi lần</text>
+      <text x="40" y="208">Incremental: xử lý khoảng 4 triệu dòng (8 ngày x 500.000)</text>
+    </svg>
+    </div>
+    <figcaption>Incremental chỉ tính lại cửa sổ lookback và phần mới; dữ liệu cũ hơn cửa sổ không bị chạm tới.</figcaption>
+  </figure>
+
+  <h4>Test, macro, seed, snapshot và tài liệu</h4>
+  <ul>
+    <li><b>Test có sẵn:</b> <code>unique</code>, <code>not_null</code>, <code>accepted_values</code>, <code>relationships</code> (khóa ngoại có tồn tại ở bảng kia không). Khai báo trong YAML cạnh model. Cú pháp khai báo test đã đổi nhẹ giữa các bản dbt-core, nên đối chiếu với tài liệu của bản bạn cài.</li>
+    <li><b>Test tự viết (singular):</b> file SQL trong thư mục <code>tests/</code> trả về các dòng sai; ví dụ tìm đơn có tổng tiền không dương.</li>
+    <li><b>Macro và Jinja:</b> dùng vừa đủ để khỏi lặp code, ví dụ macro chia an toàn. Lạm dụng Jinja khiến SQL không còn đọc nổi. <mark>Quy tắc: nếu cần mở compiled SQL để hiểu model làm gì, đã quá tay.</mark></li>
+    <li><b>Seeds:</b> bảng tham chiếu nhỏ, ít đổi, theo dõi được trong Git.</li>
+    <li><b>Snapshots:</b> ghi lại lịch sử thay đổi của bảng nguồn (SCD loại 2), chi tiết ở <a href="#t-2-3">2.3 Slowly Changing Dimension và dữ liệu lịch sử</a>.</li>
+    <li><b>Tài liệu và lineage:</b> <code>dbt docs generate</code> sinh trang web có mô tả model, cột và sơ đồ phụ thuộc từ chính DAG; không phải tự vẽ.</li>
+    <li><b>Selector:</b> <code>dbt build -s fct_orders</code> chạy một model; <code>-s +fct_orders</code> thêm mọi thứ nó phụ thuộc; <code>-s fct_orders+</code> thêm mọi thứ phụ thuộc vào nó. <code>dbt build</code> chạy model, test, seed, snapshot theo thứ tự DAG và dừng nhánh nào có test hỏng, <mark>nên dữ liệu xấu không lan sang model dưới.</mark></li>
+  </ul>
+<pre><code>{% macro safe_divide(num, den) %}
+  case when {{ den }} = 0 then null else {{ num }} * 1.0 / {{ den }} end
+{% endmacro %}</code></pre>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Model <code>fct_orders</code> rebuild toàn bộ mất 40 phút trên 500 triệu dòng. Mỗi ngày có khoảng 500.000 dòng mới, và một đơn có thể được cập nhật muộn tới 7 ngày sau khi tạo. Chuyển sang incremental.</p>
+    <ol class="steps">
+      <li><b>Làm rõ yêu cầu:</b> bảng đích phải luôn đúng trạng thái mới nhất của đơn; không được trùng <code>order_id</code>; chạy mỗi đêm.</li>
+      <li><b>Chọn khóa và cột mốc:</b> <code>unique_key = order_id</code>; cột mốc là <code>updated_at</code> do nguồn cập nhật mỗi khi đơn đổi (nếu nguồn không bảo đảm điều này thì phải bàn lại ở <a href="#t-3-1">3.1 Ingestion theo lô từ database</a>).</li>
+      <li><b>Chọn lookback:</b> 7 ngày, bằng độ trễ tối đa của cập nhật. Mỗi đêm xử lý 7 ngày lookback cộng 1 ngày mới, tức 8 ngày.</li>
+      <li><b>Ước lượng dữ liệu xử lý:</b> trước đây 500.000.000 dòng mỗi lần. Sau: 8 x 500.000 = 4.000.000 dòng, bằng 0,8% (4.000.000 / 500.000.000). Nếu thời gian tỉ lệ tuyến tính, 40 phút x 0,008 = 0,32 phút, khoảng 19 giây. Thực tế còn chi phí cố định (đọc mốc, ghi vào bảng đích), nên kỳ vọng vài chục giây đến vài phút; hãy đo.</li>
+      <li><b>Đánh đổi:</b> đơn cập nhật muộn hơn 7 ngày bị bỏ sót. Bù bằng test chênh lệch số dòng và tổng tiền giữa nguồn và đích, và chạy <code>--full-refresh</code> mỗi tuần hoặc mỗi tháng vào cuối tuần (40 phút một lần, chấp nhận được).</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> từ 500 triệu dòng còn khoảng 4 triệu dòng mỗi đêm (giảm 125 lần theo số dòng, 500 / 4), đổi lại phải chọn lookback đúng và có cơ chế phát hiện lệch.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Python 3.12, <code>uv</code>. Dữ liệu 200.000 đơn và 50.000 khách tự sinh bằng DuckDB. Khoảng 60 phút.</p>
+    <ol>
+      <li>Tạo dự án và cài: <code>uv init dbt-lab &amp;&amp; cd dbt-lab &amp;&amp; uv add dbt-duckdb</code>. Sinh dữ liệu nguồn vào file <code>shop.duckdb</code>:
+<pre><code>uv run python -c "
+import duckdb
+c = duckdb.connect('shop.duckdb')
+c.sql('create schema if not exists raw')
+c.sql('''create or replace table raw.users as
+  select i as user_id, 'user' || i::varchar || '@example.vn' as email,
+         ['HN','HCM','DN'][1 + i % 3] as city,
+         timestamp '2025-01-01' + interval (i % 365) day as created_at
+  from range(1, 50001) t(i)''')
+c.sql('''create or replace table raw.orders as
+  select i as order_id, 1 + (i * 7919) % 50000 as user_id,
+         ['paid','shipped','cancelled','pending'][1 + i % 4] as status,
+         50000 + (i * 104729) % 2000000 as total_vnd,
+         timestamp '2025-01-01' + interval (i * 31 % 31536000) second as updated_at
+  from range(1, 200001) t(i)''')
+"</code></pre></li>
+      <li>Tạo <code>profiles.yml</code> (trong thư mục dự án) và <code>dbt_project.yml</code>:
+<pre><code># profiles.yml
+shop:
+  target: dev
+  outputs:
+    dev: {type: duckdb, path: shop.duckdb}
+
+# dbt_project.yml
+name: shop
+version: "1.0"
+profile: shop
+models:
+  shop:
+    staging: {+materialized: view}
+    marts: {+materialized: table}</code></pre></li>
+      <li>Tạo <code>models/staging/sources.yml</code> khai báo source <code>raw</code> với hai bảng <code>orders</code>, <code>users</code> (khóa <code>sources:</code> với <code>schema: raw</code>), hai model <code>stg_orders.sql</code>, <code>stg_users.sql</code> (mỗi file một SELECT từ <code>{{ source('raw','orders') }}</code>), <code>models/marts/dim_customer.sql</code> (chọn <code>user_id, city, created_at</code> từ <code>{{ ref('stg_users') }}</code>) và <code>models/marts/fct_orders.sql</code> là model incremental ở trên, dùng <code>{{ ref('stg_orders') }}</code>.</li>
+      <li>Thêm <code>models/marts/marts.yml</code> với test <code>unique</code> và <code>not_null</code> cho <code>fct_orders.order_id</code>, <code>accepted_values</code> cho <code>status</code> (<code>paid, shipped, cancelled, pending</code>), <code>relationships</code> từ <code>fct_orders.user_id</code> sang <code>dim_customer.user_id</code>; thêm <code>tests/assert_total_positive.sql</code> chứa <code>select * from {{ ref('fct_orders') }} where total_vnd &lt;= 0</code>. Cú pháp YAML chính xác: xem tài liệu dbt về data tests cho bản bạn cài.</li>
+      <li>Chạy: <code>uv run dbt build --profiles-dir .</code>. Tất cả model và test phải PASS.</li>
+      <li>Mô phỏng ngày mới: thêm 1.000 đơn và sửa trạng thái 500 đơn cũ, rồi chạy lại chỉ <code>fct_orders</code>:
+<pre><code>uv run python -c "
+import duckdb
+c = duckdb.connect('shop.duckdb')
+c.sql('''insert into raw.orders select i, 1 + i % 50000, 'paid', 100000,
+         current_timestamp::timestamp from range(200001, 201001) t(i)''')
+c.sql('''update raw.orders set status = 'shipped',
+         updated_at = current_timestamp::timestamp where order_id &lt;= 500''')
+"
+uv run dbt build --profiles-dir . -s fct_orders</code></pre></li>
+      <li>Kiểm tra và mở tài liệu: <code>uv run dbt docs generate --profiles-dir .</code> rồi <code>uv run dbt docs serve --profiles-dir .</code> và xem lineage.</li>
+      <li><b>Kết quả mong đợi:</b> <code>fct_orders</code> có 201.000 dòng, không trùng <code>order_id</code> (truy vấn <code>select count(*) - count(distinct order_id) from fct_orders</code> bằng 0), đơn số 1 có trạng thái <code>shipped</code>; trang docs hiện đồ thị gồm 6 nút (2 source, 2 staging, 2 mart) như hình trên, chưa có nút BI.</li>
+    </ol>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <ul>
+      <li>Tài liệu chính thức của dbt: các mục "Incremental models", "Data tests", "Best practices: How we structure our dbt projects".</li>
+      <li>Tài liệu của adapter dbt-duckdb về các <code>incremental_strategy</code> được hỗ trợ.</li>
+      <li>Sách "The Data Warehouse Toolkit" (Kimball, Ross) cho phần mô hình chiều mà các model mart hiện thực hóa.</li>
+    </ul>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Lookback ngắn hơn độ trễ thực của nguồn: báo cáo lệch dần mà không có lỗi nào.</li>
+      <li>Dùng cột mốc mà nguồn không cập nhật khi đơn đổi (chỉ có <code>created_at</code>): incremental sẽ không bao giờ thấy các thay đổi.</li>
+      <li>Quên <code>unique_key</code> với dữ liệu có cập nhật: bảng đầy dòng trùng.</li>
+      <li>Biến mọi thứ thành incremental ngay từ đầu: tăng độ phức tạp mà bảng chỉ vài triệu dòng build chưa tới một phút.</li>
+      <li>Join trong staging: staging chỉ làm sạch từng bảng, join thuộc lớp sau, nếu không lineage rối và khó tái sử dụng.</li>
+      <li>Xóa cứng ở nguồn: model incremental không tự biết dòng nào đã bị xóa; cần cột <code>is_deleted</code> hoặc CDC (<a href="#t-3-2">3.2 Change Data Capture</a>).</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Biến đổi cần code không phải SQL (xử lý ảnh, gọi API, ML): dùng Python hoặc Spark, điều phối bằng <a href="#t-7-1">7.1 Điều phối pipeline: Airflow và Dagster</a>.</li>
+      <li>Xử lý dòng theo thời gian thực dưới vài giây: dbt là công cụ theo lô.</li>
+      <li>Bảng nhỏ chạy một lần: một câu SQL là đủ, không cần dựng cả dự án.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>dbt biên dịch SQL và điều phối thứ tự theo ref; nó không tự xử lý dữ liệu.</li>
+      <li>Ba lớp staging, intermediate, marts; staging chỉ làm sạch.</li>
+      <li>View trước, table sau, incremental khi build quá chậm.</li>
+      <li>Incremental cần unique_key, cột mốc đáng tin và cửa sổ lookback đủ dài.</li>
+      <li>dbt build chạy model và test cùng nhau; test hỏng chặn lan sang hạ lưu.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao model incremental cần cả <code>unique_key</code> lẫn cửa sổ lookback?</p><details class="ans"><summary>Xem đáp án</summary><p>Lookback đưa các dòng bị cập nhật muộn vào lần xử lý; <code>unique_key</code> bảo đảm các dòng đó thay thế bản cũ thay vì chèn trùng. Thiếu lookback thì bỏ sót cập nhật, thiếu unique_key thì trùng.</p></details></li>
+      <li><p>Một model incremental xử lý 8 ngày dữ liệu mỗi đêm, mỗi ngày 2 triệu dòng, bảng đích có 1,5 tỉ dòng. Tỉ lệ dữ liệu xử lý so với rebuild?</p><details class="ans"><summary>Xem đáp án</summary><p>8 x 2.000.000 = 16.000.000 dòng. 16.000.000 / 1.500.000.000 khoảng 1,07%.</p></details></li>
+      <li><p>Phỏng vấn: dbt khác Airflow thế nào, và vì sao vẫn cần điều phối ngoài dbt?</p><details class="ans"><summary>Xem đáp án</summary><p>dbt chỉ biến đổi SQL trong kho và hiểu phụ thuộc giữa các model; Airflow điều phối toàn bộ pipeline: nạp dữ liệu, chờ dữ liệu về, gọi dbt, rồi tác vụ sau như làm mới dashboard. dbt không biết khi nào dữ liệu nguồn sẵn sàng hay xử lý lỗi nạp.</p></details></li>
+      <li><p>Test <code>relationships</code> kiểm tra điều gì và khi nào hay hỏng?</p><details class="ans"><summary>Xem đáp án</summary><p>Mọi giá trị khóa ngoại ở bảng con phải có trong bảng cha. Hay hỏng khi fact đến sớm hơn dimension (đơn của khách mới chưa vào dim_customer), gợi ý xử lý thứ tự nạp hoặc dòng "chưa biết" trong dimension.</p></details></li>
+    </ol>
+  </details>
+</section>

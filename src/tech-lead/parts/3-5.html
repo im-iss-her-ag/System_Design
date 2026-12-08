@@ -1,0 +1,188 @@
+<section class="topic" id="t-3-5">
+  <header class="t-head">
+    <p class="t-num">3.5</p>
+    <h3>Trải nghiệm developer và công cụ AI trong team</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: đo và rút ngắn vòng phản hồi của developer, đo thời gian onboarding thật, và đặt quy định dùng công cụ AI trong team kèm cách đo tác động.</p>
+    <p class="t-meta"><span class="pill">75 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Mỗi phút chờ build, mỗi buổi sáng cài lại môi trường, mỗi lần người mới mất một tuần mới chạy được dự án đều là chi phí nhân với cả team. Công cụ AI thêm một biến số mới: có thể giúp, có thể gây lỗi khó thấy, và người dùng thường "cảm thấy" nhanh hơn mà không có số. TL cần đo thay vì tin cảm giác, và đặt quy tắc rõ để team khỏi tự quyết từng người.</p>
+
+  <h4>Developer experience là gì</h4>
+  <p>Developer experience (DevEx, trải nghiệm của người làm phần mềm) là toàn bộ cảm nhận và hiệu quả khi họ làm việc với code, công cụ và quy trình. Abi Noda, Margaret-Anne Storey, Nicole Forsgren và Michaela Greiler, trong bài "DevEx: What Actually Drives Productivity", nhấn vào ba chiều: <b>vòng phản hồi</b> (feedback loop: bao lâu thì biết thay đổi của mình đúng hay sai), <b>tải nhận thức</b> (cognitive load: phải nhớ và hiểu bao nhiêu thứ để làm một việc) và <b>trạng thái tập trung</b> (flow: có được khoảng thời gian liền mạch không). Với một TL, bốn chỉ số cụ thể dễ đo nhất:</p>
+  <ul>
+    <li><b>Thời gian build và chạy test:</b> local và trên CI. Cứ chờ quá khoảng vài phút, người ta chuyển sang việc khác và mất mạch.</li>
+    <li><b>Môi trường local:</b> từ khi clone repo tới khi chạy được ứng dụng và test cần bao nhiêu lệnh, bao nhiêu phút?</li>
+    <li><b>Onboarding:</b> từ ngày đầu tiên tới PR đầu tiên được merge.</li>
+    <li><b>Thời gian chờ con người:</b> chờ review, chờ phê duyệt, chờ team khác.</li>
+  </ul>
+  <p><mark>Vòng phản hồi ngắn là đòn bẩy lớn nhất của developer experience</mark>: lỗi bị phát hiện sau 30 giây rẻ hơn rất nhiều so với sau 30 phút hay sau 3 ngày.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 250" role="img" aria-label="Vòng phản hồi của developer: sửa code, test local khoảng 1 phút, đẩy lên CI khoảng 25 phút, review chờ vài giờ, deploy vài phút; CI là chặng chậm nhất trong vòng giữa">
+      <rect class="zone" x="10" y="14" width="260" height="46" rx="8"/>
+      <text class="zl" x="22" y="42">Vòng trong: giây đến phút</text>
+      <rect class="zone" x="280" y="14" width="150" height="46" rx="8"/>
+      <text class="zl" x="292" y="42">Vòng giữa</text>
+      <rect class="zone" x="440" y="14" width="270" height="46" rx="8"/>
+      <text class="zl" x="452" y="42">Vòng ngoài: giờ đến ngày</text>
+      <g class="n" transform="translate(10,90)"><rect width="110" height="52" rx="10"/><use href="#i-code" x="10" y="14" width="24" height="24"/><text x="42" y="31">Sửa code</text></g>
+      <g class="n" transform="translate(150,90)"><rect width="120" height="52" rx="10"/><use href="#i-test" x="10" y="14" width="24" height="24"/><text x="42" y="31">Test local</text></g>
+      <g class="n hl" transform="translate(300,90)"><rect width="110" height="52" rx="10"/><use href="#i-pipeline" x="10" y="14" width="24" height="24"/><text x="42" y="31">CI</text></g>
+      <g class="n" transform="translate(450,90)"><rect width="110" height="52" rx="10"/><use href="#i-chat" x="10" y="14" width="24" height="24"/><text x="42" y="31">Review</text></g>
+      <g class="n" transform="translate(590,90)"><rect width="110" height="52" rx="10"/><use href="#i-cloud" x="10" y="14" width="24" height="24"/><text x="42" y="31">Deploy</text></g>
+      <path class="e" d="M120 116 H150" marker-end="url(#ah)"/>
+      <path class="e" d="M270 116 H300" marker-end="url(#ah)"/>
+      <path class="e hl" d="M410 116 H450" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M560 116 H590" marker-end="url(#ah)"/>
+      <text class="tick" x="195" y="166" text-anchor="middle">khoảng 1 phút</text>
+      <text class="tick" x="355" y="166" text-anchor="middle">25 phút (hiện tại)</text>
+      <text class="tick" x="505" y="166" text-anchor="middle">chờ vài giờ</text>
+      <text class="tick" x="645" y="166" text-anchor="middle">vài phút</text>
+      <path class="e dash" d="M355 142 V200 H65 V142" marker-end="url(#ah)"/>
+      <text class="el" x="210" y="222" text-anchor="middle">CI đỏ: quay lại sửa</text>
+    </svg>
+    </div>
+    <figcaption>Mỗi vòng có độ dài khác nhau; vòng giữa (CI 25 phút) là chặng bạn có thể rút nhanh nhất bằng đầu tư kỹ thuật.</figcaption>
+  </figure>
+
+  <h4>Onboarding là chỉ số của chính bạn</h4>
+  <p>Thời gian từ ngày đầu tới PR đầu tiên được merge cho thấy chất lượng của hướng dẫn, môi trường và tài liệu. Cách đo trung thực nhất: <mark>nhờ một người làm lại hướng dẫn cài đặt từ máy trống và ghi lại từng chỗ bị kẹt</mark>. Bạn sẽ tìm ra những bước đã lỗi thời mà cả team không còn nhìn thấy. Mục tiêu hợp lý cho một dự án chung: dự án chạy được trong dưới 1 giờ, PR đầu tiên (nhỏ, có thật) trong tuần đầu tiên. Xem thêm <a href="#t-5-4">5.4 Tuyển dụng và onboarding</a> và <a href="../devops/index.html#t-3-1">DevOps 3.1</a> cho tăng tốc CI.</p>
+
+  <h4>Công cụ AI viết code trong team</h4>
+  <p>Công cụ AI (trợ lý trong editor, agent chạy lệnh và sửa nhiều file) đã là một phần công việc của nhiều developer. Là TL, bạn không cần đoán xem nó "tốt hay xấu"; bạn cần quyết ba việc: <b>dùng vào đâu</b>, <b>dữ liệu nào được gửi đi</b>, <b>ai chịu trách nhiệm kết quả</b>.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Việc</th><th>Mức rủi ro</th><th>Gợi ý</th></tr></thead>
+    <tbody>
+      <tr><td>Sinh test, tài liệu, script một lần, chuyển đổi cơ học</td><td>Thấp</td><td>Khuyến khích, người dùng vẫn đọc kết quả</td></tr>
+      <tr><td>Giải thích code lạ, đề xuất refactor</td><td>Thấp đến vừa</td><td>Khuyến khích, kiểm tra bằng test</td></tr>
+      <tr><td>Viết tính năng mới trong vùng bình thường</td><td>Vừa</td><td>Cho phép, review kỹ, test bắt buộc</td></tr>
+      <tr><td>Chạm luồng tiền, xác thực, phân quyền, mã hóa</td><td>Cao</td><td>Chỉ dùng như trợ lý; người viết phải hiểu từng dòng; review bởi người có kinh nghiệm</td></tr>
+      <tr><td>Dán dữ liệu khách, secret, khóa, token, mã nguồn nhạy cảm</td><td>Không chấp nhận</td><td>Cấm</td></tr>
+    </tbody>
+  </table></div>
+  <p>Quy định về dữ liệu cần làm cùng bộ phận bảo mật hoặc pháp chế của công ty: công cụ nào được phê duyệt, điều khoản về việc nhà cung cấp có dùng dữ liệu của bạn để huấn luyện hay không, dữ liệu lưu ở đâu. Nội dung bảo mật khi dùng mô hình ngôn ngữ xem <a href="../ai-engineering/index.html#t-8-3">AI Engineering 8.3 Bảo mật ứng dụng LLM</a>. Nguyên tắc cốt lõi: <mark>trách nhiệm với code đã merge luôn thuộc về người merge, không thuộc về công cụ</mark>.</p>
+  <p>Mẫu quy định một trang cho team:</p>
+<pre><code>QUY ĐỊNH DÙNG CÔNG CỤ AI TRONG TEAM (Đơn hàng và thanh toán)
+Hiệu lực: ...   Xem lại: sau 3 tháng
+
+ĐƯỢC LÀM
+- Dùng công cụ đã được công ty duyệt: &lt;danh sách&gt;
+- Sinh test, tài liệu, script, gợi ý refactor, giải thích code
+- Dùng AI để review sơ bộ PR của chính mình trước khi gửi người
+
+KHÔNG ĐƯỢC LÀM
+- Gửi dữ liệu khách hàng, secret, token, khóa, mã nguồn nhạy cảm
+- Dùng công cụ cá nhân chưa được duyệt cho mã nguồn công ty
+- Merge code chưa đọc và chưa hiểu từng dòng
+- Dùng AI để viết lại code ở luồng tiền, xác thực, phân quyền mà không có người review thứ hai
+
+REVIEW
+- Người mở PR chịu trách nhiệm như tự viết. Ghi "AI hỗ trợ" trong PR nếu AI viết phần lớn.
+- Test bắt buộc cho code AI viết; reviewer chú ý lỗi "nhìn đúng nhưng sai"
+  (hàm không tồn tại, bỏ qua xử lý lỗi, test chỉ khẳng định điều hiển nhiên).
+JUNIOR
+- Tự làm trước khi hỏi AI với bài học mới; dùng AI để giải thích, không để thay việc học.
+SỰ CỐ DỮ LIỆU: nghi ngờ đã gửi dữ liệu nhạy cảm, báo ngay cho TL và bảo mật.</code></pre>
+  <p>Rủi ro kỹ năng của junior: người mới dùng AI để bỏ qua bước tự gỡ lỗi sẽ không xây được trực giác. Hãy giữ một số bài tập "không dùng AI" (ví dụ: gỡ lỗi một bug thật bằng debugger, tự đọc stack trace), và dùng review để hỏi "vì sao đoạn này làm vậy?" cho cả code do AI sinh.</p>
+  <p>Cuối cùng, <b><mark>tài liệu và quy ước tốt giúp cả người mới và AI</mark></b>: README chạy được, một file ở gốc repo nói cách chạy test và quy ước đặt tên, ADR cho quyết định quan trọng, test nhanh và ổn định để AI và người đều có tín hiệu đúng sai. Đầu tư vào những thứ đó được lợi hai lần.</p>
+
+  <h4>Đo tác động thật</h4>
+  <p><mark>Đừng dựa vào "mình thấy nhanh hơn".</mark> Làm một thử nghiệm nhỏ: 4 tuần đo nền (baseline), rồi 4 tuần có công cụ (hoặc chia nhóm). Chỉ số: cycle time PR (median), số vòng review, tỉ lệ PR có bug sau merge, thời gian chờ CI, khảo sát hài lòng 3 câu. So sánh trên cùng loại việc; chú ý hiệu ứng "việc dễ được giao cho AI nên số đẹp". Nếu không có thời gian đo, ít nhất ghi lại 3 ví dụ cụ thể mỗi tháng: lần nào AI tiết kiệm giờ, lần nào gây thêm việc.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">CI của team chạy 25 phút. 7 người, mỗi người đẩy code 6 lần mỗi ngày; 30% lần đẩy phải ngồi chờ kết quả (không làm được việc khác). Tháng có 22 ngày làm việc. Hai khoản đầu tư: (A) tăng tốc CI xuống 8 phút, ước lượng 120 giờ công; (B) triển khai công cụ AI cho cả team, chi phí giấy phép giả định tương đương 2 giờ công mỗi người mỗi tháng. Tính giờ chờ mỗi tháng, so hai khoản và đề xuất cách đo.</p>
+    <ol class="steps">
+      <li><b>Số lần chờ mỗi ngày:</b> 7 × 6 = 42 lần đẩy; 30% × 42 = <b>12,6 lần chờ</b> mỗi ngày.</li>
+      <li><b>Giờ chờ hiện tại:</b> 12,6 × 25 phút = 315 phút = 5,25 giờ mỗi ngày; × 22 ngày = <b>115,5 giờ mỗi tháng</b> (khoảng 0,7 người làm việc cả tháng, với 160 giờ).</li>
+      <li><b>Sau khi tăng tốc CI xuống 8 phút:</b> 12,6 × 8 = 100,8 phút = 1,68 giờ mỗi ngày; × 22 = 36,96 giờ mỗi tháng. Tiết kiệm = 115,5 − 37,0 = <b>78,5 giờ mỗi tháng</b> (giảm 68%).</li>
+      <li><b>Hoàn vốn của (A):</b> 120 ÷ 78,5 ≈ <b>1,5 tháng</b>. Còn chưa tính giờ chờ trong các lần không ngồi chờ mà vẫn bị ngắt mạch, nên con số thực tế còn có lợi hơn.</li>
+      <li><b>Chi phí giấy phép của (B):</b> 7 × 2 = 14 giờ công quy đổi mỗi tháng. Để hòa vốn, công cụ phải tiết kiệm trên 14 giờ mỗi tháng cho cả team, tức khoảng 2 giờ mỗi người trong khoảng 160 giờ (khoảng 1,3%). Ngưỡng thấp, nhưng lợi ích chưa đo được và có chi phí ẩn: thời gian review code AI viết, rủi ro dữ liệu, thời gian đào tạo.</li>
+      <li><b>So sánh:</b> (A) cho tiết kiệm 78,5 giờ/tháng có thể đo ngay trên hệ thống CI, rủi ro thấp. (B) tiềm năng lớn nhưng không chắc, cần thử nghiệm đo.</li>
+      <li><b>Cách đo (A):</b> thời gian CI median và p90 mỗi tuần (từ log CI), số lần đẩy bị chờ (khảo sát 1 câu mỗi 2 tuần), giờ chờ ước tính.</li>
+      <li><b>Cách đo (B):</b> 4 tuần baseline, 4 tuần thử; đo cycle time PR median, số vòng review, tỉ lệ bug sau merge, và khảo sát 3 câu. Quyết định giữ nếu cycle time không xấu đi, chất lượng không giảm, và ít nhất hai phần ba người dùng báo có lợi.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> làm (A) trước: tiết kiệm khoảng 78,5 giờ mỗi tháng, hoàn vốn khoảng 1,5 tháng. Triển khai (B) dưới dạng thử nghiệm 4 tuần có quy định dữ liệu và chỉ số, không phải quyết định mua cho cả team ngay. Hai khoản không loại trừ nhau.</p>
+  </div>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 250" role="img" aria-label="Biểu đồ cột giờ chờ CI mỗi tháng của cả team: hiện tại 115,5 giờ với CI 25 phút, sau khi tăng tốc còn 37 giờ với CI 8 phút, tiết kiệm 78,5 giờ">
+      <line class="axis" x1="70" y1="210" x2="660" y2="210"/>
+      <line class="axis" x1="70" y1="20" x2="70" y2="210"/>
+      <text class="tick" x="62" y="214" text-anchor="end">0</text>
+      <text class="tick" x="62" y="134" text-anchor="end">50</text>
+      <text class="tick" x="62" y="54" text-anchor="end">100</text>
+      <rect class="bar" x="130" y="20" width="110" height="190"/>
+      <rect class="bar hl" x="320" y="149" width="110" height="61"/>
+      <rect class="bar" x="510" y="80" width="110" height="130"/>
+      <text class="tick" x="185" y="14" text-anchor="middle">115,5 giờ</text>
+      <text class="tick" x="375" y="141" text-anchor="middle">37 giờ</text>
+      <text class="tick" x="565" y="72" text-anchor="middle">78,5 giờ</text>
+      <text class="tick" x="185" y="230" text-anchor="middle">CI 25 phút</text>
+      <text class="tick" x="375" y="230" text-anchor="middle">CI 8 phút</text>
+      <text class="tick" x="565" y="230" text-anchor="middle">Tiết kiệm mỗi tháng</text>
+    </svg>
+    </div>
+    <figcaption>Giờ chờ CI của cả team mỗi tháng trước và sau khi tăng tốc; phần tiết kiệm (cột phải) là con số bạn đưa cho sếp.</figcaption>
+  </figure>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Thực hành</p>
+    <p>Cần: một máy sạch hoặc tài khoản người dùng mới (hoặc một đồng nghiệp chưa từng cài dự án), hướng dẫn cài đặt hiện tại của dự án, 90 phút, đồng hồ bấm giờ.</p>
+    <ol>
+      <li>Chọn một người sẵn sàng làm thử (lý tưởng nhất là người mới vào trong 6 tháng gần đây). Nói rõ mục đích: kiểm tra tài liệu, không kiểm tra họ.</li>
+      <li>Họ làm theo hướng dẫn cài đặt từ đầu trên môi trường sạch. Bạn ngồi quan sát và không giúp, chỉ ghi: mỗi bước bắt đầu và kết thúc lúc nào, chỗ nào kẹt, lỗi gì, họ hỏi ai.
+<pre><code>Bước | Bắt đầu | Kết thúc | Kẹt? | Lỗi / ghi chú
+1. clone repo, cài công cụ | 9:02 | 9:20 | không |
+2. chạy docker compose up | 9:20 | 9:55 | có | thiếu biến môi trường DB_URL
+3. chạy test | ...</code></pre></li>
+      <li>Tổng thời gian từ máy sạch tới khi chạy được ứng dụng và test. So với mục tiêu dưới 1 giờ. Sửa hướng dẫn ngay những chỗ kẹt (tối đa 5 sửa nhanh), ghi những chỗ cần thời gian thành ticket.</li>
+      <li>Viết quy định dùng công cụ AI 1 trang theo mẫu ở trên (được làm, không được làm, review, junior), điều chỉnh theo quy định bảo mật công ty; gửi bộ phận bảo mật hoặc pháp chế xem và thảo luận với team 20 phút.</li>
+      <li>Đo thời gian CI median tuần này làm baseline; ghi vào bảng theo dõi để đo lại sau khi cải thiện.</li>
+      <li><b>Kết quả mong đợi:</b> bảng thời gian onboarding thật cùng danh sách chỗ kẹt đã sửa hoặc đã ghi ticket, một quy định dùng AI 1 trang đã qua bảo mật và team, và con số baseline cho thời gian CI.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Triển khai công cụ AI cho cả team nhưng không có quy định dữ liệu; một lần dán secret hay dữ liệu khách là đủ gây sự cố.</li>
+      <li>Tin vào cảm giác "nhanh hơn" của chính mình; luôn có số hoặc ít nhất ví dụ thật.</li>
+      <li>Merge code AI viết mà chỉ nhìn qua: lỗi tinh vi tích lũy nhanh hơn code người viết vì khối lượng lớn.</li>
+      <li>Quên junior: họ cần học nền tảng trước, và cần được hướng dẫn cách dùng AI cho việc học.</li>
+      <li>Đầu tư công cụ mới trong khi CI vẫn 25 phút: sửa nền trước khi thêm tính năng.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không dùng công cụ AI bên ngoài cho mã nguồn hoặc dữ liệu bị ràng buộc bởi hợp đồng khách hàng (ví dụ khách Nhật hoặc ngân hàng) khi chưa có xác nhận bằng văn bản.</li>
+      <li>Không dùng AI để thay bước hiểu yêu cầu: hiểu sai bài toán thì code đẹp đến mấy vẫn sai.</li>
+      <li>Không tối ưu CI từ 8 phút xuống 4 phút khi chặng chờ review đang là nghẽn thật (xem <a href="#t-3-4">3.4</a>).</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>DevEx gồm vòng phản hồi, tải nhận thức và trạng thái tập trung; vòng phản hồi ngắn là đòn bẩy lớn nhất.</li>
+      <li>Đo onboarding bằng cách nhờ người làm lại hướng dẫn từ máy sạch.</li>
+      <li>Giờ chờ CI = số lần chờ × thời gian CI; quy ra giờ mỗi tháng để so với chi phí đầu tư.</li>
+      <li>Quy định AI: dùng vào đâu, dữ liệu nào không được gửi, người merge chịu trách nhiệm, review code AI viết.</li>
+      <li>Đo tác động thật bằng baseline và chỉ số, không bằng cảm giác.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Ba chiều của developer experience theo Noda, Storey, Forsgren, Greiler?</p><details class="ans"><summary>Xem đáp án</summary><p>Vòng phản hồi, tải nhận thức, trạng thái tập trung.</p></details></li>
+      <li><p>10 người, mỗi người đẩy 5 lần mỗi ngày, 20% lần phải chờ, CI 15 phút, 22 ngày. Giờ chờ mỗi tháng?</p><details class="ans"><summary>Xem đáp án</summary><p>10 × 5 × 20% = 10 lần chờ mỗi ngày; 10 × 15 = 150 phút = 2,5 giờ mỗi ngày; × 22 = 55 giờ mỗi tháng.</p></details></li>
+      <li><p>Vì sao người merge chịu trách nhiệm về code AI viết?</p><details class="ans"><summary>Xem đáp án</summary><p>Công cụ không chịu trách nhiệm trước khách hàng hay sự cố; người đưa code vào hệ thống phải hiểu và bảo đảm nó đúng, nếu không thì review mất ý nghĩa.</p></details></li>
+      <li><p>Phỏng vấn: "Anh/chị đưa công cụ AI vào team thế nào mà không gây rủi ro?"</p><details class="ans"><summary>Xem đáp án</summary><p>Làm quy định cùng bảo mật (dữ liệu nào không gửi, công cụ nào được duyệt), thử nghiệm 4 tuần có baseline và chỉ số, review bắt buộc và test cho code AI viết, hướng dẫn riêng cho junior, xem lại quy định sau 3 tháng.</p></details></li>
+    </ol>
+  </details>
+</section>

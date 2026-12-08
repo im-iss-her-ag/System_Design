@@ -1,0 +1,256 @@
+<section class="topic" id="t-3-4">
+  <header class="t-head">
+    <p class="t-num">3.4</p>
+    <h3>Tracking sự kiện và clickstream</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: thiết kế tracking plan, dựng đường đi sự kiện từ app tới lake, xử lý sự kiện trễ, lệch giờ và trùng, và ghép người dùng ẩn danh với tài khoản đã đăng nhập.</p>
+    <p class="t-meta"><span class="pill">75 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Clickstream (luồng thao tác của người dùng trên app và web) là nguồn dữ liệu lớn nhất của sàn, khoảng 50 triệu sự kiện mỗi ngày, và là nguyên liệu cho phễu chuyển đổi, đề xuất sản phẩm và huấn luyện model. Khác với dữ liệu giao dịch, bạn tự quyết định sinh ra nó. Tracking cẩu thả ở nguồn thì không công cụ nào sửa được ở hạ lưu.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <p>Một sự kiện (event) là một bản ghi bất biến: "ai làm gì, lúc nào, trong bối cảnh nào". Mọi sự kiện của sàn dùng chung một "phong bì" (envelope) các thuộc tính chung, cộng phần thuộc tính riêng của từng loại sự kiện.</p>
+  <dl class="terms">
+    <dt>Tracking plan</dt><dd>Tài liệu (tốt nhất là file trong Git) liệt kê từng sự kiện: tên, khi nào bắn, thuộc tính bắt buộc và kiểu, người sở hữu. <mark>Tracking plan là hợp đồng giữa team app, team dữ liệu và team phân tích.</mark></dd>
+    <dt>event_id</dt><dd>Mã duy nhất của mỗi sự kiện do client sinh (thường UUID), sinh một lần lúc sự kiện xảy ra và giữ nguyên khi gửi lại. Là chìa khóa để khử trùng.</dd>
+    <dt>anonymous_id, user_id</dt><dd><code>anonymous_id</code> gắn với thiết bị hoặc trình duyệt, có từ lần mở app đầu tiên. <code>user_id</code> chỉ có sau khi đăng nhập.</dd>
+    <dt>session_id</dt><dd>Mã phiên. Phiên thường được định nghĩa bằng khoảng nghỉ (ví dụ 30 phút không thao tác, xem sessionization ở <a href="#t-1-2">1.2 SQL phân tích nâng cao</a>).</dd>
+    <dt>client_ts và server_ts</dt><dd>Giờ trên thiết bị lúc sự kiện xảy ra, và giờ collector nhận được. Hai giờ này khác nhau và cả hai đều cần lưu.</dd>
+  </dl>
+
+  <h4>Tracking plan: viết trước khi code</h4>
+  <p>Quy trình lành mạnh: người làm sản phẩm hoặc phân tích viết nhu cầu ("muốn đo tỉ lệ thêm giỏ sau khi xem sản phẩm"), data engineer và dev app cùng chốt sự kiện và thuộc tính, ghi vào tracking plan, rồi mới code. Một vài quy tắc đặt tên giúp hạ lưu đỡ đau:</p>
+  <ul>
+    <li>Một kiểu viết duy nhất, ví dụ <code>snake_case</code> và cùng một mẫu động từ: <code>page_view</code>, <code>add_to_cart</code>, <code>checkout</code>. Đừng để iOS gửi <code>AddToCart</code> còn Android gửi <code>add_to_cart</code>.</li>
+    <li>Tên mô tả hành động nghiệp vụ, không mô tả giao diện. <code>add_to_cart</code> bền hơn <code>click_green_button</code>.</li>
+    <li><mark>Ít sự kiện, nhiều thuộc tính.</mark> Dùng một sự kiện <code>page_view</code> với thuộc tính <code>page_type</code> thay vì 40 sự kiện riêng cho 40 màn hình.</li>
+    <li>Thuộc tính có kiểu và đơn vị rõ: <code>price_vnd</code> là số nguyên đồng, không phải chuỗi "199.000đ".</li>
+  </ul>
+
+  <h4>Đường đi của sự kiện</h4>
+  <p>SDK trong app gom sự kiện vào bộ đệm cục bộ và gửi theo lô (ví dụ mỗi 30 giây hoặc khi đủ số lượng) để tiết kiệm pin và mạng. Collector là một dịch vụ HTTP mỏng: xác thực khóa ứng dụng, kiểm tra hình dạng sự kiện, gắn <code>server_ts</code>, rồi ghi ngay vào hàng đợi (Kafka hoặc tương đương, xem <a href="../system-design/index.html#t-3-3">System Design 3.3 Message queue và event streaming</a>) và trả 200. Collector không làm việc nặng: không join, không gọi API khác, vì nó phải sống sót đợt đỉnh 21 giờ. Từ hàng đợi, một consumer ghi file Parquet theo giờ vào data lake (<a href="#t-1-5">1.5 Định dạng file và lưu trữ cột</a>).</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 180" role="img" aria-label="Sự kiện đi từ app qua collector vào hàng đợi rồi được ghi thành file Parquet trong data lake">
+      <g class="n" transform="translate(20,40)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-mobile" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">App, web</text>
+      </g>
+      <g class="n hl" transform="translate(210,40)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-gateway" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Collector</text>
+      </g>
+      <g class="n" transform="translate(400,40)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-queue" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Hàng đợi</text>
+      </g>
+      <g class="n" transform="translate(570,40)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-storage" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Data lake</text>
+      </g>
+      <path class="e hl" d="M170 66 H210" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M360 66 H400" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M530 66 H570" marker-end="url(#ah)"/>
+      <text class="el" x="173" y="34">lô</text>
+      <text class="el" x="364" y="34">ghi</text>
+      <text class="el" x="536" y="34">giờ</text>
+      <text class="sub" x="20" y="124">Đệm cục bộ, gửi lô 30 s,</text>
+      <text class="sub" x="20" y="140">gửi lại khi mất mạng</text>
+      <text class="sub" x="210" y="124">Kiểm tra hình dạng,</text>
+      <text class="sub" x="210" y="140">gắn server_ts, trả 200 ngay</text>
+      <text class="sub" x="400" y="124">Đệm đỉnh tải,</text>
+      <text class="sub" x="400" y="140">cho nhiều consumer</text>
+      <text class="sub" x="570" y="124">Parquet theo giờ,</text>
+      <text class="sub" x="570" y="140">khử trùng ở bước sau</text>
+    </svg>
+    </div>
+    <figcaption>Collector mỏng, hàng đợi hấp thụ đỉnh tải; mọi xử lý nặng như khử trùng và làm giàu dời về hạ lưu.</figcaption>
+  </figure>
+
+  <h4>Trễ, lệch giờ và trùng</h4>
+  <p>Ba hiện tượng này là mặc định, không phải ngoại lệ. Người dùng đi thang máy mất sóng, app giữ sự kiện và gửi sau 1 giờ khi có mạng. Đồng hồ điện thoại bị chỉnh tay chậm hoặc nhanh vài giờ. Gửi lô bị timeout dù collector đã nhận, app gửi lại và sinh bản trùng. Cách xử lý:</p>
+  <ul>
+    <li><b>Lưu cả hai giờ.</b> <mark>Phân vùng dữ liệu theo giờ server nhận (ổn định, không bao giờ đổi), còn phân tích theo giờ sự kiện.</mark> Nếu phân vùng theo giờ client, một sự kiện đến trễ sẽ rơi vào phân vùng đã đóng.</li>
+    <li><b>Làm sạch client_ts.</b> Nếu <code>client_ts</code> lớn hơn <code>server_ts</code> quá vài phút (đồng hồ chạy nhanh) hoặc nhỏ hơn quá nhiều ngày, thay bằng <code>server_ts</code> và gắn cờ. Biết độ lệch bằng cách app gửi kèm giờ lúc gửi lô.</li>
+    <li><b>Khử trùng theo event_id.</b> Thực hiện ở hạ lưu, trên phạm vi cửa sổ vài ngày: <code>row_number() over (partition by event_id order by server_ts) = 1</code>. <mark>Không cố khử trùng ở collector vì cần state toàn cục đắt đỏ.</mark></li>
+    <li><b>Chấp nhận trễ có giới hạn.</b> Quyết định "sự kiện trễ quá bao lâu thì không còn tính vào báo cáo đã chốt" (ví dụ chốt sau 3 ngày) và đo tỉ lệ trễ như một chỉ số chất lượng. Khái niệm watermark sẽ gặp lại ở <a href="#t-6-2">6.2 Xử lý dòng: thời gian, cửa sổ và trạng thái</a>.</li>
+  </ul>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 240" role="img" aria-label="Hai sự kiện có giờ thiết bị và giờ server khác nhau: sự kiện 1 mất mạng nên đến trễ 1 giờ 15 phút, sự kiện 2 do đồng hồ máy chậm 2 giờ">
+      <text x="60" y="26">Giờ trên thiết bị (client_ts)</text>
+      <text class="tick" x="60" y="52" text-anchor="middle">19:00</text>
+      <text class="tick" x="180" y="52" text-anchor="middle">20:00</text>
+      <text class="tick" x="300" y="52" text-anchor="middle">21:00</text>
+      <text class="tick" x="420" y="52" text-anchor="middle">22:00</text>
+      <text class="tick" x="540" y="52" text-anchor="middle">23:00</text>
+      <text class="tick" x="660" y="52" text-anchor="middle">24:00</text>
+      <line class="axis" x1="60" y1="70" x2="660" y2="70"/>
+
+      <line class="axis" x1="60" y1="170" x2="660" y2="170"/>
+      <text class="tick" x="60" y="196" text-anchor="middle">19:00</text>
+      <text class="tick" x="180" y="196" text-anchor="middle">20:00</text>
+      <text class="tick" x="300" y="196" text-anchor="middle">21:00</text>
+      <text class="tick" x="420" y="196" text-anchor="middle">22:00</text>
+      <text class="tick" x="540" y="196" text-anchor="middle">23:00</text>
+      <text class="tick" x="660" y="196" text-anchor="middle">24:00</text>
+      <text x="60" y="226">Giờ server nhận (server_ts)</text>
+
+      <g class="badge" transform="translate(296,70)"><circle r="11"/><text y="4">1</text></g>
+      <g class="badge" transform="translate(446,170)"><circle r="11"/><text y="4">1</text></g>
+      <path class="e hl" d="M299 81 L443 159" marker-end="url(#ah-hl)"/>
+      <text class="el" x="410" y="112">mất mạng, trễ 1 giờ 15</text>
+
+      <g class="badge" transform="translate(140,70)"><circle r="11"/><text y="4">2</text></g>
+      <g class="badge" transform="translate(380,170)"><circle r="11"/><text y="4">2</text></g>
+      <path class="e bad" d="M145 81 L375 159" marker-end="url(#ah-bad)"/>
+      <text class="el" x="232" y="120" text-anchor="end">đồng hồ máy chậm 2 giờ</text>
+    </svg>
+    </div>
+    <figcaption>Hàng trên là giờ thiết bị, hàng dưới là giờ server nhận; mũi tên dài cho thấy vì sao phải lưu cả hai giờ.</figcaption>
+  </figure>
+
+  <h4>Ghép danh tính</h4>
+  <p>Người dùng mở app, xem hàng chục sản phẩm dưới <code>anonymous_id</code> A, rồi đăng nhập và có <code>user_id</code> U. Muốn phễu đúng, các sự kiện trước khi đăng nhập phải gắn được về U. Cách phổ biến là bảng <code>identity_map</code>: mỗi sự kiện đăng nhập sinh một dòng (A, U, thời điểm). Hạ lưu join để điền <code>user_id</code> cho các sự kiện cùng <code>anonymous_id</code>. Lưu ý hai trường hợp: một thiết bị dùng chung nhiều tài khoản (cần quy tắc: gán theo thời điểm, không gán ngược toàn bộ lịch sử), và một người dùng nhiều thiết bị (nối nhiều A vào một U). <mark>Không bao giờ ghi đè <code>anonymous_id</code> gốc: giữ nguyên dữ liệu thô, ghép ở tầng biến đổi.</mark></p>
+
+  <h4>Quyền riêng tư và đồng ý</h4>
+  <p>Sự kiện chứa định danh thiết bị và hành vi, là dữ liệu cá nhân. Quy tắc cho tracking: chỉ thu thập thứ có mục đích rõ; không đưa dữ liệu nhạy cảm (số điện thoại, email, số thẻ) vào thuộc tính sự kiện, dùng mã nội bộ thay thế; tôn trọng lựa chọn đồng ý của người dùng (SDK ngừng gửi hoặc gửi bản rút gọn khi người dùng từ chối); có đường xóa dữ liệu theo <code>user_id</code>. Nguyên tắc chung xem <a href="#t-7-4">7.4 Quản trị dữ liệu, bảo mật và dữ liệu cá nhân</a>; chi tiết pháp lý thì tra văn bản hiện hành của Việt Nam.</p>
+
+  <h4>Công cụ</h4>
+  <p>Snowplow (collector và trình xác thực schema mã nguồn mở), RudderStack (gom sự kiện và chuyển tới nhiều đích) và các dịch vụ phân tích sản phẩm thương mại giải sẵn phần SDK, collector, kiểm tra schema. Tự dựng như ở lab hợp khi bạn cần hiểu cơ chế hoặc nhu cầu rất đơn giản; ở quy mô 50 triệu sự kiện mỗi ngày với nhiều nền tảng, dùng một bộ công cụ có sẵn thường rẻ hơn tự bảo trì SDK cho iOS, Android và web.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Sàn có 50 triệu sự kiện mỗi ngày, đỉnh gấp 4 lần trung bình vào 21 giờ. App gửi theo lô mỗi 30 giây, trung bình 10 sự kiện mỗi lô, và gửi lại khi mất mạng. Mỗi sự kiện khoảng 400 byte ở dạng JSON. Tính tải đỉnh, thiết kế khử trùng, và ngưỡng chấp nhận cho sự kiện đến trễ hơn 1 giờ.</p>
+    <ol class="steps">
+      <li><b>Làm rõ yêu cầu:</b> collector không được mất sự kiện khi đỉnh; báo cáo ngày D được chốt lúc 06:00 ngày D+1; phễu cần độ chính xác tới phần nghìn.</li>
+      <li><b>Ước lượng trung bình:</b> 50.000.000 / 86.400 giây, khoảng 579 sự kiện mỗi giây.</li>
+      <li><b>Ước lượng đỉnh:</b> 579 x 4, khoảng 2.315 sự kiện mỗi giây. Với 10 sự kiện mỗi lô, đó là khoảng 232 request mỗi giây. Băng thông: 2.315 x 400 byte, khoảng 0,93 MB/giây. Tổng mỗi ngày: 50.000.000 x 400 byte = 20 GB ở JSON thô. Một collector nhỏ gánh được vài trăm request/giây; dùng 3 bản để dư và chịu lỗi.</li>
+      <li><b>Khử trùng:</b> giả sử 1% lô bị gửi lại, ta có khoảng 500.000 bản trùng mỗi ngày. Khử ở hạ lưu theo <code>event_id</code> trên phân vùng 2 ngày gần nhất. Bộ nhớ nếu giữ tập id trong RAM: 50.000.000 x 16 byte (UUID nhị phân), khoảng 800 MB cho một ngày, chấp nhận được với một job batch; còn ở collector thì không nên giữ.</li>
+      <li><b>Sự kiện trễ:</b> chọn giới hạn "trễ quá 1 giờ" dưới 0,5%, tức dưới 250.000 sự kiện mỗi ngày (0,005 x 50.000.000). Đo thực tế được 0,3%, tức 150.000 sự kiện: đạt. Để khớp báo cáo, chạy lại các phân vùng của 3 ngày gần nhất mỗi đêm; sự kiện đến sau 3 ngày vẫn lưu nhưng không sửa lại báo cáo đã chốt.</li>
+      <li><b>Đánh đổi:</b> chạy lại 3 ngày làm tăng chi phí tính toán gấp khoảng 3 lần so với chỉ ngày mới, đổi lại độ chính xác. Nếu tỉ lệ trễ vượt 0,5%, điều tra SDK (ví dụ đệm quá lâu) thay vì kéo dài cửa sổ.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> đỉnh khoảng 2.315 sự kiện/giây (khoảng 232 request/giây) là nhẹ cho 3 collector; độ chính xác đến từ event_id, hai loại giờ và chạy lại 3 ngày chứ không đến từ collector.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Python 3.12, <code>uv</code>. Khoảng 45 phút, chạy hoàn toàn trên laptop.</p>
+    <ol>
+      <li>Tạo dự án: <code>uv init tracking-lab &amp;&amp; cd tracking-lab &amp;&amp; uv add fastapi uvicorn pydantic duckdb pyyaml</code>.</li>
+      <li>Viết <code>tracking_plan.yaml</code> cho 6 sự kiện (<code>page_view</code>, <code>search</code>, <code>add_to_cart</code>, <code>checkout</code>, <code>purchase</code>, <code>login</code>). Mẫu một sự kiện, làm tương tự cho 5 sự kiện còn lại:
+<pre><code>common: [event_id, event_name, anonymous_id, user_id, session_id,
+         client_ts, platform, app_version]
+events:
+  add_to_cart:
+    owner: team-gio-hang
+    fires_when: bấm "Thêm vào giỏ" và API giỏ hàng trả thành công
+    properties:
+      product_id: {type: string, required: true}
+      seller_id:  {type: string, required: true}
+      price_vnd:  {type: integer, required: true}
+      quantity:   {type: integer, required: true}</code></pre></li>
+      <li>Viết <code>collector.py</code> kiểm tra từng sự kiện bằng Pydantic và ghi JSONL theo giờ:
+<pre><code>import json
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Literal
+from fastapi import FastAPI
+from pydantic import BaseModel, Field, ValidationError
+
+class Event(BaseModel):
+    event_id: str
+    event_name: Literal["page_view", "search", "add_to_cart",
+                        "checkout", "purchase", "login"]
+    anonymous_id: str
+    user_id: str | None = None
+    session_id: str
+    client_ts: datetime
+    platform: Literal["ios", "android", "web"]
+    app_version: str
+    properties: dict = Field(default_factory=dict)
+
+app = FastAPI()
+DATA = Path("data"); DATA.mkdir(exist_ok=True)
+
+@app.post("/v1/batch")
+def batch(raw: list[dict]):
+    now = datetime.now(timezone.utc)
+    path = DATA / f"events_{now:%Y%m%d_%H}.jsonl"
+    ok = bad = 0
+    with path.open("a", encoding="utf-8") as f:
+        for item in raw:
+            try:
+                e = Event.model_validate(item)
+            except ValidationError:
+                bad += 1
+                continue
+            row = e.model_dump(mode="json")
+            row["server_ts"] = now.isoformat()
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+            ok += 1
+    return {"accepted": ok, "rejected": bad}</code></pre>
+      Chạy: <code>uv run uvicorn collector:app --port 8000</code>. Xuất JSON Schema của envelope cho tracking plan bằng <code>Event.model_json_schema()</code> và lưu thành <code>event.schema.json</code>.</li>
+      <li>Gửi một lô gồm 2 sự kiện hợp lệ và 1 sự kiện thiếu <code>session_id</code>, rồi gửi lại đúng lô đó lần hai (giả lập retry):
+<pre><code>curl -s localhost:8000/v1/batch -H 'content-type: application/json' -d '[
+ {"event_id":"e1","event_name":"page_view","anonymous_id":"a1","session_id":"s1","client_ts":"2026-03-01T14:00:00Z","platform":"web","app_version":"1.0"},
+ {"event_id":"e2","event_name":"add_to_cart","anonymous_id":"a1","session_id":"s1","client_ts":"2026-03-01T14:00:05Z","platform":"web","app_version":"1.0","properties":{"product_id":"p9","price_vnd":199000,"quantity":1}},
+ {"event_id":"e3","event_name":"page_view","anonymous_id":"a1","client_ts":"2026-03-01T14:00:09Z","platform":"web","app_version":"1.0"}]'</code></pre></li>
+      <li>Khử trùng bằng DuckDB:
+<pre><code>uv run python -c "
+import duckdb
+print(duckdb.sql('''select count(*) as tho from read_json_auto('data/*.jsonl')'''))
+print(duckdb.sql('''select count(*) as sau_khu_trung from (
+  select * from read_json_auto('data/*.jsonl')
+  qualify row_number() over (partition by event_id order by server_ts) = 1)'''))
+"</code></pre></li>
+      <li><b>Kết quả mong đợi:</b> mỗi lần gọi trả <code>{"accepted":2,"rejected":1}</code>; file JSONL có 4 dòng (2 sự kiện hợp lệ gửi hai lần); đếm thô cho 4, sau khử trùng còn 2.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Sinh <code>event_id</code> mới mỗi lần gửi lại: khử trùng vô tác dụng. ID phải sinh một lần lúc sự kiện xảy ra.</li>
+      <li>Phân vùng theo <code>client_ts</code>: sự kiện trễ và đồng hồ lệch làm bạn viết vào các phân vùng đã đóng hoặc ở tương lai.</li>
+      <li>Để mỗi nền tảng tự đặt tên và kiểu thuộc tính: cùng một hành động ra ba cột khác nhau, phễu không cộng được.</li>
+      <li>Đưa email hoặc số điện thoại vào thuộc tính sự kiện rồi nhân bản khắp lake.</li>
+      <li>Thêm sự kiện nhưng quên cập nhật tracking plan: chỉ vài tháng sau không ai biết sự kiện đó nghĩa là gì.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không dùng clickstream làm nguồn cho số liệu tiền bạc (doanh thu, hoàn tiền): lấy từ hệ giao dịch. Clickstream mất vài phần trăm vì chặn quảng cáo, mất mạng, tắt app.</li>
+      <li>Không tự dựng toàn bộ SDK và collector nếu chỉ cần vài chỉ số cơ bản: dịch vụ phân tích có sẵn rẻ hơn.</li>
+      <li>Không theo dõi mọi thứ "phòng khi cần": mỗi sự kiện thừa là chi phí lưu trữ, bảo trì và rủi ro riêng tư.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Tracking plan trong Git là hợp đồng; tên sự kiện nhất quán, thuộc tính có kiểu.</li>
+      <li>Collector mỏng, ghi vào hàng đợi; xử lý nặng ở hạ lưu.</li>
+      <li>Lưu cả client_ts lẫn server_ts, phân vùng theo giờ server.</li>
+      <li>Khử trùng bằng event_id sinh một lần ở client.</li>
+      <li>Đo tỉ lệ sự kiện trễ như một chỉ số chất lượng.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao phân vùng dữ liệu theo giờ server nhận thay vì giờ thiết bị?</p><details class="ans"><summary>Xem đáp án</summary><p>Giờ server không đổi sau khi ghi và luôn tăng dần, nên phân vùng đóng là đóng. Giờ thiết bị có thể lệch hoặc trễ hàng giờ, khiến sự kiện rơi vào phân vùng đã chốt hoặc ở tương lai. Phân tích vẫn dùng giờ sự kiện, đã làm sạch.</p></details></li>
+      <li><p>Tính throughput đỉnh nếu có 80 triệu sự kiện mỗi ngày và đỉnh gấp 5 lần trung bình.</p><details class="ans"><summary>Xem đáp án</summary><p>80.000.000 / 86.400 khoảng 926 sự kiện/giây trung bình; đỉnh khoảng 4.630 sự kiện/giây.</p></details></li>
+      <li><p>Phỏng vấn: số liệu phễu "thêm giỏ" trên báo cáo cao hơn thực tế khoảng 1%. Bạn kiểm tra những gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Sự kiện trùng do retry (kiểm tra event_id có sinh lại không, và khử trùng có chạy không), sự kiện bị bắn hai lần bởi bug UI, gộp sai nền tảng, phiên bản app cũ gửi tên khác. Đếm theo event_id phân biệt so với đếm thô, nhóm theo app_version và platform.</p></details></li>
+      <li><p>Đồng hồ điện thoại nhanh 3 giờ. Chuyện gì xảy ra nếu dùng client_ts để phân vùng và làm sao sửa?</p><details class="ans"><summary>Xem đáp án</summary><p>Sự kiện nằm ở tương lai, vào phân vùng chưa tồn tại hoặc sai ngày. Sửa: so sánh client_ts với server_ts, nếu lệch quá ngưỡng thì dùng server_ts và gắn cờ; phân vùng theo server_ts.</p></details></li>
+    </ol>
+  </details>
+</section>

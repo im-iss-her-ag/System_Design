@@ -1,0 +1,171 @@
+<section class="topic" id="t-9-5">
+  <header class="t-head">
+    <p class="t-num">9.5</p>
+    <h3>Phỏng vấn data engineer và lộ trình nghề</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: biết các vòng phỏng vấn data engineer, trả lời được các câu kiến thức hay gặp, có khung để trả lời bài thiết kế pipeline trong 45 phút, chuẩn bị portfolio, và chọn hướng đi tiếp theo.</p>
+    <p class="t-meta"><span class="pill">75 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Phỏng vấn data engineer thử bốn thứ: SQL, Python, mô hình hóa dữ liệu và thiết kế pipeline. Bạn đã học đủ cả bốn; mục này chỉ gom lại thành cách trả lời có cấu trúc, để kiến thức không bị rơi mất khi ngồi trước người phỏng vấn.</p>
+
+  <h4>Các vòng phỏng vấn</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Vòng</th><th>Họ kiểm tra gì</th><th>Chuẩn bị thế nào</th></tr></thead>
+    <tbody>
+      <tr><td>SQL trực tiếp</td><td>Window function, CTE, join đúng grain, xử lý NULL, đọc plan</td><td>Luyện bài về xếp hạng, loại trùng, phễu, giữ chân, "ngày liên tiếp" (<a href="#t-1-2">1.2</a>); nói to lúc viết</td></tr>
+      <tr><td>Python</td><td>Hàm thuần dễ test, xử lý file lớn, gọi API có retry</td><td>pytest cho hàm biến đổi, generator, idempotent (<a href="#t-1-3">1.3</a>)</td></tr>
+      <tr><td>Mô hình hóa dữ liệu</td><td>Grain, fact và dimension, SCD, đếm trùng</td><td>Vẽ mô hình đơn hàng và giải thích grain (<a href="#t-2-2">2.2</a>, <a href="#t-2-3">2.3</a>)</td></tr>
+      <tr><td>Thiết kế pipeline</td><td>Từ nguồn đến dashboard: khối lượng, độ trễ, chất lượng, chi phí</td><td>Khung 8 bước bên dưới; luyện với 3 đề</td></tr>
+      <tr><td>Kinh nghiệm dự án</td><td>Bạn thật sự đã làm gì, quyết định gì, sai gì</td><td>Dự án ở tầng 9 kèm README; kể theo vấn đề, quyết định, kết quả bằng số</td></tr>
+    </tbody>
+  </table></div>
+  <p>Vòng hành vi và lãnh đạo (khi lên senior, tech lead) xem <a href="../tech-lead/index.html#t-8-6">Tech Lead 8.6 Con đường tiếp theo: staff engineer hay engineering manager</a>; câu hỏi chung của nghề backend ở <a href="../backend/index.html#t-8-5">Backend 8.5 Phỏng vấn backend và lộ trình nghề</a>.</p>
+
+  <h4>Mười câu kiến thức hay gặp</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Câu hỏi</th><th>Ý chính của câu trả lời</th><th>Xem</th></tr></thead>
+    <tbody>
+      <tr><td>1. ETL khác ELT ở đâu, vì sao ELT phổ biến?</td><td>ETL biến đổi trước khi nạp; ELT nạp thô rồi biến đổi trong kho. <mark>ELT phổ biến vì kho cột rẻ và mạnh, giữ dữ liệu thô cho phép chạy lại</mark></td><td><a href="#t-2-1">2.1</a></td></tr>
+      <tr><td>2. Pipeline idempotent là gì, làm thế nào?</td><td>Chạy lại cho cùng kết quả. Ghi đè partition theo ngày hoặc MERGE theo khóa; task nhận ngày từ orchestrator, không dùng giờ hiện tại</td><td><a href="#t-3-1">3.1</a>, <a href="#t-7-1">7.1</a></td></tr>
+      <tr><td>3. SCD loại 1 và loại 2 khác gì, khi nào dùng?</td><td>Loại 1 ghi đè, mất lịch sử; loại 2 thêm dòng với valid_from, valid_to. Dùng loại 2 khi báo cáo cần "như lúc đó"; join fact theo khoảng thời gian</td><td><a href="#t-2-3">2.3</a></td></tr>
+      <tr><td>4. Vì sao Parquet nhanh hơn CSV cho phân tích?</td><td>Lưu cột nên đọc ít cột, nén tốt vì cùng kiểu, thống kê min/max cho phép bỏ qua row group, có schema</td><td><a href="#t-1-5">1.5</a></td></tr>
+      <tr><td>5. Vấn đề file nhỏ là gì, xử lý sao?</td><td>Nhiều file nhỏ làm tăng request, lập kế hoạch chậm. Compaction về khoảng 128 MB trở lên, giảm tần suất commit, dùng table format</td><td><a href="#t-5-1">5.1</a>, <a href="#t-5-3">5.3</a></td></tr>
+      <tr><td>6. Skew trong Spark là gì, cách xử lý?</td><td>Một khóa nóng làm một task chậm. Broadcast join cho bảng nhỏ, salting, để AQE xử lý skew join</td><td><a href="#t-4-4">4.4</a></td></tr>
+      <tr><td>7. Exactly-once có thật không?</td><td>Thực tế là at-least-once cộng sink idempotent hoặc giao dịch; cần nguồn phát lại được và checkpoint</td><td><a href="#t-6-3">6.3</a></td></tr>
+      <tr><td>8. Xử lý dữ liệu đến trễ trong streaming?</td><td>Event time, watermark chọn theo phân bố độ trễ; sự kiện trễ hơn watermark đi vào nhánh riêng và được batch sửa</td><td><a href="#t-6-2">6.2</a></td></tr>
+      <tr><td>9. Backfill an toàn thế nào?</td><td>Task idempotent theo partition; chạy lại từng ngày, bước biến đổi nặng chạy một lần cuối; kiểm tra bằng đối chiếu</td><td><a href="#t-7-1">7.1</a></td></tr>
+      <tr><td>10. Bạn bảo đảm chất lượng dữ liệu thế nào?</td><td>Test ở nguồn, khi nạp, sau biến đổi; test theo ngưỡng; data contract; đối soát với kế toán; dừng, cảnh báo hoặc cách ly khi lỗi</td><td><a href="#t-7-2">7.2</a></td></tr>
+    </tbody>
+  </table></div>
+  <p><mark>Cách trả lời tốt: định nghĩa một câu, cho ví dụ từ dự án của bạn, nêu đánh đổi hoặc khi nào không dùng.</mark> Người phỏng vấn nghe được ngay bạn đã từng làm hay chỉ đọc.</p>
+
+  <h4>Khung trả lời bài thiết kế pipeline</h4>
+  <p>Đề bài thường mơ hồ ("thiết kế pipeline tính ..."). <mark>Đừng nhảy vào công cụ; đi theo tám bước và nói to từng bước</mark>:</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 210" role="img" aria-label="Khung tám bước trả lời thiết kế pipeline: nguồn, khối lượng, độ trễ, mô hình ở hàng trên; chất lượng, điều phối, chi phí, giám sát ở hàng dưới">
+      <g class="n hl" transform="translate(10,30)"><rect width="150" height="52" rx="10"/><text x="75" y="27" text-anchor="middle">1. Nguồn</text><text class="sub" x="75" y="42" text-anchor="middle">hệ nguồn, thay đổi</text></g>
+      <g class="n" transform="translate(195,30)"><rect width="150" height="52" rx="10"/><text x="75" y="27" text-anchor="middle">2. Khối lượng</text><text class="sub" x="75" y="42" text-anchor="middle">dòng, byte, tăng trưởng</text></g>
+      <g class="n" transform="translate(380,30)"><rect width="150" height="52" rx="10"/><text x="75" y="27" text-anchor="middle">3. Độ trễ</text><text class="sub" x="75" y="42" text-anchor="middle">ai cần, bao lâu</text></g>
+      <g class="n" transform="translate(565,30)"><rect width="150" height="52" rx="10"/><text x="75" y="27" text-anchor="middle">4. Mô hình</text><text class="sub" x="75" y="42" text-anchor="middle">grain, fact, dimension</text></g>
+      <g class="n" transform="translate(565,130)"><rect width="150" height="52" rx="10"/><text x="75" y="27" text-anchor="middle">5. Chất lượng</text><text class="sub" x="75" y="42" text-anchor="middle">test, contract, đối soát</text></g>
+      <g class="n" transform="translate(380,130)"><rect width="150" height="52" rx="10"/><text x="75" y="27" text-anchor="middle">6. Điều phối</text><text class="sub" x="75" y="42" text-anchor="middle">lịch, backfill, retry</text></g>
+      <g class="n" transform="translate(195,130)"><rect width="150" height="52" rx="10"/><text x="75" y="27" text-anchor="middle">7. Chi phí</text><text class="sub" x="75" y="42" text-anchor="middle">chi phí trên mỗi đơn</text></g>
+      <g class="n" transform="translate(10,130)"><rect width="150" height="52" rx="10"/><text x="75" y="27" text-anchor="middle">8. Giám sát</text><text class="sub" x="75" y="42" text-anchor="middle">độ tươi, lag, cảnh báo</text></g>
+      <path class="e" d="M160 56 H195" marker-end="url(#ah)"/>
+      <path class="e" d="M345 56 H380" marker-end="url(#ah)"/>
+      <path class="e" d="M530 56 H565" marker-end="url(#ah)"/>
+      <path class="e" d="M640 82 V130" marker-end="url(#ah)"/>
+      <path class="e" d="M565 156 H530" marker-end="url(#ah)"/>
+      <path class="e" d="M380 156 H345" marker-end="url(#ah)"/>
+      <path class="e" d="M195 156 H160" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Tám bước theo thứ tự: hiểu bài toán (1 đến 3), dựng mô hình (4), rồi làm cho nó đáng tin và rẻ (5 đến 8).</figcaption>
+  </figure>
+  <p>Chia 45 phút: 5 phút làm rõ yêu cầu và hỏi lại; 5 phút ước lượng; 15 phút thiết kế (nguồn, ingestion, mô hình, biến đổi); 10 phút chất lượng, điều phối, giám sát; 5 phút đánh đổi và chi phí; 5 phút phản biện của người phỏng vấn. Lỗi hay gặp: bỏ qua bước 3 và dựng streaming cho yêu cầu hằng giờ; quên nói về kiểm tra và giám sát; không ước lượng nên không biết thiết kế quá lớn hay quá nhỏ.</p>
+
+  <h4>Portfolio</h4>
+  <p><mark>Portfolio tốt có ba đặc điểm:</mark> <b>dữ liệu quy mô vừa thật</b> (từ khoảng 1 triệu dòng trở lên, không phải file 100 dòng), <b>có test và tài liệu</b> (dbt test, README), và <b>có số đo</b> (thời gian chạy, dung lượng, chi phí). Bốn dự án ở tầng 9 đáp ứng cả ba. README kể theo thứ tự: bài toán, kiến trúc, quyết định kèm phương án đã loại, kết quả bằng số, giới hạn. Mẫu README ở <a href="#t-9-1">9.1</a>. Khi phỏng vấn, chọn một dự án và chuẩn bị trả lời sâu ba câu: vì sao chọn thiết kế này, điều gì hỏng khi chạy thật, và sẽ làm khác đi điều gì với 10 lần dữ liệu.</p>
+
+  <h4>Hướng đi và thị trường</h4>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 320" role="img" aria-label="Bản đồ nghề: data engineer ở giữa với bốn hướng: analytics engineer, data platform engineer, streaming engineer và ML data engineer">
+      <g class="n hl" transform="translate(255,134)"><rect width="210" height="52" rx="10"/><use href="#i-pipeline" x="12" y="14" width="24" height="24"/><text x="44" y="27">Data engineer</text><text class="sub" x="44" y="42">SQL, mô hình, pipeline</text></g>
+      <g class="n" transform="translate(20,20)"><rect width="200" height="52" rx="10"/><use href="#i-table" x="12" y="14" width="24" height="24"/><text x="44" y="27">Analytics engineer</text><text class="sub" x="44" y="42">dbt, mô hình, BI</text></g>
+      <g class="n" transform="translate(500,20)"><rect width="200" height="52" rx="10"/><use href="#i-wrench" x="12" y="14" width="24" height="24"/><text x="44" y="27">Platform engineer</text><text class="sub" x="44" y="42">hạ tầng, chi phí, quản trị</text></g>
+      <g class="n" transform="translate(20,248)"><rect width="200" height="52" rx="10"/><use href="#i-log" x="12" y="14" width="24" height="24"/><text x="44" y="27">Streaming engineer</text><text class="sub" x="44" y="42">Kafka, Flink, CDC</text></g>
+      <g class="n" transform="translate(500,248)"><rect width="200" height="52" rx="10"/><use href="#i-model" x="12" y="14" width="24" height="24"/><text x="44" y="27">ML data engineer</text><text class="sub" x="44" y="42">đặc trưng, RAG, vector</text></g>
+      <path class="e" d="M255 150 L220 72" marker-end="url(#ah)"/>
+      <path class="e" d="M465 150 L500 72" marker-end="url(#ah)"/>
+      <path class="e" d="M255 170 L220 248" marker-end="url(#ah)"/>
+      <path class="e" d="M465 170 L500 248" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Bốn hướng chuyên sâu từ cùng một nền: chọn theo thứ bạn thích làm hằng ngày, không theo tên chức danh.</figcaption>
+  </figure>
+  <ul>
+    <li><b>Analytics engineer:</b> gần người dùng nhất; dbt, mô hình chiều, metric, BI. Hợp nếu bạn thích hiểu nghiệp vụ.</li>
+    <li><b>Data platform engineer:</b> xây nền cho người khác dùng: hạ tầng, điều phối, chi phí, quản trị, CI/CD. Hợp nếu bạn thích hệ thống và vận hành.</li>
+    <li><b>Streaming engineer:</b> Kafka, Flink, CDC, độ trễ thấp, state. Hợp nếu bạn thích bài toán thời gian thực và chịu được trực vận hành.</li>
+    <li><b>ML data engineer:</b> đặc trưng, dữ liệu huấn luyện, pipeline RAG, vector (<a href="#t-8-3">8.3</a>). Hợp nếu bạn gần với đội AI.</li>
+  </ul>
+  <p>Ở thị trường Việt Nam, xu hướng chung (không phải số liệu): ngân hàng và tài chính cần nhiều người cho khối lượng batch lớn, tuân thủ chặt, thường có hạ tầng riêng; thương mại điện tử và công ty sản phẩm đẩy mạnh clickstream, lakehouse và cloud; viễn thông có khối lượng rất lớn và nhu cầu streaming; các công ty outsource dữ liệu cho nhiều công nghệ khác nhau theo từng khách. <mark>Mọi hướng đều coi trọng SQL vững, mô hình dữ liệu đúng và khả năng giải thích quyết định hơn là danh sách công cụ.</mark> Không ghi mức lương ở đây vì nó thay đổi và tùy công ty.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ: bảng xếp hạng người bán mỗi giờ</h4>
+    <p class="ask">Đề phỏng vấn (45 phút): "Thiết kế pipeline tính bảng xếp hạng người bán theo doanh thu thuần 7 ngày gần nhất, cập nhật mỗi giờ, hiển thị trên trang người bán." Sàn có 40.000 người bán, 2 triệu đơn mỗi tháng, trung bình 2,3 dòng hàng mỗi đơn. Hãy trình bày dàn ý và con số ước lượng.</p>
+    <ol class="steps">
+      <li><b>Làm rõ (5 phút):</b> doanh thu thuần là gì (trừ hủy, hoàn, voucher; <a href="#t-8-1">8.1</a>)? Xếp hạng theo ngày đặt hay ngày giao? Hòa điểm xử lý thế nào? Người bán dưới số đơn tối thiểu có xếp hạng không? Cần trong bao lâu sau giờ chẵn (giả định 15 phút)? Ai xem (người bán trong app, nên cần hiển thị nhanh)?</li>
+      <li><b>Ước lượng (5 phút):</b> 2.000.000 / 30 = khoảng 66.700 đơn mỗi ngày, khoảng 2.780 đơn mỗi giờ trung bình (đỉnh gấp 3 là khoảng 8.300). Dòng hàng: 2.780 × 2,3 = khoảng 6.400 mỗi giờ. Cửa sổ 7 ngày có 66.700 × 7 = khoảng 467.000 đơn, khoảng 1,07 triệu dòng hàng: nhỏ, quét lại hoàn toàn trong vài giây đến vài chục giây trên warehouse. Đầu ra: 40.000 dòng mỗi lần, 40.000 × 24 = 960.000 dòng/ngày nếu giữ mọi lần; giữ ảnh chụp mỗi ngày thì 40.000 × 365 = 14,6 triệu dòng/năm.</li>
+      <li><b>Thiết kế (15 phút):</b> không cần streaming. Bảng <code>fct_orders</code> đã có (từ CDC hoặc nạp tăng dần mỗi giờ). Một model incremental <code>seller_hourly_revenue</code> (người bán, giờ, doanh thu thuần, số đơn) chỉ tính lại vài giờ gần nhất để bắt đơn sửa muộn. Bảng xếp hạng: <code>SUM</code> trên 168 giờ gần nhất theo người bán rồi <code>RANK() OVER (ORDER BY net_revenue DESC)</code>; ghi vào bảng mới và đổi view sang nó (blue-green, <a href="#t-7-6">7.6</a>) để người dùng không thấy bảng nửa vời. Dùng <code>RANK</code> khi chấp nhận đồng hạng, <code>ROW_NUMBER</code> kèm tiêu chí phụ khi cần thứ hạng duy nhất.</li>
+      <li><b>Chất lượng và vận hành (10 phút):</b> test duy nhất cho người bán trong bảng xếp hạng, tổng doanh thu bảng xếp hạng bằng tổng từ fct_orders cho cùng khoảng; cảnh báo độ tươi nếu quá 30 phút; backfill idempotent theo giờ; đối soát với báo cáo kế toán hằng ngày.</li>
+      <li><b>Đánh đổi (5 phút):</b> hằng giờ đủ vì người bán không ra quyết định theo phút; streaming thêm vận hành mà không thêm giá trị. Nếu sau này cần theo phút, chuyển phần cộng dồn sang bảng tổng hợp cập nhật mỗi phút (<a href="#t-8-2">8.2</a>). Rủi ro: đơn hủy muộn làm thứ hạng đổi; ghi rõ "cập nhật lúc HH:MM" trên trang.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> khoảng 2.780 đơn mỗi giờ và 1,07 triệu dòng hàng trong cửa sổ 7 ngày cho thấy batch hằng giờ trong warehouse là đủ; dàn ý theo tám bước và con số ước lượng là thứ người phỏng vấn muốn nghe.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: 60 phút, DuckDB (hoặc PostgreSQL), đồng hồ bấm giờ, và một dự án ở tầng 9 đã làm. Hai việc: viết README và giải một bài SQL trong 20 phút.</p>
+    <ol>
+      <li><b>README case study.</b> Chọn một dự án ở 9.1 đến 9.3 và viết README theo mẫu ở 9.1 (bài toán, kiến trúc, quyết định kèm phương án đã loại, kết quả bằng số, giới hạn, cách chạy). Dán sơ đồ kiến trúc, ghi ít nhất ba con số bạn đo hoặc tính được (số dòng, thời gian chạy, dung lượng, số test).</li>
+      <li><b>Bài SQL có bấm giờ (20 phút).</b> Đề: "Tìm các khách đã mua hàng trong ít nhất 3 tháng dương lịch liên tiếp." Tạo dữ liệu thử rồi giải mà không xem đáp án. Dữ liệu có cả khách mua qua ranh giới năm (khách 4):
+<pre><code>CREATE TABLE orders AS SELECT * FROM (VALUES
+  (1,'2026-01-05'),(1,'2026-02-10'),(1,'2026-03-02'),
+  (2,'2026-01-15'),(2,'2026-03-20'),
+  (3,'2026-01-03'),(3,'2026-02-03'),(3,'2026-03-03'),(3,'2026-05-09'),
+  (4,'2025-11-30'),(4,'2025-12-01'),(4,'2026-01-02')) t(customer_id, order_date);</code></pre></li>
+      <li><b>Chấm bài.</b> Sau 20 phút, đối chiếu với đáp án tham khảo (dạng "khoảng trống và đảo": đánh số các tháng khác nhau của mỗi khách, trừ số thứ tự đó đi thì các tháng liên tiếp cho cùng một hiệu số). Với DuckDB:
+<pre><code>WITH m AS (
+  SELECT DISTINCT customer_id, date_trunc('month', CAST(order_date AS DATE)) AS month FROM orders),
+r AS (
+  SELECT *, month - to_months(CAST(row_number() OVER (PARTITION BY customer_id ORDER BY month) AS INTEGER)) AS grp
+  FROM m)
+SELECT DISTINCT customer_id FROM r GROUP BY customer_id, grp HAVING count(*) &gt;= 3 ORDER BY 1;</code></pre>
+Với PostgreSQL, thay biểu thức <code>grp</code> bằng <code>month - row_number() OVER (PARTITION BY customer_id ORDER BY month) * interval '1 month'</code>.</li>
+      <li>Tự hỏi: bạn có khử trùng theo tháng (<code>DISTINCT</code>) trước khi đánh số không? Điều gì xảy ra với khách mua hai lần trong cùng một tháng? Với khách mua qua ranh giới năm?</li>
+      <li><b>Kết quả mong đợi:</b> truy vấn trả khách 1, 3 và 4 (khách 2 mua tháng 1 và 3, bỏ tháng 2; khách 3 có thêm tháng 5 không ảnh hưởng). README có đủ sáu phần và ít nhất ba con số. Nếu bạn giải xong trong 20 phút, thử viết phiên bản dùng <code>LAG</code> để so sánh số tháng chênh nhau.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Trả lời bài thiết kế bằng danh sách công cụ: người phỏng vấn muốn nghe lập luận từ yêu cầu và con số, không phải tên công nghệ.</li>
+      <li>Không hỏi lại đề: làm đúng bài sai đề, mất điểm hơn là hỏi thêm.</li>
+      <li>Viết SQL im lặng: nói to cách nghĩ giúp họ cho bạn gợi ý và thấy quá trình.</li>
+      <li>Kể dự án mà không có con số hay quyết định: nghe như bài tập. Chuẩn bị ba con số cho mỗi dự án.</li>
+      <li>Bỏ qua kiểm tra chất lượng và giám sát trong bài thiết kế: dấu hiệu của người chưa từng vận hành pipeline.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Học thuộc đáp án mẫu: câu hỏi thật luôn lệch đi một chút; học cách suy ra từ nguyên tắc.</li>
+      <li>Khung 8 bước cứng nhắc cho mọi câu: với câu hỏi ngắn về SQL hay Python, trả lời thẳng.</li>
+      <li>Chọn hướng nghề theo xu hướng công cụ: chọn theo công việc hằng ngày bạn muốn làm; công cụ đổi sau vài năm, kỹ năng nền thì ở lại.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Bốn thứ được thử: SQL, Python, mô hình hóa, thiết kế pipeline; cộng kinh nghiệm dự án.</li>
+      <li>Thiết kế pipeline theo tám bước: nguồn, khối lượng, độ trễ, mô hình, chất lượng, điều phối, chi phí, giám sát; luôn ước lượng bằng số.</li>
+      <li>Mỗi câu kiến thức: định nghĩa một câu, ví dụ từ dự án, đánh đổi.</li>
+      <li>Portfolio: dữ liệu quy mô vừa, có test và tài liệu, có số đo.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Trong bài xếp hạng người bán, 3 người bán đều có doanh thu 100, 100, 90. <code>RANK</code>, <code>DENSE_RANK</code>, <code>ROW_NUMBER</code> cho thứ hạng nào?</p><details class="ans"><summary>Xem đáp án</summary><p>RANK: 1, 1, 3. DENSE_RANK: 1, 1, 2. ROW_NUMBER: 1, 2, 3 (thứ tự giữa hai người bằng nhau không xác định nếu không có tiêu chí phụ).</p></details></li>
+      <li><p>Đơn mỗi giờ 3.000, mỗi đơn 2,5 dòng, cửa sổ 14 ngày. Số dòng hàng cần quét nếu tính lại từ đầu?</p><details class="ans"><summary>Xem đáp án</summary><p>3.000 × 2,5 = 7.500 dòng/giờ; 14 ngày = 336 giờ; 7.500 × 336 = 2.520.000 dòng, khoảng 2,5 triệu.</p></details></li>
+      <li><p>Phỏng vấn: "Thiết kế pipeline tính doanh thu theo giờ cho dashboard." Bạn mở đầu bằng những câu hỏi nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Doanh thu định nghĩa thế nào (hủy, hoàn, voucher, phí vận chuyển), ngày đặt hay ngày giao, múi giờ nào; khối lượng đơn và tăng trưởng; ai dùng và cần độ tươi bao lâu (từ đó chọn batch hay streaming); cần khớp với kế toán không; dữ liệu cá nhân có liên quan không; ngân sách và đội. Sau đó mới ước lượng và thiết kế.</p></details></li>
+      <li><p>Vì sao khách 4 (mua tháng 11, 12 và tháng 1 năm sau) vẫn được bắt đúng bằng cách "tháng trừ số thứ tự"?</p><details class="ans"><summary>Xem đáp án</summary><p>Phép trừ làm việc trên ngày đầu tháng, không trên số tháng trong năm, nên qua ranh giới năm các tháng liên tiếp vẫn cho cùng một hiệu số. Nếu chỉ dùng số tháng từ 1 đến 12 thì tháng 12 sang tháng 1 bị coi là gián đoạn.</p></details></li>
+    </ol>
+  </details>
+</section>

@@ -1,0 +1,233 @@
+<section class="topic" id="t-6-2">
+  <header class="t-head">
+    <p class="t-num">6.2</p>
+    <h3>LLM-as-judge và chấm tự động</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: viết rubric để model chấm, biết các thiên lệch của model chấm, hiệu chỉnh judge bằng nhãn của người và đo mức đồng thuận bằng tỉ lệ khớp và hệ số kappa.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Nhiều đầu ra của LLM là văn bản tự do, không so khớp được với đáp án mẫu. Chấm tay mọi lần chạy thì không kịp. Dùng một model làm giám khảo (LLM-as-judge) cho phép chấm hàng nghìn mẫu mỗi đêm, nhưng giám khảo cũng là một model có thiên lệch, nên phải được kiểm tra như mọi công cụ đo khác.</p>
+
+  <h4>Khi nào cần model chấm</h4>
+  <p>Thứ tự ưu tiên ở <a href="#t-6-1">6.1</a>: kiểm tra xác định trước. Model chấm dành cho tiêu chí mà code không kiểm tra được: câu trả lời có bám tài liệu không, có trả lời đúng câu hỏi không, giọng văn có phù hợp không, tóm tắt có giữ đủ ý không. <mark>Chưa có eval nào mà chỉ cần judge: judge là một lớp trên cùng một bộ golden set và các kiểm tra bằng code.</mark></p>
+
+  <h4>Viết rubric tốt</h4>
+  <ul>
+    <li><b>Mỗi lần một tiêu chí:</b> chấm riêng "bám tài liệu", "đúng câu hỏi", "giọng văn". Một prompt chấm cả bốn tiêu chí cho điểm tổng hợp mờ và khó sửa.</li>
+    <li><b>Đầu ra nhị phân hoặc thang ngắn có định nghĩa:</b> đạt hoặc không đạt, hoặc thang 1 đến 3 với mô tả từng mức. <mark>Thang 1 đến 10 không có định nghĩa cho điểm dao động và không ai biết 7 khác 8 thế nào.</mark></li>
+    <li><b>Định nghĩa cụ thể kèm ví dụ:</b> "Đạt nếu mọi khẳng định về thời hạn, điều kiện, số tiền đều xuất hiện trong tài liệu. Không đạt nếu có một khẳng định không có trong tài liệu" kèm hai ví dụ mỗi loại.</li>
+    <li><b>Yêu cầu lý do trước, kết luận sau:</b> bắt model liệt kê từng khẳng định rồi đối chiếu, sau đó mới phán đạt hay không (cùng lý do thứ tự trường ở <a href="#t-3-3">3.3</a>). Trả JSON để đọc bằng code.</li>
+    <li><b>Cho đủ thông tin:</b> đưa tài liệu nguồn và, nếu có, đáp án tham chiếu; judge không có nguồn sẽ tự đoán.</li>
+  </ul>
+
+  <h4>Chấm từng câu và so cặp</h4>
+  <p><b>Chấm từng câu (pointwise):</b> mỗi câu trả lời được chấm riêng theo rubric, cho điểm tuyệt đối, hợp với theo dõi theo thời gian. <b>So cặp (pairwise):</b> đưa hai câu trả lời (của hai phiên bản) và hỏi cái nào tốt hơn theo tiêu chí; con người và model thường nhất quán hơn khi so sánh tương đối so với cho điểm tuyệt đối, hợp để chọn giữa hai phiên bản, nhưng không cho thấy mức tuyệt đối.</p>
+
+  <h4>Thiên lệch của model chấm</h4>
+  <dl class="terms">
+    <dt>Thiên lệch độ dài (verbosity)</dt><dd>Thích câu trả lời dài, chi tiết, dù dài không có nghĩa là đúng hơn.</dd>
+    <dt>Thiên lệch vị trí</dt><dd>Trong so cặp, thiên về câu đứng đầu (hoặc đứng cuối). Cùng hai câu, đổi chỗ có thể đổi người thắng.</dd>
+    <dt>Thiên lệch tự ưu ái (self-preference)</dt><dd>Chấm cao hơn đầu ra do chính nó hoặc cùng họ model sinh ra.</dd>
+    <dt>Dễ dãi</dt><dd>Xu hướng cho "đạt", đặc biệt với giọng tự tin; bỏ sót lỗi tinh tế như một con số sai.</dd>
+  </dl>
+  <p>Giảm thiên lệch: <mark>dùng model chấm khác với model sinh; so cặp phải chạy cả hai thứ tự rồi chỉ tin kết quả khi nhất quán</mark>; kiểm soát độ dài (đưa độ dài vào rubric, hoặc so các câu dài tương đương); và quan trọng nhất là đo, không đoán.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Luồng chấm và hiệu chỉnh: đầu ra của hệ thống và rubric đi vào model chấm cho nhãn, người chấm cùng mẫu cho nhãn chuẩn, so hai nhãn để tính độ đồng thuận, nếu thấp thì sửa rubric và chạy lại">
+      <g class="n" transform="translate(20,30)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Đầu ra + nguồn</text>
+        <text class="sub" x="44" y="42">mẫu 50 đến 100</text>
+      </g>
+      <g class="n hl" transform="translate(240,30)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-model" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Model chấm</text>
+        <text class="sub" x="44" y="42">rubric từng tiêu chí</text>
+      </g>
+      <g class="n" transform="translate(240,150)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-user" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Người chấm</text>
+        <text class="sub" x="44" y="42">nhãn chuẩn</text>
+      </g>
+      <g class="n" transform="translate(470,90)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-chart" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">So nhãn</text>
+        <text class="sub" x="44" y="42">khớp, kappa</text>
+      </g>
+      <g class="n alt" transform="translate(470,196)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-wrench" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Sửa rubric</text>
+        <text class="sub" x="44" y="42">rồi chạy lại</text>
+      </g>
+      <path class="e" d="M170 56 H240" marker-end="url(#ah)"/>
+      <path class="e" d="M95 82 V176 H240" marker-end="url(#ah)"/>
+      <path class="e" d="M390 56 H430 V110 H470" marker-end="url(#ah)"/>
+      <path class="e" d="M390 176 H430 V122 H470" marker-end="url(#ah)"/>
+      <path class="e hl" d="M545 142 V196" marker-end="url(#ah-hl)"/>
+    </svg>
+    </div>
+    <figcaption>Hiệu chỉnh judge: so nhãn của model với nhãn của người trên 50 đến 100 mẫu, sửa rubric đến khi mức đồng thuận đủ tốt rồi mới dùng judge ở quy mô lớn.</figcaption>
+  </figure>
+
+  <h4>Hiệu chỉnh: judge cũng phải được đo</h4>
+  <p>Trước khi tin judge, <b>chấm tay 50 đến 100 mẫu</b> (cùng tiêu chí, hai người nếu được) rồi so với nhãn của judge. Hai số cần tính:</p>
+  <ul>
+    <li><b>Tỉ lệ đồng thuận:</b> phần trăm mẫu hai bên cùng nhãn. Dễ hiểu nhưng đánh lừa khi một nhãn áp đảo (nếu 90% mẫu đều "đạt" thì judge luôn nói "đạt" cũng đồng thuận 90%).</li>
+    <li><b>Hệ số kappa (Cohen's kappa):</b> trừ đi phần đồng thuận có thể xảy ra do tình cờ. κ = (po - pe) / (1 - pe), po là tỉ lệ đồng thuận quan sát được, pe là tỉ lệ đồng thuận kỳ vọng nếu hai bên đoán độc lập theo tỉ lệ nhãn của mình. Trực giác thường dùng: dưới 0,4 yếu, 0,4 đến 0,6 vừa, 0,6 đến 0,8 khá, trên 0,8 rất tốt (quy ước tham khảo, không phải luật).</li>
+  </ul>
+  <p>Xem kỹ chỗ bất đồng: judge dễ dãi (bỏ sót lỗi) hay quá khắt khe, ở tiêu chí nào. Sửa rubric hoặc chuyển tiêu chí đó sang kiểm tra bằng code. Chạy lại đến khi đủ tốt, rồi đóng băng bản rubric và model chấm, ghi phiên bản; đổi một trong hai là phải hiệu chỉnh lại. <mark>Đồng thuận giữa chính hai người chấm là trần thực tế: judge không cần hơn mức đó.</mark></p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 240" role="img" aria-label="So cặp có đổi vị trí: hai câu trả lời A và B đưa cho model chấm theo hai thứ tự; nếu cả hai lần cùng chọn một câu thì kết luận, nếu kết quả đổi theo vị trí thì coi là hòa hoặc không chắc">
+      <g class="n" transform="translate(20,20)">
+        <rect width="120" height="48" rx="10"/>
+        <text x="60" y="29" text-anchor="middle">Lần 1: A trước</text>
+      </g>
+      <g class="n" transform="translate(20,140)">
+        <rect width="120" height="48" rx="10"/>
+        <text x="60" y="29" text-anchor="middle">Lần 2: B trước</text>
+      </g>
+      <g class="n hl" transform="translate(220,80)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-model" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Model chấm</text>
+        <text class="sub" x="44" y="42">chọn câu tốt hơn</text>
+      </g>
+      <g class="n" transform="translate(450,80)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-test" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Nhất quán?</text>
+        <text class="sub" x="44" y="42">cùng câu thắng</text>
+      </g>
+      <g class="n" transform="translate(610,30)">
+        <rect width="100" height="48" rx="10"/>
+        <use href="#i-check" x="12" y="12" width="24" height="24"/>
+        <text x="44" y="29">Kết luận</text>
+      </g>
+      <g class="n alt" transform="translate(610,150)">
+        <rect width="100" height="48" rx="10"/>
+        <use href="#i-help" x="12" y="12" width="24" height="24"/>
+        <text x="44" y="29">Hòa</text>
+      </g>
+      <path class="e" d="M140 44 L220 98" marker-end="url(#ah)"/>
+      <path class="e" d="M140 164 L220 114" marker-end="url(#ah)"/>
+      <path class="e" d="M370 106 H450" marker-end="url(#ah)"/>
+      <path class="e hl" d="M570 96 L610 62" marker-end="url(#ah-hl)"/>
+      <text class="el" x="570" y="64">có</text>
+      <path class="e dash" d="M570 118 L610 166" marker-end="url(#ah)"/>
+      <text class="el" x="570" y="160">không</text>
+    </svg>
+    </div>
+    <figcaption>So cặp đổi vị trí: chỉ tin kết luận khi model chọn cùng một câu ở cả hai thứ tự; nếu đổi vị trí làm đổi người thắng thì coi là hòa hoặc không chắc.</figcaption>
+  </figure>
+
+  <h4>Chi phí của eval</h4>
+  <p>Judge là một lần gọi model cho mỗi mẫu và mỗi tiêu chí. Ví dụ 200 mẫu × 4 tiêu chí = 800 lần gọi mỗi lần chạy; nếu mỗi lần gọi 1.200 token (nguồn, câu trả lời, rubric) thì gần 1 triệu token mỗi lần chạy. Nhân với số lần chạy mỗi ngày. Giảm bằng: chạy bộ nhỏ cho mỗi thay đổi và bộ đầy đủ mỗi đêm (<a href="#t-6-4">6.4</a>), dùng kiểm tra bằng code ở mọi nơi có thể, cache kết quả chấm theo (đầu ra, rubric, model chấm), chấm nhiều tiêu chí trong một lần gọi khi đã đo thấy không giảm độ chính xác, và dùng model chấm nhỏ hơn sau khi hiệu chỉnh.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Rubric 4 tiêu chí cho câu trả lời CSKH: (1) bám tài liệu, (2) trả lời đúng câu hỏi, (3) giọng lịch sự, (4) ngắn gọn (dưới 80 từ). Trên 20 mẫu có nhãn người và nhãn model chấm. Số liệu theo từng tiêu chí (người đạt, model đạt): (1) cả hai đạt 12, cả hai không đạt 5, người không đạt nhưng model đạt 3, người đạt nhưng model không đạt 0; (2) 14, 3, 1, 2; (3) 15, 1, 4, 0; (4) 9, 3, 7, 1. Tính tỉ lệ đồng thuận, tìm tiêu chí lệch, đề xuất sửa.</p>
+    <ol class="steps">
+      <li><b>Đồng thuận từng tiêu chí:</b> (1) (12 + 5) / 20 = 85%; (2) (14 + 3) / 20 = 85%; (3) (15 + 1) / 20 = 80%; (4) (9 + 3) / 20 = 60%. Tổng: (17 + 17 + 16 + 12) / 80 = 62 / 80 = 77,5%.</li>
+      <li><b>Kappa tiêu chí (1):</b> người đạt 12/20 = 60%, model đạt 15/20 = 75%; pe = 0,6 × 0,75 + 0,4 × 0,25 = 0,45 + 0,10 = 0,55; po = 0,85; κ = (0,85 - 0,55) / (1 - 0,55) = 0,67, khá. <b>Tiêu chí (3):</b> người đạt 75%, model đạt 95%; pe = 0,75 × 0,95 + 0,25 × 0,05 = 0,725; po = 0,8; κ = 0,075 / 0,275 = 0,27: đồng thuận thô 80% trông ổn nhưng kappa thấp. <b>Tiêu chí (4):</b> người đạt 50%, model đạt 80%; pe = 0,5 × 0,8 + 0,5 × 0,2 = 0,5; po = 0,6; κ = 0,1 / 0,5 = 0,20.</li>
+      <li><b>Tiêu chí lệch:</b> (4) có đồng thuận thấp nhất (60%, kappa 0,20) và lệch một chiều: 7 mẫu người bảo "không ngắn gọn" mà model bảo ngắn. Model đếm từ kém và coi câu đầy đủ là "ngắn". (3) và (1) cũng lệch một chiều dễ dãi: model đạt cả những mẫu người không chấp nhận (4 và 3 mẫu), đặc biệt đáng lo ở (1) vì đó là bỏ sót 3 lần bịa thông tin.</li>
+      <li><b>Đề xuất:</b> tiêu chí (4) chuyển sang code: đếm từ, không dùng model. Tiêu chí (1): yêu cầu liệt kê từng khẳng định rồi đối chiếu với nguồn trước khi kết luận, thêm 2 ví dụ bịa tinh vi vào rubric, hoặc dùng model chấm mạnh hơn. Tiêu chí (3): định nghĩa lại bằng dấu hiệu cụ thể (có xưng hô, không dùng từ phủ định gay gắt, có lời xin lỗi khi lỗi thuộc về shop) kèm ví dụ.</li>
+      <li><b>Sau khi sửa:</b> chạy lại trên 20 mẫu và thêm mẫu mới (hiệu chỉnh trên 20 mẫu là quá ít; mục tiêu 50 đến 100) rồi mới tin judge.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> đồng thuận tổng 77,5% che giấu hai vấn đề: judge dễ dãi (đặc biệt bỏ sót bịa thông tin) và tiêu chí độ dài nên là kiểm tra bằng code; kappa vạch ra chỗ mà tỉ lệ khớp thô che đi.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: RAG ở lab <a href="#t-4-2">4.2</a> (<code>answer</code>), <code>llm.py</code>, hai model cỡ khác nhau trong Ollama (model sinh và model chấm khác nhau). Khoảng 70 phút.</p>
+    <ol>
+      <li>Chạy <code>answer</code> trên 30 câu của golden set ở lab <a href="#t-6-1">6.1</a>, lưu <code>(q, ctx, ans)</code> ra <code>outputs.jsonl</code> (<code>ctx</code> là các đoạn đã truy hồi, <code>answer</code> trả về <code>rows</code>).</li>
+      <li>Viết judge cho hai tiêu chí "bám tài liệu" và "đúng câu hỏi":
+<pre><code>import json
+import llm
+JUDGE = "qwen2.5:7b"                      # khác model sinh câu trả lời
+RUBRIC = {
+  "grounded": "ĐẠT nếu mọi khẳng định (thời hạn, điều kiện, số tiền) trong CÂU TRẢ LỜI đều có trong TÀI LIỆU. "
+              "KHÔNG ĐẠT nếu có ít nhất một khẳng định không có trong TÀI LIỆU.",
+  "answers":  "ĐẠT nếu CÂU TRẢ LỜI trả lời đúng điều CÂU HỎI hỏi (kể cả khi nói không có thông tin). "
+              "KHÔNG ĐẠT nếu lạc đề hoặc né câu hỏi.",
+}
+
+def judge(criterion, q, ctx, ans):
+    p = f"""Bạn chấm câu trả lời của trợ lý CSKH.
+Tiêu chí: {RUBRIC[criterion]}
+Quy trình: (1) liệt kê ngắn từng ý chính của câu trả lời, (2) đối chiếu từng ý, (3) kết luận.
+Chỉ trả JSON: {{"phan_tich": "...", "dat": true hoặc false}}
+TÀI LIỆU: {ctx}
+CÂU HỎI: {q}
+CÂU TRẢ LỜI: {ans}"""
+    out = llm.chat([{"role": "user", "content": p}], model=JUDGE, temperature=0, max_tokens=300,
+                   response_format={"type": "json_object"}).content
+    try: return bool(json.loads(out)["dat"])
+    except Exception: return None</code></pre></li>
+      <li>Tự chấm tay 30 mẫu theo cùng rubric (đạt hoặc không, mỗi tiêu chí), lưu vào <code>human.json</code>, rồi tính đồng thuận và kappa:
+<pre><code>def agree(h, m):
+    pairs = [(a, b) for a, b in zip(h, m) if b is not None]
+    n = len(pairs); po = sum(a == b for a, b in pairs) / n
+    ph, pm = sum(a for a, _ in pairs) / n, sum(b for _, b in pairs) / n
+    pe = ph * pm + (1 - ph) * (1 - pm)
+    return po, ((po - pe) / (1 - pe) if pe &lt; 1 else 1.0)</code></pre>
+      In đồng thuận và kappa cho từng tiêu chí; liệt kê các mẫu bất đồng và đọc xem judge sai kiểu nào (dễ dãi hay khắt khe).</li>
+      <li>Thử thiên lệch vị trí: lấy 20 cặp câu trả lời (từ hai phiên bản prompt của lab <a href="#t-4-2">4.2</a>), viết <code>pair(q, a, b)</code> hỏi "câu nào tốt hơn, trả 1 hoặc 2" và chạy cả hai thứ tự. Đếm số cặp nhất quán và số cặp bị lật; thử xem judge có thiên về vị trí 1 không.</li>
+      <li><b>Kết quả mong đợi:</b> bảng đồng thuận và kappa cho hai tiêu chí; thường tiêu chí "bám tài liệu" thấp hơn vì model chấm nhỏ dễ dãi trước câu bịa nghe hợp lý; trong thử so cặp, một tỉ lệ đáng kể cặp bị lật khi đổi chỗ, cho thấy vì sao phải chạy hai thứ tự. Với 30 mẫu, kappa còn nhiều nhiễu; coi đây là thử nghiệm để hiểu quy trình.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Dùng chính model sinh để chấm: thiên lệch tự ưu ái, điểm cao giả.</li>
+      <li>Không hiệu chỉnh với nhãn người: tin một con số mà không biết nó đo cái gì.</li>
+      <li>Rubric mơ hồ ("câu trả lời tốt") hoặc thang 1 đến 10 không định nghĩa: điểm dao động.</li>
+      <li>So cặp chỉ chạy một thứ tự: thiên lệch vị trí quyết định kết quả.</li>
+      <li>Chấm nhiều tiêu chí trong một prompt dài: các tiêu chí ảnh hưởng lẫn nhau, khó gỡ lỗi.</li>
+      <li>Đổi model chấm hoặc rubric mà không hiệu chỉnh lại: điểm trước và sau không so sánh được.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không dùng judge cho thứ code kiểm tra được chắc chắn: đếm từ, kiểm tra JSON, id trích dẫn có thật không.</li>
+      <li>Không dùng judge một mình cho quyết định rủi ro cao (pháp lý, y tế): cần người chấm.</li>
+      <li>Không dùng judge khi chưa có nhãn người để hiệu chỉnh: ít nhất chấm tay 50 mẫu trước.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Judge dành cho tiêu chí code không kiểm tra được; rubric cụ thể, từng tiêu chí một, đầu ra nhị phân hoặc thang ngắn có định nghĩa.</li>
+      <li>Thiên lệch: độ dài, vị trí, tự ưu ái, dễ dãi; dùng model chấm khác model sinh và đổi vị trí khi so cặp.</li>
+      <li>Hiệu chỉnh trên 50 đến 100 mẫu có nhãn người; dùng kappa, không chỉ tỉ lệ khớp thô.</li>
+      <li>Đóng băng rubric và model chấm; đổi một trong hai thì hiệu chỉnh lại.</li>
+      <li>Chi phí eval tăng theo mẫu × tiêu chí; tách bộ nhanh và bộ đầy đủ.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Bài báo "Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena" (Zheng và cộng sự, 2023) về các thiên lệch của model chấm; bài báo "Large Language Models are not Fair Evaluators" (Wang và cộng sự, 2023) về thiên lệch vị trí; tài liệu về hệ số kappa của Cohen trong sách thống kê.</p>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao tỉ lệ đồng thuận 90% có thể vô nghĩa?</p><details class="ans"><summary>Xem đáp án</summary><p>Nếu 90% mẫu đều "đạt" thì judge luôn trả "đạt" cũng khớp 90% mà không phân biệt được gì. Kappa trừ phần khớp do tình cờ để lộ điều này.</p></details></li>
+      <li><p>po = 0,8, pe = 0,5. Kappa?</p><details class="ans"><summary>Xem đáp án</summary><p>(0,8 - 0,5) / (1 - 0,5) = 0,6.</p></details></li>
+      <li><p>Vì sao so cặp phải chạy cả hai thứ tự?</p><details class="ans"><summary>Xem đáp án</summary><p>Model chấm thiên về câu đứng ở vị trí nhất định; nếu đổi chỗ mà người thắng đổi thì kết quả do vị trí chứ không do chất lượng. Chỉ tin khi nhất quán ở cả hai thứ tự.</p></details></li>
+      <li><p>Phỏng vấn: "Điểm judge của bạn tăng 5 điểm sau khi đổi sang model chấm mới. Có thể kết luận sản phẩm tốt lên không?"</p><details class="ans"><summary>Xem đáp án</summary><p>Không: đổi model chấm làm thước đo đổi, điểm trước và sau không so sánh được. Phải chạy cả hai model chấm trên cùng đầu ra và so với nhãn người, hiệu chỉnh lại, và giữ cố định judge khi so các phiên bản sản phẩm.</p></details></li>
+    </ol>
+  </details>
+</section>

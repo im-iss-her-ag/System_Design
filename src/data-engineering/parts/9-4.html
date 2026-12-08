@@ -1,0 +1,209 @@
+<section class="topic" id="t-9-4">
+  <header class="t-head">
+    <p class="t-num">9.4</p>
+    <h3>Case: Thiết kế nền tảng dữ liệu cho sàn thương mại điện tử</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: thiết kế một nền tảng dữ liệu cho đội 4 người với yêu cầu từ nhiều nhóm, ghi các quyết định lớn dạng ADR, lập lộ trình 12 tháng có điểm cắt, và trình bày cho lãnh đạo, kể cả khi ngân sách bị cắt giữa chừng.</p>
+    <p class="t-meta"><span class="pill">120 phút</span><span class="pill case">Thực chiến</span></p>
+  </header>
+
+  <p class="why">Đây là bài tổng kết của cả roadmap, không viết code. Công việc thật của một data engineer cấp cao là chọn đúng thứ cần làm trước, biết điều gì không làm, và giải thích vì sao bằng số. Đề bài này giống một cuộc họp lập kế hoạch năm.</p>
+
+  <h4>Bối cảnh và ràng buộc</h4>
+  <p>Sàn thương mại điện tử cỡ vừa tại Việt Nam: khoảng <b>2 triệu đơn mỗi tháng</b>, <b>50 triệu sự kiện clickstream mỗi ngày</b>, <b>40.000 người bán</b>. Hệ nguồn: PostgreSQL đơn hàng và thanh toán, MongoDB danh mục sản phẩm, API đối tác giao vận và cổng thanh toán, dữ liệu quảng cáo từ các nền tảng marketing, file Excel của kế toán. Ràng buộc:</p>
+  <ul>
+    <li><b>Đội 4 data engineer</b> (sau này có thể thêm một analytics engineer); phải vừa xây vừa vận hành.</li>
+    <li><b>Ngân sách có hạn</b> và không được tăng nhanh hơn doanh thu (xem <a href="#t-7-5">7.5</a>).</li>
+    <li><b>Dữ liệu cá nhân</b> của khách và người bán: phân quyền, che, xóa được (<a href="#t-7-4">7.4</a>).</li>
+    <li><b>Không có hạ tầng dữ liệu sẵn</b>: hiện báo cáo chạy trên replica PostgreSQL và file Excel.</li>
+  </ul>
+
+  <h4>Yêu cầu từ sáu nhóm người dùng</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Nhóm</th><th>Cần gì</th><th>Độ tươi cần</th><th>Rủi ro nếu sai</th></tr></thead>
+    <tbody>
+      <tr><td>Ban giám đốc</td><td>Doanh thu thuần, đơn, hủy, tăng trưởng theo ngày</td><td>Hằng ngày, trước 08:00</td><td>Quyết định sai; mất niềm tin vào số liệu</td></tr>
+      <tr><td>Kế toán, tài chính</td><td>Doanh thu khớp sổ cái, đối soát cổng thanh toán</td><td>Hằng ngày, có đối soát</td><td>Sai báo cáo thuế, kiểm toán</td></tr>
+      <tr><td>Marketing</td><td>Chi phí và doanh thu theo kênh, phễu chuyển đổi</td><td>Mỗi giờ</td><td>Đốt tiền quảng cáo sai chỗ</td></tr>
+      <tr><td>Vận hành, giao vận</td><td>Đơn trong ngày, vận đơn chậm, tồn đọng</td><td>Dưới 5 phút</td><td>Giao trễ, khiếu nại tăng</td></tr>
+      <tr><td>Sản phẩm, người bán</td><td>Dashboard doanh số trong app cho 40.000 người bán</td><td>Khoảng 1 phút</td><td>Người bán rời sàn</td></tr>
+      <tr><td>AI và ML</td><td>Dữ liệu cho RAG, đặc trưng, đánh giá</td><td>Hằng ngày</td><td>Mô hình sai hoặc rò dữ liệu cá nhân</td></tr>
+    </tbody>
+  </table></div>
+  <p><mark>Chỉ hai trong sáu nhóm thật sự cần độ tươi dưới vài phút</mark> (vận hành và người bán); bốn nhóm còn lại hài lòng với batch hằng ngày hoặc hằng giờ. Điều này quyết định rất nhiều về kiến trúc và chi phí.</p>
+
+  <h4>Ước lượng quy mô</h4>
+  <ul>
+    <li><b>Sự kiện:</b> 50 triệu/ngày × 400 byte JSON = 20 GB/ngày, khoảng 7,3 TB/năm ở dạng JSON thô. Với Parquet nén, giả định khoảng 6 lần (hãy tự đo: <a href="#t-1-5">1.5</a>), còn khoảng 3,3 GB/ngày, khoảng 1,2 TB/năm. Tốc độ trung bình 50.000.000 / 86.400 = khoảng 579 sự kiện/giây, đỉnh gấp 4 lần là khoảng 2.300 sự kiện/giây: nhỏ so với khả năng của một cụm Kafka nhỏ.</li>
+    <li><b>Đơn hàng và các bảng khác:</b> 2 triệu đơn/tháng, trung bình 2,3 dòng hàng mỗi đơn là khoảng 55 triệu dòng hàng mỗi năm; cộng thanh toán, giao vận, quảng cáo: dưới 1 TB/năm sau nén.</li>
+    <li><b>Tổng:</b> khoảng 2 TB/năm sau nén, khoảng 30 người phân tích. Đây là quy mô mà một warehouse quản lý hay một lakehouse nhỏ đều dư sức; điểm nghẽn là con người và vận hành, không phải kỹ thuật.</li>
+  </ul>
+
+  <h4>Kiến trúc mục tiêu</h4>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 340" role="img" aria-label="Kiến trúc mục tiêu: nguồn dữ liệu vào ingestion, lake thô và warehouse với dbt, phục vụ cho BI, người bán và AI; một lớp nền tảng chung gồm điều phối, chất lượng, quản trị và chi phí">
+      <g class="n" transform="translate(10,30)"><rect width="190" height="52" rx="10"/><use href="#i-db" x="12" y="14" width="24" height="24"/><text x="44" y="27">PostgreSQL</text><text class="sub" x="44" y="42">đơn hàng, thanh toán</text></g>
+      <g class="n" transform="translate(10,100)"><rect width="190" height="52" rx="10"/><use href="#i-cloud" x="12" y="14" width="24" height="24"/><text x="44" y="27">Mongo, API, Excel</text><text class="sub" x="44" y="42">sản phẩm, giao vận, ads</text></g>
+      <g class="n" transform="translate(10,170)"><rect width="190" height="52" rx="10"/><use href="#i-log" x="12" y="14" width="24" height="24"/><text x="44" y="27">Clickstream</text><text class="sub" x="44" y="42">50 triệu sự kiện mỗi ngày</text></g>
+      <g class="n" transform="translate(225,100)"><rect width="130" height="52" rx="10"/><use href="#i-worker" x="12" y="14" width="24" height="24"/><text x="44" y="27">Ingestion</text><text class="sub" x="44" y="42">batch, CDC</text></g>
+      <g class="n alt" transform="translate(380,30)"><rect width="150" height="52" rx="10"/><use href="#i-storage" x="12" y="14" width="24" height="24"/><text x="44" y="27">Lake thô</text><text class="sub" x="44" y="42">Parquet theo ngày</text></g>
+      <g class="n hl" transform="translate(380,130)"><rect width="150" height="52" rx="10"/><use href="#i-warehouse" x="12" y="14" width="24" height="24"/><text x="44" y="27">Warehouse</text><text class="sub" x="44" y="42">dbt: silver, gold</text></g>
+      <g class="n" transform="translate(565,30)"><rect width="150" height="52" rx="10"/><use href="#i-chart" x="12" y="14" width="24" height="24"/><text x="44" y="31">BI</text></g>
+      <g class="n" transform="translate(565,100)"><rect width="150" height="52" rx="10"/><use href="#i-server" x="12" y="14" width="24" height="24"/><text x="44" y="27">Phục vụ</text><text class="sub" x="44" y="42">người bán, ops</text></g>
+      <g class="n" transform="translate(565,170)"><rect width="150" height="52" rx="10"/><use href="#i-model" x="12" y="14" width="24" height="24"/><text x="44" y="27">AI, RAG</text><text class="sub" x="44" y="42">embedding, đặc trưng</text></g>
+      <g class="n alt" transform="translate(10,270)"><rect width="705" height="52" rx="10"/><use href="#i-shield" x="12" y="14" width="24" height="24"/><text x="44" y="27">Nền tảng chung</text><text class="sub" x="44" y="42">điều phối, chất lượng và contract, quản trị và dữ liệu cá nhân, quan sát, chi phí</text></g>
+      <path class="e" d="M200 56 L225 112" marker-end="url(#ah)"/>
+      <path class="e" d="M200 126 H225" marker-end="url(#ah)"/>
+      <path class="e" d="M200 196 L225 140" marker-end="url(#ah)"/>
+      <path class="e" d="M355 116 L380 62" marker-end="url(#ah)"/>
+      <path class="e hl" d="M455 82 V130" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M530 146 L565 62" marker-end="url(#ah)"/>
+      <path class="e" d="M530 156 L565 126" marker-end="url(#ah)"/>
+      <path class="e" d="M530 166 L565 196" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Một lõi duy nhất (lake thô cộng warehouse) phục vụ sáu nhóm người dùng; điều phối, chất lượng và quản trị là lớp chung, không phải việc làm sau.</figcaption>
+  </figure>
+
+  <h4>Các quyết định lớn (ADR)</h4>
+  <p>Mỗi quyết định khó đảo ngược được ghi thành một ADR (Architecture Decision Record, xem <a href="../system-design/index.html#t-7-2">System Design 7.2 Ghi lại kiến trúc: C4 model và ADR</a>): bối cảnh, quyết định, hệ quả, phương án đã loại. Bốn quyết định chính của case này:</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Quyết định</th><th>Chọn</th><th>Lý do chính</th><th>Đánh đổi chấp nhận</th></tr></thead>
+    <tbody>
+      <tr><td>ADR-1: Warehouse hay lakehouse</td><td>Năm đầu: warehouse quản lý cho dữ liệu đã mô hình hóa, cộng lake Parquet thô trên object storage; cân nhắc Iceberg khi có nhiều engine</td><td>2 TB/năm và đội 4 người: ít thứ phải vận hành nhất, nhiều người dùng SQL; <mark>tự vận hành lakehouse chỉ đáng khi dữ liệu và yêu cầu vượt xa</mark> (<a href="#t-5-3">5.3</a>)</td><td>Phụ thuộc nhà cung cấp; chi phí tính theo dùng cần giám sát</td></tr>
+      <tr><td>ADR-2: Batch hay streaming</td><td>Batch (hằng ngày, hằng giờ) cho 4 nhóm; streaming (CDC) chỉ cho dashboard vận hành và người bán</td><td>Chỉ 2 trong 6 nhóm cần dưới vài phút; streaming đắt vận hành (<a href="#t-6-3">6.3</a>)</td><td>Thêm Kafka và job streaming phải trực 24/7</td></tr>
+      <tr><td>ADR-3: Điều phối và công cụ</td><td>Airflow cho điều phối, dbt cho biến đổi, Airbyte hoặc dlt cho nguồn chuẩn, script tự viết cho nguồn đặc thù</td><td>Mã nguồn mở, kỹ năng thị trường phổ biến, kiểm soát chi phí</td><td>Phải tự vận hành Airflow</td></tr>
+      <tr><td>ADR-4: Mô hình dữ liệu</td><td>Mô hình chiều (Kimball) trên lớp silver, bronze/silver/gold, SCD2 cho người bán</td><td>Mô hình quen thuộc cho BI và kế toán; nhiều người dùng hiểu nhanh (<a href="#t-2-2">2.2</a>)</td><td>Thêm nguồn mới (công ty logistics) cần nghĩ lại; Data Vault là phương án nếu tích hợp nhiều nguồn nhanh</td></tr>
+    </tbody>
+  </table></div>
+  <p><mark>Nếu bạn viết ADR cho một quyết định mà không nêu được phương án bạn đã loại và vì sao, đó chưa phải ADR mà là thông báo.</mark></p>
+
+  <h4>Lộ trình 12 tháng và rủi ro</h4>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 300" role="img" aria-label="Lộ trình 12 tháng chia ba giai đoạn bốn tháng: nền tảng và báo cáo lõi, mở rộng chất lượng và gần thời gian thực, phục vụ sản phẩm và AI; mốc cắt ngân sách ở đầu giai đoạn hai">
+      <line class="axis" x1="40" y1="250" x2="700" y2="250"/>
+      <text class="tick" x="40" y="268" text-anchor="middle">T1</text>
+      <text class="tick" x="260" y="268" text-anchor="middle">T5</text>
+      <text class="tick" x="480" y="268" text-anchor="middle">T9</text>
+      <text class="tick" x="700" y="268" text-anchor="middle">T12</text>
+      <g class="n hl" transform="translate(44,50)"><rect width="212" height="52" rx="10"/><text x="106" y="27" text-anchor="middle">Giai đoạn 1: tháng 1 đến 4</text><text class="sub" x="106" y="42" text-anchor="middle">nền tảng và báo cáo lõi</text></g>
+      <g class="n" transform="translate(264,50)"><rect width="212" height="52" rx="10"/><text x="106" y="27" text-anchor="middle">Giai đoạn 2: tháng 5 đến 8</text><text class="sub" x="106" y="42" text-anchor="middle">mở rộng và chất lượng dữ liệu</text></g>
+      <g class="n" transform="translate(484,50)"><rect width="212" height="52" rx="10"/><text x="106" y="27" text-anchor="middle">Giai đoạn 3: tháng 9 đến 12</text><text class="sub" x="106" y="42" text-anchor="middle">phục vụ sản phẩm, AI, self-service</text></g>
+      <text class="sub" x="44" y="132">6 nguồn vào kho, dbt, Airflow</text>
+      <text class="sub" x="44" y="150">Dashboard doanh thu, hủy, giao vận</text>
+      <text class="sub" x="44" y="168">Phân quyền, che dữ liệu cá nhân</text>
+      <text class="sub" x="264" y="132">Clickstream, SCD2, data contract</text>
+      <text class="sub" x="264" y="150">Giám sát chất lượng và chi phí</text>
+      <text class="sub" x="264" y="168">Dashboard đơn hàng gần thời gian thực</text>
+      <text class="sub" x="484" y="132">Dashboard cho 40.000 người bán</text>
+      <text class="sub" x="484" y="150">Pipeline RAG, đặc trưng cho AI</text>
+      <text class="sub" x="484" y="168">Self-service trên mart đã chuẩn</text>
+      <g class="n bad" transform="translate(190,200)"><rect width="140" height="34" rx="8"/><text x="70" y="22" text-anchor="middle">Cắt ngân sách 40%</text></g>
+      <path class="e bad" d="M260 234 V250" marker-end="url(#ah-bad)"/>
+    </svg>
+    </div>
+    <figcaption>Ba giai đoạn bốn tháng, mỗi giai đoạn có một thứ người dùng thấy được; điểm cắt ngân sách rơi vào đầu giai đoạn 2, nơi có nhiều hạng mục không bắt buộc.</figcaption>
+  </figure>
+  <p>Ước lượng công sức giai đoạn 1 (4 người × 4 tháng = 16 người-tháng): 6 nguồn vào kho với test, mỗi nguồn khoảng 2 người-tuần, tổng khoảng 3 người-tháng; khung kho, dbt, CI: 3; điều phối: 2; mô hình lõi (đơn, người bán, ngày) và test: 4; dashboard: 2; phân quyền và che dữ liệu cá nhân: 1; dự phòng cho việc không lường trước: khoảng 1. Tổng 16 (các con số là ước lượng để lập kế hoạch). <mark>Nếu danh sách yêu cầu vượt con số này, giảm phạm vi chứ không tăng giờ làm</mark> (xem Tech Lead về phạm vi và ngày hạn).</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Rủi ro</th><th>Dấu hiệu</th><th>Giảm thiểu</th></tr></thead>
+    <tbody>
+      <tr><td>Số liệu doanh thu mỗi phòng một kiểu</td><td>Các cuộc họp tranh cãi số</td><td>Định nghĩa metric một chỗ, bảng đối chiếu (<a href="#t-8-1">8.1</a>)</td></tr>
+      <tr><td>Lộ dữ liệu cá nhân</td><td>Analyst thấy số điện thoại</td><td>Phân loại, view che, audit log (<a href="#t-7-4">7.4</a>)</td></tr>
+      <tr><td>Chi phí tăng nhanh hơn doanh thu</td><td>Chi phí trên mỗi nghìn đơn tăng</td><td>Gắn tag, báo cáo hằng tháng (<a href="#t-7-5">7.5</a>)</td></tr>
+      <tr><td>Một người nắm hết một pipeline</td><td>Chỉ một người sửa được khi sự cố</td><td>Tài liệu, runbook, luân phiên trực</td></tr>
+      <tr><td>Streaming làm cả đội mắc kẹt vận hành</td><td>Nhiều giờ trực mỗi tuần cho job dòng</td><td>Chỉ giữ cho hai nhu cầu thật; có phương án batch dự phòng</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Trình bày cho lãnh đạo</h4>
+  <p>Lãnh đạo không đọc ADR; họ nghe ba điều: <mark>mình được gì, tốn bao nhiêu, và nếu cắt thì mất gì</mark>. Cấu trúc bài trình bày 10 phút: (1) vấn đề kinh doanh bằng một con số (ví dụ ba phòng báo ba số doanh thu), (2) kết quả sau mỗi giai đoạn bằng thứ họ nhìn thấy, (3) chi phí tương đối và công thức chi phí trên mỗi nghìn đơn, (4) rủi ro lớn nhất và cách giảm, (5) điều cần họ quyết định. Mỗi quyết định kỹ thuật được đưa về một câu hỏi kinh doanh: "bạn cần số này cập nhật mỗi phút hay mỗi 15 phút, và vì sao". Ghi sẵn một phương án cắt nếu bị yêu cầu, như bài toán dưới đây.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán: ngân sách bị cắt 40% ở giai đoạn 2</h4>
+    <p class="ask">Giai đoạn 2 ban đầu có ngân sách 100 đơn vị tương đối, gồm: warehouse và lake (tính toán, lưu trữ) 30; streaming (Kafka, job dòng, vận hành) 25; công cụ (BI thương mại, giám sát dữ liệu, reverse ETL) 25; điều phối, CI và các thứ nền khác 10; đào tạo và dự phòng 10. Ngân sách giảm còn 60. Bỏ gì, giữ gì?</p>
+    <ol class="steps">
+      <li><b>Cần cắt:</b> 100 − 60 = 40 đơn vị.</li>
+      <li><b>Giữ nguyên:</b> warehouse và lake (30), điều phối và CI (10): đó là lõi, cắt vào đây thì không còn báo cáo. Chất lượng dữ liệu và che dữ liệu cá nhân: rất rẻ nếu làm bằng dbt test và view (nằm trong các hạng mục trên), và rủi ro khi bỏ rất lớn.</li>
+      <li><b>Streaming (25):</b> đây là khoản lớn nhất và chỉ phục vụ nhu cầu vận hành. Thay bằng micro-batch mỗi 15 phút từ replica (cùng Airflow và dbt): chi phí còn khoảng 5. Tiết kiệm 25 − 5 = 20. Đánh đổi: độ trễ dashboard vận hành từ dưới 5 phút lên khoảng 15 phút; chấp nhận được với phần lớn quyết định vận hành, và nêu rõ cho đội vận hành.</li>
+      <li><b>Công cụ (25):</b> dùng BI mã nguồn mở (Metabase), thay reverse ETL bằng script trong Airflow, giám sát dữ liệu bằng dbt test cộng script độ tươi (<a href="#t-7-3">7.3</a>): còn khoảng 10. Tiết kiệm 15.</li>
+      <li><b>Đào tạo và dự phòng (10):</b> giảm còn 5; tiết kiệm 5, chấp nhận ít đệm hơn cho việc phát sinh.</li>
+      <li><b>Kiểm tra tổng:</b> 20 + 15 + 5 = 40 đơn vị tiết kiệm; ngân sách còn 30 + 5 + 10 + 10 + 5 = 60. Khớp.</li>
+      <li><b>Điều kiện quay lại streaming:</b> viết vào ADR: nếu đội vận hành chứng minh được giá trị của dữ liệu dưới 5 phút lớn hơn chi phí 20 đơn vị (ví dụ giảm số đơn giao trễ đo được), hoặc khi dashboard người bán ở giai đoạn 3 bắt buộc phải gần thời gian thực thì mới mở lại. Dashboard người bán dùng bảng tổng hợp cập nhật mỗi phút (xem <a href="#t-8-2">8.2</a>) là phương án trung gian rẻ hơn streaming đầy đủ.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> bỏ streaming (tiết kiệm 20), công cụ thương mại (15), một nửa dự phòng (5); giữ lõi kho, điều phối, chất lượng và bảo vệ dữ liệu cá nhân. Ghi điều kiện để quay lại.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: 90 phút, một tài liệu soạn thảo, và (tốt nhất) một người đọc phản biện. Viết ba ADR cho ba quyết định lớn của case này, theo mẫu ADR ở System Design 7.2.</p>
+    <ol>
+      <li>Chọn ba quyết định từ bốn ADR ở trên (gợi ý: ADR-1, ADR-2 và một trong hai còn lại), hoặc một quyết định của dự án thật của bạn.</li>
+      <li>Với mỗi quyết định, viết theo mẫu ngắn sau. Bắt buộc có ít nhất hai phương án đã loại, mỗi phương án kèm lý do:
+<pre><code># ADR-N: Tên quyết định (động từ + đối tượng)
+Trạng thái: Đề xuất | Đã chấp nhận | Thay thế bởi ADR-M
+Ngày: YYYY-MM-DD   Người quyết định: (tên)
+
+## Bối cảnh
+Vấn đề, ràng buộc, số liệu (quy mô, đội, ngân sách), điều gì buộc phải quyết bây giờ.
+
+## Quyết định
+Chúng tôi chọn ... vì ...
+
+## Phương án đã cân nhắc
+1. Phương án A: ưu, nhược, vì sao loại.
+2. Phương án B: ưu, nhược, vì sao loại.
+
+## Hệ quả
+Dễ hơn: ...   Khó hơn: ...   Rủi ro: ...   Điều kiện xem lại: (ngày hoặc ngưỡng số liệu)</code></pre></li>
+      <li>Trong mỗi ADR, ghi một con số tính được từ giả định của case (dung lượng, tốc độ, số người-tháng, chi phí tương đối) và công thức tính.</li>
+      <li>Gửi ba ADR cho một người đọc phản biện, với câu hỏi cụ thể: "phương án nào tôi loại chưa đủ lý do". Sửa theo góp ý.</li>
+      <li><b>Kết quả mong đợi:</b> ba ADR mỗi cái không quá một trang, mỗi cái có hai phương án bị loại với lý do và một điều kiện để xem lại quyết định; người đọc phản biện trả lời được "vì sao không chọn phương án kia" mà không phải hỏi lại bạn.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Chọn công nghệ trước khi liệt kê nhu cầu: kết quả là một kiến trúc đẹp mà không nhóm nào cần.</li>
+      <li>Gom mọi yêu cầu vào "thời gian thực" vì nghe hấp dẫn: đội 4 người sẽ chìm trong vận hành.</li>
+      <li>Đưa phần chất lượng, quản trị, dữ liệu cá nhân xuống giai đoạn cuối: khi đó dữ liệu sai và lộ đã lan khắp nơi.</li>
+      <li>Lộ trình không có điểm cắt: khi ngân sách đổi, không ai biết bỏ gì mà không phá lõi.</li>
+      <li>ADR viết sau khi đã làm: thành bản biện minh, không phải ghi nhận quyết định và phương án đã loại.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Kiến trúc này dành cho công ty cỡ vừa; công ty nhỏ (vài trăm nghìn đơn mỗi năm) có thể chỉ cần PostgreSQL replica và DuckDB, như bài toán ở <a href="#t-2-1">2.1</a>.</li>
+      <li>Lộ trình 12 tháng cố định khi công ty đang thay đổi chiến lược mỗi quý: chia theo mốc 6 tuần và xem lại thường xuyên.</li>
+      <li>Công cụ cụ thể trong case là ví dụ, không phải khuyến nghị: chọn theo kỹ năng của đội và giá hiện hành.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Sách "Fundamentals of Data Engineering" của Joe Reis và Matt Housley (vòng đời và kiến trúc dữ liệu); "Designing Data-Intensive Applications" của Martin Kleppmann; bài viết của Michael Nygard về ADR ("Documenting Architecture Decisions").</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Bắt đầu từ nhu cầu của từng nhóm và độ tươi cần thiết; chỉ vài nhóm thật sự cần gần thời gian thực.</li>
+      <li>Ước lượng quy mô bằng công thức để thấy điểm nghẽn thật là con người và vận hành.</li>
+      <li>Ghi quyết định lớn dạng ADR kèm phương án đã loại và điều kiện xem lại.</li>
+      <li>Lộ trình phải có điểm cắt rõ: giữ lõi (kho, điều phối, chất lượng, bảo vệ dữ liệu cá nhân), cắt phần tiện lợi.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Tính dung lượng sự kiện mỗi năm: 80 triệu sự kiện/ngày, mỗi sự kiện 300 byte JSON, nén Parquet 5 lần.</p><details class="ans"><summary>Xem đáp án</summary><p>80 triệu × 300 byte = 24 GB/ngày JSON; sau nén 5 lần còn khoảng 4,8 GB/ngày; một năm 4,8 × 365 = khoảng 1.750 GB, tức khoảng 1,75 TB.</p></details></li>
+      <li><p>Ngân sách 80 đơn vị bị cắt 35%. Còn bao nhiêu, và nếu hạng mục streaming chiếm 28 đơn vị thì bỏ hẳn streaming cắt được bao nhiêu phần trăm số cần cắt?</p><details class="ans"><summary>Xem đáp án</summary><p>Cắt 80 × 0,35 = 28 đơn vị, còn 52. Bỏ hẳn streaming (28) vừa đủ số cần cắt, tức 100%, nhưng chỉ hợp lý nếu có phương án thay thế cho nhu cầu vận hành.</p></details></li>
+      <li><p>Phỏng vấn: bạn được giao thiết kế nền tảng dữ liệu cho một công ty mới. Bạn bắt đầu từ đâu và chọn batch hay streaming thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Bắt đầu từ người dùng và quyết định họ đưa ra: liệt kê nhóm, câu hỏi, độ tươi cần thiết và rủi ro nếu sai. Ước lượng quy mô bằng công thức, xem ràng buộc đội và ngân sách. Mặc định batch; chỉ dùng streaming cho nhu cầu có người hành động trong vài phút và giá trị lớn hơn chi phí vận hành. Ghi các quyết định lớn thành ADR và lập lộ trình có điểm cắt.</p></details></li>
+      <li><p>Vì sao nên đặt chất lượng dữ liệu và bảo vệ dữ liệu cá nhân ở giai đoạn 1 thay vì giai đoạn cuối?</p><details class="ans"><summary>Xem đáp án</summary><p>Đưa vào sau thì dữ liệu sai và dữ liệu cá nhân đã lan sang nhiều bảng, dashboard và bản sao, rất tốn để dọn. Làm từ đầu chỉ cần vài test dbt, view che và phân quyền, chi phí rất thấp so với rủi ro.</p></details></li>
+    </ol>
+  </details>
+</section>

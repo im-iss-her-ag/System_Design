@@ -1,0 +1,273 @@
+<section class="topic" id="t-3-2">
+  <header class="t-head">
+    <p class="t-num">3.2</p>
+    <h3>Change Data Capture</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: giải thích CDC dựa trên log hoạt động thế nào, dựng Debezium với PostgreSQL và Kafka, tính được rủi ro của replication slot và đưa luồng thay đổi vào kho.</p>
+    <p class="t-meta"><span class="pill">100 phút</span><span class="pill adv">Nâng cao</span></p>
+  </header>
+
+  <p class="why">Nạp theo lô bằng <code>updated_at</code> (xem <a href="#t-3-1">3.1 Ingestion theo lô</a>) không thấy xóa cứng và không thấy các trạng thái trung gian giữa hai lần chạy. CDC đọc thẳng nhật ký thay đổi của database, nên bắt được mọi thay đổi, đúng thứ tự, với độ trễ vài giây và gần như không thêm tải truy vấn lên bảng nguồn.</p>
+
+  <h4>CDC là gì</h4>
+  <p><b>Change Data Capture (CDC, bắt thay đổi dữ liệu)</b> là kỹ thuật phát hiện và truyền các thay đổi (insert, update, delete) của database sang nơi khác. Có hai họ:</p>
+  <ul>
+    <li><b>Dựa trên truy vấn:</b> định kỳ <code>SELECT</code> các dòng đổi, thường theo <code>updated_at</code> hoặc cột version. Dễ làm, nhưng không thấy xóa, bỏ sót mọi trạng thái trung gian (dòng đổi A rồi B trong giữa hai lần chạy chỉ thấy B), và mỗi lần chạy tốn tải truy vấn.</li>
+    <li><b>Dựa trên log:</b> đọc nhật ký giao dịch mà database vốn đã ghi để phục hồi sau sự cố: WAL (write-ahead log) của PostgreSQL, binlog của MySQL. <mark>Log chứa mọi thay đổi theo đúng thứ tự commit, kể cả xóa</mark>, và đọc log không chạm vào bảng.</li>
+  </ul>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 250" role="img" aria-label="So sánh CDC dựa trên truy vấn và dựa trên log: truy vấn định kỳ sót xóa và trạng thái trung gian, đọc WAL qua Debezium cho mọi thay đổi theo thứ tự">
+      <rect class="zone" x="10" y="10" width="345" height="230" rx="14"/>
+      <text class="zl" x="26" y="34">Dựa trên truy vấn</text>
+      <rect class="zone" x="365" y="10" width="345" height="230" rx="14"/>
+      <text class="zl" x="381" y="34">Dựa trên log</text>
+
+      <g class="n" transform="translate(30,44)">
+        <rect width="305" height="52" rx="10"/>
+        <use href="#i-table" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Bảng nguồn</text>
+        <text class="sub" x="44" y="42">chịu thêm tải quét</text>
+      </g>
+      <g class="n" transform="translate(30,112)">
+        <rect width="305" height="52" rx="10"/>
+        <use href="#i-clock" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Job truy vấn định kỳ</text>
+        <text class="sub" x="44" y="42">WHERE updated_at &gt; watermark</text>
+      </g>
+      <g class="n bad" transform="translate(30,180)">
+        <rect width="305" height="52" rx="10"/>
+        <use href="#i-x" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Hạn chế</text>
+        <text class="sub" x="44" y="42">sót xóa, sót trạng thái trung gian</text>
+      </g>
+
+      <g class="n" transform="translate(385,44)">
+        <rect width="305" height="52" rx="10"/>
+        <use href="#i-log" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">WAL của PostgreSQL</text>
+        <text class="sub" x="44" y="42">đã ghi sẵn mọi thay đổi</text>
+      </g>
+      <g class="n" transform="translate(385,112)">
+        <rect width="305" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Debezium</text>
+        <text class="sub" x="44" y="42">đọc qua logical replication</text>
+      </g>
+      <g class="n hl" transform="translate(385,180)">
+        <rect width="305" height="52" rx="10"/>
+        <use href="#i-check" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Sự kiện thay đổi</text>
+        <text class="sub" x="44" y="42">insert, update, delete, đúng thứ tự</text>
+      </g>
+
+      <path class="e" d="M182 96 V112" marker-end="url(#ah)"/>
+      <path class="e" d="M182 164 V180" marker-end="url(#ah)"/>
+      <path class="e hl" d="M537 96 V112" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M537 164 V180" marker-end="url(#ah-hl)"/>
+    </svg>
+    </div>
+    <figcaption>CDC dựa trên truy vấn nhìn bảng ở từng thời điểm; CDC dựa trên log nhìn dòng chảy thay đổi.</figcaption>
+  </figure>
+
+  <h4>PostgreSQL, Debezium và Kafka Connect</h4>
+  <p>Debezium là nền tảng CDC mã nguồn mở, chạy như một connector trong <b>Kafka Connect</b> (framework chạy các connector đưa dữ liệu vào và ra khỏi Kafka). Với PostgreSQL, cơ chế như sau:</p>
+  <ol>
+    <li>Database bật <code>wal_level = logical</code> để WAL chứa đủ thông tin giải mã thành thay đổi từng dòng.</li>
+    <li>Debezium tạo một <b>replication slot</b> (vị trí đọc có tên, database nhớ giùm) và dùng plugin giải mã <code>pgoutput</code> có sẵn trong PostgreSQL.</li>
+    <li>Lần đầu, Debezium chụp <b>snapshot</b> ban đầu của bảng (sự kiện loại <code>r</code>, read), rồi chuyển sang đọc luồng thay đổi từ đúng vị trí LSN lúc chụp, nên không mất thay đổi giữa hai pha.</li>
+    <li>Mỗi thay đổi thành một sự kiện gửi vào một topic Kafka theo bảng, ví dụ <code>shop.public.payments</code>. Khóa của message là khóa chính nên mọi thay đổi của một dòng nằm cùng partition và giữ đúng thứ tự.</li>
+  </ol>
+  <p>Một sự kiện có các phần chính: <code>before</code> (trạng thái trước), <code>after</code> (trạng thái sau), <code>op</code> (<code>c</code> tạo, <code>u</code> sửa, <code>d</code> xóa, <code>r</code> đọc lúc snapshot), <code>ts_ms</code> và khối <code>source</code> (gồm <code>lsn</code>, <code>txId</code>, bảng). Sau sự kiện xóa, Debezium thường gửi thêm một <b>tombstone</b> (message cùng khóa, giá trị rỗng) để Kafka log compaction dọn các bản cũ.</p>
+  <p>Một chi tiết hay gây bất ngờ: <mark>với cấu hình mặc định (<code>REPLICA IDENTITY DEFAULT</code>), <code>before</code> của sự kiện sửa là null và của sự kiện xóa chỉ có khóa chính.</mark> Muốn có trạng thái trước đầy đủ phải đặt <code>ALTER TABLE ... REPLICA IDENTITY FULL</code>, đổi lại WAL phình to hơn.</p>
+
+  <h4>Replication slot: rủi ro số một</h4>
+  <p>Slot bảo đảm database không xóa các đoạn WAL mà consumer chưa đọc. Nếu Debezium dừng hoặc chậm, slot vẫn giữ WAL. <mark>WAL bị giữ gồm thay đổi của mọi bảng trong database, không chỉ bảng bạn đang bắt</mark>, nên ổ đĩa của database nguồn có thể đầy và làm sập chính hệ thống production. Cách phòng:</p>
+  <ul>
+    <li>Theo dõi lượng WAL bị giữ: <code>pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)</code> trong view <code>pg_replication_slots</code>, và theo dõi trạng thái <code>active</code> của slot.</li>
+    <li>Đặt <code>max_slot_wal_keep_size</code> (PostgreSQL 13 trở lên; mặc định -1 là không giới hạn). Vượt ngưỡng thì slot bị vô hiệu hóa để cứu ổ đĩa, và bạn phải snapshot lại. Đó là đánh đổi có chủ ý: mất đồng bộ tốt hơn sập nguồn.</li>
+    <li>Xóa slot khi gỡ connector. Slot mồ côi là nguyên nhân kinh điển của sự cố đầy đĩa.</li>
+  </ul>
+
+  <h4>Thay đổi schema, thứ tự và trùng lặp</h4>
+  <p>Thêm cột nullable thường đi qua êm, đổi tên hoặc xóa cột có thể làm hỏng consumer phía sau: xử lý bằng hợp đồng dữ liệu (xem <a href="#t-7-2">7.2 Chất lượng dữ liệu và data contract</a>) và schema registry. Debezium bảo đảm giao <b>ít nhất một lần</b> (at-least-once): sau sự cố có thể gửi lại một số sự kiện. <mark>Vì vậy phía kho phải idempotent</mark>: dùng khóa chính và <code>source.lsn</code> để chỉ giữ bản mới nhất của mỗi dòng. Thứ tự chỉ được bảo đảm trong cùng một khóa, không giữa các bảng.</p>
+
+  <h4>Outbox pattern</h4>
+  <p>Sự kiện thay đổi bảng là chi tiết lưu trữ ("cột status đổi"), không phải sự kiện nghiệp vụ ("thanh toán thành công") và lộ schema nội bộ cho mọi người nghe. <b>Outbox pattern</b>: service ghi sự kiện nghiệp vụ vào bảng <code>outbox</code> trong cùng giao dịch với thay đổi dữ liệu; CDC chỉ đọc bảng đó và đẩy lên Kafka. Debezium có sẵn transform "Outbox Event Router" cho mẫu này (xem tài liệu Debezium). Phân tích đầy đủ ở <a href="../system-design/index.html#t-2-5">System Design 2.5 Giao dịch phân tán</a>; Kafka ở <a href="../system-design/index.html#t-3-3">System Design 3.3 Message queue và event streaming</a> và <a href="#t-6-1">6.1 Kafka cho data engineer</a>.</p>
+
+  <h4>Áp thay đổi vào kho</h4>
+  <p>Cách an toàn: nạp mọi sự kiện thành một bảng <b>changelog</b> chỉ thêm (append-only) ở tầng thô, rồi dùng micro-batch (ví dụ mỗi 30 giây) <b>merge theo khóa</b> vào bảng hiện hành: với mỗi khóa lấy sự kiện có <code>lsn</code> lớn nhất; nếu <code>op = d</code> thì xóa hoặc đánh dấu đã xóa. <mark>Giữ nguyên changelog nghĩa là bạn dựng lại được lịch sử</mark>, và có thể sinh SCD loại 2 từ đó (xem <a href="#t-2-3">2.3 Slowly Changing Dimension</a>).</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 200" role="img" aria-label="Đường đi CDC: PostgreSQL ghi WAL, Debezium trong Kafka Connect đọc, Kafka giữ topic theo bảng, sink nạp micro-batch và merge vào kho; replication slot giữ WAL là rủi ro lớn nhất">
+      <g class="n" transform="translate(5,30)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">PostgreSQL</text>
+        <text class="sub" x="44" y="42">WAL, slot</text>
+      </g>
+      <g class="n hl" transform="translate(150,30)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Debezium</text>
+        <text class="sub" x="44" y="42">Kafka Connect</text>
+      </g>
+      <g class="n" transform="translate(295,30)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-log" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Kafka</text>
+        <text class="sub" x="44" y="42">topic theo bảng</text>
+      </g>
+      <g class="n" transform="translate(440,30)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-pipeline" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Sink</text>
+        <text class="sub" x="44" y="42">batch 30 giây</text>
+      </g>
+      <g class="n" transform="translate(585,30)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-warehouse" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Kho</text>
+        <text class="sub" x="44" y="42">merge theo khóa</text>
+      </g>
+      <path class="e hl" d="M135 56 H150" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M280 56 H295" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M425 56 H440" marker-end="url(#ah)"/>
+      <path class="e" d="M570 56 H585" marker-end="url(#ah)"/>
+      <rect class="zone" x="5" y="110" width="710" height="70" rx="14"/>
+      <text class="zl" x="21" y="134">Rủi ro lớn nhất</text>
+      <text x="21" y="162">Slot giữ WAL tới khi Debezium xác nhận: consumer dừng thì ổ đĩa nguồn đầy dần.</text>
+    </svg>
+    </div>
+    <figcaption>Đường đi của một thay đổi từ WAL tới kho; mọi chặng sau Debezium đều có thể dừng, nhưng chỉ slot mới làm hại database nguồn.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Bảng <code>payments</code> cần đồng bộ về kho trong vòng 1 phút. Giờ cao điểm có 500 thanh toán mới mỗi giây; mỗi thanh toán sinh 1 insert và 2 update (pending, authorized, captured). Toàn bộ database ghi khoảng 5 MB WAL mỗi giây lúc cao điểm. Tính số sự kiện mỗi giây, dung lượng WAL bị giữ nếu consumer dừng 6 giờ và đặt ngưỡng cảnh báo.</p>
+    <ol class="steps">
+      <li><b>Sự kiện:</b> 500 x 3 = 1.500 sự kiện/giây. Giả định mỗi sự kiện JSON khoảng 1 KB (có <code>before</code>, <code>after</code>, <code>source</code>): 1,5 MB/giây vào Kafka. Rất nhẹ cho một broker.</li>
+      <li><b>Độ trễ:</b> Debezium và Kafka thường mất vài giây (giả định); micro-batch 30 giây, merge khoảng 10 giây: tổng khoảng 45 giây, dưới 1 phút. Mỗi batch chứa 1.500 x 30 = 45.000 sự kiện, khoảng 45 MB.</li>
+      <li><b>WAL bị giữ:</b> 6 giờ = 21.600 giây. Ở mức 5 MB/giây là 21.600 x 5 = 108.000 MB, khoảng 108 GB. Lưu ý đây là WAL của cả database, không phải 1,5 MB/giây của riêng <code>payments</code>. Ngay cả ở mức trung bình giả định 2 MB/giây cũng là 43,2 GB.</li>
+      <li><b>Ngưỡng:</b> cảnh báo vàng khi WAL bị giữ vượt 10 GB (khoảng 2.000 giây, 33 phút, ở mức đỉnh); gọi on-call khi vượt 30 GB (khoảng 100 phút) hoặc khi slot không active quá 15 phút. Đặt <code>max_slot_wal_keep_size</code> nhỏ hơn dung lượng đĩa trống an toàn, ví dụ nửa dung lượng trống.</li>
+      <li><b>Đánh đổi:</b> chạy CDC nghĩa là bạn có thêm một thứ có thể làm sập nguồn nếu bị bỏ quên. Đổi lại có độ trễ thấp và thấy mọi thay đổi.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> 1.500 sự kiện/giây là nhẹ; mối nguy là WAL toàn database bị giữ, khoảng 108 GB sau 6 giờ ở đỉnh. Phải có cảnh báo theo lượng WAL bị giữ và giới hạn bằng <code>max_slot_wal_keep_size</code>.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker Compose, khoảng 3 GB RAM trống, và kéo các image (vài GB) trước. Khoảng 45 phút. Phiên bản image ở dưới đã chạy thử; nếu dùng bản khác, xem tài liệu chính thức của Debezium và Redpanda.</p>
+    <ol>
+      <li>Tạo <code>docker-compose.yml</code> gồm PostgreSQL bật logical WAL, Redpanda (broker tương thích Kafka) và Kafka Connect có Debezium, rồi <code>docker compose up -d</code>:
+<pre><code>services:
+  postgres:
+    image: postgres:16
+    command: ["postgres", "-c", "wal_level=logical"]
+    environment: {POSTGRES_PASSWORD: dev}
+    ports: ["5432:5432"]
+  redpanda:
+    image: redpandadata/redpanda:v24.2.7
+    command: [redpanda, start, --smp=1, --memory=1G, --overprovisioned,
+      "--kafka-addr=PLAINTEXT://0.0.0.0:9092",
+      "--advertise-kafka-addr=PLAINTEXT://redpanda:9092"]
+  connect:
+    image: quay.io/debezium/connect:3.0
+    ports: ["8083:8083"]
+    environment:
+      BOOTSTRAP_SERVERS: redpanda:9092
+      GROUP_ID: "1"
+      CONFIG_STORAGE_TOPIC: connect_configs
+      OFFSET_STORAGE_TOPIC: connect_offsets
+      STATUS_STORAGE_TOPIC: connect_statuses
+    depends_on: [postgres, redpanda]</code></pre>
+      Đợi khoảng 30 giây rồi <code>curl localhost:8083/</code> phải trả về thông tin phiên bản.</li>
+      <li>Tạo bảng và dữ liệu:
+<pre><code>docker compose exec postgres psql -U postgres -c "
+CREATE TABLE payments (payment_id bigint PRIMARY KEY, order_id bigint NOT NULL,
+  amount_vnd bigint NOT NULL, status text NOT NULL, updated_at timestamptz DEFAULT now());
+INSERT INTO payments (payment_id, order_id, amount_vnd, status)
+SELECT g, g, 100000 * g, 'pending' FROM generate_series(1, 3) g;"</code></pre></li>
+      <li>Đăng ký connector (lưu thành <code>conn.json</code>, rồi <code>curl</code>). Danh sách khóa cấu hình đầy đủ nằm trong tài liệu Debezium cho PostgreSQL connector:
+<pre><code>{ "name": "payments-cdc",
+  "config": {
+    "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+    "database.hostname": "postgres", "database.port": "5432",
+    "database.user": "postgres", "database.password": "dev",
+    "database.dbname": "postgres", "topic.prefix": "shop",
+    "plugin.name": "pgoutput", "table.include.list": "public.payments",
+    "slot.name": "payments_slot",
+    "key.converter": "org.apache.kafka.connect.json.JsonConverter",
+    "key.converter.schemas.enable": "false",
+    "value.converter": "org.apache.kafka.connect.json.JsonConverter",
+    "value.converter.schemas.enable": "false" } }</code></pre>
+<pre><code>curl -X POST -H "Content-Type: application/json" --data @conn.json localhost:8083/connectors
+curl localhost:8083/connectors/payments-cdc/status</code></pre></li>
+      <li>Sửa một đơn và xóa một đơn:
+<pre><code>docker compose exec postgres psql -U postgres -c "
+UPDATE payments SET status = 'captured', updated_at = now() WHERE payment_id = 1;
+DELETE FROM payments WHERE payment_id = 3;"</code></pre></li>
+      <li>Đọc topic bằng console consumer của Redpanda:
+<pre><code>docker compose exec redpanda rpk topic consume shop.public.payments -n 6 -f '%k | %v\n'</code></pre></li>
+      <li>Quan sát rủi ro của slot: dừng Connect, ghi nhiều dữ liệu vào một bảng khác, xem WAL bị giữ tăng, rồi bật lại:
+<pre><code>docker compose stop connect
+docker compose exec postgres psql -U postgres -c "
+CREATE TABLE filler AS SELECT g, md5(g::text) FROM generate_series(1, 500000) g;
+SELECT slot_name, active,
+  pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)) AS retained
+FROM pg_replication_slots;"
+docker compose start connect</code></pre></li>
+      <li><b>Kết quả mong đợi:</b> bước 5 in 6 message: ba sự kiện <code>op</code> là <code>r</code> (snapshot), một <code>u</code> với <code>before</code> null, một <code>d</code> với <code>before</code> chỉ có khóa chính (các cột khác mang giá trị mặc định), và một tombstone có giá trị rỗng. Bước 6: <code>active</code> là <code>f</code> và <code>retained</code> tăng thêm vài chục MB dù <code>filler</code> không nằm trong <code>table.include.list</code>: slot giữ WAL của mọi bảng. Sau khi Connect chạy lại, lượng giữ giảm dần. Gỡ lab: <code>docker compose down -v</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <ul>
+      <li>Tài liệu chính thức của Debezium: PostgreSQL connector (snapshot, kiểu sự kiện, cấu hình) và Outbox Event Router.</li>
+      <li>Tài liệu chính thức của PostgreSQL: Logical Decoding, Replication Slots và tham số <code>max_slot_wal_keep_size</code>.</li>
+      <li>Designing Data-Intensive Applications (Martin Kleppmann), chương về stream và change data capture.</li>
+    </ul>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Quên cảnh báo WAL bị giữ: sự cố đầy đĩa nguồn chỉ được phát hiện khi database ngừng ghi.</li>
+      <li>Bỏ connector mà không xóa slot: slot mồ côi tiếp tục giữ WAL.</li>
+      <li>Bảng không có khóa chính: update và delete khó áp dụng đúng, phải đặt replica identity phù hợp; tốt nhất là mọi bảng bắt CDC đều có khóa chính.</li>
+      <li>Cho consumer coi mỗi sự kiện là duy nhất: giao hàng at-least-once sẽ nhân đôi dữ liệu nếu merge không idempotent.</li>
+      <li>Snapshot bảng rất lớn lúc cao điểm: tải đọc cao và kéo dài; lên lịch và đọc tài liệu về các chế độ snapshot.</li>
+      <li>Dùng sự kiện thay đổi bảng làm hợp đồng giữa các service: đổi tên cột là phá hợp đồng. Dùng outbox.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Bảng nhỏ, thay đổi ít, chấp nhận độ trễ hằng giờ: nạp theo lô đơn giản hơn nhiều (<a href="#t-3-1">3.1</a>).</li>
+      <li>Đội chưa có người vận hành Kafka và Connect: chi phí vận hành lớn hơn lợi ích. Cân nhắc dịch vụ CDC có quản lý.</li>
+      <li>Không có quyền cấu hình <code>wal_level</code>, tạo slot trên database nguồn (ví dụ dịch vụ bị hạn chế): dùng nạp theo lô hoặc xin hỗ trợ từ nhà cung cấp.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>CDC dựa trên log đọc WAL nên thấy mọi insert, update, delete theo thứ tự, không chạm vào bảng.</li>
+      <li>Debezium: snapshot ban đầu rồi streaming; mỗi thay đổi là sự kiện có before, after, op, lsn.</li>
+      <li>Replication slot giữ WAL của cả database: phải đo lượng WAL bị giữ và đặt giới hạn.</li>
+      <li>Giao hàng at-least-once: phía kho merge idempotent theo khóa và lsn.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao CDC dựa trên log bắt được xóa còn truy vấn theo <code>updated_at</code> thì không?</p><details class="ans"><summary>Xem đáp án</summary><p>Xóa là một bản ghi trong WAL nên Debezium phát sự kiện <code>d</code>. Truy vấn theo <code>updated_at</code> chỉ thấy các dòng còn tồn tại, dòng đã xóa thì biến mất khỏi kết quả.</p></details></li>
+      <li><p>Consumer dừng 4 giờ, database ghi 3 MB WAL mỗi giây. WAL bị giữ bao nhiêu?</p><details class="ans"><summary>Xem đáp án</summary><p>4 x 3.600 = 14.400 giây; 14.400 x 3 = 43.200 MB, khoảng 43 GB. Đó là WAL của cả database, không chỉ bảng được bắt.</p></details></li>
+      <li><p>Vì sao <code>before</code> của sự kiện sửa là null và cách khắc phục?</p><details class="ans"><summary>Xem đáp án</summary><p>Với REPLICA IDENTITY mặc định PostgreSQL chỉ ghi khóa chính cho dòng cũ, không ghi toàn bộ giá trị cũ, nên không đủ để dựng <code>before</code>. Đặt <code>ALTER TABLE ... REPLICA IDENTITY FULL</code> để ghi toàn bộ dòng cũ, đổi lại WAL lớn hơn.</p></details></li>
+      <li><p>Phỏng vấn: sự kiện bị giao hai lần và đến không đúng thứ tự giữa hai bảng. Thiết kế phía kho thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Nạp changelog append-only, merge theo khóa chính và giữ bản có lsn lớn nhất, nên giao trùng không đổi kết quả. Thứ tự chỉ bảo đảm trong một khóa; quan hệ giữa các bảng được xử lý bằng cách chấp nhận nhất quán cuối cùng hoặc ghép theo txId, hoặc dùng outbox cho sự kiện nghiệp vụ.</p></details></li>
+    </ol>
+  </details>
+</section>

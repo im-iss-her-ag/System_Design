@@ -1,0 +1,205 @@
+<section class="topic" id="t-6-3">
+  <header class="t-head">
+    <p class="t-num">6.3</p>
+    <h3>Đánh giá RAG và agent</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: đánh giá retrieval và generation tách riêng, tính recall@k, MRR, nDCG từ thứ hạng, đo faithfulness và trích dẫn, và đánh giá agent theo kết quả cuối, quỹ đạo, chi phí và thời gian.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Một điểm duy nhất cho cả hệ thống RAG hay agent không nói được chỗ nào hỏng. Khi câu trả lời sai, bạn cần biết là tìm sai, hay tìm đúng mà sinh sai, hay dữ liệu sai. Tách đánh giá theo tầng biến "tệ lắm" thành một việc cụ thể cần sửa.</p>
+
+  <h4>Hai tầng của RAG</h4>
+  <p>Một hệ thống RAG gồm truy hồi (retrieval) rồi sinh (generation); mỗi tầng có thể sai độc lập và có số đo riêng. <mark>Nếu đoạn đúng không có trong top k thì không prompt hay model nào cứu được; nếu đoạn đúng có mà câu trả lời sai thì lỗi nằm ở sinh</mark>. Đo từng tầng cho phép tối ưu đúng chỗ.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Hai tầng đánh giá RAG: tầng truy hồi so các đoạn trả về với đoạn đúng đã gán để tính recall, precision, MRR, nDCG; tầng sinh dùng câu hỏi, context và câu trả lời để đo faithfulness, độ liên quan và trích dẫn">
+      <rect class="zone" x="10" y="10" width="340" height="250" rx="14"/>
+      <text class="zl" x="26" y="32">Tầng 1: truy hồi</text>
+      <g class="n" transform="translate(26,52)"><rect width="150" height="46" rx="10"/><text x="75" y="28" text-anchor="middle">Câu hỏi</text></g>
+      <g class="n" transform="translate(190,52)"><rect width="140" height="46" rx="10"/><text x="70" y="28" text-anchor="middle">Top k đoạn</text></g>
+      <g class="n alt" transform="translate(26,124)"><rect width="150" height="46" rx="10"/><text x="75" y="28" text-anchor="middle">Đoạn đúng (gold)</text></g>
+      <g class="n hl" transform="translate(190,124)"><rect width="140" height="46" rx="10"/><text x="70" y="28" text-anchor="middle">So thứ hạng</text></g>
+      <text x="26" y="206">recall@k, precision@k</text>
+      <text x="26" y="226">MRR, nDCG@k</text>
+      <text class="sub" x="26" y="248">đo bằng code, không cần model chấm</text>
+      <path class="e" d="M176 75 H190" marker-end="url(#ah)"/>
+      <path class="e" d="M260 98 V124" marker-end="url(#ah)"/>
+      <path class="e" d="M176 147 H190" marker-end="url(#ah)"/>
+
+      <rect class="zone" x="370" y="10" width="340" height="250" rx="14"/>
+      <text class="zl" x="386" y="32">Tầng 2: sinh</text>
+      <g class="n" transform="translate(386,52)"><rect width="150" height="46" rx="10"/><text x="75" y="28" text-anchor="middle">Context + câu hỏi</text></g>
+      <g class="n" transform="translate(550,52)"><rect width="140" height="46" rx="10"/><text x="70" y="28" text-anchor="middle">Câu trả lời</text></g>
+      <g class="n hl" transform="translate(468,124)"><rect width="150" height="46" rx="10"/><text x="75" y="28" text-anchor="middle">Code + judge</text></g>
+      <text x="386" y="206">faithfulness: có bám context</text>
+      <text x="386" y="226">độ liên quan, trích dẫn đúng</text>
+      <text class="sub" x="386" y="248">cần judge hiệu chỉnh (6.2) và kiểm tra code</text>
+      <path class="e" d="M536 75 H550" marker-end="url(#ah)"/>
+      <path class="e" d="M620 98 L560 124" marker-end="url(#ah)"/>
+      <path class="e" d="M461 98 L520 124" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Hai tầng đánh giá: tầng truy hồi đo được hoàn toàn bằng code nhờ đoạn đúng đã gán; tầng sinh cần kiểm tra bằng code và judge đã hiệu chỉnh.</figcaption>
+  </figure>
+
+  <h4>Đo truy hồi</h4>
+  <p>Cần bộ câu hỏi có đoạn đúng đã gán (gold), vài chục câu bắt đầu được. Với mỗi câu, chạy truy hồi và xem đoạn đúng xếp thứ mấy.</p>
+  <dl class="terms">
+    <dt>Recall@k</dt><dd>Tỉ lệ câu hỏi mà đoạn đúng nằm trong top k. <mark>Quan trọng nhất: đoạn đúng không có trong context thì vô phương.</mark></dd>
+    <dt>Precision@k</dt><dd>Trong k đoạn trả về, bao nhiêu phần là liên quan. Với một đoạn đúng mỗi câu, tối đa là 1/k; thấp nghĩa là nhiều nhiễu trong context.</dd>
+    <dt>MRR (mean reciprocal rank)</dt><dd>Trung bình của 1 / (thứ hạng của đoạn đúng đầu tiên); đoạn đúng hạng 1 cho 1, hạng 2 cho 0,5, hạng 4 cho 0,25, không thấy cho 0. Thưởng cho việc đặt đoạn đúng lên cao (quan trọng vì model chú ý đầu và cuối context hơn, <a href="#t-2-2">2.2</a>).</dd>
+    <dt>nDCG@k</dt><dd>Chấm điểm theo thứ hạng có chiết khấu: đoạn liên quan ở hạng i được 1 / log₂(i + 1). Hợp khi có nhiều đoạn liên quan với mức độ khác nhau; với một đoạn đúng thì tương tự MRR nhưng giảm chậm hơn.</dd>
+  </dl>
+
+  <h4>Đo sinh</h4>
+  <ul>
+    <li><b>Faithfulness (tính trung thành):</b> câu trả lời có bám vào context được đưa không, hay thêm thông tin ngoài. Đo bằng judge (6.2) theo từng khẳng định. Nó không đo câu trả lời có đúng sự thật không, chỉ đo có <i>bám</i> context không.</li>
+    <li><b>Độ liên quan (answer relevance):</b> câu trả lời có giải quyết câu hỏi không, dù bám tài liệu.</li>
+    <li><b>Trích dẫn đúng:</b> mọi id trích dẫn có trong danh sách đã đưa (kiểm tra bằng code) và đoạn được trích có thật sự hỗ trợ khẳng định đó (judge).</li>
+    <li><b>Câu hỏi không có trong tài liệu:</b> đáp án đúng là nói không biết; đo tỉ lệ nói không biết đúng và tỉ lệ bịa.</li>
+  </ul>
+  <p>Một cái bẫy quan trọng: <mark>faithfulness cao không bảo đảm câu trả lời đúng: nếu truy hồi đưa nhầm tài liệu (sai phiên bản chính sách), model bám sát tài liệu sai và vẫn "trung thành"</mark>. Vì vậy cần đo cả recall của đoạn đúng đúng phiên bản (dùng gold có phiên bản) lẫn tính đúng của câu trả lời so với đáp án chuẩn.</p>
+  <p>Các công cụ như Ragas và DeepEval cung cấp sẵn nhiều metric này. Dùng được, nhưng <b>hãy hiểu từng metric trước khi dùng công cụ</b>: biết nó tính thế nào, bằng prompt nào, kiểm tra nó có khớp với nhãn người trên mẫu của bạn không (<a href="#t-6-2">6.2</a>).</p>
+
+  <h4>Đánh giá agent</h4>
+  <p>Agent (<a href="#t-5-1">5.1</a>) cần đo ở nhiều mức:</p>
+  <ul>
+    <li><b>Kết quả cuối:</b> nhiệm vụ có hoàn thành đúng không. Nếu agent có tác động lên hệ thống thì kiểm tra trạng thái cuối (phiếu đổi trả có được tạo đúng số tiền không), không chỉ đọc câu trả lời.</li>
+    <li><b>Quỹ đạo (trajectory):</b> đã gọi đúng tool chưa, đối số đúng không, bao nhiêu bước, có gọi lặp thừa, có gọi tool không được phép không (như tạo đổi trả khi khách chỉ hỏi). Đường đi có thể khác nhau nhưng vẫn đúng; <mark>kiểm tra các ràng buộc (phải gọi tool X, không được gọi tool Y, tối đa N bước) thay vì so từng bước</mark>.</li>
+    <li><b>Chi phí và thời gian:</b> số token, số lần gọi model, độ trễ; agent đúng nhưng tốn gấp 5 lần vẫn là vấn đề (<a href="#t-3-5">3.5</a>).</li>
+    <li><b>Hội thoại nhiều lượt:</b> dùng một model đóng vai khách (mô phỏng người dùng) với kịch bản và mục tiêu (ví dụ "muốn đổi máy giặt lỗi, không cung cấp mã đơn cho tới khi được hỏi") để chạy hàng loạt hội thoại, rồi chấm kết quả cuối. Mô phỏng không thay được người dùng thật, nhưng bắt được lỗi luồng hội thoại.</li>
+  </ul>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="So sánh quỹ đạo agent đúng và sai: quỹ đạo đúng gọi tra_don rồi tra_chinh_sach rồi trả lời trong ba bước; quỹ đạo sai gọi tra_don lặp lại, gọi tra_chinh_sach với đối số rỗng, rồi trả lời bịa trong bốn bước">
+      <rect class="zone" x="10" y="10" width="340" height="250" rx="14"/>
+      <text class="zl" x="26" y="32">Quỹ đạo đúng: 3 bước</text>
+      <g class="n" transform="translate(30,50)"><rect width="300" height="40" rx="8"/><text x="150" y="25" text-anchor="middle">1. tra_don("12345")</text></g>
+      <g class="n" transform="translate(30,110)"><rect width="300" height="40" rx="8"/><text x="150" y="25" text-anchor="middle">2. tra_chinh_sach("đổi trả hàng lỗi")</text></g>
+      <g class="n hl" transform="translate(30,170)"><rect width="300" height="40" rx="8"/><text x="150" y="25" text-anchor="middle">3. Trả lời, có trích dẫn</text></g>
+      <path class="e" d="M180 90 V110" marker-end="url(#ah)"/>
+      <path class="e hl" d="M180 150 V170" marker-end="url(#ah-hl)"/>
+      <text class="sub" x="30" y="238">Đạt: tool đúng, đối số đúng, không thừa bước</text>
+      <rect class="zone" x="370" y="10" width="340" height="250" rx="14"/>
+      <text class="zl" x="386" y="32">Quỹ đạo sai: 4 bước</text>
+      <g class="n" transform="translate(390,44)"><rect width="300" height="34" rx="8"/><text x="150" y="22" text-anchor="middle">1. tra_don("12345")</text></g>
+      <g class="n bad" transform="translate(390,88)"><rect width="300" height="34" rx="8"/><text x="150" y="22" text-anchor="middle">2. tra_don("12345") lặp lại</text></g>
+      <g class="n bad" transform="translate(390,132)"><rect width="300" height="34" rx="8"/><text x="150" y="22" text-anchor="middle">3. tra_chinh_sach("") đối số rỗng</text></g>
+      <g class="n bad" transform="translate(390,176)"><rect width="300" height="34" rx="8"/><text x="150" y="22" text-anchor="middle">4. Trả lời bịa chính sách</text></g>
+      <path class="e" d="M540 78 V88" marker-end="url(#ah)"/>
+      <path class="e bad" d="M540 122 V132" marker-end="url(#ah-bad)"/>
+      <path class="e bad" d="M540 166 V176" marker-end="url(#ah-bad)"/>
+      <text class="sub" x="390" y="238">Hỏng: gọi lặp, đối số sai, trả lời không có căn cứ</text>
+    </svg>
+    </div>
+    <figcaption>Cùng một câu hỏi, quỹ đạo đúng gọi đủ tool với đối số đúng; quỹ đạo sai lặp, gọi sai đối số và dẫn tới câu trả lời bịa, dù đều có thể "trả lời được".</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">40 câu hỏi có đoạn đúng đã gán. Thứ hạng của đoạn đúng trong kết quả truy hồi (top 10): hạng 1 ở 20 câu; hạng 2 ở 6 câu; hạng 3 ở 3 câu; hạng 4 ở 2 câu; hạng 5 ở 1 câu; hạng 6, 7, 8 mỗi hạng ở 1 câu; 5 câu không thấy trong top 10. Tính recall@1, @3, @5, @10, MRR và nDCG@5; giải thích vì sao faithfulness cao mà người dùng vẫn chê.</p>
+    <ol class="steps">
+      <li><b>Recall@k:</b> @1 = 20/40 = 0,50; @3 = (20 + 6 + 3)/40 = 29/40 = 0,725; @5 = (29 + 2 + 1)/40 = 32/40 = 0,80; @10 = (32 + 3)/40 = 35/40 = 0,875.</li>
+      <li><b>MRR:</b> tổng 1/hạng = 20 × 1 + 6 × 0,5 + 3 × 0,3333 + 2 × 0,25 + 1 × 0,2 + 0,1667 + 0,1429 + 0,125 = 20 + 3 + 1 + 0,5 + 0,2 + 0,4345 = 25,13; chia 40 = 0,63.</li>
+      <li><b>nDCG@5</b> (một đoạn đúng mỗi câu): 20 × 1 + 6 × 0,631 + 3 × 0,5 + 2 × 0,431 + 1 × 0,387 = 20 + 3,785 + 1,5 + 0,861 + 0,387 = 26,53; chia 40 = 0,66.</li>
+      <li><b>Đọc kết quả:</b> recall@5 = 0,80 nghĩa là 8 trong 40 câu (20%) không có đoạn đúng trong context; những câu đó hầu như chắc chắn trả lời sai hoặc "không biết", bất kể model. Khoảng cách recall@10 (0,875) so với @5 (0,80) cho thấy tăng k lên 10 vớt thêm 3 câu nhưng tốn gấp đôi token context; 5 câu không thấy ở top 10 cần xem lại (cắt đoạn, từ vựng, <a href="#t-4-4">4.4</a>). MRR 0,63 thấp hơn recall@5 vì phần lớn đoạn đúng không nằm ở hạng 1; hạng thấp trong context bị model chú ý ít hơn.</li>
+      <li><b>Vì sao faithfulness cao mà người dùng chê:</b> giả sử judge cho faithfulness 95%. Nhưng nếu truy hồi đưa chính sách phiên bản cũ (đoạn "đúng chủ đề" nhưng sai phiên bản hiệu lực), model trả lời đúng theo đoạn đó, tức trung thành, và vẫn sai với khách. Faithfulness đo "bám context", không đo "context đúng". Cần thêm: recall tính theo đoạn đúng phiên bản, và độ đúng của câu trả lời so với đáp án chuẩn (<a href="#t-4-2">4.2</a>).</li>
+      <li><b>Hành động:</b> ưu tiên sửa truy hồi (recall@5 = 0,80 là trần của cả hệ thống), thêm bộ lọc phiên bản, rồi đo lại cả hai tầng.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> recall@5 = 0,80, MRR = 0,63, nDCG@5 = 0,66; trần chất lượng của hệ thống là recall, và faithfulness cao không thay được việc kiểm tra đoạn tìm được có đúng không.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: lab truy hồi <a href="#t-4-4">4.4</a> (<code>hybrid.py</code> có <code>vec_top</code>, <code>bm25_top</code>, <code>rrf</code>, <code>rerank</code> và <code>gold.jsonl</code>), agent ở lab <a href="#t-5-1">5.1</a>, script eval ở lab <a href="#t-6-1">6.1</a>. Khoảng 60 phút.</p>
+    <ol>
+      <li>Thêm các hàm tính thứ hạng và metric vào script eval:
+<pre><code>import math
+
+def ranks(fn, gold, k=10):
+    out = []
+    for g in gold:
+        ids = fn(g["q"])[:k]
+        out.append(ids.index(g["gold"]) + 1 if g["gold"] in ids else None)
+    return out
+
+def recall_at(r, k): return sum(1 for x in r if x and x &lt;= k) / len(r)
+def mrr(r): return sum(1 / x for x in r if x) / len(r)
+def ndcg_at(r, k): return sum(1 / math.log2(x + 1) for x in r if x and x &lt;= k) / len(r)
+
+for name, fn in [("vector", vec_top), ("hybrid", lambda q: rrf([vec_top(q), bm25_top(q)])),
+                 ("+rerank", lambda q: rerank(q, rrf([vec_top(q), bm25_top(q)])[:50], top=10))]:
+    r = ranks(fn, gold)
+    print(f"{name:8s} recall@1={recall_at(r, 1):.2f} @5={recall_at(r, 5):.2f} @10={recall_at(r, 10):.2f} MRR={mrr(r):.2f} nDCG@5={ndcg_at(r, 5):.2f}")</code></pre></li>
+      <li>Kiểm tra bài toán trên bằng tay: tạo danh sách <code>r = [1]*20 + [2]*6 + [3]*3 + [4]*2 + [5] + [6, 7, 8] + [None]*5</code> và xác nhận các hàm cho 0,50, 0,725, 0,80, 0,875, MRR 0,63, nDCG@5 0,66.</li>
+      <li>Thêm đo tầng sinh: dùng <code>judge</code> ở lab <a href="#t-6-2">6.2</a> cho "bám tài liệu" trên các câu trả lời, và một kiểm tra code rằng mọi <code>[doc-N]</code> nằm trong khoảng 1 đến k. In faithfulness và tỉ lệ trích dẫn hợp lệ cạnh recall@5. Thử cố ý đưa vào context một đoạn sai phiên bản để thấy faithfulness vẫn cao mà đáp án sai.</li>
+      <li>Viết eval quỹ đạo cho agent 5.1. Bọc <code>call_tool</code> để ghi lại các lần gọi (và bọc lời gọi cuối của <code>agent.py</code> trong <code>if __name__ == "__main__":</code> để import không chạy nó):
+<pre><code>import agent
+TRACE = []
+_orig = agent.call_tool
+def traced(name, raw):
+    TRACE.append(name); return _orig(name, raw)
+agent.call_tool = traced
+
+CASES = [
+  {"q": "Đơn 12346 bao giờ giao?", "must": ["tra_don"], "must_not": ["tra_chinh_sach"], "max_steps": 2, "has": "2025-06-20"},
+  {"q": "Đơn 12345 giao chưa, nếu hỏng thì đổi được không?", "must": ["tra_don", "tra_chinh_sach"], "must_not": [], "max_steps": 4, "has": "30 ngày"},
+  {"q": "Xin chào", "must": [], "must_not": ["tra_don", "tra_chinh_sach", "ton_kho"], "max_steps": 0, "has": ""},
+]
+for c in CASES:
+    TRACE.clear(); ans = agent.run(c["q"])
+    ok = (all(t in TRACE for t in c["must"]) and not any(t in TRACE for t in c["must_not"])
+          and len(TRACE) &lt;= c["max_steps"] and c["has"].lower() in ans.lower())
+    print("ĐẠT" if ok else "SAI ", c["q"], TRACE)</code></pre></li>
+      <li><b>Kết quả mong đợi:</b> bảng recall@k, MRR, nDCG cho ba cấu hình truy hồi, với hybrid và rerank thường cao hơn vector đơn thuần ở recall@5 và MRR; số tầng sinh cho thấy faithfulness thường cao hơn recall (model bám cả đoạn sai). Eval quỹ đạo báo ĐẠT hay SAI từng ca kèm danh sách tool đã gọi; model nhỏ có thể gọi thừa tool hoặc quên gọi, và bạn thấy chính xác điều đó trong <code>TRACE</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Chỉ đo câu trả lời cuối, không đo truy hồi: không biết sửa tầng nào.</li>
+      <li>Gold chỉ có một đoạn đúng trong khi có nhiều đoạn cũng trả lời được: recall bị đánh giá thấp. Cho phép nhiều đoạn đúng.</li>
+      <li>Coi faithfulness là độ đúng: model có thể trung thành với tài liệu sai hoặc lỗi thời.</li>
+      <li>So khớp quỹ đạo từng bước: phạt các đường đi hợp lệ khác; kiểm tra ràng buộc thay vì chuỗi chính xác.</li>
+      <li>Chỉ đánh giá agent trên câu hỏi dễ, không có ca lỗi tool, ca thiếu thông tin, ca khách đổi ý giữa chừng.</li>
+      <li>Dùng framework metric (Ragas, DeepEval) mà không kiểm chứng với nhãn người trên mẫu của mình.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không dùng MRR hay nDCG khi mọi đoạn trong top k được đưa vào context như nhau và thứ hạng không quan trọng: recall@k là đủ.</li>
+      <li>Không dựng mô phỏng người dùng phức tạp khi chưa có eval một lượt ổn định.</li>
+      <li>Không dùng eval trên bộ gold quá nhỏ để chọn giữa hai cấu hình gần nhau: chênh lệch nằm trong sai số (<a href="#t-6-1">6.1</a>).</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Đánh giá truy hồi và sinh riêng; recall@k của truy hồi là trần chất lượng của RAG.</li>
+      <li>Recall@k, MRR, nDCG tính được bằng code từ thứ hạng của đoạn đúng.</li>
+      <li>Faithfulness đo "bám context", không đo "đúng"; cần đo cả context có đúng phiên bản không.</li>
+      <li>Agent: đo kết quả cuối, quỹ đạo (ràng buộc về tool, số bước), chi phí, thời gian.</li>
+      <li>Hiểu metric trước khi dùng công cụ; kiểm chứng với nhãn người.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Chương đánh giá (evaluation) trong sách "Introduction to Information Retrieval" (Manning, Raghavan, Schütze) cho recall, precision, MRR, nDCG; tài liệu về metric của Ragas; bài báo "τ-bench: A Benchmark for Tool-Agent-User Interaction in Real-World Domains" (Yao và cộng sự, 2024) về đánh giá agent với người dùng mô phỏng.</p>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Đoạn đúng xếp hạng 3, 1, không thấy, 2 trong 4 câu. MRR?</p><details class="ans"><summary>Xem đáp án</summary><p>(1/3 + 1 + 0 + 1/2) / 4 = 1,8333 / 4 = 0,458.</p></details></li>
+      <li><p>Recall@5 = 0,9 và recall@1 = 0,5. Điều đó cho biết gì về hệ thống?</p><details class="ans"><summary>Xem đáp án</summary><p>Đoạn đúng thường có trong top 5 nhưng hay không đứng đầu; đặt nhiều đoạn vào context bù được, nhưng rerank có thể đưa đoạn đúng lên cao hơn (cải thiện MRR) và giảm nhiễu.</p></details></li>
+      <li><p>Vì sao faithfulness cao có thể đi cùng câu trả lời sai?</p><details class="ans"><summary>Xem đáp án</summary><p>Vì faithfulness chỉ đo câu trả lời có bám context được đưa không; nếu context sai (sai phiên bản, đoạn không đúng chủ đề) thì trả lời bám sát context vẫn sai.</p></details></li>
+      <li><p>Phỏng vấn: "Agent tra đơn của bạn trả lời đúng nhưng chi phí gấp 4 lần dự kiến. Bạn đo gì để tìm nguyên nhân?"</p><details class="ans"><summary>Xem đáp án</summary><p>Phân tích quỹ đạo: số bước, tool gọi lặp hoặc thừa, kích thước kết quả tool, độ dài lịch sử mỗi vòng, tỉ lệ ca chạm trần số vòng. Rồi sửa mô tả tool, rút gọn kết quả, thêm cache, hoặc chuyển sang workflow cố định cho đường chính.</p></details></li>
+    </ol>
+  </details>
+</section>

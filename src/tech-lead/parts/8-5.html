@@ -1,0 +1,186 @@
+<section class="topic" id="t-8-5">
+  <header class="t-head">
+    <p class="t-num">8.5</p>
+    <h3>Case: Thành viên giỏi nhưng gây xung đột, và người làm chưa tốt</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: thu thập dữ kiện thay vì ấn tượng, chuẩn bị và thực hiện cuộc nói chuyện khó với một senior gây áp lực và với một thành viên làm chưa tốt, lập kế hoạch theo dõi có mốc, phối hợp với EM và HR, và biết điều tech lead không nên làm.</p>
+    <p class="t-meta"><span class="pill">100 phút</span><span class="pill case">Thực chiến</span></p>
+  </header>
+
+  <p class="why">Đây là phần việc khó nhất của người dẫn dắt và là phần người ta tránh lâu nhất, nhất là trong văn hóa ngại làm mất lòng. Case này đi qua hai tình huống con người song song với số liệu, kịch bản lời nói và quyết định cụ thể. Mọi nhân vật và số liệu là minh họa dựng lại cho mục đích học.</p>
+
+  <h4>Hai tình huống song song</h4>
+  <p><b>Senior A:</b> kỹ sư rất giỏi, sở hữu 3 trong 9 service quan trọng, phản ứng sự cố nhanh nhất team (thời gian khôi phục trung vị 12 phút so với 25 phút của team), mentor tốt khi kèm riêng. Nhưng cách review code gay gắt: hai kỹ sư mid (M1 và M2) đã nói riêng với bạn rằng họ tránh nhờ A review, và M2 đang cân nhắc nghỉ.</p>
+  <p><b>Mid B:</b> làm chăm chỉ, tài liệu tốt, thái độ hợp tác. Nhưng 4 tháng liền trễ cam kết: trong 12 cam kết gần nhất có 9 cái trễ (75%), trễ trung bình 4 ngày; 2 sự cố trong 3 tháng đến từ thay đổi của B thiếu test. Bạn chưa biết nguyên nhân: kỹ năng, yêu cầu mơ hồ, quá tải, hay chuyện ngoài công việc.</p>
+  <p>Cả hai tình huống có chung một bẫy: kéo dài vì "ngại". <mark>Vấn đề con người không tự hết; nó chỉ trở nên tốn kém hơn và công bằng với những người khác ít đi</mark>. Cái giá của việc không làm gì là có thật: nếu cả hai mid nghỉ, với giả định mỗi người mất khoảng 4,5 người-tháng để tuyển và đào tạo người thay, đó là 9 người-tháng, khoảng 10,7% giờ công cả năm của team 7 người.</p>
+
+  <h4>Bước 1: thu thập dữ kiện</h4>
+  <p>Trước khi nói chuyện, bạn cần dữ kiện cụ thể, không phải ấn tượng ("hay gay gắt", "hay trễ"). <mark>Dữ kiện cho cuộc nói chuyện đầu tiên phải cụ thể đến mức người kia nhận ra tình huống.</mark></p>
+  <div class="scroll"><table>
+    <thead><tr><th>Người</th><th>Dữ kiện đã thu thập</th><th>Nguồn</th><th>Điều chưa biết</th></tr></thead>
+    <tbody>
+      <tr><td>A</td><td>Lấy mẫu 40 comment review của A trong 4 tuần: 15 comment (37,5%) mang tính gay gắt (mỉa mai, "sai cơ bản", @mention cả channel); PR của mid qua tay A trung bình 3,0 vòng so với 1,4 của team</td><td>Lịch sử PR, tự phân loại có hai người cùng xem</td><td>A có biết tác động không; A có đang chịu áp lực khác không</td></tr>
+      <tr><td>B</td><td>9 trên 12 cam kết trễ, trễ trung bình 4 ngày; 2 sự cố do thiếu test</td><td>Jira, hồ sơ sự cố</td><td>Nguyên nhân: kỹ năng, quá tải, mơ hồ yêu cầu, hay lý do cá nhân</td></tr>
+    </tbody>
+  </table></div>
+  <p>Hai điều cần tránh khi thu thập: hỏi vòng quanh trong team ("anh A có hay quát không?") làm tin đồn lan, và dựa hoàn toàn vào lời kể của người khác. Hãy hỏi người trong cuộc nếu họ tự nói (M1, M2 đã nói riêng với bạn), hỏi họ có cho phép bạn dùng thông tin ấy không, và dùng dữ liệu khách quan (PR, Jira) làm nền. Chi tiết kỹ thuật nói chuyện xem <a href="#t-5-3">5.3 Feedback: cho và nhận</a>.</p>
+
+  <h4>Bước 2: cuộc nói chuyện đầu tiên</h4>
+  <p>Nguyên tắc chung: riêng tư, đúng lúc (không trước đám đông, không sau sự cố vài giờ), tập trung vào hành vi và tác động chứ không vào con người, nghe trước khi kết luận, và kết thúc bằng thỏa thuận cụ thể. Văn hóa "dĩ hòa vi quý" khiến cả hai phía muốn làm dịu; <mark>nói thẳng nhưng tôn trọng, nêu dữ kiện, và hỏi quan điểm của họ</mark>. Với một người lớn tuổi hơn hoặc thâm niên hơn bạn, giữ sự tôn trọng trong lời xưng hô và thể hiện bạn muốn họ thành công, nhưng không nhượng bộ về nội dung.</p>
+  <p>Kịch bản cho A, theo mô hình SBI (tình huống, hành vi, tác động) rồi hỏi lại:</p>
+<pre><code>Anh ơi, em muốn nói với anh một chuyện về cách review, vì em coi trọng đóng góp của anh cho team.
+[Tình huống] Hôm thứ Ba, trong PR #482 của Minh,
+[Hành vi] anh viết "đoạn này ai viết vậy, sai cơ bản" và nhắc tên cả channel.
+[Tác động] Minh nói với em là bạn ấy ngại nhờ anh review nữa; qua số liệu, PR qua tay anh trung bình 3 vòng
+so với 1,4 của team, và có người đang cân nhắc nghỉ vì cách này.
+Anh nghĩ sao về chuyện này? Có điều gì em chưa thấy không?
+(Nghe. Không ngắt.)
+Em đề xuất: comment gắn nhãn [bắt buộc] hoặc [gợi ý]; chuyện nặng thì nhắn riêng hoặc gọi; hỏi trước khi kết luận
+("em chưa hiểu chỗ này, anh giải thích giúp"). Mình thử 6 tuần, em đo tỉ lệ comment gay gắt và số vòng
+review, mỗi 2 tuần mình xem lại. Anh thấy được không?</code></pre>
+  <p>Kịch bản cho B, thiên về hỗ trợ và làm rõ kỳ vọng:</p>
+<pre><code>Chị ơi, em muốn nói chuyện về công việc 4 tháng gần đây, và em muốn hiểu hơn là đánh giá.
+Em thấy trong 12 cam kết gần nhất có 9 cái trễ trung bình 4 ngày, và 2 sự cố tháng trước đến từ thay đổi thiếu test.
+Chị thấy sao? Có điều gì làm chị khó làm việc hơn: yêu cầu chưa rõ, việc quá nhiều, hay chuyện gì ngoài công việc
+mà chị muốn chia sẻ? (Chị không bắt buộc kể; em chỉ muốn biết em có thể giúp được gì.)
+(Nghe. Ghi chú.)
+Em đề xuất 6 tuần tới: chia việc không quá 3 ngày, mình trao đổi 15 phút hai lần mỗi tuần, pair với anh Quang
+mỗi tuần một buổi về test, mục tiêu trễ không quá 2 trên 10 cam kết. Nếu có vấn đề, chị nói sớm, em điều chỉnh.
+Sau 6 tuần mình ngồi lại xem sao. Chị thấy ổn không?</code></pre>
+  <p>Nếu B tiết lộ chuyện cá nhân (người nhà bệnh, vấn đề sức khỏe), đó là thông tin nhạy cảm: bạn nghe, cảm ơn, hỏi cần hỗ trợ gì (giảm tải tạm thời, linh hoạt giờ giấc), hỏi họ có đồng ý để bạn thông báo cho EM hoặc HR để có hỗ trợ chính thức không, và không chia sẻ với người khác nếu họ chưa đồng ý.</p>
+
+  <h4>Bước 3: phối hợp với EM và HR</h4>
+  <p><mark>Tech lead thường không phải người quyết định cuối về đánh giá hiệu suất hay chấm dứt hợp đồng;</mark> EM và HR có quy trình và trách nhiệm pháp lý. Báo sớm, không để họ bất ngờ: "em sắp có cuộc nói chuyện khó với hai bạn, đây là dữ kiện, đây là kế hoạch 6 tuần, anh/chị cho em ý kiến". Ghi lại các cuộc nói chuyện (ngày, nội dung chính, thỏa thuận) bằng văn bản ngắn gửi lại cho người kia xác nhận ("em ghi lại những gì mình thống nhất hôm nay..."). Hỏi HR quy trình chính thức (kế hoạch cải thiện hiệu suất, hồ sơ) và bạn được phép nói gì. Chi tiết về đánh giá và kế hoạch cải thiện xem <a href="#t-5-5">5.5 Phát triển sự nghiệp và đánh giá hiệu suất</a>; xung đột giữa hai người xem <a href="#t-6-4">6.4 Xung đột và đàm phán</a>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 280" role="img" aria-label="Timeline can thiệp cho hai người: mỗi người có cuộc nói chuyện đầu tuần 0, hai lần check-in tuần 2 và tuần 4, đánh giá tuần 6, và mốc tuần 12 để quyết định bước chính thức nếu chưa đạt">
+      <text x="30" y="34">Senior A: tác động tới đồng đội</text>
+      <g class="n hl" transform="translate(25,44)"><rect width="90" height="44" rx="8"/><text x="45" y="26" text-anchor="middle">Nói chuyện 1</text></g>
+      <g class="n" transform="translate(125,44)"><rect width="90" height="44" rx="8"/><text x="45" y="26" text-anchor="middle">Check-in 1</text></g>
+      <g class="n" transform="translate(225,44)"><rect width="90" height="44" rx="8"/><text x="45" y="26" text-anchor="middle">Check-in 2</text></g>
+      <g class="n hl" transform="translate(325,44)"><rect width="90" height="44" rx="8"/><text x="45" y="26" text-anchor="middle">Đánh giá</text></g>
+      <g class="n bad" transform="translate(625,44)"><rect width="90" height="44" rx="8"/><text x="45" y="26" text-anchor="middle">Chính thức?</text></g>
+      <text x="30" y="150">Mid B: đáp ứng cam kết</text>
+      <g class="n hl" transform="translate(25,160)"><rect width="90" height="44" rx="8"/><text x="45" y="26" text-anchor="middle">Nói chuyện 1</text></g>
+      <g class="n" transform="translate(125,160)"><rect width="90" height="44" rx="8"/><text x="45" y="26" text-anchor="middle">Check-in 1</text></g>
+      <g class="n" transform="translate(225,160)"><rect width="90" height="44" rx="8"/><text x="45" y="26" text-anchor="middle">Check-in 2</text></g>
+      <g class="n hl" transform="translate(325,160)"><rect width="90" height="44" rx="8"/><text x="45" y="26" text-anchor="middle">Đánh giá</text></g>
+      <g class="n bad" transform="translate(625,160)"><rect width="90" height="44" rx="8"/><text x="45" y="26" text-anchor="middle">Chính thức?</text></g>
+      <line class="axis" x1="70" y1="240" x2="670" y2="240"/>
+      <text class="tick" x="70" y="258" text-anchor="middle">Tuần 0</text>
+      <text class="tick" x="170" y="258" text-anchor="middle">2</text>
+      <text class="tick" x="270" y="258" text-anchor="middle">4</text>
+      <text class="tick" x="370" y="258" text-anchor="middle">6</text>
+      <text class="tick" x="670" y="258" text-anchor="middle">12</text>
+    </svg>
+    </div>
+    <figcaption>Mỗi người có mốc rõ ràng: hai lần check-in nhẹ, một lần đánh giá ở tuần 6, và một mốc tuần 12 để quyết định có chuyển sang quy trình chính thức hay không.</figcaption>
+  </figure>
+
+  <h4>Bước 4: theo dõi bằng số</h4>
+  <p><mark>Mỗi mục tiêu phải đo được và người kia biết trước cách đo.</mark> Với A: tỉ lệ comment gay gắt (mẫu 40 comment mỗi lần), số vòng review trung bình của PR mid, và phản hồi từ những người bị ảnh hưởng (hỏi riêng, không nói danh tính). Với B: tỉ lệ cam kết trễ trên 10 cam kết gần nhất, số sự cố do thay đổi của B, và mức đủ test trong PR. Check-in hai tuần một lần 15 phút: nhìn số cùng nhau, ghi nhận tiến bộ cụ thể, điều chỉnh kế hoạch.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 280" role="img" aria-label="Biểu đồ cột tỉ lệ comment gay gắt của senior A: 37,5 phần trăm tuần 0, 30 phần trăm tuần 2, 25 phần trăm tuần 4, 20 phần trăm tuần 6; đường mục tiêu 10 phần trăm">
+      <line class="axis" x1="60" y1="230" x2="700" y2="230"/>
+      <rect class="bar" x="110" y="80" width="80" height="150" rx="3"/><text class="tick" x="150" y="72" text-anchor="middle">37,5%</text>
+      <rect class="bar" x="240" y="110" width="80" height="120" rx="3"/><text class="tick" x="280" y="102" text-anchor="middle">30%</text>
+      <rect class="bar" x="370" y="130" width="80" height="100" rx="3"/><text class="tick" x="410" y="122" text-anchor="middle">25%</text>
+      <rect class="bar hl" x="500" y="150" width="80" height="80" rx="3"/><text class="tick" x="540" y="142" text-anchor="middle">20%</text>
+      <path class="e dash" d="M60 190 H700"/>
+      <text class="tick" x="696" y="184" text-anchor="end">mục tiêu 10%</text>
+      <text class="tick" x="150" y="248" text-anchor="middle">Tuần 0</text>
+      <text class="tick" x="280" y="248" text-anchor="middle">Tuần 2</text>
+      <text class="tick" x="410" y="248" text-anchor="middle">Tuần 4</text>
+      <text class="tick" x="540" y="248" text-anchor="middle">Tuần 6</text>
+      <text class="sub" x="60" y="274">Mỗi lần lấy mẫu 40 comment: 15, 12, 10 và 8 comment gay gắt (số minh họa).</text>
+    </svg>
+    </div>
+    <figcaption>Sau 6 tuần tỉ lệ giảm từ 37,5% xuống 20%: giảm 46,7%, tức khoảng một nửa quãng đường tới mục tiêu cuối; cần quyết định bước tiếp.</figcaption>
+  </figure>
+
+  <h4>Điều tech lead không nên làm</h4>
+  <ul>
+    <li><b>Phê bình công khai</b> (trong họp, trong channel, trong review): người kia mất mặt và thù địch, người khác sợ.</li>
+    <li><b>Hứa kết cục</b> ("làm tốt thì em sẽ được thăng cấp", "không sao đâu, không ai mất việc"): bạn không quyết định những việc đó.</li>
+    <li><b>Dùng chuyên môn làm lá chắn</b> ("anh ấy giỏi nên bỏ qua"): <mark>người giỏi gây thiệt hại cho team vẫn là cái giá của team.</mark></li>
+    <li><b>So sánh công khai</b> người này với người khác.</li>
+    <li><b>Chờ đến kỳ đánh giá cuối năm</b> mới nói: người kia không có cơ hội sửa, và bạn mất uy tín.</li>
+    <li><b>Quyết định một mình</b> các bước chính thức mà không có EM và HR.</li>
+    <li><b>Kể cho người thứ ba</b> chuyện cá nhân hoặc nội dung cuộc nói chuyện.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán mở rộng: sau 6 tuần, senior cải thiện một nửa</h4>
+    <p class="ask">Sau 6 tuần, tỉ lệ comment gay gắt của A giảm từ 37,5% xuống 20%; số vòng review trung bình của PR mid giảm từ 3,0 xuống 2,1 (mục tiêu 1,5). M1 nói tình hình ổn hơn nhiều; M2 nói "đỡ hơn nhưng em vẫn chưa thoải mái" và vẫn đang tìm việc. Quyết định bước tiếp theo.</p>
+    <ol class="steps">
+      <li><b>Đo mức cải thiện:</b> (37,5 − 20) / 37,5 = 46,7%, gần một nửa; số vòng review: (3,0 − 2,1) / (3,0 − 1,5) = 60% quãng đường tới mục tiêu. Cải thiện thật, chưa đủ.</li>
+      <li><b>Phản hồi từ người bị ảnh hưởng:</b> M1 tích cực; M2 vẫn bất an. Tác động thật còn tồn tại với M2 và nguy cơ mất M2 chưa hết.</li>
+      <li><b>Tiêu chí quyết định:</b> (a) xu hướng ổn định hay chỉ vài tuần? 4 lần đo giảm đều là tín hiệu tốt; (b) tác động lên người khác (M2); (c) A có nhận vấn đề và chủ động không; (d) kỳ vọng của cấp bậc (senior cần làm gương); (e) giá trị A mang lại (3 service, MTTR 12 phút).</li>
+      <li><b>Phương án:</b> (A) dừng kèm cặp vì đã tốt hơn; (B) tiếp tục 6 tuần với mục tiêu rõ hơn (tỉ lệ gay gắt dưới 10%, số vòng dưới 1,8), thêm hỗ trợ (coaching, hoặc cùng viết hướng dẫn review của team), thông báo A về mốc tuần 12; (C) chuyển ngay sang quy trình chính thức.</li>
+      <li><b>Chọn B:</b> tiến bộ thật và xu hướng đúng, nhưng M2 có nguy cơ nghỉ nên không dừng. Trong lúc đó bảo vệ M2: tạm thời chỉ định người review khác cho M2 (với sự đồng ý của M2), hỏi M2 bạn có thể làm gì thêm, và giữ kín cuộc nói chuyện.</li>
+      <li><b>Nói với A:</b> ghi nhận tiến bộ cụ thể ("tỉ lệ giảm gần một nửa, và M1 nói khác hẳn"), nói rõ khoảng cách còn lại và hệ quả: "nếu đến tuần 12 chưa dưới 10%, em sẽ phải báo EM và HR để có bước chính thức; em không muốn đến đó". Hỏi A cần hỗ trợ gì.</li>
+      <li><b>Báo EM:</b> tóm tắt dữ kiện, kế hoạch mới, nguy cơ M2, và hỏi ý kiến về coaching hoặc chuyển A sang vai trò ít review junior trong thời gian đầu.</li>
+      <li><b>Mốc tuần 12:</b> nếu tỉ lệ dưới 10%, số vòng dưới 1,8, M2 cho biết ổn: đóng kế hoạch, cảm ơn công khai về hành vi cụ thể. Nếu không: chuyển sang bước chính thức với EM và HR.</li>
+    </ol>
+    <p class="result"><b>Kết luận mong đợi:</b> tiếp tục thêm 6 tuần với mục tiêu rõ hơn, hỗ trợ và hệ quả được nói trước, bảo vệ M2 trong lúc đó; đừng dừng sớm vì "đã tốt hơn" và đừng leo thang ngay khi tiến bộ còn đang diễn ra.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Thực hành</p>
+    <p>Cần: 90 phút, một tình huống con người thật hoặc giả định ở team bạn (đã ẩn danh), dữ kiện bạn có, và một người đóng vai để tập (đồng nghiệp tin cậy hoặc người cố vấn).</p>
+    <ol>
+      <li>Viết dữ kiện: ba hành vi cụ thể với ngày và ví dụ, tác động lên người khác bằng số khi có, và những điều bạn chưa biết. Bỏ mọi từ đánh giá tính cách ("kiêu", "lười").</li>
+      <li>Viết kịch bản cuộc nói chuyện đầu tiên theo mẫu trên: mở đầu (vì sao bạn nói), SBI, câu hỏi mở "anh/chị nghĩ sao", đề xuất cụ thể, mục tiêu đo được, lịch check-in. Dưới 250 từ.</li>
+      <li>Lập kế hoạch theo dõi: hai chỉ số đo được, cách lấy số, mốc check-in (tuần 2, 4), mốc đánh giá (tuần 6), mốc quyết định (tuần 12).</li>
+      <li>Tập với người đóng vai trong 20 phút: người đóng vai phản ứng ba cách (phủ nhận, tức giận, im lặng); bạn thử trả lời; sau đó nhận xét: chỗ nào nghe như buộc tội, chỗ nào bạn nhượng bộ nội dung.</li>
+      <li>Viết bản nháp email cho EM tóm tắt tình huống và kế hoạch, và danh sách điều bạn không được làm một mình.</li>
+      <li><b>Kết quả mong đợi:</b> một kịch bản dưới 250 từ đã tập ít nhất một lần, bảng chỉ số và mốc theo dõi, và bản nháp báo EM; bạn đã sẵn sàng cho cuộc nói chuyện trong tuần này.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Nói chuyện chung chung ("em thấy anh cần cải thiện giao tiếp"): người kia không biết sửa gì.</li>
+      <li>Bắt đầu bằng lời khen rồi "nhưng", rồi nói rất nhanh phần chính: người nghe chỉ nhớ lời khen.</li>
+      <li>Giải thích động cơ ("anh làm vậy vì anh muốn thể hiện"): đoán động cơ gây phòng thủ; chỉ nói hành vi và tác động.</li>
+      <li>Kế hoạch không có số đo hoặc mốc: không ai biết đã đạt hay chưa.</li>
+      <li>Bỏ qua người bị ảnh hưởng (M1, M2) trong lúc "xử lý" người gây ra: họ vẫn đang chịu tác động và có thể đã nghỉ trước khi bạn xong.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Sự việc nghiêm trọng (quấy rối, phân biệt đối xử, gian lận, an toàn): không dùng quy trình kèm cặp riêng; chuyển ngay cho EM và HR theo quy định.</li>
+      <li>Người đang gặp khủng hoảng cá nhân rõ ràng: ưu tiên hỗ trợ và điều chỉnh tải trước, mục tiêu hiệu suất sau.</li>
+      <li>Một lần đơn lẻ, không lặp lại: một lời nhắc riêng nhẹ nhàng là đủ, không cần kế hoạch 6 tuần.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Sách "Radical Candor" của Kim Scott; "Crucial Conversations" của Kerry Patterson và các cộng sự; "Getting to Yes" của Roger Fisher và William Ury (đàm phán theo lợi ích); tài liệu SBI của Center for Creative Leadership.</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Thu thập dữ kiện cụ thể trước; nói về hành vi và tác động, không về tính cách; hỏi quan điểm của họ.</li>
+      <li>Kế hoạch 6 tuần có chỉ số đo được, check-in, mốc đánh giá và mốc quyết định; nói trước hệ quả.</li>
+      <li>Báo EM và HR sớm, ghi lại bằng văn bản; tech lead không quyết định một mình bước chính thức.</li>
+      <li>Bảo vệ người bị ảnh hưởng trong lúc xử lý; không phê bình công khai, không hứa kết cục, không dùng chuyên môn làm lá chắn.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Trong 10 cam kết gần nhất của một người có 6 cái trễ. Tỉ lệ trễ? Mục tiêu 20% nghĩa là tối đa mấy cam kết trễ trên 10?</p><details class="ans"><summary>Xem đáp án</summary><p>6 / 10 = 60%. Mục tiêu 20% tức tối đa 2 cam kết trễ trên 10.</p></details></li>
+      <li><p>Tỉ lệ comment gay gắt giảm từ 40% xuống 25% trong 6 tuần. Mức giảm tương đối? Nếu mục tiêu là 10%, đã đi được bao nhiêu phần quãng đường?</p><details class="ans"><summary>Xem đáp án</summary><p>(40 − 25) / 40 = 37,5%. Quãng đường: (40 − 25) / (40 − 10) = 15 / 30 = 50%.</p></details></li>
+      <li><p>Phỏng vấn: bạn xử lý thế nào khi có senior giỏi nhưng gây áp lực làm đồng đội muốn nghỉ?</p><details class="ans"><summary>Xem đáp án</summary><p>Thu thập dữ kiện cụ thể (hành vi, số liệu); nói chuyện riêng bằng SBI và hỏi quan điểm; thống nhất mục tiêu đo được và mốc theo dõi; bảo vệ người bị ảnh hưởng trong lúc đó; báo EM và HR sớm và ghi lại; nói trước hệ quả nếu không cải thiện; không dùng chuyên môn làm lý do bỏ qua hành vi.</p></details></li>
+      <li><p>Vì sao không nên hứa "làm tốt thì sẽ được thăng cấp" trong cuộc nói chuyện kế hoạch cải thiện?</p><details class="ans"><summary>Xem đáp án</summary><p>Tech lead không toàn quyền quyết định thăng cấp; lời hứa có thể không giữ được, làm mất niềm tin và tạo rủi ro pháp lý hoặc tổ chức. Chỉ nói điều bạn kiểm soát: kỳ vọng, hỗ trợ và cách đánh giá.</p></details></li>
+    </ol>
+  </details>
+</section>

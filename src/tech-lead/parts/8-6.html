@@ -1,0 +1,168 @@
+<section class="topic" id="t-8-6">
+  <header class="t-head">
+    <p class="t-num">8.6</p>
+    <h3>Con đường tiếp theo: staff engineer hay engineering manager</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: hiểu hai nhánh sự nghiệp sau tech lead và công việc thật hằng ngày của mỗi nhánh, tự đánh giá nhánh nào hợp với mình bằng dữ liệu, chuẩn bị bằng chứng cho cấp tiếp theo, và chuẩn bị phỏng vấn tech lead hoặc staff với câu hỏi hành vi theo STAR.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why"><mark>Tech lead là ngã ba hơn là điểm đến.</mark> Đa số người đi tiếp theo hai hướng rất khác nhau về công việc hằng ngày, và chọn sai không phải vì thiếu năng lực mà vì không biết ngày làm việc thật trông thế nào. Mục này cho bạn dữ liệu để chọn, hoặc để chọn lại sau này.</p>
+
+  <h4>Hai nhánh</h4>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 320" role="img" aria-label="Hai nhánh sau tech lead: nhánh chuyên môn gồm staff engineer rồi principal; nhánh quản lý gồm engineering manager rồi head of engineering; mũi tên nét đứt giữa hai nhánh thể hiện con lắc qua lại">
+      <g class="n hl" transform="translate(255,248)"><rect width="210" height="52" rx="10"/><use href="#i-compass" x="12" y="14" width="24" height="24"/><text x="44" y="27">Tech lead</text><text class="sub" x="44" y="42">bạn đang ở đây</text></g>
+      <g class="n" transform="translate(40,130)"><rect width="210" height="52" rx="10"/><use href="#i-code" x="12" y="14" width="24" height="24"/><text x="44" y="27">Staff engineer</text><text class="sub" x="44" y="42">ảnh hưởng kỹ thuật nhiều team</text></g>
+      <g class="n" transform="translate(40,20)"><rect width="210" height="52" rx="10"/><use href="#i-code" x="12" y="14" width="24" height="24"/><text x="44" y="27">Principal</text><text class="sub" x="44" y="42">định hướng cả công ty</text></g>
+      <g class="n" transform="translate(470,130)"><rect width="210" height="52" rx="10"/><use href="#i-users" x="12" y="14" width="24" height="24"/><text x="44" y="27">Engineering manager</text><text class="sub" x="44" y="42">con người, giao hàng</text></g>
+      <g class="n" transform="translate(470,20)"><rect width="210" height="52" rx="10"/><use href="#i-users" x="12" y="14" width="24" height="24"/><text x="44" y="27">Head of engineering</text><text class="sub" x="44" y="42">tổ chức, chiến lược</text></g>
+      <path class="e" d="M285 248 L200 182" marker-end="url(#ah)"/>
+      <path class="e" d="M145 130 V72" marker-end="url(#ah)"/>
+      <path class="e" d="M435 248 L520 182" marker-end="url(#ah)"/>
+      <path class="e" d="M575 130 V72" marker-end="url(#ah)"/>
+      <path class="e dash" d="M250 156 H470" marker-start="url(#ah-s)" marker-end="url(#ah)"/>
+      <text class="el" x="360" y="148" text-anchor="middle">con lắc</text>
+    </svg>
+    </div>
+    <figcaption>Hai nhánh không loại trừ nhau: nhiều người đi qua đi lại giữa chuyên môn và quản lý trong sự nghiệp; đó là bình thường.</figcaption>
+  </figure>
+  <dl class="terms">
+    <dt>Nhánh chuyên môn (IC): staff, principal</dt><dd>Ảnh hưởng kỹ thuật vượt ra khỏi một team: định hướng, thiết kế hệ thống lớn, dẫn các dự án chéo team, nâng chất lượng chung. Theo Will Larson (sách "Staff Engineer") có bốn archetype: tech lead, architect, solver, right hand; công việc khác nhau tùy công ty.</dd>
+    <dt>Nhánh quản lý: engineering manager, head of engineering</dt><dd>Chịu trách nhiệm về con người và kết quả giao hàng của một nhóm: tuyển dụng, phát triển, đánh giá, ngân sách, làm việc với PM và lãnh đạo; code gần như không còn là công việc chính.</dd>
+  </dl>
+
+  <h4>Công việc thật hằng ngày</h4>
+  <p>Mô hình phân bổ thời gian dưới đây là minh họa (khác nhau theo công ty và theo giai đoạn), nhưng chênh lệch về hình dạng là thật: <mark>EM của 14 người gần như không còn thời gian code, vì riêng 1-1 hằng tuần đã tốn 14 × 30 phút = 7 giờ, tức 17,5% tuần 40 giờ</mark>.</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 280" role="img" aria-label="Phân bổ thời gian minh họa của tech lead 7 người, staff engineer và engineering manager 14 người: code, thiết kế và review, con người, lập kế hoạch và stakeholder">
+      <text x="40" y="34">Tech lead (7 người)</text>
+      <rect class="bar hl" x="40" y="42" width="240" height="26"/><rect class="bar" x="280" y="42" width="120" height="26"/><rect class="bar" x="400" y="42" width="120" height="26"/><rect class="bar" x="520" y="42" width="120" height="26"/>
+      <text x="40" y="100">Staff engineer</text>
+      <rect class="bar hl" x="40" y="108" width="210" height="26"/><rect class="bar" x="250" y="108" width="180" height="26"/><rect class="bar" x="430" y="108" width="120" height="26"/><rect class="bar" x="550" y="108" width="90" height="26"/>
+      <text x="40" y="166">Engineering manager (14 người)</text>
+      <rect class="bar hl" x="40" y="174" width="30" height="26"/><rect class="bar" x="70" y="174" width="30" height="26"/><rect class="bar" x="100" y="174" width="300" height="26"/><rect class="bar" x="400" y="174" width="240" height="26"/>
+      <text class="sub" x="40" y="224">Vàng: code. Xám lần lượt: thiết kế và review, con người (1-1, tuyển, phát triển), lập kế hoạch và stakeholder.</text>
+      <text class="sub" x="40" y="244">TL: 40, 20, 20, 20 phần trăm. Staff: 35, 30, 20, 15. EM: 5, 5, 50, 40.</text>
+      <text class="sub" x="40" y="264">Chiều rộng 600 điểm ảnh bằng 100%. Số liệu minh họa, không phải khảo sát.</text>
+    </svg>
+    </div>
+    <figcaption>Từ tech lead sang EM, phần "code" co lại và "con người" phình ra; sang staff, phần "thiết kế" và "ảnh hưởng chéo team" phình ra còn code vẫn giữ.</figcaption>
+  </figure>
+  <ul>
+    <li><b>Một ngày của staff engineer:</b> đọc và viết design doc, review thiết kế của nhiều team, gỡ một vấn đề kỹ thuật mà nhiều team gặp, tham gia họp kế hoạch, kèm một hai kỹ sư, và vẫn code (vừa đủ để giữ tay nghề và nhìn thấy vấn đề thật). Thành công đo bằng kết quả của người khác và của hệ thống.</li>
+    <li><b>Một ngày của EM:</b> 1-1, họp kế hoạch, làm việc với PM và lãnh đạo về ưu tiên và nguồn lực, phỏng vấn, viết đánh giá, xử lý vấn đề con người, gỡ vướng cho team. Thành công đo bằng sức khỏe và kết quả của team.</li>
+  </ul>
+
+  <h4>Con lắc và tự đánh giá</h4>
+  <p>"Con lắc quản lý" (một cách gọi phổ biến) nghĩa là đi từ IC sang quản lý rồi quay lại, thậm chí nhiều lần. Điều đó bình thường và còn có lợi: người từng làm cả hai hiểu cả hai. Để chọn, thay vì hỏi "nhánh nào cao hơn", hãy hỏi <mark>phần việc nào bạn muốn làm ngay cả khi không ai khen</mark>. Một cách đánh giá: chấm từ 1 đến 5 mức bạn thích mỗi hoạt động, nhóm theo nhánh.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Bạn được mời làm EM của 2 team (14 người) hoặc ở lại làm staff engineer cho mảng thanh toán. Bảng tự đánh giá (mức thích, 1 đến 5): thiết kế hệ thống thanh toán 5; viết code sâu 4; giải quyết sự cố kỹ thuật khó 5; ảnh hưởng chéo team bằng tài liệu kỹ thuật 4; xây chiến lược kỹ thuật 4; 1-1 và coaching 3; tuyển dụng 3; đánh giá hiệu suất và cuộc nói chuyện khó 2; ngân sách và quản lý nhân sự 2; xây team 4. Mục tiêu 3 năm của bạn: "là người quyết định kỹ thuật cho cả mảng thanh toán". Phân tích, chọn và viết câu hỏi cần hỏi sếp.</p>
+    <ol class="steps">
+      <li><b>Nhóm theo nhánh:</b> chuyên môn gồm thiết kế hệ thống (5), code sâu (4), sự cố kỹ thuật khó (5), ảnh hưởng chéo team (4), chiến lược kỹ thuật (4): tổng 22 điểm, trung bình 22 / 5 = 4,4. Quản lý gồm 1-1 (3), tuyển dụng (3), đánh giá và nói chuyện khó (2), ngân sách và quản lý nhân sự (2), xây team (4): tổng 14, trung bình 14 / 5 = 2,8.</li>
+      <li><b>Đối chiếu mục tiêu 3 năm:</b> "quyết định kỹ thuật cho cả mảng thanh toán" nghiêng hẳn về nhánh chuyên môn.</li>
+      <li><b>Chi phí cơ hội của EM 14 người:</b> 1-1 hằng tuần 7 giờ; cộng họp team, kế hoạch, tuyển dụng, đánh giá và làm việc với lãnh đạo khoảng 26 đến 30 giờ, tức 65% đến 75% tuần; thời gian code gần như bằng 0. Bạn sẽ làm nhiều hơn đúng những việc bạn chấm 2 và 3 điểm.</li>
+      <li><b>Không phải quyết định một chiều:</b> nếu chọn staff, giữ cửa mở sang quản lý bằng cách dẫn dắt người (mentor, dẫn dự án), thử vai trò đó trong giai đoạn ngắn nếu có cơ hội; nếu chọn EM, đặt kỳ hạn 12 đến 18 tháng để đánh giá lại.</li>
+      <li><b>Khuyến nghị:</b> ở lại staff, nhưng đàm phán rõ phạm vi và kỳ vọng. Điều cần hỏi sếp trước khi quyết:</li>
+    </ol>
+<pre><code>1. Vị trí staff cho mảng thanh toán có phạm vi quyết định (sở hữu thiết kế, quyền phản biện) cụ thể là gì?
+2. Ai là sếp trực tiếp của vị trí này và mình được đánh giá bằng tiêu chí nào (đầu ra kỹ thuật nào)?
+3. Công ty có đường thăng tiến cho staff ngoài quản lý không, và đã có ai ở cấp này chưa?
+4. Với vị trí EM 14 người: ai là người thay mình làm tech lead hai team, và ai hỗ trợ khi mình mới làm?
+5. Hai vị trí này mỗi vị trí cần mình làm gì trong 90 ngày đầu, và đo kết quả bằng gì?
+6. Nếu thử EM mà không hợp, mình quay lại vị trí chuyên môn được không, và quy trình thế nào?
+7. Ngân sách đào tạo và cố vấn cho mỗi vị trí?
+8. Điều gì xảy ra với mảng thanh toán nếu mình chọn vị trí còn lại?</code></pre>
+    <p class="result"><b>Kết luận:</b> điểm trung bình 4,4 cho nhánh chuyên môn so với 2,8 cho quản lý, cộng mục tiêu 3 năm, nghiêng rõ về staff; EM 14 người sẽ chiếm 65% đến 75% tuần với việc bạn ít thích. Đây là quyết định có thể đảo ngược, nhưng hãy hỏi đủ tám câu trước khi trả lời.</p>
+  </div>
+
+  <h4>Chuẩn bị bằng chứng cho cấp tiếp theo</h4>
+  <p><mark>Cấp tiếp theo được trao cho người đã làm việc ở cấp đó trước khi có chức danh.</mark> <mark>Bắt đầu thu bằng chứng từ bây giờ: một tài liệu, một con số, một người bạn đã giúp lớn lên cho mỗi năng lực</mark>. Ghi vào một tệp "hồ sơ thành tích" theo từng quý (xem <a href="#t-5-5">5.5 Phát triển sự nghiệp và đánh giá hiệu suất</a>): vấn đề, vai trò của bạn, quyết định, kết quả bằng số. Cho staff, bằng chứng điển hình: thiết kế dẫn nhiều team, tiêu chuẩn kỹ thuật được áp dụng rộng, một sự cố hay migration lớn bạn dẫn dắt. Cho EM: người bạn đã giúp thăng tiến, team ổn định giao hàng, người giỏi bạn giữ được.</p>
+
+  <h4>Phỏng vấn tech lead và staff</h4>
+  <p>Ba phần thường gặp: thiết kế hệ thống (xem <a href="../system-design/index.html#t-7-1">System Design 7.1 Quy trình thiết kế hệ thống 5 bước</a> và <a href="../system-design/index.html#t-7-4">7.4 Kỹ năng của architect: stakeholder, build vs buy, Conway</a>), câu hỏi hành vi theo STAR, và tình huống lãnh đạo (giả định "nếu bạn gặp ..."). Câu hỏi phỏng vấn kỹ thuật cho vai backend xem <a href="../backend/index.html#t-8-5">Backend 8.5 Phỏng vấn backend và lộ trình nghề</a>. STAR là khung: Situation (tình huống), Task (nhiệm vụ của bạn), Action (hành động của bạn, phần dài nhất), Result (kết quả bằng số), cộng một câu suy ngẫm. <mark>Mỗi câu chuyện STAR khoảng 3 phút, phần Hành động chiếm nhiều nhất.</mark> Phân bổ 3 phút: tình huống 20 giây, nhiệm vụ 20 giây, hành động 90 giây, kết quả 40 giây, suy ngẫm 10 giây (tổng 180 giây).</p>
+<pre><code>[Tình huống] (20s) Team 7 người, trễ 6 tuần dự án tích hợp thanh toán, tinh thần thấp, 2 người định nghỉ.
+[Nhiệm vụ] (20s) Em là tech lead mới, được giao đưa dự án về đích và giữ team.
+[Hành động] (90s) Em làm 1-1 với cả 7 người trong tuần đầu; gom dữ liệu throughput (4,75 việc/tuần);
+cùng PM chốt 35 việc phải có; giới hạn WIP còn 10; báo cáo tuần bằng văn bản; sửa 3 cảnh báo on-call ồn nhất.
+[Kết quả] (40s) 35 việc xong ở tuần 9; cycle time từ 4,4 xuống 2,1 tuần; bug mở từ 48 xuống 19; giữ được 1 trong 2 người.
+[Suy ngẫm] (10s) Em học được rằng đàm phán danh sách việc, không đàm phán ngày; lần sau em đo throughput sớm hơn.</code></pre>
+  <div class="scroll"><table>
+    <thead><tr><th>Câu hỏi hành vi hay gặp</th><th>Điều người phỏng vấn muốn thấy</th><th>Xem</th></tr></thead>
+    <tbody>
+      <tr><td>1. Kể lần bạn dẫn dắt khi không có quyền chính thức</td><td>Ảnh hưởng bằng uy tín, liên minh, dữ liệu; kết quả bằng số</td><td><a href="#t-6-3">6.3</a></td></tr>
+      <tr><td>2. Một quyết định kỹ thuật khó khi thiếu thông tin</td><td>Phân loại cửa một chiều hay hai chiều, giả định, mốc xem lại</td><td><a href="#t-2-2">2.2</a></td></tr>
+      <tr><td>3. Xung đột với đồng nghiệp hoặc PM</td><td>Tách lập trường khỏi lợi ích, tôn trọng, kết quả</td><td><a href="#t-6-4">6.4</a></td></tr>
+      <tr><td>4. Sai lầm lớn nhất của bạn</td><td>Trung thực, trách nhiệm, bài học đã áp dụng</td><td><a href="#t-8-4">8.4</a></td></tr>
+      <tr><td>5. Lần bạn nói "không" hoặc cắt phạm vi</td><td>Dữ liệu, phương án thay thế, quan hệ được giữ</td><td><a href="#t-4-4">4.4</a></td></tr>
+      <tr><td>6. Giúp một người yếu cải thiện</td><td>Dữ kiện, kế hoạch, hỗ trợ, quyết định cuối</td><td><a href="#t-8-5">8.5</a></td></tr>
+      <tr><td>7. Thuyết phục đầu tư vào nợ kỹ thuật</td><td>Đo lãi, business case, ngôn ngữ của từng người</td><td><a href="#t-8-2">8.2</a></td></tr>
+      <tr><td>8. Dẫn dắt trong sự cố nghiêm trọng</td><td>Phân vai, dừng thiệt hại, giao tiếp, postmortem</td><td><a href="#t-7-3">7.3</a></td></tr>
+      <tr><td>9. Thay đổi quy trình của team</td><td>Từng bước, đo kết quả, nghe team</td><td><a href="#t-4-2">4.2</a></td></tr>
+      <tr><td>10. Bạn đo thành công của team thế nào</td><td>Chỉ số có nghĩa (DORA), tránh Goodhart, nói "vì sao"</td><td><a href="#t-3-4">3.4</a></td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Cố vấn, mạng lưới và học tiếp</h4>
+  <p>Tìm một cố vấn đang ở cấp bạn muốn tới (không nhất thiết cùng công ty), hẹn đều đặn mỗi 4 đến 6 tuần với câu hỏi cụ thể. Mạng lưới đến từ việc giúp người khác trước: viết lại điều bạn học, nói ở buổi chia sẻ, giới thiệu người. Sách nên đọc tiếp, theo thứ tự gợi ý: "The Manager's Path" (Camille Fournier), "Staff Engineer" và "An Elegant Puzzle" (Will Larson), "The Staff Engineer's Path" (Tanya Reilly), "Accelerate" (Nicole Forsgren, Jez Humble, Gene Kim), "Team Topologies" (Matthew Skelton, Manuel Pais), "Good Strategy Bad Strategy" (Richard Rumelt), "Radical Candor" (Kim Scott), "Crucial Conversations" (Kerry Patterson và cộng sự), "Getting to Yes" (Roger Fisher, William Ury), "High Output Management" (Andy Grove), và "Designing Data-Intensive Applications" (Martin Kleppmann) để giữ nền kỹ thuật.</p>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Thực hành</p>
+    <p>Cần: 90 phút và 5 trang giấy hoặc một tài liệu. Chuẩn bị 5 câu chuyện STAR cho 5 năng lực lãnh đạo từ kinh nghiệm thật của bạn, rồi tập có bấm giờ.</p>
+    <ol>
+      <li>Chọn 5 năng lực: (1) dẫn dắt khi không có quyền, (2) quyết định khi thiếu thông tin, (3) xử lý xung đột, (4) giao hàng dưới áp lực, (5) giúp người khác phát triển. Với mỗi cái chọn một tình huống thật trong 2 năm gần đây.</li>
+      <li>Viết mỗi câu chuyện theo mẫu STAR ở trên, có ít nhất một con số ở phần kết quả và một câu suy ngẫm. Phần Hành động phải nói "em" làm gì, không "chúng em".</li>
+      <li>Tập nói từng câu chuyện có bấm giờ 3 phút, ghi âm. Nghe lại: có vượt giờ không, phần hành động có đủ cụ thể không, kết quả có số không.</li>
+      <li>Nhờ một người nghe phản biện: "chỗ nào nghe như nói thay cả team", "chỗ nào bạn nên có số".</li>
+      <li>Làm bài tự đánh giá 10 hoạt động như bài toán trên, tính trung bình hai nhánh, và viết ba câu hỏi bạn sẽ hỏi sếp trước khi chọn bước tiếp.</li>
+      <li><b>Kết quả mong đợi:</b> 5 câu chuyện STAR mỗi câu dưới 3 phút (bản ghi âm), mỗi câu có số ở phần kết quả, bảng tự đánh giá hai nhánh có điểm trung bình, và danh sách câu hỏi cho sếp.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Chọn quản lý vì "chỉ có đường đó để lên": nhiều công ty có đường chuyên môn; hỏi trước.</li>
+      <li>Chọn staff để tránh việc người: ở cấp staff bạn làm việc với người nhiều hơn khi còn là senior.</li>
+      <li>Kể chuyện STAR với "chúng em" liên tục: người phỏng vấn không biết bạn đã làm gì.</li>
+      <li>Câu chuyện không có số hoặc không có thất bại: nghe như quảng cáo; thêm một điều bạn làm sai và đã sửa.</li>
+      <li>Chỉ chuẩn bị thiết kế hệ thống: vòng hành vi thường quyết định kết quả ở cấp tech lead trở lên.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Đừng chọn nhánh trong lúc đang kiệt sức hoặc vừa có sự cố lớn: chờ có thêm dữ liệu về việc bạn thích.</li>
+      <li>Đừng dùng tỉ lệ thời gian minh họa như cam kết: hỏi công ty cụ thể về công việc thực tế của vị trí.</li>
+      <li>Đừng xem con lắc là thất bại: chuyển qua lại là cách hiểu cả hai nhánh.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Sách "Staff Engineer: Leadership beyond the management track" của Will Larson (bốn archetype); "The Manager's Path" của Camille Fournier; "The Staff Engineer's Path" của Tanya Reilly.</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Hai nhánh sau tech lead khác nhau về công việc hằng ngày; EM của 14 người gần như không còn thời gian code.</li>
+      <li>Chọn bằng dữ liệu: chấm mức thích từng hoạt động, đối chiếu mục tiêu dài hạn, hỏi đủ câu về vị trí cụ thể.</li>
+      <li>Thu bằng chứng cho cấp tiếp theo từ bây giờ: tài liệu, con số, người bạn giúp lớn lên.</li>
+      <li>Phỏng vấn: thiết kế hệ thống, câu hỏi hành vi STAR (3 phút), tình huống lãnh đạo; luôn có số ở phần kết quả.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>EM có 10 người, 1-1 hằng tuần 30 phút mỗi người và hai tuần một buổi 45 phút nhóm; tính giờ họp 1-1 mỗi tuần và phần trăm của tuần 40 giờ.</p><details class="ans"><summary>Xem đáp án</summary><p>10 × 30 phút = 5 giờ mỗi tuần, bằng 12,5% của 40 giờ (chưa tính họp nhóm).</p></details></li>
+      <li><p>Hoạt động chuyên môn được chấm 5, 4, 4, 3, 2 và quản lý 3, 3, 4, 2, 2. Trung bình mỗi nhánh?</p><details class="ans"><summary>Xem đáp án</summary><p>Chuyên môn: 18 / 5 = 3,6. Quản lý: 14 / 5 = 2,8. Chênh lệch nhỏ hơn bài toán chính nên nên thử việc ngắn hạn hoặc nói chuyện với người đang ở mỗi vai trước khi quyết.</p></details></li>
+      <li><p>Phỏng vấn: kể một lần bạn thất bại trong vai trò dẫn dắt và bạn học được gì.</p><details class="ans"><summary>Xem đáp án</summary><p>Chọn thất bại thật, có tác động. Theo STAR: tình huống, vai trò của bạn, điều bạn đã làm sai (quyết định hoặc bỏ sót), tác động bằng số, cách bạn xử lý hậu quả, và thay đổi cụ thể bạn đã áp dụng sau đó (quy trình hoặc thói quen). Tránh đổ lỗi hay chọn thất bại giả như "tôi quá cầu toàn".</p></details></li>
+      <li><p>Vì sao nên phân bổ phần lớn 3 phút STAR cho phần Hành động?</p><details class="ans"><summary>Xem đáp án</summary><p>Người phỏng vấn đánh giá những gì bạn đã làm (quyết định, cách nghĩ, giao tiếp), không phải bối cảnh; phần hành động cụ thể bằng "em đã làm" cho thấy đóng góp thật và năng lực lãnh đạo.</p></details></li>
+    </ol>
+  </details>
+</section>

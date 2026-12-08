@@ -1,0 +1,243 @@
+<section class="topic" id="t-2-4">
+  <header class="t-head">
+    <p class="t-num">2.4</p>
+    <h3>Data Vault, One Big Table và kiến trúc medallion</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: so sánh dimensional, Data Vault và One Big Table theo bài toán, tổ chức dữ liệu thành các tầng bronze, silver, gold và đặt tên model nhất quán.</p>
+    <p class="t-meta"><span class="pill">75 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Mô hình chiều không phải lựa chọn duy nhất. Khi nhiều nguồn cùng mô tả một thực thể, hoặc khi cần chứng minh dữ liệu đến từ đâu, người ta dùng Data Vault. Khi chỉ cần dashboard chạy nhanh và dễ dùng, một bảng rộng là đủ. Biết cả ba, cộng với cách chia tầng, giúp bạn chọn đúng thay vì theo thói quen.</p>
+
+  <h4>Hai việc khác nhau: mô hình hóa và chia tầng</h4>
+  <p>Người mới thường nhầm hai thứ. <b>Phương pháp mô hình hóa</b> (dimensional, Data Vault, OBT) trả lời "bảng trông thế nào". <b>Kiến trúc tầng</b> (medallion, hay staging, intermediate, mart của dbt) trả lời "dữ liệu đi qua những chặng nào". <mark>Medallion là cách tổ chức tầng, không phải phương pháp mô hình hóa</mark>: bạn có thể dùng star schema ở tầng gold, Data Vault ở tầng silver, hoặc cả hai.</p>
+
+  <h4>Data Vault</h4>
+  <p>Data Vault (do Dan Linstedt đề xuất) tách dữ liệu thành ba loại bảng để hấp thụ thay đổi mà không phải sửa bảng cũ:</p>
+  <dl class="terms">
+    <dt>Hub</dt><dd>Một thực thể nghiệp vụ, chỉ chứa khóa nghiệp vụ (business key, ví dụ mã đơn, mã người bán), khóa băm (hash key), thời điểm nạp đầu tiên và tên nguồn (record source). Ít khi đổi.</dd>
+    <dt>Link</dt><dd>Quan hệ giữa các hub: đơn hàng với vận đơn, vận đơn với đối tác giao vận. Gồm khóa băm của các hub liên quan, nên quan hệ nhiều-nhiều là chuyện bình thường.</dd>
+    <dt>Satellite</dt><dd>Thuộc tính mô tả của hub hoặc link, kèm thời điểm nạp và <code>hash_diff</code> (băm các cột để phát hiện thay đổi). Mỗi nguồn thường có satellite riêng; mỗi lần thuộc tính đổi là thêm một dòng.</dd>
+  </dl>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 250" role="img" aria-label="Data Vault cho vận đơn: link nối hub đơn hàng với hub đối tác giao vận, mỗi hub và link có satellite chứa thuộc tính theo nguồn">
+      <g class="n hl" transform="translate(20,30)">
+        <rect width="180" height="52" rx="10"/>
+        <text x="90" y="25" text-anchor="middle">hub_order</text>
+        <text class="sub" x="90" y="42" text-anchor="middle">khóa nghiệp vụ</text>
+      </g>
+      <g class="n" transform="translate(270,30)">
+        <rect width="180" height="52" rx="10"/>
+        <text x="90" y="25" text-anchor="middle">link_shipment</text>
+        <text class="sub" x="90" y="42" text-anchor="middle">đơn - đối tác</text>
+      </g>
+      <g class="n hl" transform="translate(520,30)">
+        <rect width="180" height="52" rx="10"/>
+        <text x="90" y="25" text-anchor="middle">hub_carrier</text>
+        <text class="sub" x="90" y="42" text-anchor="middle">khóa nghiệp vụ</text>
+      </g>
+      <g class="n alt" transform="translate(20,160)">
+        <rect width="180" height="52" rx="10"/>
+        <text x="90" y="25" text-anchor="middle">sat_order</text>
+        <text class="sub" x="90" y="42" text-anchor="middle">thuộc tính, lịch sử</text>
+      </g>
+      <g class="n alt" transform="translate(270,160)">
+        <rect width="180" height="52" rx="10"/>
+        <text x="90" y="25" text-anchor="middle">sat_shipment</text>
+        <text class="sub" x="90" y="42" text-anchor="middle">trạng thái, phí</text>
+      </g>
+      <g class="n alt" transform="translate(520,160)">
+        <rect width="180" height="52" rx="10"/>
+        <text x="90" y="25" text-anchor="middle">sat_carrier</text>
+        <text class="sub" x="90" y="42" text-anchor="middle">tên, hợp đồng</text>
+      </g>
+      <path class="e" d="M270 56 H200" marker-end="url(#ah)"/>
+      <path class="e" d="M450 56 H520" marker-end="url(#ah)"/>
+      <path class="e" d="M110 160 V82" marker-end="url(#ah)"/>
+      <path class="e" d="M360 160 V82" marker-end="url(#ah)"/>
+      <path class="e" d="M610 160 V82" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Hub giữ khóa, link giữ quan hệ, satellite giữ thuộc tính theo thời gian; mũi tên đi từ bảng con tới bảng cha.</figcaption>
+  </figure>
+  <p><mark>Điểm mạnh của Data Vault là thêm nguồn hoặc thuộc tính mà không đụng bảng cũ</mark>: nguồn mới thường chỉ thêm satellite; lịch sử và nguồn gốc dòng (record source) có sẵn nên dễ kiểm toán. Điểm yếu: nhiều bảng, truy vấn phải join nhiều, và <mark>người dùng cuối không bao giờ truy vấn trực tiếp vault</mark>: bạn vẫn phải dựng star schema hoặc bảng rộng phía trên làm tầng phục vụ. Vì vậy Data Vault là chi phí thêm một tầng, chỉ đáng khi lợi ích tích hợp và kiểm toán lớn hơn.</p>
+
+  <h4>One Big Table</h4>
+  <p><b>One Big Table (OBT)</b> là bảng rộng phi chuẩn hóa: grain của fact cộng sẵn mọi thuộc tính dimension thành cột (hàng chục đến hàng trăm cột). Với engine cột, đọc 5 cột trong 80 cột chỉ tốn I/O của 5 cột, nên bề rộng ít gây hại về tốc độ. Lợi ích: analyst và BI không cần join, ít sai sót. Hạn chế: <mark>OBT che mất grain và dễ gây hiểu nhầm</mark>; đổi định nghĩa một thuộc tính phải dựng lại cả bảng; thuộc tính nhiều giá trị (một đơn nhiều người bán) vẫn phải chọn grain. OBT hợp là tầng cuối dựng <i>từ</i> star schema cho dashboard cụ thể, hơn là nơi làm mô hình gốc.</p>
+
+  <h4>Medallion và các tầng của dbt</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Tầng medallion</th><th>Nội dung</th><th>Tương ứng trong dbt</th><th>Quy tắc</th></tr></thead>
+    <tbody>
+      <tr><td>Bronze</td><td>Bản sao thô của nguồn, thêm cột kỹ thuật (thời điểm nạp, nguồn)</td><td>Sources, bảng raw</td><td>Không sửa nội dung, chỉ thêm; giữ lâu để dựng lại</td></tr>
+      <tr><td>Silver</td><td>Đã làm sạch, ép kiểu, khử trùng, chuẩn hóa tên, ghép nguồn</td><td>Staging và intermediate</td><td>Một dòng đúng một thực thể; chưa gắn logic báo cáo</td></tr>
+      <tr><td>Gold</td><td>Mô hình phục vụ: fact, dimension, bảng tổng hợp, OBT</td><td>Marts</td><td>Có chủ sở hữu, có test và tài liệu, định nghĩa metric ở đây</td></tr>
+    </tbody>
+  </table></div>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Kiến trúc medallion: bronze giữ bảng thô của từng nguồn, silver làm sạch và hợp nhất, gold chứa fact, dimension và bảng rộng cho dashboard">
+      <rect class="zone" x="10" y="20" width="200" height="230" rx="14"/>
+      <text class="zl" x="26" y="44">Bronze: thô</text>
+      <rect class="zone" x="255" y="20" width="200" height="230" rx="14"/>
+      <text class="zl" x="271" y="44">Silver: sạch</text>
+      <rect class="zone" x="500" y="20" width="200" height="230" rx="14"/>
+      <text class="zl" x="516" y="44">Gold: phục vụ</text>
+
+      <g class="n" transform="translate(25,60)">
+        <rect width="170" height="52" rx="10"/>
+        <text x="85" y="25" text-anchor="middle">raw_orders</text>
+        <text class="sub" x="85" y="42" text-anchor="middle">PostgreSQL, nguyên bản</text>
+      </g>
+      <g class="n" transform="translate(25,120)">
+        <rect width="170" height="52" rx="10"/>
+        <text x="85" y="25" text-anchor="middle">raw_shipments</text>
+        <text class="sub" x="85" y="42" text-anchor="middle">API giao vận, JSON</text>
+      </g>
+      <g class="n" transform="translate(25,180)">
+        <rect width="170" height="52" rx="10"/>
+        <text x="85" y="25" text-anchor="middle">raw_logistics</text>
+        <text class="sub" x="85" y="42" text-anchor="middle">hệ thống công ty mới</text>
+      </g>
+
+      <g class="n" transform="translate(270,60)">
+        <rect width="170" height="52" rx="10"/>
+        <text x="85" y="25" text-anchor="middle">orders</text>
+        <text class="sub" x="85" y="42" text-anchor="middle">khử trùng, ép kiểu</text>
+      </g>
+      <g class="n hl" transform="translate(270,120)">
+        <rect width="170" height="52" rx="10"/>
+        <text x="85" y="25" text-anchor="middle">shipments</text>
+        <text class="sub" x="85" y="42" text-anchor="middle">ghép hai nguồn</text>
+      </g>
+      <g class="n" transform="translate(270,180)">
+        <rect width="170" height="52" rx="10"/>
+        <text x="85" y="25" text-anchor="middle">carriers</text>
+        <text class="sub" x="85" y="42" text-anchor="middle">mã đối tác thống nhất</text>
+      </g>
+
+      <g class="n" transform="translate(515,60)">
+        <rect width="170" height="52" rx="10"/>
+        <text x="85" y="25" text-anchor="middle">fct_order_items</text>
+        <text class="sub" x="85" y="42" text-anchor="middle">grain dòng hàng</text>
+      </g>
+      <g class="n" transform="translate(515,120)">
+        <rect width="170" height="52" rx="10"/>
+        <text x="85" y="25" text-anchor="middle">dim_seller</text>
+        <text class="sub" x="85" y="42" text-anchor="middle">SCD loại 2</text>
+      </g>
+      <g class="n hl" transform="translate(515,180)">
+        <rect width="170" height="52" rx="10"/>
+        <text x="85" y="25" text-anchor="middle">obt_orders_dash</text>
+        <text class="sub" x="85" y="42" text-anchor="middle">bảng rộng cho BI</text>
+      </g>
+
+      <path class="e hl" d="M210 135 H255" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M455 135 H500" marker-end="url(#ah-hl)"/>
+    </svg>
+    </div>
+    <figcaption>Ba tầng medallion: mỗi tầng có mục đích và quy tắc riêng; ghép hai nguồn giao vận xảy ra ở silver, định nghĩa phục vụ nằm ở gold.</figcaption>
+  </figure>
+  <p>Quy ước đặt tên nhất quán giúp mọi người đọc tên là biết tầng và grain. Theo hướng dẫn style của dbt: <code>stg_&lt;nguồn&gt;__&lt;thực thể&gt;</code> cho staging (ví dụ <code>stg_shop__orders</code>), <code>int_</code> cho intermediate, <code>fct_</code> và <code>dim_</code> cho mart. Mỗi model gold cần mô tả, khai báo grain, chủ sở hữu và test khóa duy nhất (xem <a href="#t-4-1">4.1 ELT với dbt</a>). <mark>Quy tắc quan trọng nhất của tầng: dữ liệu chỉ chảy một chiều, từ bronze tới gold; gold không đọc ngược bronze.</mark> Phương án lưu trên lakehouse xem <a href="#t-5-2">5.2 Table format</a>.</p>
+
+  <h4>So sánh nhanh</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Phương pháp</th><th>Tối ưu cho</th><th>Số bảng</th><th>Dùng khi</th></tr></thead>
+    <tbody>
+      <tr><td>Dimensional (star)</td><td>Truy vấn của analyst</td><td>Vừa</td><td>Mặc định cho tầng phục vụ</td></tr>
+      <tr><td>Data Vault</td><td>Tích hợp nhiều nguồn, lưu vết</td><td>Nhiều</td><td>Nhiều nguồn đổi liên tục, yêu cầu kiểm toán</td></tr>
+      <tr><td>One Big Table</td><td>Dễ dùng, ít join</td><td>Ít</td><td>Dashboard cụ thể, dựng từ star</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Sàn sáp nhập một công ty logistics có hệ thống riêng: mã vận đơn, mã đối tác và trạng thái khác định dạng với dữ liệu giao vận hiện có. So mô hình chiều và Data Vault cho việc tích hợp, và chọn tổ chức tầng bronze, silver, gold cho cả hai nguồn.</p>
+    <ol class="steps">
+      <li><b>Làm rõ yêu cầu:</b> cần báo cáo thống nhất về thời gian giao và tỉ lệ giao thất bại theo đối tác; công ty mới có thể còn 1 đến 2 hệ thống nữa phải ghép sau; đội dữ liệu có 3 người.</li>
+      <li><b>Dimensional:</b> một <code>fct_shipments</code> và một <code>dim_carrier</code> dùng chung. Phải map hai nguồn vào cùng grain và cùng mã ngay từ đầu: công việc đối chiếu mã lớn, nhưng kết quả gọn: khoảng 2 bảng mới ở gold.</li>
+      <li><b>Data Vault:</b> hub mới: <code>hub_shipment</code>, <code>hub_carrier</code> (đã có <code>hub_order</code>), 2 link (vận đơn - đơn hàng, vận đơn - đối tác), và satellite theo nguồn: 2 cho vận đơn, 2 cho đối tác. Tổng 2 + 2 + 4 = 8 bảng vault mới, chưa kể tầng star phía trên. Lợi ích: nguồn thứ ba chỉ thêm 2 satellite, không sửa bảng nào đã có.</li>
+      <li><b>Tầng:</b> bronze giữ <code>raw_shipments</code> và <code>raw_logistics</code> riêng biệt, nguyên bản. Silver có <code>shipments</code> ghép hai nguồn với bảng map mã đối tác (đây là chỗ giải quyết khác biệt định dạng). Gold: <code>fct_shipments</code>, <code>dim_carrier</code>, và bảng rộng cho dashboard giao hàng.</li>
+      <li><b>Đánh đổi:</b> với đội 3 người và 2 đến 3 nguồn, 8 bảng vault cộng star phía trên là gánh nặng. Quy tắc ngón tay cái (không phải định luật): cân nhắc Data Vault khi có nhiều nguồn chồng lấn và yêu cầu kiểm toán rõ ràng, thường từ khoảng 5 nguồn trở lên hoặc ngành chịu quản lý chặt.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> dimensional ở gold, ghép hai nguồn bằng một model silver và bảng map mã; giữ bronze tách riêng để sau này đổi sang vault được nếu số nguồn tăng.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: DuckDB (<code>pip install duckdb</code>) và các bảng <code>src_orders</code>, <code>src_order_items</code>, <code>fct_order_items</code>, <code>dim_*</code> từ lab của <a href="#t-2-2">2.2</a> (chạy lại SQL của 2.2 trong cùng một file <code>lab.db</code> nếu chưa có). Khoảng 25 phút.</p>
+    <ol>
+      <li>Mở <code>lab.db</code> bằng Python (<code>con = duckdb.connect("lab.db")</code>) và tạo ba schema, nạp bronze bằng bản sao thô có thêm cột kỹ thuật:
+<pre><code>CREATE SCHEMA bronze; CREATE SCHEMA silver; CREATE SCHEMA gold;
+CREATE TABLE bronze.orders AS
+  SELECT *, current_timestamp AS _loaded_at FROM src_orders;
+CREATE TABLE bronze.order_items AS
+  SELECT *, current_timestamp AS _loaded_at FROM src_order_items;</code></pre></li>
+      <li>Dựng silver: khử trùng theo bản nạp mới nhất và đặt tên rõ ràng:
+<pre><code>CREATE TABLE silver.orders AS
+SELECT order_id, user_id, order_date, shipping_fee, voucher_vnd
+FROM bronze.orders
+QUALIFY row_number() OVER (PARTITION BY order_id ORDER BY _loaded_at DESC) = 1;</code></pre></li>
+      <li>Chuyển star schema vào gold (giữ nguyên SQL của 2.2, chỉ đổi đích):
+<pre><code>CREATE TABLE gold.fct_order_items AS SELECT * FROM fct_order_items;
+CREATE TABLE gold.dim_date AS SELECT * FROM dim_date;
+CREATE TABLE gold.dim_customer AS SELECT * FROM dim_customer;
+CREATE TABLE gold.dim_seller AS SELECT * FROM dim_seller;
+CREATE TABLE gold.dim_product AS SELECT * FROM dim_product;</code></pre></li>
+      <li>Tạo bảng rộng cho dashboard từ star và kiểm tra khớp số liệu:
+<pre><code>CREATE TABLE gold.obt_order_items AS
+SELECT f.*, d.full_date, d.year, d.month, c.city, s.tier AS seller_tier,
+       p.category
+FROM gold.fct_order_items f
+JOIN gold.dim_date d USING (date_key)
+JOIN gold.dim_customer c USING (customer_key)
+JOIN gold.dim_seller s USING (seller_key)
+JOIN gold.dim_product p USING (product_key);
+
+SELECT (SELECT count(*) FROM gold.fct_order_items) AS fct_rows,
+       (SELECT count(*) FROM gold.obt_order_items) AS obt_rows;
+SELECT month, seller_tier, sum(gross_vnd) FROM gold.obt_order_items GROUP BY ALL ORDER BY 1, 2;</code></pre></li>
+      <li><b>Kết quả mong đợi:</b> <code>fct_rows</code> bằng <code>obt_rows</code> (join với dimension không làm đổi số dòng; nếu khác, có khóa dimension trùng hoặc thiếu), và truy vấn trên OBT không cần join nào. Ghi chú vào file README của dự án: ba schema, quy tắc "chỉ chảy một chiều", và grain của từng bảng gold.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Gọi mọi bảng là "silver" hay "gold" mà không có quy tắc: tên tầng chỉ có giá trị khi mỗi tầng có hợp đồng rõ ràng.</li>
+      <li>Để BI đọc thẳng silver vì "tiện": logic metric rải ở nhiều dashboard và khác nhau.</li>
+      <li>Dựng OBT từ nguồn thay vì từ mô hình đã đúng grain: lỗi nhân dòng bị giấu trong một bảng 100 cột.</li>
+      <li>Dùng Data Vault cho một nguồn duy nhất: toàn bộ chi phí, không có lợi ích tích hợp.</li>
+      <li>Sửa dữ liệu bronze để "cho sạch": mất khả năng dựng lại và kiểm tra.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Data Vault khi dưới khoảng 3 nguồn ổn định hoặc đội nhỏ chưa có kinh nghiệm: star schema trực tiếp từ silver là đủ.</li>
+      <li>OBT làm mô hình duy nhất của cả công ty: khi cần thêm một chiều mới, bạn rebuild mọi thứ.</li>
+      <li>Bốn tầng trở lên (bronze, silver, gold, platinum...) cho dự án nhỏ: mỗi tầng thêm một chặng phải test và vận hành.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Medallion là cách chia tầng; dimensional, Data Vault và OBT là cách mô hình hóa.</li>
+      <li>Data Vault: hub (khóa), link (quan hệ), satellite (thuộc tính theo thời gian); mạnh về tích hợp và lưu vết, nhưng cần tầng phục vụ phía trên.</li>
+      <li>OBT tiện cho BI nhưng che grain; nên dựng từ star, không thay star.</li>
+      <li>Dữ liệu chảy một chiều bronze, silver, gold; đặt tên theo tầng và grain.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Một satellite khác hub ở điểm nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Hub chỉ giữ khóa nghiệp vụ và ít khi đổi. Satellite giữ thuộc tính mô tả kèm thời điểm nạp; mỗi lần thuộc tính đổi thì thêm một dòng, nên nó mang lịch sử.</p></details></li>
+      <li><p>Vì sao OBT thường không chậm dù có hàng chục cột?</p><details class="ans"><summary>Xem đáp án</summary><p>Lưu theo cột nên truy vấn chỉ đọc các cột được chọn. Chi phí chính nằm ở bảo trì và độ rõ ràng, không phải I/O.</p></details></li>
+      <li><p>Dữ liệu bronze có nên được sửa khi phát hiện giá trị sai không?</p><details class="ans"><summary>Xem đáp án</summary><p>Không. Bronze giữ nguyên bản để dựng lại và đối chiếu. Sửa lỗi làm ở silver bằng logic có tài liệu và test.</p></details></li>
+      <li><p>Phỏng vấn: công ty có 8 nguồn dữ liệu chồng lấn và yêu cầu kiểm toán. Bạn chọn mô hình nào và vì sao?</p><details class="ans"><summary>Xem đáp án</summary><p>Cân nhắc Data Vault ở tầng tích hợp vì thêm nguồn không phá bảng cũ và có sẵn record source, lịch sử. Phía trên dựng star schema hoặc bảng rộng làm tầng phục vụ. Nêu rõ đánh đổi: nhiều bảng hơn và cần đội có kinh nghiệm.</p></details></li>
+    </ol>
+  </details>
+</section>

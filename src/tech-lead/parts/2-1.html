@@ -1,0 +1,208 @@
+<section class="topic" id="t-2-1">
+  <header class="t-head">
+    <p class="t-num">2.1</p>
+    <h3>Viết design doc và RFC</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: biết khi nào cần viết design doc, dùng được một mẫu cấu trúc rõ ràng, tổ chức review có thời hạn và nhận góp ý mà không phòng thủ.</p>
+    <p class="t-meta"><span class="pill">100 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Một quyết định kỹ thuật lớn mà chỉ nằm trong đầu một người, hoặc rải rác trong 200 tin nhắn, sẽ bị hiểu sai, bị đảo lại và bị quên lý do sau 6 tháng. Design doc biến nó thành một thứ có thể đọc, phản biện và tra cứu. Với TL, đây là công cụ chính để dẫn dắt mà không cần ngồi cạnh từng người.</p>
+
+  <h4>Vì sao viết, và khi nào viết</h4>
+  <p>Ba lý do, theo thứ tự quan trọng: <mark>viết buộc bạn nghĩ rõ</mark> (nhiều ý tưởng chết ngay ở trang thứ hai khi bạn không viết nổi phần đánh đổi); nhận góp ý sớm, khi sửa còn rẻ; và lưu lại lý do để người đến sau (kể cả bạn sau 1 năm) không phải đoán.</p>
+  <p>Không phải thay đổi nào cũng cần doc. Quy tắc ngón tay cái, điều chỉnh theo team: <mark>viết khi thay đổi khó đảo ngược, ảnh hưởng từ 2 team trở lên, hoặc ước tính trên 2 tuần</mark>. Thay đổi dưới ngưỡng đó thì một đoạn mô tả trong ticket hoặc PR là đủ. <mark>Doc cho việc nhỏ làm team ghét quy trình.</mark></p>
+  <dl class="terms">
+    <dt>Design doc</dt><dd>Tài liệu mô tả vấn đề và giải pháp kỹ thuật dự định, viết trước khi làm. Người đọc chính: đồng nghiệp sẽ review và người sẽ bảo trì.</dd>
+    <dt>RFC (request for comments)</dt><dd>Design doc gửi rộng hơn team (nhiều team, hoặc cả công ty) để xin góp ý, có thời hạn và người quyết định rõ.</dd>
+    <dt>ADR (architecture decision record)</dt><dd>Bản ghi ngắn về một quyết định đã chốt: bối cảnh, quyết định, hệ quả. Design doc dẫn tới ADR; xem <a href="#t-2-2">2.2</a> và <a href="../system-design/index.html#t-7-2">System Design 7.2</a>.</dd>
+  </dl>
+
+  <h4>Cấu trúc một design doc</h4>
+  <p>Mục tiêu của cấu trúc là người bận đọc 2 phút ở đầu đã biết có cần đọc tiếp không. Mẫu dưới đây dài 3 đến 5 trang là vừa; cần dài hơn thì thường là hai quyết định gộp làm một.</p>
+<pre><code># &lt;Tên ngắn gọn: động từ + đối tượng&gt;
+Tác giả: ...  Reviewer: ...  Trạng thái: Nháp | Đang review | Đã chốt
+Hạn góp ý: &lt;ngày&gt;   Người quyết định: &lt;tên&gt;
+
+## TL;DR (3-5 dòng)
+Vấn đề, đề xuất của mình, và điều mình cần từ người đọc.
+
+## Bối cảnh
+Vì sao bây giờ? Hệ thống hiện tại ra sao? Số đo đang có (lỗi, độ trễ, giờ công).
+
+## Mục tiêu và ngoài phạm vi
+- Mục tiêu (đo được): ...
+- Ngoài phạm vi (cố ý không làm): ...
+
+## Đề xuất
+Mô tả giải pháp, sơ đồ, luồng dữ liệu, API. Đủ để người khác làm theo.
+
+## Các phương án đã cân nhắc
+A, B, C: mỗi phương án 3-5 dòng, vì sao không chọn.
+
+## Đánh đổi và rủi ro
+Bảng: rủi ro, xác suất, tác động, cách giảm.
+
+## Kế hoạch triển khai và rollback
+Các bước, mốc, cách đo thành công, cách quay lại nếu hỏng.
+
+## Câu hỏi mở
+Những điều mình chưa biết và cần người đọc giúp.</code></pre>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 360" role="img" aria-label="Cấu trúc design doc dạng khối xếp dọc từ TL;DR tới câu hỏi mở; bên phải ghi người bận chỉ đọc khối đầu, reviewer đọc đề xuất và phương án, người triển khai đọc kế hoạch">
+      <g class="n hl" transform="translate(20,14)"><rect width="300" height="34" rx="8"/><text x="150" y="22" text-anchor="middle">TL;DR (3-5 dòng)</text></g>
+      <g class="n" transform="translate(20,54)"><rect width="300" height="34" rx="8"/><text x="150" y="22" text-anchor="middle">Bối cảnh và số đo</text></g>
+      <g class="n" transform="translate(20,94)"><rect width="300" height="34" rx="8"/><text x="150" y="22" text-anchor="middle">Mục tiêu và ngoài phạm vi</text></g>
+      <g class="n hl" transform="translate(20,134)"><rect width="300" height="34" rx="8"/><text x="150" y="22" text-anchor="middle">Đề xuất</text></g>
+      <g class="n" transform="translate(20,174)"><rect width="300" height="34" rx="8"/><text x="150" y="22" text-anchor="middle">Các phương án đã cân nhắc</text></g>
+      <g class="n" transform="translate(20,214)"><rect width="300" height="34" rx="8"/><text x="150" y="22" text-anchor="middle">Đánh đổi và rủi ro</text></g>
+      <g class="n" transform="translate(20,254)"><rect width="300" height="34" rx="8"/><text x="150" y="22" text-anchor="middle">Triển khai và rollback</text></g>
+      <g class="n hl" transform="translate(20,294)"><rect width="300" height="34" rx="8"/><text x="150" y="22" text-anchor="middle">Câu hỏi mở</text></g>
+
+      <rect class="zone" x="380" y="14" width="320" height="34" rx="8"/>
+      <text x="392" y="36">Lãnh đạo, người bận: chỉ khối 1</text>
+      <rect class="zone" x="380" y="134" width="320" height="74" rx="8"/>
+      <text x="392" y="158">Reviewer: khối 4, 5, 6</text>
+      <text x="392" y="180">đọc kỹ, comment từng đoạn</text>
+      <rect class="zone" x="380" y="254" width="320" height="34" rx="8"/>
+      <text x="392" y="276">Người triển khai: khối 7</text>
+      <rect class="zone" x="380" y="294" width="320" height="34" rx="8"/>
+      <text x="392" y="316">Mọi người: trả lời khối 8</text>
+      <path class="e" d="M320 31 H380" marker-end="url(#ah)"/>
+      <path class="e" d="M320 171 H380" marker-end="url(#ah)"/>
+      <path class="e" d="M320 271 H380" marker-end="url(#ah)"/>
+      <path class="e" d="M320 311 H380" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Khối vàng là phần mỗi tác giả phải viết kỹ nhất: TL;DR để người bận quyết định đọc, đề xuất để review, câu hỏi mở để biết cần góp ý gì.</figcaption>
+  </figure>
+
+  <h4>Viết cho người đọc bận</h4>
+  <ul>
+    <li><b>Kết luận trước:</b> TL;DR nói luôn "mình đề xuất làm X, vì Y, cần anh/chị xác nhận Z". Chi tiết xem thêm <a href="#t-6-1">6.1</a>.</li>
+    <li><b>Con số thay tính từ:</b> "p95 hiện 1,8 giây, mục tiêu dưới 500 ms" tốt hơn "rất chậm".</li>
+    <li><b>Sơ đồ một ý:</b> mỗi sơ đồ trả lời một câu hỏi, không vẽ cả hệ thống.</li>
+    <li><b>Nêu cả phương án mình không chọn:</b> <mark>doc chỉ có một phương án bị đọc là "đã quyết sẵn, xin dấu"</mark>.</li>
+    <li><b>Đặt câu hỏi cụ thể:</b> "anh Hải xem giúp phần migration dữ liệu" hiệu quả hơn "mọi người góp ý".</li>
+  </ul>
+
+  <h4>Quy trình review</h4>
+  <p>Một vòng đời điển hình: nháp riêng, review thử với một người tin cậy, gửi cho các reviewer đã chọn với hạn góp ý, họp (nếu cần), sửa, chốt và ghi ADR. <mark>Luôn đặt hạn góp ý bằng ngày cụ thể và ghi rõ "không phản hồi coi như đồng ý"</mark> để doc không nằm yên hai tuần.</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 220" role="img" aria-label="Vòng đời RFC từ nháp, review thử, gửi và góp ý có hạn, họp review, sửa, chốt thành ADR, rồi triển khai; có đường quay lại nếu cần sửa lớn">
+      <g class="n" transform="translate(14,50)"><rect width="100" height="52" rx="10"/><use href="#i-doc" x="10" y="14" width="24" height="24"/><text x="40" y="31">Nháp</text></g>
+      <g class="n" transform="translate(134,50)"><rect width="110" height="52" rx="10"/><use href="#i-user" x="10" y="14" width="24" height="24"/><text x="40" y="27">Review</text><text class="sub" x="40" y="42">thử, 1 người</text></g>
+      <g class="n hl" transform="translate(264,50)"><rect width="130" height="52" rx="10"/><use href="#i-chat" x="10" y="14" width="24" height="24"/><text x="40" y="27">Góp ý</text><text class="sub" x="40" y="42">hạn 3 ngày</text></g>
+      <g class="n" transform="translate(414,50)"><rect width="120" height="52" rx="10"/><use href="#i-users" x="10" y="14" width="24" height="24"/><text x="40" y="27">Họp</text><text class="sub" x="40" y="42">45 phút</text></g>
+      <g class="n" transform="translate(554,50)"><rect width="140" height="52" rx="10"/><use href="#i-check" x="10" y="14" width="24" height="24"/><text x="40" y="27">Chốt, ADR</text><text class="sub" x="40" y="42">1 người quyết</text></g>
+      <path class="e" d="M114 76 H134" marker-end="url(#ah)"/>
+      <path class="e" d="M244 76 H264" marker-end="url(#ah)"/>
+      <path class="e hl" d="M394 76 H414" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M534 76 H554" marker-end="url(#ah)"/>
+      <path class="e dash" d="M474 102 V150 H329 V102" marker-end="url(#ah)"/>
+      <text class="el" x="402" y="170" text-anchor="middle">sửa lớn: quay lại góp ý</text>
+      <text class="tick" x="64" y="30" text-anchor="middle">ngày 0</text>
+      <text class="tick" x="329" y="30" text-anchor="middle">ngày 1 đến 4</text>
+      <text class="tick" x="474" y="30" text-anchor="middle">ngày 5</text>
+      <text class="tick" x="624" y="30" text-anchor="middle">ngày 7</text>
+    </svg>
+    </div>
+    <figcaption>Vòng đời của một RFC: góp ý có hạn là bước quan trọng nhất; họp chỉ để chốt những điểm còn tranh luận, không để đọc doc.</figcaption>
+  </figure>
+  <p>Về họp review: gửi doc trước ít nhất 2 ngày, họp 45 phút, chỉ bàn các comment chưa giải quyết được bằng văn bản. Chọn một người ghi quyết định và hành động ngay trong buổi họp. Người quyết định (thường là TL hoặc người chịu trách nhiệm hệ thống) phải được ghi tên ngay đầu doc.</p>
+
+  <h4>Nhận góp ý không phòng thủ</h4>
+  <p>Comment vào doc là comment vào ý tưởng, không phải vào bạn, nhưng ai cũng thấy nhói. Ba thói quen: (1) trả lời mỗi comment bằng một trong "đã sửa", "chưa sửa vì ...", "cần thêm thông tin về ..."; (2) khi thấy muốn cãi, hỏi lại "anh/chị lo điều gì sẽ xảy ra?" để hiểu rủi ro đằng sau; (3) cảm ơn người comment nặng nhất, công khai. Mẫu trả lời:</p>
+<pre><code>Cảm ơn anh Nam. Điểm "service mới là single point of failure" rất đúng.
+Em đã thêm cache phía client và phương án fallback vào mục Rủi ro.
+Em chưa đổi sang phương án C vì cần thêm 3 tuần, em ghi rõ vào mục
+Các phương án. Anh xem giúp lý do đó đã đủ thuyết phục chưa?</code></pre>
+  <p>Khi giúp người khác viết doc: đọc bản nháp đầu và chỉ hỏi ba thứ (vấn đề là gì, phương án khác là gì, nếu sai thì quay lại thế nào) trước khi góp ý chi tiết. Đặc biệt với junior, đừng viết lại hộ; hỏi để họ tự thấy chỗ thiếu.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Team cần chuyển cách tính phí vận chuyển từ code trong monolith sang một service riêng. Ràng buộc: 4 team dùng (Checkout web, Mobile, Dữ liệu, tích hợp đối tác vận chuyển); biểu phí đổi mỗi tháng 1 đến 2 lần; yêu cầu độ trễ dưới 200 ms ở p95; team chỉ có 2 người rảnh trong 6 tuần. Viết dàn ý doc 1 trang, so 3 phương án và ước lượng thời gian review.</p>
+    <ol class="steps">
+      <li><b>TL;DR:</b> "Em đề xuất tách logic tính phí thành module độc lập trong monolith, đọc biểu phí từ bảng cấu hình (phương án A), làm trong 2 tuần. Em cần Mobile và Dữ liệu xác nhận hợp đồng API trước ngày 15."</li>
+      <li><b>Mục tiêu:</b> đổi biểu phí không cần deploy; mọi nơi dùng cùng một công thức; p95 dưới 200 ms. <b>Ngoài phạm vi:</b> tính phí theo thời gian thực của hãng vận chuyển.</li>
+      <li><b>Ba phương án:</b>
+        <div class="scroll"><table>
+          <thead><tr><th>Tiêu chí</th><th>A. Module trong monolith</th><th>B. Service riêng (REST)</th><th>C. Thư viện dùng chung</th></tr></thead>
+          <tbody>
+            <tr><td>Thời gian làm</td><td>2 tuần</td><td>6 tuần</td><td>3 tuần</td></tr>
+            <tr><td>Vận hành thêm</td><td>Không</td><td>Thêm 1 service, giám sát, on-call</td><td>Không, nhưng phải nâng phiên bản ở 4 nơi</td></tr>
+            <tr><td>Đổi biểu phí</td><td>Sửa bảng cấu hình</td><td>Sửa bảng cấu hình</td><td>Phải phát hành lại thư viện</td></tr>
+            <tr><td>Nhất quán giữa 4 team</td><td>Cao (một nơi)</td><td>Cao</td><td>Thấp nếu có team chưa nâng cấp</td></tr>
+            <tr><td>Dễ đảo ngược</td><td>Cao</td><td>Trung bình</td><td>Cao</td></tr>
+          </tbody>
+        </table></div></li>
+      <li><b>Chọn A, mở đường tới B:</b> với 2 người rảnh và 6 tuần, B dùng gần hết thời gian và thêm gánh vận hành. A giữ được cùng hợp đồng API nên chuyển sang B sau này không phải đổi nơi gọi. Ghi rõ điều kiện chuyển: khi có từ 2 team ngoài monolith cần gọi trực tiếp.</li>
+      <li><b>Ước lượng thời gian review (4 team):</b> mỗi team 2 reviewer = 8 người. Đọc doc 4 trang khoảng 20 phút/người = 8 × 20 = 160 phút. Viết comment khoảng 1 giờ/người = 8 giờ. Họp 45 phút × 8 người = 6 giờ. Tổng khoảng 2,7 + 8 + 6 ≈ <b>16,7 giờ người</b> của reviewer, cộng khoảng 3 ngày của tác giả (viết, trả lời, sửa). Lịch: gửi ngày 0, hạn góp ý ngày 3, họp ngày 5, chốt ngày 7 (7 ngày làm việc).</li>
+      <li><b>So với không viết doc:</b> thường ra 3 cuộc họp tự do 1 giờ với 8 người = 24 giờ người, vẫn chưa có bản ghi để tra lại.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> doc 3 đến 4 trang, review 7 ngày làm việc và khoảng 17 giờ người của reviewer, rẻ hơn khoảng 24 giờ họp tự do mà để lại bản ghi. Cái bạn xin từ reviewer là hai xác nhận cụ thể, không phải "góp ý chung".</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Thực hành</p>
+    <p>Cần: một quyết định kỹ thuật sắp tới của team (ước tính trên 2 tuần hoặc ảnh hưởng team khác), 2 người đồng ý review, khoảng 90 phút viết.</p>
+    <ol>
+      <li>Chép mẫu cấu trúc ở trên vào công cụ team dùng (wiki, Google Docs, Markdown trong repo).</li>
+      <li>Viết TL;DR trước, 5 dòng. Nếu không viết được, bạn chưa rõ vấn đề: dừng lại, nói chuyện với người trong cuộc.</li>
+      <li>Điền Bối cảnh với ít nhất 2 con số thật (số sự cố, độ trễ, giờ công). Điền ít nhất 2 phương án ngoài phương án bạn chọn.</li>
+      <li>Gửi cho 2 người review kèm hạn 3 ngày và một câu hỏi cụ thể mỗi người, ví dụ:
+<pre><code>Chào anh Nam, em gửi design doc &lt;tên&gt; (3 trang, đọc khoảng 15 phút).
+Anh giúp em xem 2 điểm: (1) phần migration dữ liệu có bỏ sót bước nào không,
+(2) rollback ở mục 7 có thực hiện được trong 30 phút không.
+Hạn góp ý: thứ Năm. Anh không kịp thì báo em để em hỏi người khác nhé.</code></pre></li>
+      <li>Trả lời mọi comment trong 24 giờ sau hạn bằng một trong ba trạng thái: đã sửa, chưa sửa vì, cần thêm thông tin.</li>
+      <li><b>Kết quả mong đợi:</b> một design doc 2 đến 4 trang đã qua 2 người review, mọi comment có trạng thái, và phần Câu hỏi mở thu hẹp lại sau review.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Doc là "xin dấu": quyết xong rồi mới viết. Reviewer nhận ra ngay và ngừng góp ý thật.</li>
+      <li>Doc quá dài, không ai đọc hết. Giữ dưới 5 trang; phần chi tiết đưa vào phụ lục.</li>
+      <li>Góp ý qua nhiều kênh (chat, họp, email) không tập trung; kết quả là quyết định thất lạc. Chỉ nhận comment trên một nơi.</li>
+      <li>Văn hóa ngại phản đối công khai: reviewer im lặng rồi chê sau lưng. Hỏi trực tiếp từng người và cho phép comment ẩn danh nếu cần.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Thay đổi nhỏ, dễ đảo ngược, dưới 2 tuần, chỉ ảnh hưởng một team: ghi mô tả trong ticket hoặc PR.</li>
+      <li>Khi cần thử nhanh để biết có khả thi không: làm spike trước, viết doc sau khi biết kết quả.</li>
+      <li>Sự cố khẩn cấp: sửa trước, viết doc và ADR sau.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Bài "Design Docs at Google" của Malte Ubl (mô tả vai trò của design doc trong một công ty kỹ thuật lớn). Titus Winters, Tom Manshreck, Hyrum Wright, <i>Software Engineering at Google</i> (chương về tài liệu và review). Michael Nygard, bài "Documenting Architecture Decisions" (nguồn gốc của ADR). Thêm: <a href="../system-design/index.html#t-7-1">System Design 7.1</a>.</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Viết để nghĩ rõ, nhận góp ý sớm và lưu lại lý do.</li>
+      <li>Viết khi khó đảo ngược, ảnh hưởng từ 2 team hoặc trên 2 tuần.</li>
+      <li>Cấu trúc: TL;DR, bối cảnh, mục tiêu và ngoài phạm vi, đề xuất, phương án, đánh đổi, triển khai và rollback, câu hỏi mở.</li>
+      <li>Hạn góp ý bằng ngày cụ thể, một người quyết định, một nơi để comment.</li>
+      <li>Trả lời mọi comment; giúp người khác viết bằng cách hỏi chứ không viết hộ.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Ba tiêu chí gợi ý để quyết định nên viết design doc?</p><details class="ans"><summary>Xem đáp án</summary><p>Khó đảo ngược, ảnh hưởng từ 2 team trở lên, hoặc ước tính trên 2 tuần.</p></details></li>
+      <li><p>Vì sao doc nên có mục "ngoài phạm vi" và "câu hỏi mở"?</p><details class="ans"><summary>Xem đáp án</summary><p>Ngoài phạm vi chặn tranh luận lan man; câu hỏi mở chỉ cho reviewer chỗ cần góp ý nhất, nên chất lượng góp ý cao hơn.</p></details></li>
+      <li><p>8 reviewer, mỗi người đọc 20 phút, comment 1 giờ, họp 45 phút. Tổng giờ người của reviewer?</p><details class="ans"><summary>Xem đáp án</summary><p>Đọc: 8 × 20 phút = 160 phút ≈ 2,7 giờ; comment: 8 giờ; họp: 8 × 0,75 = 6 giờ. Tổng khoảng 16,7 giờ.</p></details></li>
+      <li><p>Phỏng vấn: "Có người comment rất gay gắt vào design doc của anh/chị. Anh/chị làm gì?"</p><details class="ans"><summary>Xem đáp án</summary><p>Tách nội dung khỏi giọng điệu: tìm rủi ro thật đằng sau comment, hỏi lại để hiểu, trả lời bằng trạng thái đã sửa hoặc chưa sửa và lý do, nếu giọng điệu quá đà thì nói riêng với người đó sau, không đáp trả công khai.</p></details></li>
+    </ol>
+  </details>
+</section>

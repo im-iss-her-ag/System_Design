@@ -1,0 +1,213 @@
+<section class="topic" id="t-8-2">
+  <header class="t-head">
+    <p class="t-num">8.2</p>
+    <h3>LLMOps: tracing, giám sát và quản lý prompt</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: gắn trace nhiều span vào ứng dụng RAG hoặc agent, biết phải ghi gì và che gì, đọc dashboard chất lượng, và xử lý được sự cố "chất lượng tụt sau một đêm" mà không đổi code.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Ứng dụng LLM hỏng theo kiểu khác phần mềm thường: không có exception, không có mã 500, chỉ có câu trả lời tệ hơn hôm qua. Nếu bạn không ghi lại từng bước của từng yêu cầu và không có số đo chất lượng theo thời gian, bạn chỉ biết có sự cố khi khách hàng phàn nàn.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <p>Observability (khả năng quan sát) của hệ thống thường dựa trên log, metric và trace; nền tảng chung xem ở <a href="../system-design/index.html#t-5-3">System Design 5.3 Observability: logs, metrics, traces</a> và <a href="../backend/index.html#t-7-2">Backend 7.2 Observability từ trong code</a>. Với ứng dụng LLM, ba thứ đó vẫn cần, nhưng có thêm một chiều: <mark>chất lượng của nội dung trả lời cũng là một tín hiệu vận hành, phải được đo liên tục như latency</mark>.</p>
+  <dl class="terms">
+    <dt>Trace</dt><dd>Toàn bộ đường đi của một yêu cầu qua hệ thống, ví dụ một câu hỏi của khách từ lúc vào API đến lúc có câu trả lời. Có một <code>trace_id</code> duy nhất.</dd>
+    <dt>Span</dt><dd>Một bước trong trace, có thời điểm bắt đầu, thời lượng, thuộc tính (attribute) và span cha. Ví dụ: viết lại truy vấn, nhúng, tìm vector, rerank, gọi model, gọi tool.</dd>
+    <dt>Online eval (đánh giá trực tuyến)</dt><dd>Chấm điểm trên lưu lượng thật: phản hồi của người dùng, kết quả của judge tự động chạy trên một mẫu hội thoại, tín hiệu hành vi như hỏi lại hoặc chuyển cho nhân viên.</dd>
+    <dt>Drift (trôi)</dt><dd>Chất lượng đổi dù code của bạn không đổi: người dùng hỏi khác đi theo mùa hay khuyến mãi, tài liệu thay đổi, hoặc nhà cung cấp cập nhật model đứng sau một tên model dùng chung.</dd>
+  </dl>
+
+  <h4>Trace một yêu cầu RAG</h4>
+  <p>Một yêu cầu hỏi chính sách bảo hành đi qua nhiều bước. Chỉ nhìn tổng thời gian 2,9 giây thì không biết chậm ở đâu; trace chia nhỏ ra từng span để thấy ngay.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 300" role="img" aria-label="Trace của một yêu cầu RAG gồm span gốc 2,9 giây và năm span con: viết lại truy vấn, nhúng, tìm vector, rerank, gọi model; gọi model chiếm phần lớn thời gian">
+      <line class="axis" x1="200" y1="250" x2="680" y2="250"/>
+      <text class="tick" x="200" y="270" text-anchor="middle">0 s</text>
+      <text class="tick" x="360" y="270" text-anchor="middle">1 s</text>
+      <text class="tick" x="520" y="270" text-anchor="middle">2 s</text>
+      <text class="tick" x="664" y="270" text-anchor="middle">2,9 s</text>
+      <text x="20" y="40">rag.request</text>
+      <rect class="bar" x="200" y="26" width="464" height="20" rx="4"/>
+      <text x="20" y="80">rewrite_query</text>
+      <rect class="bar" x="200" y="66" width="40" height="20" rx="4"/>
+      <text class="tick" x="248" y="81">0,25 s</text>
+      <text x="20" y="120">embed</text>
+      <rect class="bar" x="240" y="106" width="16" height="20" rx="4"/>
+      <text class="tick" x="264" y="121">0,10 s</text>
+      <text x="20" y="160">vector_search</text>
+      <rect class="bar" x="256" y="146" width="24" height="20" rx="4"/>
+      <text class="tick" x="288" y="161">0,15 s</text>
+      <text x="20" y="200">rerank</text>
+      <rect class="bar" x="280" y="186" width="56" height="20" rx="4"/>
+      <text class="tick" x="344" y="201">0,35 s</text>
+      <text x="20" y="240">llm.generate</text>
+      <rect class="bar hl" x="336" y="226" width="304" height="20" rx="4"/>
+      <text class="tick" x="648" y="241">1,90 s</text>
+    </svg>
+    </div>
+    <figcaption>Trace của một yêu cầu RAG: span gọi model chiếm khoảng 1,9 trên 2,9 giây; 0,15 giây còn lại là chi phí ngoài các span con.</figcaption>
+  </figure>
+
+  <p>Các span con nối tiếp nhau cộng lại 0,25 + 0,10 + 0,15 + 0,35 + 1,90 = 2,75 giây. Span gốc dài 2,9 giây, phần chênh 0,15 giây là xử lý ngoài các span con (validate, ghép prompt, ghi log). Khi tổng span con nhỏ hơn nhiều so với span gốc, tức là còn một bước chưa được đo.</p>
+
+  <h4>Ghi gì vào mỗi span</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Thông tin</th><th>Vì sao cần</th><th>Lưu ý</th></tr></thead>
+    <tbody>
+      <tr><td>Phiên bản prompt, tên model và phiên bản model nếu có</td><td>Khi chất lượng đổi, đây là hai nghi phạm đầu tiên.</td><td>Ghi tên model cụ thể mà nhà cung cấp trả về trong response, không chỉ tên bạn gọi.</td></tr>
+      <tr><td>Số token vào, token ra</td><td>Tính chi phí theo tính năng, phát hiện prompt phình ra.</td><td>Lấy từ trường usage trong response, đừng tự đếm lại.</td></tr>
+      <tr><td>Latency từng span, TTFT</td><td>Biết bước nào chậm; xem <a href="#t-2-4">2.4 Sinh văn bản</a>.</td><td>Ghi cả thời gian chờ hàng đợi nếu có.</td></tr>
+      <tr><td>Id đoạn tài liệu lấy về và điểm</td><td>Tách lỗi tìm sai khỏi lỗi trả lời sai; xem <a href="#t-6-3">6.3 Đánh giá RAG và agent</a>.</td><td>Ghi id và điểm, không nhất thiết ghi toàn văn đoạn.</td></tr>
+      <tr><td>Tên tool, tham số, kết quả rút gọn</td><td>Dựng lại quỹ đạo agent.</td><td>Che dữ liệu cá nhân trước khi ghi.</td></tr>
+      <tr><td>Kết quả eval online, phản hồi của người dùng</td><td>Gắn điểm vào đúng trace để lọc "các trace bị chê".</td><td>Điểm đến muộn, nên gắn theo <code>trace_id</code> sau.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Công cụ</h4>
+  <p>Hai nhóm. Nền tảng chuyên cho LLM mã nguồn mở như Langfuse và Phoenix cho giao diện xem trace, so sánh prompt, gắn điểm eval. Hoặc bạn dùng thẳng OpenTelemetry (chuẩn mở cho trace, metric, log) và gửi tới bất kỳ backend nào hiểu OTLP. <mark>Nên đặt dữ liệu trace theo chuẩn OpenTelemetry để đổi công cụ xem mà không phải sửa code ứng dụng.</mark> Tên thuộc tính và cách tích hợp từng thư viện thay đổi theo phiên bản; hãy đọc tài liệu chính thức của công cụ bạn chọn thay vì chép theo bài này.</p>
+
+  <h4>Dashboard chất lượng</h4>
+  <p>Một dashboard hữu ích trả lời "hôm nay có tệ hơn hôm qua không" bằng vài chỉ số: tỉ lệ phản hồi xấu (thumbs down), tỉ lệ chuyển cho người, tỉ lệ từ chối trả lời ("không có thông tin"), tỉ lệ hỏi lại ngay sau câu trả lời, điểm trung bình của judge trên mẫu, latency p50 và p95, token trung bình mỗi yêu cầu, số lỗi và số lần fallback (<a href="#t-8-1">8.1 Kiến trúc ứng dụng LLM trong production</a>). <mark>Luôn cắt theo phiên bản prompt, model và nhóm câu hỏi: số trung bình toàn cục che mất một nhóm bị hỏng.</mark></p>
+
+  <h4>Drift và quản lý prompt</h4>
+  <p>Có ba nguồn drift hay gặp. Thứ nhất, nhà cung cấp cập nhật model đứng sau một tên dùng chung (alias): <mark>muốn kiểm soát thì ghim phiên bản model cụ thể nếu nhà cung cấp cho phép, và coi mỗi lần đổi phiên bản là một thay đổi cần chạy eval</mark> như đã nói ở <a href="#t-6-4">6.4 Eval trong CI, A/B test và phản hồi người dùng</a>. Thứ hai, dữ liệu người dùng đổi: mùa Tết, đợt khuyến mãi lớn kéo theo loại câu hỏi mới mà golden set chưa có. Thứ ba, tài liệu nguồn đổi mà index chưa cập nhật.</p>
+  <p>Prompt nên được quản lý như cấu hình: lưu trong git hoặc kho prompt có version, mỗi bản có id, ứng dụng ghi id đó vào trace, và có thể quay về bản trước (rollback) mà không cần deploy lại code. Mỗi bản mới phải qua eval trước khi nhận lưu lượng.</p>
+
+  <h4>Lấy mẫu và đọc hội thoại</h4>
+  <p>Dashboard cho biết có vấn đề; chỉ đọc hội thoại thật mới cho biết vấn đề là gì. Mỗi tuần, lấy mẫu khoảng 50 hội thoại (ưu tiên các trace bị chê, bị chuyển người, hoặc điểm judge thấp, cộng một ít ngẫu nhiên), đọc và gom lỗi như ở <a href="#t-6-1">6.1 Eval là nền móng</a>. Các câu lỗi đáng giữ thì đưa vào golden set.</p>
+
+  <h4>Che dữ liệu cá nhân trong log</h4>
+  <p>Trace chứa nguyên văn câu hỏi của khách, nên là kho dữ liệu cá nhân mới. <mark>Che số điện thoại, CCCD, email, địa chỉ trước khi ghi trace, không phải sau</mark>; cách làm ở <a href="#t-8-4">8.4 Guardrail, an toàn nội dung và dữ liệu cá nhân</a>. Đặt thời hạn lưu cho trace, và hạn chế người được xem toàn văn.</p>
+
+  <p>Ví dụ về lợi ích của việc cắt số liệu theo nhóm: biểu đồ dưới là tỉ lệ phản hồi xấu theo nhóm câu hỏi trước và sau một sự cố (số của bài toán bên dưới). Số trung bình chỉ cho thấy "tệ hơn"; biểu đồ theo nhóm cho thấy tệ ở đâu.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 280" role="img" aria-label="Tỉ lệ phản hồi xấu theo nhóm câu hỏi trước và sau sự cố: bảo hành 5% lên 8%, đổi trả 7% lên 18%, khác 8% lên 9%">
+      <line class="axis" x1="60" y1="230" x2="680" y2="230"/>
+      <rect class="bar" x="110" y="190" width="50" height="40" rx="3"/>
+      <text class="tick" x="135" y="184" text-anchor="middle">5%</text>
+      <rect class="bar hl" x="170" y="166" width="50" height="64" rx="3"/>
+      <text class="tick" x="195" y="160" text-anchor="middle">8%</text>
+      <rect class="bar" x="300" y="174" width="50" height="56" rx="3"/>
+      <text class="tick" x="325" y="168" text-anchor="middle">7%</text>
+      <rect class="bar hl" x="360" y="86" width="50" height="144" rx="3"/>
+      <text class="tick" x="385" y="80" text-anchor="middle">18%</text>
+      <rect class="bar" x="490" y="166" width="50" height="64" rx="3"/>
+      <text class="tick" x="515" y="160" text-anchor="middle">8%</text>
+      <rect class="bar hl" x="550" y="158" width="50" height="72" rx="3"/>
+      <text class="tick" x="575" y="152" text-anchor="middle">9%</text>
+      <text x="165" y="254" text-anchor="middle">Bảo hành</text>
+      <text x="355" y="254" text-anchor="middle">Đổi trả</text>
+      <text x="545" y="254" text-anchor="middle">Khác</text>
+      <rect class="bar" x="630" y="40" width="14" height="14" rx="3"/>
+      <text class="tick" x="652" y="52">Trước</text>
+      <rect class="bar hl" x="630" y="64" width="14" height="14" rx="3"/>
+      <text class="tick" x="652" y="76">Sau</text>
+    </svg>
+    </div>
+    <figcaption>Cắt theo nhóm cho thấy nhóm đổi trả tăng từ 7% lên 18%, trong khi hai nhóm còn lại gần như đứng yên.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Trợ lý CSKH nhận 30.000 hội thoại mỗi ngày. Tỉ lệ phản hồi xấu tăng từ khoảng 6% lên khoảng 11% trong 3 ngày. Đội không deploy gì trong thời gian đó. Hãy khoanh vùng nguyên nhân và lập kế hoạch xử lý.</p>
+    <ol class="steps">
+      <li><b>Định lượng:</b> 6% của 30.000 là 1.800 phản hồi xấu mỗi ngày; 11% là 3.300. Tăng thêm khoảng 1.500 mỗi ngày, gần gấp đôi tải cho người đọc phản hồi.</li>
+      <li><b>Cắt theo chiều:</b> dashboard cho sẵn tỉ lệ xấu theo nhóm câu hỏi, trước và sau. Bảo hành (50% lưu lượng): 5% lên 8%. Đổi trả (30%): 7% lên 18%. Khác (20%): 8% lên 9%. Tính lại: trước = 0,5 x 5 + 0,3 x 7 + 0,2 x 8 = 6,2%; sau = 0,5 x 8 + 0,3 x 18 + 0,2 x 9 = 11,2%. Mức tăng 5,0 điểm phần trăm, trong đó đổi trả đóng góp 0,3 x 11 = 3,3 điểm, tức khoảng hai phần ba.</li>
+      <li><b>Khoanh vùng bằng trace:</b> các trace nhóm đổi trả cho thấy phiên bản prompt không đổi, retrieval trả về đúng đoạn như trước, nhưng tên model trong response đã đổi sang phiên bản mới, độ dài câu trả lời trung bình tăng và model bỏ qua yêu cầu "trích dẫn theo id đoạn". Nghi phạm: nhà cung cấp cập nhật model sau alias.</li>
+      <li><b>Xử lý:</b> (a) chạy lại golden set với model cũ (ghim phiên bản) và model mới để xác nhận chênh lệch ở nhóm đổi trả; (b) nếu xác nhận, ghim lại phiên bản cũ ngay để cắt thiệt hại; (c) sửa prompt cho model mới, chạy eval, rồi mới chuyển; (d) thêm 20 câu đổi trả bị chê vào golden set; (e) đặt cảnh báo khi tỉ lệ xấu của một nhóm tăng quá một ngưỡng so với trung bình 7 ngày.</li>
+      <li><b>Đánh đổi:</b> ghim phiên bản giữ ổn định nhưng nhà cung cấp sẽ ngừng hỗ trợ bản cũ vào một lúc nào đó, nên cần lịch kiểm tra định kỳ.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> nguyên nhân khả dĩ nhất là đổi phiên bản model, tập trung ở nhóm đổi trả. Khẳng định bằng eval có kiểm soát, rồi ghim phiên bản và sửa prompt, không đoán và không sửa prompt mù.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker, Python 3.12 với <code>uv</code>, ứng dụng RAG của bạn từ mục 4.2 (hoặc hàm giả có các bước tương tự), module <code>llm.py</code> từ <a href="#t-3-1">3.1 Gọi LLM trong production</a>. Dùng Phoenix (một container) để xem trace; Langfuse tự host cần nhiều dịch vụ hơn, xem tài liệu của họ nếu muốn thử. Khoảng 45 phút.</p>
+    <ol>
+      <li>Chạy Phoenix và cài thư viện OpenTelemetry:
+<pre><code>docker run -d --name phoenix -p 6006:6006 -p 4317:4317 arizephoenix/phoenix:latest
+uv add opentelemetry-sdk opentelemetry-exporter-otlp-proto-http</code></pre>
+      Mở <code>http://localhost:6006</code> để xem giao diện. Cổng và đường dẫn nhận trace có thể khác theo phiên bản; kiểm tra tài liệu Phoenix nếu không thấy trace.</li>
+      <li>Tạo <code>tracing.py</code>:
+<pre><code>from opentelemetry import trace
+from opentelemetry.sdk.resources import Resource
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import BatchSpanProcessor
+from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+
+provider = TracerProvider(resource=Resource.create({"service.name": "rag-policy"}))
+provider.add_span_processor(BatchSpanProcessor(
+    OTLPSpanExporter(endpoint="http://localhost:6006/v1/traces")))
+trace.set_tracer_provider(provider)
+tracer = trace.get_tracer("rag")</code></pre></li>
+      <li>Bọc từng bước của hàm trả lời trong một span, ghi thuộc tính. <code>llm.chat</code> ở đây là module dựng ở 3.1, trả đối tượng <code>Result</code> có <code>.content</code> và số token:
+<pre><code>def answer(question: str) -&gt; str:
+    with tracer.start_as_current_span("rag.request") as root:
+        root.set_attribute("prompt.version", "v1")
+        with tracer.start_as_current_span("retrieve") as s:
+            docs = retrieve(question)
+            s.set_attribute("docs.ids", [d["id"] for d in docs])
+        with tracer.start_as_current_span("llm.generate") as s:
+            out = llm.chat(model=MODEL, messages=build_messages(question, docs))
+            s.set_attribute("llm.prompt_tokens", out.prompt_tokens)
+            s.set_attribute("llm.completion_tokens", out.completion_tokens)
+        return out.content</code></pre></li>
+      <li>Chạy 20 câu hỏi từ golden set của 6.1. Để có chỗ chậm có chủ đích, thêm <code>time.sleep(random.uniform(0, 1.5))</code> vào một bước ở khoảng một phần tư số lần gọi.</li>
+      <li>Trong giao diện, sắp xếp trace theo latency giảm dần, mở trace chậm nhất, tìm span chiếm nhiều thời gian nhất. Thêm một hàm che số điện thoại (regex) áp lên câu hỏi trước khi ghi vào thuộc tính.</li>
+      <li><b>Kết quả mong đợi:</b> 20 trace hiển thị với cây span; trace chậm nhất chỉ rõ span nào chậm (bước bạn chèn sleep hoặc <code>llm.generate</code>); thuộc tính câu hỏi không còn số điện thoại nguyên văn.</li>
+    </ol>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <ul>
+      <li>Tài liệu chính thức của OpenTelemetry về trace và span, cùng các quy ước ngữ nghĩa (semantic conventions) dành cho ứng dụng generative AI.</li>
+      <li>Tài liệu của Langfuse và của Phoenix: mô hình dữ liệu trace, cách gắn điểm đánh giá, quản lý prompt.</li>
+      <li>Chương về giám sát trong sách "Designing Machine Learning Systems" (Chip Huyen), phần nói về drift.</li>
+    </ul>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Chỉ theo dõi latency và lỗi HTTP: câu trả lời tệ đi vẫn là mã 200.</li>
+      <li>Ghi nguyên văn mọi thứ vào trace rồi để cả công ty xem được: biến hệ thống quan sát thành nơi rò rỉ dữ liệu cá nhân.</li>
+      <li>Dùng alias "latest" cho model trên production rồi ngạc nhiên khi chất lượng đổi.</li>
+      <li>Sửa prompt ngay trên môi trường chạy, không version, không eval: không thể biết bản nào đang chạy hay quay về bản nào.</li>
+      <li>Chỉ nhìn trung bình toàn cục: nhóm câu hỏi nhỏ nhưng quan trọng có thể tệ đi mà số tổng gần như không đổi.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Nguyên mẫu hoặc công cụ nội bộ vài người dùng: log JSONL từ <code>llm.py</code> và đọc tay là đủ, chưa cần nền tảng tracing.</li>
+      <li>Không cần ghi toàn văn mọi trace lâu dài: nếu dữ liệu nhạy cảm, chỉ ghi id, số đo và lấy mẫu có che.</li>
+      <li>Judge tự động chạy trên 100% lưu lượng thường lãng phí: lấy mẫu vài phần trăm là đủ cho xu hướng.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Trace chia một yêu cầu thành span để thấy bước nào chậm hay sai.</li>
+      <li>Mỗi trace cần ghi phiên bản prompt, tên model, token, latency và id đoạn tài liệu.</li>
+      <li>Chất lượng là tín hiệu vận hành: theo dõi phản hồi xấu, chuyển người, từ chối, cắt theo nhóm câu hỏi.</li>
+      <li>Ghim phiên bản model, coi mỗi lần đổi là một thay đổi cần eval; prompt có version và rollback.</li>
+      <li>Che dữ liệu cá nhân trước khi ghi trace.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Trace dài 2,9 giây, các span con cộng lại 1,4 giây. Điều đó gợi ý gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Còn khoảng 1,5 giây nằm ngoài các span con: có bước chưa được đo (chờ hàng đợi, xử lý trước và sau, gọi dịch vụ chưa gắn span). Cần thêm span trước khi tối ưu.</p></details></li>
+      <li><p>Vì sao nên ghi tên model mà response trả về, không chỉ tên model bạn gọi?</p><details class="ans"><summary>Xem đáp án</summary><p>Tên bạn gọi có thể là alias trỏ tới các phiên bản khác nhau theo thời gian. Tên trong response cho biết phiên bản thực sự đã trả lời, giúp liên hệ thay đổi chất lượng với thay đổi model.</p></details></li>
+      <li><p>Tỉ lệ xấu của ba nhóm (tỉ trọng 50%, 30%, 20%) đổi từ 4%, 6%, 10% sang 4%, 12%, 10%. Tỉ lệ xấu tổng đổi thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Trước: 2 + 1,8 + 2 = 5,8%. Sau: 2 + 3,6 + 2 = 7,6%. Tăng 1,8 điểm phần trăm, toàn bộ đến từ nhóm thứ hai (0,3 x 6 = 1,8).</p></details></li>
+      <li><p>Phỏng vấn: Chất lượng chatbot tụt sau cuối tuần dù không deploy. Bạn điều tra theo thứ tự nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Cắt số liệu theo phiên bản prompt, tên model thực tế, nhóm câu hỏi và nguồn tài liệu; xem trace mẫu của nhóm tụt; kiểm tra có đổi phiên bản model hoặc index không; chạy lại golden set với cấu hình cũ và mới; ghim hoặc rollback để cắt thiệt hại, rồi sửa nguyên nhân gốc.</p></details></li>
+    </ol>
+  </details>
+</section>

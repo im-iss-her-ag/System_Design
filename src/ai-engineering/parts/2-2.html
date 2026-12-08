@@ -1,0 +1,170 @@
+<section class="topic" id="t-2-2">
+  <header class="t-head">
+    <p class="t-num">2.2</p>
+    <h3>Token, context window và chi phí</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: đếm và ước lượng token, viết được công thức chi phí theo request và theo tháng, và biết vì sao nhét thêm context không miễn phí cả về tiền, độ trễ lẫn chất lượng.</p>
+    <p class="t-meta"><span class="pill">75 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Token là đơn vị tính tiền, tính độ trễ và tính giới hạn của mọi LLM. Một tính năng "rẻ" lúc demo có thể thành khoản chi lớn khi nhân với 30.000 câu hỏi mỗi ngày. Bạn cần tính được chi phí trước khi viết dòng code đầu tiên.</p>
+
+  <h4>Token không phải là từ</h4>
+  <p><b>Token</b> là mảnh văn bản mà model xử lý: có thể là một từ ngắn, một mảnh của từ dài, một dấu câu hay một khoảng trắng. Tokenizer cắt văn bản thành các mảnh theo từ vựng cố định (thường vài chục nghìn đến vài trăm nghìn mục) học bằng <b>BPE</b> (byte pair encoding): bắt đầu từ từng byte hoặc ký tự, lần lượt gộp cặp mảnh hay đi cạnh nhau nhất thành mảnh mới (xem <a href="#t-1-6">1.6 Xử lý ngôn ngữ và embedding trước thời LLM</a>). Hệ quả: từ phổ biến trong dữ liệu huấn luyện là một token; từ hiếm bị cắt thành nhiều token.</p>
+  <p><mark>Số token không bằng số từ, và cùng một nội dung có thể tốn số token rất khác nhau giữa các tokenizer</mark>. Muốn biết chính xác phải đếm bằng đúng tokenizer của model bạn dùng; response của API thường trả sẵn số token đã tính tiền.</p>
+
+  <h4>Tiếng Việt tốn nhiều token hơn</h4>
+  <p>Tokenizer của nhiều model được học chủ yếu từ văn bản tiếng Anh, nên chữ Việt có dấu ("ệ", "ữ", "ề") hay bị cắt thành nhiều mảnh nhỏ, đôi khi tới mức byte (một chữ có dấu là 2 đến 3 byte UTF-8). Vì vậy <mark>cùng một nội dung, tiếng Việt thường tốn nhiều token hơn tiếng Anh</mark>, và bản không dấu thường khác bản có dấu. Mức chênh phụ thuộc từng tokenizer, nên đừng dùng một con số cố định: hãy đo trên chính văn bản của bạn (lab bên dưới). Điều này tác động trực tiếp tới tiền, độ trễ và cả lượng thông tin nhét được vào context window.</p>
+
+  <h4>Context window và ai chiếm chỗ</h4>
+  <p><b>Context window</b> là số token tối đa model xử lý trong một lần gọi, tính trên <i>tổng</i> input cộng output. Nếu cửa sổ là W và input đã dùng n_in thì output tối đa là W - n_in. Trong một ứng dụng RAG, input gồm nhiều phần cạnh tranh nhau: system prompt (chỉ dẫn cố định), lịch sử hội thoại, các đoạn tài liệu truy hồi, và câu hỏi của người dùng; phần chừa cho output nằm cuối.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 210" role="img" aria-label="Context window chia vùng: system prompt, lịch sử hội thoại, tài liệu truy hồi, câu hỏi, chỗ trống cho output; input gồm bốn vùng đầu, output là vùng cuối">
+      <g class="n hl" transform="translate(40,60)">
+        <rect width="120" height="64" rx="10"/>
+        <text x="60" y="28" text-anchor="middle">System</text>
+        <text class="sub" x="60" y="46" text-anchor="middle">1.500 token</text>
+      </g>
+      <g class="n alt" transform="translate(170,60)">
+        <rect width="120" height="64" rx="10"/>
+        <text x="60" y="28" text-anchor="middle">Lịch sử</text>
+        <text class="sub" x="60" y="46" text-anchor="middle">tăng theo lượt</text>
+      </g>
+      <g class="n" transform="translate(300,60)">
+        <rect width="120" height="64" rx="10"/>
+        <text x="60" y="28" text-anchor="middle">Tài liệu</text>
+        <text class="sub" x="60" y="46" text-anchor="middle">4 × 400 = 1.600</text>
+      </g>
+      <g class="n" transform="translate(430,60)">
+        <rect width="120" height="64" rx="10"/>
+        <text x="60" y="28" text-anchor="middle">Câu hỏi</text>
+        <text class="sub" x="60" y="46" text-anchor="middle">50 token</text>
+      </g>
+      <g class="n" transform="translate(560,60)">
+        <rect width="120" height="64" rx="10"/>
+        <text x="60" y="28" text-anchor="middle">Output</text>
+        <text class="sub" x="60" y="46" text-anchor="middle">tối đa 250</text>
+      </g>
+      <line class="axis" x1="40" y1="150" x2="550" y2="150"/>
+      <text class="tick" x="40" y="170">Input: cộng các vùng, tính giá input</text>
+      <line class="axis" x1="560" y1="150" x2="680" y2="150"/>
+      <text class="tick" x="560" y="170">Output: giá khác</text>
+      <text x="40" y="36">Tổng input + output phải nhỏ hơn context window (hình không theo tỉ lệ)</text>
+      <text class="tick" x="40" y="196">Ví dụ chatbot chính sách: 1.500 + 1.600 + 50 = 3.150 token input, 250 token output</text>
+    </svg>
+    </div>
+    <figcaption>Context window được chia cho system prompt, lịch sử, tài liệu, câu hỏi và chỗ trống cho output; mọi vùng input đều tính tiền ở mỗi lần gọi.</figcaption>
+  </figure>
+
+  <h4>Công thức chi phí</h4>
+  <p>Nhà cung cấp tính giá riêng cho token đầu vào (P_in) và đầu ra (P_out), thường theo mỗi triệu token, và thường giá output cao hơn giá input. Bài này dùng ký hiệu, không dùng giá thật vì giá thay đổi theo thời gian và nhà cung cấp; hãy tra bảng giá hiện hành. Cho một request:</p>
+  <p><code>Cost_request = (n_in × P_in + n_out × P_out) / 1.000.000</code> (khi P tính theo triệu token).</p>
+  <p>Theo tháng, nhân số request mỗi ngày và 30. Hai điểm cần nhớ: <mark>chi phí tỉ lệ thuận với số request và với độ dài prompt, và phần input lặp lại ở mỗi request (system prompt, tài liệu) thường chiếm đa số token</mark>; và với hội thoại nhiều lượt, mỗi lượt gửi lại toàn bộ lịch sử nên tổng token tăng nhanh hơn tuyến tính theo số lượt (xem <a href="#t-5-4">5.4 Memory và context engineering</a>).</p>
+
+  <h4>Độ dài ảnh hưởng độ trễ</h4>
+  <p>Thời gian của một lần gọi gồm hai phần: xử lý toàn bộ input (prefill, chạy song song nên tương đối nhanh nhưng tăng theo độ dài input) và sinh output từng token một (decode, tăng tuyến tính theo số token output). Input dài làm thời gian tới token đầu tiên lâu hơn; output dài làm thời gian hoàn thành lâu hơn. Chi tiết và cách đo ở <a href="#t-2-4">2.4 Sinh văn bản</a>. Vì attention tốn theo bình phương độ dài (<a href="#t-2-1">2.1</a>), chuỗi rất dài còn chậm và đắt hơn mức tuyến tính.</p>
+
+  <h4>Context dài không miễn phí về chất lượng</h4>
+  <p>Có model cho context rất lớn, nhưng nhét cả tài liệu vào không đồng nghĩa với chất lượng tốt. Nghiên cứu "Lost in the Middle" (Liu và cộng sự, 2023) cho thấy nhiều model dùng thông tin ở đầu và cuối context tốt hơn thông tin ở giữa. Thông tin nhiễu cũng làm model phân tâm. <mark>Đưa vào context đúng những gì cần thiết, và đặt chỉ dẫn quan trọng ở đầu hoặc cuối, thay vì đưa mọi thứ có thể</mark>. Quy tắc này dẫn thẳng tới RAG (<a href="#t-4-2">4.2</a>) và context engineering (<a href="#t-5-4">5.4</a>). Đo trên eval của bạn thay vì tin quảng cáo kích thước context.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Chatbot chính sách nhận 30.000 câu hỏi mỗi ngày. Mỗi request gồm: system prompt 1.500 token, 4 đoạn tài liệu mỗi đoạn 400 token, câu hỏi 50 token, trả lời 250 token. Tính token mỗi ngày, công thức chi phí tháng theo P_in và P_out (đơn vị tiền mỗi triệu token), và tác động khi giảm từ 4 xuống 3 đoạn, hoặc khi cache system prompt.</p>
+    <ol class="steps">
+      <li><b>Token mỗi request:</b> input = 1.500 + 4 × 400 + 50 = 3.150; output = 250.</li>
+      <li><b>Mỗi ngày:</b> input = 30.000 × 3.150 = 94,5 triệu; output = 30.000 × 250 = 7,5 triệu. <b>Mỗi tháng (30 ngày):</b> input 2.835 triệu, output 225 triệu.</li>
+      <li><b>Chi phí tháng:</b> <code>2.835 × P_in + 225 × P_out</code> (P tính theo triệu token). Dù P_out thường cao hơn P_in, input vẫn chiếm đa số token: 2.835 so với 225, tỉ lệ khoảng 12,6 lần.</li>
+      <li><b>So sánh bằng đơn vị tương đối.</b> Giả định P_out = 4 × P_in (chỉ để so sánh; hãy thay bằng tỉ lệ thật của bạn). Cơ sở: 2.835 + 4 × 225 = 3.735 đơn vị P_in. <b>3 đoạn thay vì 4:</b> input = 1.500 + 1.200 + 50 = 2.750, mỗi tháng 2.475 triệu; chi phí = 2.475 + 900 = 3.375, giảm 9,6%. <b>Cache system prompt</b> (cơ chế: nhà cung cấp tính rẻ hơn phần đầu prompt trùng nhau giữa các request, cách bật tùy nhà cung cấp, xem tài liệu chính thức), giả sử phần cache tính bằng 10% giá input: system prompt mỗi tháng 1.500 × 30.000 × 30 = 1.350 triệu token; chi phí = 135 + (2.835 - 1.350) + 900 = 2.520, giảm 32,5%.</li>
+      <li><b>Đánh đổi:</b> bớt đoạn tài liệu giảm chi phí nhưng có thể làm mất đoạn đúng (phải đo recall bằng eval, xem <a href="#t-6-3">6.3</a>). Cache gần như không đổi chất lượng nhưng chỉ có lợi khi system prompt đứng đầu và giữ nguyên giữa các request, và còn tùy tỉ lệ giảm giá thật.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> với giả định trên, cache system prompt giảm khoảng 32%, nhiều hơn gấp ba lần so với bớt một đoạn tài liệu (khoảng 10%) và không động tới chất lượng; làm cache trước, rồi tối ưu truy hồi bằng eval. Xem thêm <a href="#t-3-5">3.5 Kiểm soát chi phí và độ trễ</a> và <a href="../system-design/index.html#t-6-3">System Design 6.3</a>.</p>
+  </div>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 260" role="img" aria-label="Chi phí tháng tương đối theo đơn vị giá input: cơ sở 3.735, giảm còn 3 đoạn tài liệu 3.375, cache system prompt 2.520">
+      <line class="axis" x1="60" y1="220" x2="680" y2="220"/>
+      <rect class="bar" x="110" y="20" width="110" height="200"/>
+      <rect class="bar" x="300" y="39" width="110" height="181"/>
+      <rect class="bar hl" x="490" y="85" width="110" height="135"/>
+      <text class="tick" x="132" y="14">3.735</text>
+      <text class="tick" x="322" y="33">3.375</text>
+      <text class="tick" x="512" y="79">2.520</text>
+      <text class="tick" x="112" y="240">Cơ sở (4 đoạn)</text>
+      <text class="tick" x="318" y="240">3 đoạn: -9,6%</text>
+      <text class="tick" x="478" y="240">Cache system: -32,5%</text>
+    </svg>
+    </div>
+    <figcaption>Chi phí tháng tương đối (đơn vị P_in triệu token, giả định P_out = 4 × P_in và giá cache bằng 10% giá input): cache system prompt giảm nhiều hơn bớt một đoạn tài liệu.</figcaption>
+  </figure>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: <code>uv add tiktoken transformers</code>. Khoảng 30 phút. Tokenizer của model mở tải từ Hugging Face lần đầu, chỉ cần tải file tokenizer, không cần tải model.</p>
+    <ol>
+      <li>Viết một đoạn chính sách bảo hành khoảng 120 từ bằng tiếng Việt có dấu vào <code>vi.txt</code>, và bản dịch tiếng Anh cùng nội dung vào <code>en.txt</code> (tự viết, không dùng tài liệu thật của công ty).</li>
+      <li>Viết <code>count.py</code>:
+<pre><code>import unicodedata, tiktoken
+from transformers import AutoTokenizer
+
+def strip(s):
+    s = unicodedata.normalize("NFD", s).replace("đ", "d").replace("Đ", "D")
+    return "".join(c for c in s if unicodedata.category(c) != "Mn")
+
+vi = open("vi.txt", encoding="utf-8").read()
+en = open("en.txt", encoding="utf-8").read()
+texts = {"vi_co_dau": vi, "vi_khong_dau": strip(vi), "en": en}
+
+enc = tiktoken.get_encoding("o200k_base")          # tokenizer BPE công khai
+hf = AutoTokenizer.from_pretrained("Qwen/Qwen2.5-0.5B")  # hoặc tokenizer model mở bạn dùng
+for name, t in texts.items():
+    a, b = len(enc.encode(t)), len(hf.encode(t))
+    print(f"{name:14s} ký tự={len(t):5d}  tiktoken={a:5d}  hf={b:5d}")
+print("tỉ lệ vi/en (tiktoken):", len(enc.encode(vi)) / len(enc.encode(en)))</code></pre></li>
+      <li>Chạy <code>uv run python count.py</code>. Ghi lại ba tỉ lệ: vi có dấu so với en, vi không dấu so với vi có dấu, và khác biệt giữa hai tokenizer.</li>
+      <li>Thay con số của bạn vào bài toán: với tỉ lệ vi/en đo được, nếu cùng nội dung tiếng Anh cần 3.150 token, bản tiếng Việt cần bao nhiêu? Chi phí tháng đổi thế nào?</li>
+      <li><b>Kết quả mong đợi:</b> số token tiếng Việt khác tiếng Anh một hệ số nhìn thấy được và bản không dấu khác bản có dấu; hai tokenizer cho hai con số khác nhau cho cùng một đoạn. Hệ số cụ thể do bạn đo, và là số bạn dùng để lập ngân sách, không phải con số trong sách.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Ước lượng chi phí bằng số từ hoặc số ký tự: lệch rất nhiều với tiếng Việt. Đếm bằng tokenizer.</li>
+      <li>Quên rằng output cũng chiếm context window và giá output khác giá input.</li>
+      <li>Bỏ qua lịch sử hội thoại khi tính: mỗi lượt gửi lại toàn bộ lịch sử.</li>
+      <li>Đặt <code>max_tokens</code> quá thấp nên câu trả lời bị cắt giữa chừng, hoặc không đặt nên một lỗi lặp vô hạn đốt tiền.</li>
+      <li>Dùng tokenizer của model A để đếm cho model B rồi tin con số đó.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không nhét toàn bộ tài liệu vào context khi chỉ cần vài đoạn: dùng truy hồi (RAG). Ngoại lệ: tài liệu nhỏ, dùng chung nhiều request, kết hợp prompt caching (xem <a href="#t-4-5">4.5</a>).</li>
+      <li>Không tối ưu token sớm khi chi phí tháng còn nhỏ: đo trước, tối ưu chỗ chiếm nhiều nhất.</li>
+      <li>Không cắt prompt cho ngắn đến mức mất ràng buộc quan trọng: tiết kiệm vài phần trăm đổi lấy lỗi chất lượng thì lỗ.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Token là đơn vị tính tiền, độ trễ và giới hạn; đếm bằng đúng tokenizer của model.</li>
+      <li>Tiếng Việt thường tốn nhiều token hơn tiếng Anh; tự đo tỉ lệ.</li>
+      <li>Chi phí request = n_in × P_in + n_out × P_out; phần input lặp lại thường chiếm đa số.</li>
+      <li>Context window gồm cả input và output.</li>
+      <li>Context dài tốn tiền, tốn thời gian và có thể làm giảm chất lượng ở phần giữa.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Request có 2.000 token input, 300 token output. 10.000 request mỗi ngày. Tổng token input và output mỗi tháng (30 ngày)?</p><details class="ans"><summary>Xem đáp án</summary><p>Input: 2.000 × 10.000 × 30 = 600 triệu. Output: 300 × 10.000 × 30 = 90 triệu.</p></details></li>
+      <li><p>Context window 8.000 token, prompt đã dùng 7.600. Output tối đa?</p><details class="ans"><summary>Xem đáp án</summary><p>8.000 - 7.600 = 400 token (đặt max_tokens không vượt mức này).</p></details></li>
+      <li><p>Vì sao đếm token bằng tokenizer sai model cho kết quả không đáng tin?</p><details class="ans"><summary>Xem đáp án</summary><p>Mỗi tokenizer có từ vựng và quy tắc cắt riêng, nên cùng một văn bản cho số token khác nhau. Dùng sai tokenizer thì sai số cả khi tính tiền lẫn khi kiểm tra giới hạn context.</p></details></li>
+      <li><p>Phỏng vấn: "Chi phí tính năng đã vượt dự kiến gấp ba sau khi ra mắt. Bạn kiểm tra gì?"</p><details class="ans"><summary>Xem đáp án</summary><p>Xem log token theo tính năng: số request thực so với dự kiến, độ dài input trung bình (lịch sử tích lũy, số đoạn truy hồi), độ dài output, tỉ lệ retry, và có vòng lặp hay lỗi tạo request thừa không. Rồi mới tối ưu: cache, rút gọn prompt, model nhỏ cho câu dễ.</p></details></li>
+    </ol>
+  </details>
+</section>

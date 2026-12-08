@@ -1,0 +1,201 @@
+<section class="topic" id="t-2-2">
+  <header class="t-head">
+    <p class="t-num">2.2</p>
+    <h3>Ra quyết định kỹ thuật</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: phân loại quyết định theo khả năng đảo ngược, chọn kiểu quyết định phù hợp, dùng ma trận có trọng số, ghi lại bằng ADR và quyết khi thiếu thông tin.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Làm TL, mỗi tuần bạn quyết hoặc góp phần quyết hàng chục việc: dùng thư viện nào, tách service nào, trả nợ chỗ nào. Hai kiểu sai phổ biến: quyết chậm vì muốn chắc chắn, và quyết nhanh những việc khó quay lại. Mục này cho bạn cách phân biệt hai loại và một quy trình nhẹ cho mỗi loại.</p>
+
+  <h4>Cửa một chiều và cửa hai chiều</h4>
+  <p>Jeff Bezos, trong thư gửi cổ đông của Amazon, phân quyết định thành hai loại: <b>cửa một chiều</b> (đi qua rồi khó quay lại) và <b>cửa hai chiều</b> (không hợp thì quay lại với chi phí thấp). Ý áp dụng cho team: <mark>tốc độ quyết định phải tỉ lệ nghịch với khả năng đảo ngược</mark>. Cửa hai chiều thì một người quyết trong 1 ngày; cửa một chiều thì đáng viết doc, hỏi nhiều người, và ngủ một đêm.</p>
+  <p>Ví dụ trong team "Đơn hàng và thanh toán": chọn ngôn ngữ hoặc database chính cho dữ liệu giao dịch là cửa một chiều; đổi tên endpoint cũ, thêm thư viện log, hay chọn format file báo cáo là cửa hai chiều. Nhiều cửa trông một chiều nhưng có thể biến thành hai chiều nếu bạn bọc nó sau một interface và thử trên phạm vi nhỏ trước.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 340" role="img" aria-label="Ma trận 2x2: trục ngang là khả năng đảo ngược từ khó tới dễ, trục dọc là tác động từ thấp tới cao; góc tác động cao và khó đảo ngược là cửa một chiều cần cân nhắc kỹ, góc dễ đảo ngược và tác động thấp là tự quyết nhanh">
+      <rect class="zone" x="70" y="14" width="300" height="140" rx="10"/>
+      <rect class="zone" x="380" y="14" width="300" height="140" rx="10"/>
+      <rect class="zone" x="70" y="164" width="300" height="140" rx="10"/>
+      <rect class="zone" x="380" y="164" width="300" height="140" rx="10"/>
+      <text class="zl" x="84" y="38">Cửa một chiều</text>
+      <text class="zl" x="394" y="38">Quyết nhanh, theo dõi sát</text>
+      <text class="zl" x="84" y="188">Cân nhắc vừa phải</text>
+      <text class="zl" x="394" y="188">Tự quyết, đừng họp</text>
+
+      <g class="n hl" transform="translate(90,56)"><rect width="260" height="42" rx="10"/><use href="#i-db" x="12" y="9" width="24" height="24"/><text x="44" y="26">Database cho giao dịch</text></g>
+      <text x="90" y="124">Doc, 3 người review, ghi ADR.</text>
+      <g class="n" transform="translate(400,56)"><rect width="260" height="42" rx="10"/><use href="#i-flag" x="12" y="9" width="24" height="24"/><text x="44" y="26">Bật feature flag mới</text></g>
+      <text x="400" y="124">Tự quyết, có chỉ số theo dõi.</text>
+      <g class="n" transform="translate(90,206)"><rect width="260" height="42" rx="10"/><use href="#i-doc" x="12" y="9" width="24" height="24"/><text x="44" y="26">Tên bảng, tên API công khai</text></g>
+      <text x="90" y="274">Một người review kỹ trước khi merge.</text>
+      <g class="n" transform="translate(400,206)"><rect width="260" height="42" rx="10"/><use href="#i-code" x="12" y="9" width="24" height="24"/><text x="44" y="26">Thư viện log, cách đặt tên</text></g>
+      <text x="400" y="274">Một người quyết trong ngày.</text>
+
+      <line class="axis" x1="70" y1="316" x2="680" y2="316"/>
+      <text class="tick" x="70" y="334">khó đảo ngược</text>
+      <text class="tick" x="680" y="334" text-anchor="end">dễ đảo ngược</text>
+      <text class="tick" x="28" y="84" text-anchor="middle">tác</text>
+      <text class="tick" x="28" y="98" text-anchor="middle">động</text>
+      <text class="tick" x="28" y="112" text-anchor="middle">cao</text>
+      <text class="tick" x="28" y="234" text-anchor="middle">tác</text>
+      <text class="tick" x="28" y="248" text-anchor="middle">động</text>
+      <text class="tick" x="28" y="262" text-anchor="middle">thấp</text>
+    </svg>
+    </div>
+    <figcaption>Hai trục quyết định mức độ nghiêm túc: tác động lớn và khó quay lại thì dành thời gian, còn lại thì quyết nhanh.</figcaption>
+  </figure>
+
+  <h4>Ai quyết: bốn kiểu</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Kiểu</th><th>Cách làm</th><th>Dùng khi</th><th>Rủi ro</th></tr></thead>
+    <tbody>
+      <tr><td>Tự quyết</td><td>Một người quyết, báo lại sau</td><td>Cửa hai chiều, việc trong vùng của người đó</td><td>Thiếu góc nhìn nếu việc ảnh hưởng người khác</td></tr>
+      <tr><td>Hỏi ý kiến rồi quyết</td><td>Hỏi 2 đến 5 người, một người chốt</td><td>Phần lớn quyết định kỹ thuật của TL</td><td>Người được hỏi tưởng mình quyết</td></tr>
+      <tr><td>Đồng thuận</td><td>Cả nhóm cùng chấp nhận (không ai phản đối mạnh)</td><td>Quy ước team, tiêu chuẩn code</td><td>Chậm, kết quả nhạt</td></tr>
+      <tr><td>Bỏ phiếu</td><td>Đa số thắng</td><td>Lựa chọn ngang nhau, cần thoát tranh luận</td><td>Người thua cảm thấy bị bỏ lại</td></tr>
+    </tbody>
+  </table></div>
+  <p>Điều quan trọng không phải chọn kiểu nào, mà là <mark>nói ra kiểu nào trước khi bàn</mark>. Mẫu câu: "Mình sẽ hỏi ý kiến cả team và chốt vào thứ Năm; mọi người cứ nói thẳng, mình quyết nhưng sẽ nêu lý do." Nhiều tranh cãi kéo dài vì mỗi người nghĩ mình đang đồng thuận, còn TL nghĩ mình đang hỏi ý kiến.</p>
+
+  <h4>Ma trận quyết định có trọng số</h4>
+  <p>Khi có từ 2 phương án trở lên và nhiều tiêu chí, ma trận làm cuộc thảo luận có cấu trúc (cũng được dùng ở <a href="../system-design/index.html#t-7-4">System Design 7.4</a>). Các bước: liệt kê 4 đến 6 tiêu chí; gán trọng số tổng 100 trước khi chấm điểm (để không chỉnh trọng số theo kết quả mong muốn); mỗi người chấm độc lập từ 1 đến 5, rồi so sánh; nhân và cộng. Kết quả chỉ là một cách để lộ giả định, không phải đáp án. <mark>Luôn thử đổi trọng số: nếu kết quả đảo chiều chỉ vì đổi nhẹ một trọng số thì quyết định chưa chắc chắn</mark>, cần thêm dữ liệu cho tiêu chí đó.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Team cần hàng đợi (queue) cho hệ thống thông báo: gửi email và SMS sau khi đơn thanh toán, mỗi tin xử lý một lần, có retry. Ba phương án: RabbitMQ, Apache Kafka, dịch vụ queue có quản lý của nhà cung cấp cloud (ví dụ Amazon SQS). Team đã từng chạy RabbitMQ ở dự án trước. Dùng ma trận 5 tiêu chí; chỉ ra kết quả đổi thế nào khi trọng số "team đã quen" tăng; phân loại cửa một chiều hay hai chiều.</p>
+    <ol class="steps">
+      <li><b>Làm rõ:</b> khối lượng khoảng 200.000 tin/ngày (khoảng 2,3 tin/giây trung bình, đỉnh gấp 10 lần), không cần phát lại sự kiện cũ. Tiêu chí và trọng số lần 1 (tổng 100): phù hợp bài toán 30, team đã quen 10, chi phí vận hành 25, khả năng mở rộng 15, dễ tuyển và tài liệu 20.</li>
+      <li><b>Điểm (1 đến 5) và tổng lần 1:</b>
+        <div class="scroll"><table>
+          <thead><tr><th>Tiêu chí (trọng số)</th><th>RabbitMQ</th><th>Kafka</th><th>Queue managed</th></tr></thead>
+          <tbody>
+            <tr><td>Phù hợp bài toán (30)</td><td>5 → 150</td><td>3 → 90</td><td>4 → 120</td></tr>
+            <tr><td>Team đã quen (10)</td><td>4 → 40</td><td>2 → 20</td><td>3 → 30</td></tr>
+            <tr><td>Chi phí vận hành (25)</td><td>3 → 75</td><td>2 → 50</td><td>5 → 125</td></tr>
+            <tr><td>Khả năng mở rộng (15)</td><td>3 → 45</td><td>5 → 75</td><td>4 → 60</td></tr>
+            <tr><td>Dễ tuyển, tài liệu (20)</td><td>4 → 80</td><td>4 → 80</td><td>3 → 60</td></tr>
+            <tr><td><b>Tổng (tối đa 500)</b></td><td><b>390</b></td><td><b>315</b></td><td><b>395</b></td></tr>
+          </tbody>
+        </table></div></li>
+      <li><b>Đọc kết quả:</b> queue managed 395 và RabbitMQ 390 chỉ cách nhau 5 điểm trên 500 (dưới 1,3%), tức là hòa. Kafka thua rõ vì bài toán không cần phát lại hay thông lượng cực lớn.</li>
+      <li><b>Thử trọng số:</b> tăng "team đã quen" từ 10 lên 25, bù bằng cách giảm "chi phí vận hành" từ 25 xuống 10. Tổng mới: RabbitMQ = 150 + 100 + 30 + 45 + 80 = <b>405</b>; Kafka = 90 + 50 + 20 + 75 + 80 = 315; queue managed = 120 + 75 + 50 + 60 + 60 = <b>365</b>. RabbitMQ thắng 40 điểm. Kết quả đổi theo trọng số này, nên câu hỏi thật là: "team có sẵn sàng tự vận hành queue không?".</li>
+      <li><b>Phân loại cửa:</b> nếu code gửi tin được bọc sau một interface <code>publish(topic, message)</code> và chỉ một service dùng, đây là cửa hai chiều (đổi mất khoảng 1 đến 2 tuần). Nếu nhiều team cùng phụ thuộc vào đặc tính riêng của một công nghệ thì nghiêng về một chiều.</li>
+      <li><b>Quyết định:</b> đặt hạn 1 tuần, một người quyết sau khi hỏi 3 người. Giả định: team không có SRE riêng cho queue và khối lượng dưới 1 triệu tin/ngày trong 12 tháng. Ngày xem lại: sau 6 tháng. Chọn queue managed nếu Hạ tầng xác nhận chi phí, ngược lại RabbitMQ.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> hai phương án hòa theo ma trận, và quyết định phụ thuộc vào một giả định (ai vận hành). Việc đúng là xác nhận giả định đó với team Hạ tầng trong 1 tuần, thay vì họp thêm hai buổi tranh luận điểm số.</p>
+  </div>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 300" role="img" aria-label="Hai biểu đồ cột tổng điểm của ba phương án: với trọng số ban đầu queue managed 395, RabbitMQ 390, Kafka 315; khi tăng trọng số team đã quen thì RabbitMQ 405, queue managed 365, Kafka 315">
+      <rect class="zone" x="10" y="10" width="340" height="280" rx="14"/>
+      <text class="zl" x="26" y="34">Trọng số lần 1 (quen = 10)</text>
+      <rect class="zone" x="370" y="10" width="340" height="280" rx="14"/>
+      <text class="zl" x="386" y="34">Trọng số lần 2 (quen = 25)</text>
+      <line class="axis" x1="30" y1="250" x2="330" y2="250"/>
+      <line class="axis" x1="390" y1="250" x2="690" y2="250"/>
+      <rect class="bar" x="50" y="92" width="64" height="158"/>
+      <rect class="bar hl" x="146" y="94" width="64" height="156"/>
+      <rect class="bar" x="242" y="124" width="64" height="126"/>
+      <rect class="bar hl" x="410" y="88" width="64" height="162"/>
+      <rect class="bar" x="506" y="104" width="64" height="146"/>
+      <rect class="bar" x="602" y="124" width="64" height="126"/>
+      <text class="tick" x="82" y="84" text-anchor="middle">395</text>
+      <text class="tick" x="178" y="86" text-anchor="middle">390</text>
+      <text class="tick" x="274" y="116" text-anchor="middle">315</text>
+      <text class="tick" x="442" y="80" text-anchor="middle">405</text>
+      <text class="tick" x="538" y="96" text-anchor="middle">365</text>
+      <text class="tick" x="634" y="116" text-anchor="middle">315</text>
+      <text class="tick" x="82" y="270" text-anchor="middle">Managed</text>
+      <text class="tick" x="178" y="270" text-anchor="middle">RabbitMQ</text>
+      <text class="tick" x="274" y="270" text-anchor="middle">Kafka</text>
+      <text class="tick" x="442" y="270" text-anchor="middle">RabbitMQ</text>
+      <text class="tick" x="538" y="270" text-anchor="middle">Managed</text>
+      <text class="tick" x="634" y="270" text-anchor="middle">Kafka</text>
+    </svg>
+    </div>
+    <figcaption>Đổi một trọng số làm người dẫn đầu đổi từ queue managed sang RabbitMQ; hai phương án đầu thực chất hòa, quyết định nằm ở giả định về vận hành.</figcaption>
+  </figure>
+
+  <h4>Ghi lại bằng ADR</h4>
+  <p>Sau khi chốt, ghi một ADR (architecture decision record) ngắn, để lại lý do và điều kiện xem lại. Cấu trúc của Michael Nygard gồm tiêu đề, trạng thái, bối cảnh, quyết định, hệ quả; thêm hai dòng hữu ích: giả định và ngày xem lại. Xem thêm <a href="../system-design/index.html#t-7-2">System Design 7.2</a>.</p>
+<pre><code>ADR-014: Dùng queue managed cho thông báo
+Trạng thái: Đã chốt (2026-03-12). Xem lại: 2026-09-12.
+Bối cảnh: cần hàng đợi cho email/SMS sau thanh toán, 200.000 tin/ngày,
+  mỗi tin xử lý một lần, có retry. Team không có SRE riêng cho queue.
+Quyết định: dùng queue managed của nhà cung cấp cloud, bọc sau interface publish().
+Phương án đã loại: RabbitMQ tự chạy (tốn công vận hành); Kafka (quá mức cần).
+Hệ quả: chi phí theo lượng tin; phụ thuộc nhà cung cấp, chuyển đi tốn 1-2 tuần.
+Giả định: khối lượng dưới 1 triệu tin/ngày; nếu vượt, xem lại.</code></pre>
+
+  <h4>Bất đồng, cam kết và văn hóa ngại phản đối</h4>
+  <p>"Disagree and commit" (không đồng ý nhưng vẫn cam kết) là quy tắc phổ biến ở nhiều công ty công nghệ: bạn được nói rõ phản đối trước khi chốt, nhưng khi đã chốt thì cả team làm hết sức, không "chờ chứng minh người quyết sai". Trong bối cảnh Việt Nam có hai thử thách ngược nhau: người ít tuổi hoặc cấp thấp ngại phản đối vì sợ mất mặt hoặc mất lòng, và người cấp cao dễ coi im lặng là đồng ý. Cách xử lý cụ thể:</p>
+  <ul>
+    <li>Hỏi người ít nói trước, riêng hoặc bằng văn bản: "Em thấy rủi ro nào trong phương án này?"; đừng hỏi "mọi người có ý kiến gì không?" rồi chờ.</li>
+    <li>Bạn nói ý mình <b>sau cùng</b>, để không dẫn dắt người khác.</li>
+    <li>Khi chốt: "Mình hiểu anh Nam vẫn nghiêng về RabbitMQ. Mình chọn queue managed vì chi phí vận hành. Mình ghi ý của anh vào ADR, và đặt ngày xem lại tháng 9. Anh cho mình cam kết cùng làm nhé?"</li>
+  </ul>
+
+  <h4>Quyết khi thiếu thông tin</h4>
+  <p>Gần như không bao giờ có đủ thông tin. Ba việc: <mark>đặt hạn quyết định, nêu giả định, và đặt điểm xem lại</mark>. Tự hỏi: "Thêm thông tin nào làm mình đổi quyết định? Mất bao lâu để có nó? Chi phí của chờ là bao nhiêu?" Nếu chi phí chờ lớn hơn giá trị thông tin thêm, quyết ngay. Dấu hiệu phân tích tê liệt: bạn đã họp lần thứ ba về cùng một câu hỏi và không có thông tin mới nào.</p>
+  <p>Ba thiên lệch hay gặp: <b>chi phí chìm</b> (đã bỏ 3 tháng vào đây nên cố tiếp), <b>mới lạ hấp dẫn</b> (công nghệ mới thú vị hơn thứ đã chạy ổn), <b>thiên kiến xác nhận</b> (chỉ tìm bằng chứng ủng hộ phương án mình thích). Biện pháp: nhờ một người đóng vai phản biện, và hỏi "nếu hôm nay mình bắt đầu từ đầu, có chọn cái này không?".</p>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Thực hành</p>
+    <p>Cần: một quyết định kỹ thuật team đã làm trong 6 tháng qua, 45 đến 60 phút, và một đồng nghiệp từng tham gia quyết định đó để kiểm tra.</p>
+    <ol>
+      <li>Chọn quyết định (ví dụ chọn thư viện, tách module, chọn công cụ CI) và viết lại bối cảnh: lúc đó vấn đề là gì, ràng buộc nào.</li>
+      <li>Viết ADR theo mẫu ở trên: bối cảnh, quyết định, phương án đã loại, hệ quả (cả tốt và xấu đã xảy ra).</li>
+      <li>Thêm hai dòng: giả định ban đầu (hôm nay còn đúng không?) và ngày xem lại (cụ thể).</li>
+      <li>Phân loại quyết định vào ma trận 2×2 (tác động, khả năng đảo ngược). Thời gian bạn đã bỏ ra có tương xứng không?</li>
+      <li>Đưa ADR cho người từng tham gia đọc và hỏi: "Có điều gì lúc đó chúng ta biết mà tôi chưa ghi?"</li>
+      <li><b>Kết quả mong đợi:</b> một ADR nửa trang đã được một người đồng nghiệp xác nhận, có giả định và ngày xem lại, lưu trong repo hoặc wiki của team.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Chỉnh trọng số sau khi thấy điểm để ra kết quả mong muốn; hãy chốt trọng số trước.</li>
+      <li>Họp cả team cho quyết định cửa hai chiều: tốn công, và dạy team rằng việc nhỏ cũng phải xin phép.</li>
+      <li>Tự quyết cửa một chiều rồi báo sau; người bị ảnh hưởng mất lòng tin.</li>
+      <li>Ghi ADR cho kết quả mà không ghi giả định và ngày xem lại: sau một năm không ai biết có còn đúng không.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không dùng ma trận trọng số cho quyết định nhỏ hoặc khi một phương án thắng tuyệt đối ở tiêu chí bắt buộc (ví dụ giấy phép).</li>
+      <li>Không bỏ phiếu cho quyết định cần chuyên môn mà chỉ vài người có.</li>
+      <li>Không "đồng thuận" cho quyết định cần tốc độ trong sự cố; người dẫn sự cố quyết ngay.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Michael Nygard, bài "Documenting Architecture Decisions". Daniel Kahneman, <i>Thinking, Fast and Slow</i> (thiên lệch nhận thức). Jeff Bezos, thư gửi cổ đông Amazon (cửa một chiều và hai chiều). Tham khảo thêm <a href="../system-design/index.html#t-1-1">System Design 1.1 Tư duy đánh đổi</a>.</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Tốc độ quyết định tỉ lệ nghịch với khả năng đảo ngược.</li>
+      <li>Nói rõ kiểu quyết (tự quyết, hỏi rồi quyết, đồng thuận, bỏ phiếu) trước khi bàn.</li>
+      <li>Chốt trọng số trước khi chấm điểm và thử đổi trọng số để kiểm tra độ nhạy.</li>
+      <li>ADR ghi bối cảnh, quyết định, hệ quả, giả định và ngày xem lại.</li>
+      <li>Khi thiếu thông tin: đặt hạn, nêu giả định, đặt điểm xem lại.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Cho 2 ví dụ về cửa một chiều và 2 ví dụ về cửa hai chiều trong team của bạn.</p><details class="ans"><summary>Xem đáp án</summary><p>Một chiều: database chính cho giao dịch, API công khai đã có khách dùng. Hai chiều: thư viện log, cách đặt tên nội bộ, bật tắt feature flag. Câu trả lời của bạn nên dựa trên team thật.</p></details></li>
+      <li><p>Vì sao nên chốt trọng số trước khi chấm điểm?</p><details class="ans"><summary>Xem đáp án</summary><p>Để tránh vô thức chỉnh trọng số theo kết quả mong muốn; trọng số phản ánh ưu tiên, điểm phản ánh đánh giá.</p></details></li>
+      <li><p>Trong bài toán trên, hai phương án đầu cách nhau 5 điểm. Điều đó nói gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Chúng hòa; ma trận không phân định được. Cần thông tin mới về giả định chính (ai vận hành), không phải thêm tranh luận về điểm.</p></details></li>
+      <li><p>Phỏng vấn: "Kể về lần anh/chị không đồng ý với một quyết định kỹ thuật nhưng vẫn phải làm theo."</p><details class="ans"><summary>Xem đáp án</summary><p>Nêu bối cảnh, ý kiến của mình và cách nói ra trước khi chốt, quyết định cuối cùng, việc mình làm để cam kết thực hiện, và kết quả hoặc bài học (kể cả khi mình đúng hoặc sai). Tránh câu chuyện chỉ để chứng minh mình đúng.</p></details></li>
+    </ol>
+  </details>
+</section>

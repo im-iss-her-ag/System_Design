@@ -1,0 +1,205 @@
+<section class="topic" id="t-8-1">
+  <header class="t-head">
+    <p class="t-num">8.1</p>
+    <h3>Case: 90 ngày đầu với một team đang trễ hạn</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: lập kế hoạch 30/60/90 ngày cho vai trò tech lead mới ở một team đang trễ, dùng dữ liệu (throughput, WIP, 1-1) để quyết định cắt phạm vi và giới hạn việc dở dang, và truyền đạt từng quyết định cho team, PM và sếp.</p>
+    <p class="t-meta"><span class="pill">120 phút</span><span class="pill case">Thực chiến</span></p>
+  </header>
+
+  <p class="why">Nhận một team đang cháy là tình huống mà nhiều người lên tech lead gặp đầu tiên. Bản năng là tự lao vào code để cứu, và đó thường là lựa chọn tệ nhất. Case này đi qua 90 ngày với số liệu và lời nói cụ thể, để bạn có một kế hoạch thay cho phản xạ. Tình huống và số liệu dưới đây là minh họa dựng lại cho mục đích học, không phải của một công ty cụ thể.</p>
+
+  <h4>Tình huống</h4>
+  <p>Bạn được bổ nhiệm tech lead của team "Đơn hàng và thanh toán": 7 người (2 senior, 3 mid, 1 junior, 1 QA). Dự án tích hợp cổng thanh toán mới kèm đối soát đã trễ 6 tuần so với kế hoạch ban đầu. Tinh thần thấp: hai người ngầm nói đang tìm việc. PM mất niềm tin: ba lần liên tiếp ước tính của team lệch +40%, +60% và +35%, nên PM bắt đầu đòi báo cáo tình hình mỗi ngày. Người tech lead trước đã chuyển sang team khác. Sếp nói: "em ổn định team giúp anh và đưa dự án về đích".</p>
+
+  <h4>Dữ liệu bạn có trong tuần đầu</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Dữ liệu</th><th>Giá trị</th><th>Cách đọc</th></tr></thead>
+    <tbody>
+      <tr><td>Việc còn lại</td><td>62 (35 phải có, 15 nên có, 12 có thì tốt)</td><td>Phân loại theo MoSCoW cùng PM trong tuần 1</td></tr>
+      <tr><td>Throughput 8 tuần gần nhất (việc xong mỗi tuần)</td><td>5, 4, 6, 3, 5, 4, 6, 5</td><td>Trung bình 4,75; ngưỡng thấp (khoảng 85% chắc chắn) khoảng 3,5</td></tr>
+      <tr><td>Việc đang làm dở (WIP)</td><td>21 trên 7 người (3 việc mỗi người)</td><td>Cycle time theo định luật Little = 21 / 4,75 = 4,4 tuần</td></tr>
+      <tr><td>Bug mở</td><td>48</td><td>Phân loại để chọn nhóm làm trước</td></tr>
+      <tr><td>1-1 đầu tiên (7 buổi)</td><td>5 người nói không rõ ưu tiên; 4 người làm lại vì yêu cầu đổi; 3 người nói on-call nặng; 2 người nghĩ đến nghỉ; 1 người hài lòng</td><td>Ba nguồn đau: ưu tiên, yêu cầu đổi, on-call</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Phân tích bằng số</h4>
+  <p>Dự báo hoàn thành theo throughput (xem <a href="#t-4-1">4.1 Ước lượng và lập kế hoạch</a>): với toàn bộ 62 việc, 62 / 4,75 = khoảng 13,1 tuần ở mức trung bình và 62 / 3,5 = khoảng 17,7 tuần ở mức thận trọng. Nếu chỉ làm 35 việc phải có: 35 / 4,75 = khoảng 7,4 tuần và 35 / 3,5 = 10 tuần. PM muốn lên sóng sau 8 tuần: toàn bộ phạm vi không thể, phạm vi lõi thì có thể ở mức trung bình và chỉ vừa sát ở mức thận trọng. Đây là luận điểm cho cuộc nói chuyện về phạm vi.</p>
+  <p>Về cycle time: mỗi người ôm 3 việc dở nên một việc nằm trong hệ thống trung bình 4,4 tuần. Giới hạn WIP còn 10 (khoảng 1,4 việc mỗi người) cho cycle time 10 / 4,75 = 2,1 tuần với throughput không đổi: <mark>bắt đầu ít việc hơn thì từng việc xong sớm hơn, và PM thấy kết quả sớm hơn</mark> (xem <a href="#t-4-2">4.2 Quy trình làm việc: Scrum, Kanban, Shape Up</a>).</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 300" role="img" aria-label="Dự báo số tuần hoàn thành: 62 việc cần 13,1 tuần ở mức trung bình và 17,7 tuần ở mức thận trọng; 35 việc phải có cần 7,4 và 10 tuần; đường ngang 8 tuần là mong muốn của PM">
+      <line class="axis" x1="60" y1="240" x2="700" y2="240"/>
+      <line class="axis" x1="60" y1="20" x2="60" y2="240"/>
+      <rect class="bar" x="110" y="83" width="80" height="157" rx="3"/><text class="tick" x="150" y="76" text-anchor="middle">13,1</text>
+      <rect class="bar" x="220" y="27" width="80" height="213" rx="3"/><text class="tick" x="260" y="20" text-anchor="middle">17,7</text>
+      <rect class="bar hl" x="410" y="152" width="80" height="88" rx="3"/><text class="tick" x="450" y="145" text-anchor="middle">7,4</text>
+      <rect class="bar hl" x="520" y="120" width="80" height="120" rx="3"/><text class="tick" x="560" y="113" text-anchor="middle">10,0</text>
+      <path class="e dash" d="M60 144 H700"/>
+      <text class="tick" x="640" y="138" text-anchor="end">8 tuần: mong muốn của PM</text>
+      <text class="tick" x="150" y="258" text-anchor="middle">62 việc, TB</text>
+      <text class="tick" x="260" y="258" text-anchor="middle">62 việc, 85%</text>
+      <text class="tick" x="450" y="258" text-anchor="middle">35 việc, TB</text>
+      <text class="tick" x="560" y="258" text-anchor="middle">35 việc, 85%</text>
+      <text class="sub" x="60" y="288">Đơn vị: tuần. TB là throughput trung bình 4,75 mỗi tuần; 85% là mức thận trọng 3,5 mỗi tuần.</text>
+    </svg>
+    </div>
+    <figcaption>Cắt từ 62 xuống 35 việc phải có đưa dự báo trung bình xuống dưới mốc 8 tuần; mức thận trọng vẫn vượt, nên cần nói thật cả hai con số với PM.</figcaption>
+  </figure>
+
+  <h4>Kế hoạch ba giai đoạn</h4>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 320" role="img" aria-label="Kế hoạch 90 ngày chia ba giai đoạn 30 ngày: nghe và dừng chảy máu, ổn định giao hàng, đổi có chọn lọc; kèm các mốc ngày 7, ngày 14, ngày 35 và ngày 63">
+      <line class="axis" x1="40" y1="260" x2="700" y2="260"/>
+      <text class="tick" x="40" y="278" text-anchor="middle">Ngày 0</text>
+      <text class="tick" x="260" y="278" text-anchor="middle">30</text>
+      <text class="tick" x="480" y="278" text-anchor="middle">60</text>
+      <text class="tick" x="700" y="278" text-anchor="middle">90</text>
+      <g class="n hl" transform="translate(44,36)"><rect width="212" height="52" rx="10"/><text x="106" y="27" text-anchor="middle">Ngày 1 đến 30</text><text class="sub" x="106" y="42" text-anchor="middle">nghe, hiểu, dừng chảy máu</text></g>
+      <g class="n" transform="translate(264,36)"><rect width="212" height="52" rx="10"/><text x="106" y="27" text-anchor="middle">Ngày 31 đến 60</text><text class="sub" x="106" y="42" text-anchor="middle">ổn định giao hàng</text></g>
+      <g class="n" transform="translate(484,36)"><rect width="212" height="52" rx="10"/><text x="106" y="27" text-anchor="middle">Ngày 61 đến 90</text><text class="sub" x="106" y="42" text-anchor="middle">đổi có chọn lọc</text></g>
+      <text class="sub" x="44" y="118">7 buổi 1-1 trong tuần 1</text>
+      <text class="sub" x="44" y="136">chốt phạm vi phải có với PM</text>
+      <text class="sub" x="44" y="154">giới hạn WIP còn 10; báo cáo tuần</text>
+      <text class="sub" x="264" y="118">dự báo 85% mỗi tuần cho PM</text>
+      <text class="sub" x="264" y="136">sửa 3 cảnh báo on-call ồn nhất</text>
+      <text class="sub" x="264" y="154">pair để chia sẻ kiến thức</text>
+      <text class="sub" x="484" y="118">định nghĩa xong, SLA review</text>
+      <text class="sub" x="484" y="136">kế hoạch phát triển từng người</text>
+      <text class="sub" x="484" y="154">checklist ra mắt, bàn giao</text>
+      <g class="n alt" transform="translate(70,190)"><rect width="110" height="34" rx="8"/><text x="55" y="22" text-anchor="middle">Ngày 7: 1-1</text></g>
+      <g class="n alt" transform="translate(140,230)"><rect width="110" height="28" rx="8"/><text x="55" y="19" text-anchor="middle">Ngày 14: WIP</text></g>
+      <g class="n bad" transform="translate(290,190)"><rect width="150" height="34" rx="8"/><text x="75" y="22" text-anchor="middle">Ngày 35: thêm phạm vi</text></g>
+      <g class="n hl" transform="translate(500,190)"><rect width="190" height="34" rx="8"/><text x="95" y="22" text-anchor="middle">Ngày 63: xong 35 việc (TB)</text></g>
+    </svg>
+    </div>
+    <figcaption>Mỗi giai đoạn có một mục tiêu duy nhất; các mốc dưới là điểm kiểm tra bằng số, không phải ngày may rủi.</figcaption>
+  </figure>
+
+  <h4>Ngày 1 đến 30: nghe, hiểu, dừng chảy máu</h4>
+  <p><mark>Việc đầu tiên không phải là sửa mà là nghe.</mark> <mark>Trong 30 ngày đầu, đừng đổi nhiều thứ cùng lúc</mark>; chọn đúng những thay đổi giải quyết nguồn đau đã được cả team xác nhận.</p>
+  <ul>
+    <li><b>Tuần 1, 1-1 với cả 7 người</b> (7 × 45 phút = 5,25 giờ; kỹ thuật ở <a href="#t-5-1">5.1 1-1 hiệu quả</a>). Hỏi: điều gì đang làm bạn chậm nhất, điều gì bạn muốn giữ, điều gì bạn muốn tôi dừng. Ghi lại và gom thành ba nhóm đau như bảng trên; cho team xem kết quả gom (ẩn danh) để họ thấy mình được nghe.</li>
+    <li><b>Chốt phạm vi phải có với PM:</b> <mark>không đàm phán ngày, đàm phán danh sách.</mark> <mark>Mang dữ liệu (62 việc, 13 tuần theo throughput) và đề nghị phân loại.</mark> Mẫu nói ở phần dưới.</li>
+    <li><b>Giới hạn WIP còn 10 từ tuần 2:</b> mỗi người một việc chính, một việc phụ; việc mới chỉ được lấy khi có việc xong.</li>
+    <li><b>Một thắng nhỏ trong 2 tuần:</b> sửa 3 test không ổn định làm CI đỏ giả; ai cũng thấy lợi ngay mà không cần tranh luận.</li>
+    <li><b>Báo cáo tuần bằng văn bản</b> (kết luận trước, xem <a href="#t-6-1">6.1 Viết kỹ thuật cho người bận</a>) thay cho yêu cầu báo cáo mỗi ngày; gửi đúng giờ mỗi thứ Sáu.</li>
+  </ul>
+
+  <h4>Ngày 31 đến 60: ổn định giao hàng</h4>
+  <p>Khi phạm vi đã chốt, mục tiêu là dự báo đáng tin. Mỗi tuần cập nhật throughput và dự báo hai mức (trung bình và 85%), và <mark>nói con số thật, kể cả khi nó xấu</mark>. Giải quyết đau on-call: gỡ hoặc sửa 3 cảnh báo nhiễu nhất (xem <a href="#t-3-3">3.3 Độ tin cậy, on-call và văn hóa postmortem</a>), lịch trực xoay vòng công bằng. Dùng pair giữa senior và mid để chia sẻ phần chỉ một người hiểu. Retro mỗi hai tuần với đúng một hành động có người nhận. Quản lý niềm tin của PM (<a href="#t-6-3">6.3 Stakeholder và ảnh hưởng không cần quyền lực</a>): không bất ngờ, mang giải pháp kèm vấn đề.</p>
+
+  <h4>Ngày 61 đến 90: đổi có chọn lọc</h4>
+  <p>Chỉ khi team giao hàng ổn mới đến lượt các thay đổi lớn hơn: định nghĩa xong (definition of done), thời hạn phản hồi review, dành khoảng 15% năng lực cho nợ kỹ thuật (<a href="#t-2-4">2.4</a>), kế hoạch phát triển từng người, checklist ra mắt. Đây cũng là lúc nói chuyện nghiêm túc với hai người định nghỉ: nghe họ cần gì, bạn thay đổi được gì, và nếu họ vẫn đi thì chuyển giao trọn vẹn (<a href="#t-5-6">5.6 Động lực, tâm lý an toàn và giữ người</a>).</p>
+
+  <h4>Quyết định lớn và cách truyền đạt</h4>
+  <p>Quyết định lớn nhất là cắt phạm vi. Cách nói với PM quan trọng không kém con số:</p>
+<pre><code>Chị ơi, em đã tính theo throughput 8 tuần gần nhất (trung bình 4,75 việc mỗi tuần):
+- Làm đủ 62 việc: khoảng 13 tuần (85% chắc chắn: khoảng 18 tuần).
+- Chỉ 35 việc phải có: khoảng 7,4 tuần (85% chắc chắn: 10 tuần).
+Em đề xuất mình cùng ngồi 45 phút để chốt 35 việc đó và đẩy 27 việc còn lại sang đợt 2.
+Chị cần xong trong 8 tuần: em chưa dám hứa chắc, nhưng em sẽ cập nhật con số mỗi thứ Sáu để chị
+thấy sớm nếu lệch. Nếu có việc nào chị muốn giữ mà em đang xếp vào "nên có", mình bàn tại buổi đó.</code></pre>
+  <p>Với team, thông điệp ngắn: "Mình sẽ làm ít việc cùng lúc hơn và làm xong từng việc. Mình đã thống nhất với chị PM danh sách 35 việc phải có. Từ tuần sau, mỗi người tối đa một việc chính. Nếu có việc nào bị đổi giữa chừng, các bạn báo mình, mình xử lý với PM". Với sếp: cập nhật hai tuần một lần với ba mục: tiến độ so với dự báo, rủi ro, điều bạn cần sếp quyết định.</p>
+
+  <h4>Những sai lầm thường gặp của TL mới trong tình huống này</h4>
+  <ul>
+    <li><b>Lao vào code để cứu:</b> bạn nhận hai ticket lớn, chính bạn thành điểm nghẽn, còn các vấn đề cấu trúc không ai xử lý.</li>
+    <li><b>Đổi hết quy trình trong tuần đầu:</b> team vốn đã mệt vì thay đổi; chọn hai thay đổi, giải thích lý do, đo kết quả.</li>
+    <li><b>Hứa ngày khi chưa có dữ liệu:</b> lặp lại sai lầm mất niềm tin với PM.</li>
+    <li><b>Chê người tiền nhiệm hoặc "hệ thống này tệ quá":</b> bạn chê chính công sức của team đang ngồi trước mặt.</li>
+    <li><b>Bỏ qua hai người định nghỉ:</b> lúc bạn nhận ra thì đã muộn; nói chuyện sớm và thẳng.</li>
+  </ul>
+
+  <h4>Kết quả sau 90 ngày (minh họa)</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Chỉ số</th><th>Ngày 0</th><th>Ngày 90</th></tr></thead>
+    <tbody>
+      <tr><td>Việc phải có đã xong</td><td>0 trên 35</td><td>35 trên 35 (xong ở tuần thứ 9: dự báo 7,4 tuần cộng khoảng 1,5 tuần do việc phát sinh và bug)</td></tr>
+      <tr><td>WIP</td><td>21</td><td>10</td></tr>
+      <tr><td>Cycle time trung bình</td><td>4,4 tuần</td><td>2,1 tuần</td></tr>
+      <tr><td>Bug mở</td><td>48</td><td>19</td></tr>
+      <tr><td>Số người định nghỉ</td><td>2</td><td>1 (một người ở lại sau khi đổi cách trực)</td></tr>
+      <tr><td>Báo cáo mỗi ngày của PM</td><td>có</td><td>thay bằng báo cáo tuần</td></tr>
+    </tbody>
+  </table></div>
+  <p>Dù số liệu là minh họa, chiều hướng thật: giảm WIP cho cycle time giảm, phạm vi rõ cho dự báo đáng tin, và 1-1 sớm cho thấy vấn đề của con người trước khi người ta rời đi.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán mở rộng: tuần 5, sếp yêu cầu thêm phạm vi</h4>
+    <p class="ask">Đến cuối tuần 5 bạn đã xong 24 trên 35 việc phải có (4,8 việc mỗi tuần). Sếp nhắn: "em thêm giúp anh tích hợp ví điện tử, khoảng 8 việc, khách hàng lớn đang đòi". Hãy phân tích và viết câu trả lời.</p>
+    <ol class="steps">
+      <li><b>Làm rõ:</b> 8 việc này có chắc là 8 không (ước lượng thô hay đã chia nhỏ)? Khách nào, hạn nào, nếu không có thì mất gì? Ai quyết định thứ tự giữa việc mới và 11 việc còn lại?</li>
+      <li><b>Phân tích bằng số:</b> việc phải có còn lại 35 − 24 = 11, xong sau 11 / 4,75 = khoảng 2,3 tuần. Cộng 8 việc mới: 19 việc, 19 / 4,75 = 4,0 tuần (mức thận trọng 19 / 3,5 = 5,4 tuần). Thêm vào làm trễ khoảng 4,0 − 2,3 = 1,7 tuần (khoảng 2 tuần).</li>
+      <li><b>Phương án:</b> (A) nhận thêm và lùi ngày lên sóng khoảng 2 tuần; (B) nhận thêm nhưng bỏ 8 việc khác ra khỏi "phải có" (đổi chỗ); (C) lên sóng lõi đúng hẹn rồi làm ví điện tử trong đợt 2 trong vòng 4 tuần; (D) từ chối. Mỗi phương án nêu đánh đổi: A giữ phạm vi nhưng làm khách cũ chờ, B giữ ngày nhưng bỏ tính năng, C chia rủi ro nhưng khách lớn chờ thêm.</li>
+      <li><b>Quyết định thuộc về ai:</b> bạn đưa phương án kèm khuyến nghị (C), sếp và PM quyết định vì họ biết giá trị kinh doanh. Ghi lại quyết định (xem <a href="#t-4-4">4.4 Phạm vi, ngày hạn và nghệ thuật nói "không"</a>).</li>
+      <li><b>Giữ niềm tin của team:</b> báo ngay cho team lý do nếu phạm vi đổi; không để họ nghe qua người khác.</li>
+    </ol>
+<pre><code>Anh ơi, em tính nhanh: còn 11 việc phải có, xong khoảng 2,3 tuần. Thêm 8 việc ví điện tử là 19 việc,
+khoảng 4 tuần (thận trọng 5,4 tuần), tức trễ thêm khoảng 2 tuần.
+Em thấy 3 cách: (A) làm hết và lùi ngày lên sóng 2 tuần; (B) làm ví điện tử và đẩy 8 việc "phải có" ra đợt 2;
+(C) lên sóng lõi đúng hẹn, làm ví điện tử trong 4 tuần sau đó. Em nghiêng về (C) vì lõi cần cho mọi khách,
+còn ví điện tử chỉ cho một nhóm. Anh cho em biết khách lớn có hạn cứng không để mình chọn.
+Em sẽ gửi dự báo cập nhật vào thứ Sáu.</code></pre>
+    <p class="result"><b>Kết luận mong đợi:</b> thêm 8 việc làm trễ khoảng 1,7 đến 2 tuần; câu trả lời tốt đưa số, các phương án có đánh đổi và một khuyến nghị, rồi để người có quyền chọn, thay vì "được" hoặc "không".</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Thực hành</p>
+    <p>Cần: 90 phút, dữ liệu throughput 8 tuần của team (số việc xong mỗi tuần, từ Jira hoặc bảng việc), số việc đang làm dở, và một tờ giấy hoặc tài liệu trống.</p>
+    <ol>
+      <li>Tính ba con số của team bạn: throughput trung bình, mức thận trọng (giá trị thấp thứ hai trong 8 tuần), WIP hiện tại và cycle time theo định luật Little (WIP chia throughput).</li>
+      <li>Viết kế hoạch 30/60/90 ngày cho vai trò hiện tại hoặc vai trò tiếp theo của bạn, mỗi giai đoạn có một mục tiêu duy nhất, tối đa ba hành động, một số đo kiểm tra (ví dụ "7 buổi 1-1 xong trong tuần 1", "WIP giảm xuống 10").</li>
+      <li>Lập danh sách những thay đổi bạn sẽ <i>không</i> làm trong 30 ngày đầu và lý do.</li>
+      <li>Viết một thông điệp cho team và một cho PM (dùng hai mẫu ở trên làm điểm xuất phát), mỗi cái dưới 120 từ.</li>
+      <li>Đưa bản nháp cho một đồng nghiệp tin cậy và hỏi: "chỗ nào nghe như đổ lỗi, chỗ nào nghe như hứa quá?".</li>
+      <li><b>Kết quả mong đợi:</b> một kế hoạch 30/60/90 ngày một trang, có số đo cho mỗi giai đoạn, hai thông điệp đã chỉnh theo góp ý, và danh sách "không làm trong 30 ngày đầu".</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Dự báo bằng cảm giác thay vì throughput: tái diễn việc trễ và mất niềm tin.</li>
+      <li>Giảm WIP mà không giải thích: team hiểu thành "bị bắt làm ít đi", không thấy lợi.</li>
+      <li>Nhận thêm phạm vi mà không nêu cái giá bằng số: mọi yêu cầu sau đều "được".</li>
+      <li>Thông báo cắt phạm vi sau lưng team: họ biết sau cùng và mất tin.</li>
+      <li>Đo thành công bằng số việc bạn tự làm: team không lớn lên.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Khi mốc cứng bắt buộc (pháp lý, hợp đồng) và không cắt được phạm vi: dùng dữ liệu để nói rõ cần thêm người hay thời gian, không dùng để ép team tăng ca.</li>
+      <li>Throughput chưa đo được vì team chưa có thói quen chia nhỏ việc: bắt đầu bằng việc chia nhỏ (1 đến 3 ngày) rồi đo 4 tuần.</li>
+      <li>Giới hạn WIP máy móc khi việc phụ thuộc bên ngoài hay chờ lâu: tách việc đang chờ khỏi việc đang làm.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Sách "The Manager's Path" của Camille Fournier (chương về tech lead); "An Elegant Puzzle" của Will Larson (phần về quản lý team đang trễ); "Making Work Visible" của Dominica DeGrandis (WIP và cycle time).</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>30 ngày đầu: nghe, hiểu, dừng chảy máu; mỗi giai đoạn một mục tiêu và một số đo.</li>
+      <li>Dự báo bằng throughput với hai mức (trung bình và 85%); đàm phán danh sách việc, không đàm phán ngày.</li>
+      <li>Giới hạn WIP rút ngắn cycle time (WIP chia throughput) mà không cần làm nhanh hơn.</li>
+      <li>Khi thêm phạm vi, nêu cái giá bằng số và các phương án; để người có quyền chọn.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Throughput trung bình 4 việc mỗi tuần, còn 50 việc phải có và 20 việc nên có. Dự báo cho hai phạm vi?</p><details class="ans"><summary>Xem đáp án</summary><p>Chỉ phải có: 50 / 4 = 12,5 tuần. Cả hai: 70 / 4 = 17,5 tuần. Cắt phạm vi tiết kiệm 5 tuần.</p></details></li>
+      <li><p>WIP 18, throughput 6 việc mỗi tuần. Cycle time? Nếu giới hạn WIP còn 9?</p><details class="ans"><summary>Xem đáp án</summary><p>18 / 6 = 3 tuần. Với WIP 9: 9 / 6 = 1,5 tuần (giả định throughput không đổi).</p></details></li>
+      <li><p>Phỏng vấn: bạn nhận một team đang trễ và tinh thần thấp. 30 ngày đầu bạn làm gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Nghe trước: 1-1 với từng người trong tuần đầu; gom nguồn đau; thu thập dữ liệu (throughput, WIP, bug); cùng PM chốt phạm vi phải có; giới hạn WIP; báo cáo tuần bằng văn bản; một thắng nhỏ; không đổi nhiều thứ cùng lúc; nói thẳng với những người có nguy cơ nghỉ.</p></details></li>
+      <li><p>Vì sao nên đưa dự báo hai mức (trung bình và 85%) cho PM?</p><details class="ans"><summary>Xem đáp án</summary><p>Một con số duy nhất bị hiểu thành cam kết; hai mức cho thấy khoảng bất định và giúp PM quyết định rủi ro họ chấp nhận, đồng thời xây lại niềm tin vì team nói thật về mức độ chắc chắn.</p></details></li>
+    </ol>
+  </details>
+</section>

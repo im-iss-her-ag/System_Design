@@ -1,0 +1,163 @@
+<section class="topic" id="t-1-4">
+  <header class="t-head">
+    <p class="t-num">1.4</p>
+    <h3>Hiểu business và sản phẩm</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: đọc được các chỉ số kinh doanh cơ bản, nối việc kỹ thuật với chỉ số, phối hợp với PM và trình bày chi phí kỹ thuật bằng tiền.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Ở mức senior, bạn được hỏi "làm thế nào". Ở mức TL, bạn phải trả lời thêm "có đáng làm không, và làm trước cái nào". Người nói được "lỗi này làm công ty mất khoảng 50 triệu mỗi tháng" thường thắng người chỉ nói "hệ thống này nợ kỹ thuật nặng".</p>
+
+  <h4>Công ty kiếm tiền thế nào</h4>
+  <p>Công ty trong ví dụ bán phần mềm quản lý bán hàng cho cửa hàng nhỏ theo kiểu SaaS (thuê bao): cửa hàng trả phí gói hằng tháng, và công ty thu thêm phí trên mỗi giao dịch thanh toán qua hệ thống. Hai nguồn này cho thấy hai điều kỹ thuật ảnh hưởng trực tiếp tới tiền: <mark>giữ cửa hàng ở lại (đừng làm họ bực) và giao dịch đi qua suôn sẻ (đừng làm rớt đơn)</mark>.</p>
+  <p>Trước khi đi vào chỉ số, hỏi sếp hoặc PM ba câu: Ai trả tiền và trả bao nhiêu? Một khách mới tốn công ty bao nhiêu để có được? Một khách trung bình ở lại bao lâu? Nếu ba câu này chưa có đáp án rõ, bạn đang làm kỹ thuật trong bóng tối.</p>
+
+  <dl class="terms">
+    <dt>MRR (monthly recurring revenue, doanh thu định kỳ hằng tháng)</dt><dd>Tổng phí thuê bao thu mỗi tháng. Ví dụ 40.000 cửa hàng × 300.000 đ = 12 tỷ đ/tháng (số minh họa).</dd>
+    <dt>Churn (tỉ lệ rời bỏ)</dt><dd>Phần trăm khách ngừng dùng trong một tháng. Churn 3%/tháng nghĩa là cứ 100 khách đầu tháng thì cuối tháng mất khoảng 3.</dd>
+    <dt>ARPA (doanh thu trung bình mỗi tài khoản)</dt><dd>MRR chia số khách.</dd>
+    <dt>CAC (chi phí có một khách mới)</dt><dd>Tổng chi phí bán hàng và tiếp thị chia số khách mới trong kỳ.</dd>
+    <dt>LTV (giá trị vòng đời khách)</dt><dd>Cách tính gần đúng: ARPA ÷ churn tháng. ARPA 300.000 đ, churn 3% thì LTV ≈ 10 triệu đ. <mark>Quy tắc hay dùng: LTV nên lớn hơn CAC khoảng 3 lần</mark>; đây là quy ước phổ biến trong ngành SaaS, không phải luật.</dd>
+    <dt>Tỉ lệ chuyển đổi</dt><dd>Phần trăm người đi qua một bước của phễu (ví dụ từ đăng ký dùng thử sang trả tiền).</dd>
+  </dl>
+
+  <h4>Cây chỉ số: nối kỹ thuật với tiền</h4>
+  <p>Một cách làm có tác dụng ngay: vẽ cây từ doanh thu xuống các chỉ số kỹ thuật bạn kiểm soát được. Khi ai đó đề xuất việc kỹ thuật, bạn chỉ vào nhánh mà nó tác động. Việc nào không chạm nhánh nào thì phải hỏi lại vì sao làm.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 260" role="img" aria-label="Cây chỉ số: doanh thu chia thành khách mới, giữ chân và giá trị mỗi khách; bên dưới là các chỉ số kỹ thuật như thời gian tải, tỉ lệ lỗi thanh toán, uptime và lead time">
+      <g class="n hl" transform="translate(260,10)"><rect width="200" height="52" rx="10"/><use href="#i-coin" x="12" y="14" width="24" height="24"/><text x="44" y="31">Doanh thu</text></g>
+      <g class="n" transform="translate(20,90)"><rect width="200" height="52" rx="10"/><use href="#i-users" x="12" y="14" width="24" height="24"/><text x="44" y="31">Khách mới</text></g>
+      <g class="n" transform="translate(260,90)"><rect width="200" height="52" rx="10"/><use href="#i-lock" x="12" y="14" width="24" height="24"/><text x="44" y="31">Giữ chân</text></g>
+      <g class="n" transform="translate(500,90)"><rect width="200" height="52" rx="10"/><use href="#i-chart" x="12" y="14" width="24" height="24"/><text x="44" y="31">Giá trị mỗi khách</text></g>
+      <g class="n alt" transform="translate(14,190)"><rect width="165" height="52" rx="10"/><use href="#i-clock" x="12" y="14" width="24" height="24"/><text x="44" y="31">Thời gian tải</text></g>
+      <g class="n bad" transform="translate(200,190)"><rect width="165" height="52" rx="10"/><use href="#i-x" x="12" y="14" width="24" height="24"/><text x="44" y="31">Lỗi thanh toán</text></g>
+      <g class="n alt" transform="translate(385,190)"><rect width="120" height="52" rx="10"/><use href="#i-check" x="12" y="14" width="24" height="24"/><text x="44" y="31">Uptime</text></g>
+      <g class="n alt" transform="translate(545,190)"><rect width="160" height="52" rx="10"/><use href="#i-calendar" x="12" y="14" width="24" height="24"/><text x="44" y="31">Lead time</text></g>
+      <path class="e" d="M300 62 L130 90" marker-end="url(#ah)"/>
+      <path class="e" d="M360 62 V90" marker-end="url(#ah)"/>
+      <path class="e" d="M420 62 L590 90" marker-end="url(#ah)"/>
+      <path class="e" d="M110 142 L96 190" marker-end="url(#ah)"/>
+      <path class="e hl" d="M330 142 L282 190" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M390 142 L445 190" marker-end="url(#ah)"/>
+      <path class="e" d="M610 142 L625 190" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Doanh thu đi xuống ba nhánh, rồi xuống các chỉ số kỹ thuật; "Lỗi thanh toán" viền đỏ vì nó chạm trực tiếp vào việc giữ chân khách.</figcaption>
+  </figure>
+
+  <h4>Làm việc với PM: ai quyết gì</h4>
+  <p>Quy tắc đơn giản: <mark><mark>PM chịu trách nhiệm "làm gì và vì sao"; TL chịu trách nhiệm "làm thế nào và mất bao lâu"</mark></mark>. Phần chồng lấn (phạm vi, ngày giao, mức chất lượng tối thiểu) phải cùng quyết, và mỗi bên mang theo dữ liệu của mình: PM mang dữ liệu khách hàng, bạn mang chi phí và rủi ro.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 300" role="img" aria-label="Ba vùng trách nhiệm: product manager quyết mục tiêu và thứ tự ưu tiên, tech lead quyết thiết kế và công nghệ, vùng chồng lấn gồm phạm vi, ngày giao và mức chất lượng cần cùng quyết">
+      <rect class="zone" x="10" y="14" width="240" height="272" rx="14"/>
+      <text class="zl" x="26" y="38">PM quyết</text>
+      <rect class="zone" x="260" y="14" width="200" height="272" rx="14"/>
+      <text class="zl" x="276" y="38">Cùng quyết</text>
+      <rect class="zone" x="470" y="14" width="240" height="272" rx="14"/>
+      <text class="zl" x="486" y="38">TL quyết</text>
+      <g class="n" transform="translate(30,60)"><rect width="200" height="52" rx="10"/><use href="#i-target" x="12" y="14" width="24" height="24"/><text x="44" y="31">Mục tiêu quý</text></g>
+      <g class="n" transform="translate(30,130)"><rect width="200" height="52" rx="10"/><use href="#i-flag" x="12" y="14" width="24" height="24"/><text x="44" y="31">Thứ tự ưu tiên</text></g>
+      <g class="n" transform="translate(30,200)"><rect width="200" height="52" rx="10"/><use href="#i-user" x="12" y="14" width="24" height="24"/><text x="44" y="31">Nhu cầu khách</text></g>
+      <g class="n hl" transform="translate(280,60)"><rect width="160" height="52" rx="10"/><use href="#i-doc" x="12" y="14" width="24" height="24"/><text x="44" y="31">Phạm vi</text></g>
+      <g class="n hl" transform="translate(280,130)"><rect width="160" height="52" rx="10"/><use href="#i-calendar" x="12" y="14" width="24" height="24"/><text x="44" y="31">Ngày giao</text></g>
+      <g class="n hl" transform="translate(280,200)"><rect width="160" height="52" rx="10"/><use href="#i-check" x="12" y="14" width="24" height="24"/><text x="44" y="31">Mức chất lượng</text></g>
+      <g class="n" transform="translate(490,60)"><rect width="200" height="52" rx="10"/><use href="#i-layers" x="12" y="14" width="24" height="24"/><text x="44" y="31">Thiết kế</text></g>
+      <g class="n" transform="translate(490,130)"><rect width="200" height="52" rx="10"/><use href="#i-code" x="12" y="14" width="24" height="24"/><text x="44" y="31">Công nghệ</text></g>
+      <g class="n" transform="translate(490,200)"><rect width="200" height="52" rx="10"/><use href="#i-wrench" x="12" y="14" width="24" height="24"/><text x="44" y="31">Nợ kỹ thuật</text></g>
+    </svg>
+    </div>
+    <figcaption>PM và TL có vùng riêng; ba mục ở giữa là nơi hai bên phải thương lượng bằng dữ liệu, không bằng chức danh.</figcaption>
+  </figure>
+
+  <h4>Đọc roadmap sản phẩm và đặt câu hỏi</h4>
+  <p>Khi PM đưa roadmap quý, đừng chỉ hỏi "bao giờ cần". Năm câu hỏi giúp bạn hiểu và đóng góp được:</p>
+<pre><code>1. Mục tiêu của quý này là gì, đo bằng chỉ số nào? (ví dụ: giảm churn, tăng nâng cấp gói)
+2. Với tính năng này, khách nào đang gặp vấn đề gì, mình đã nghe từ ai?
+3. Nếu chỉ làm được một nửa, nửa nào mang lại phần lớn giá trị?
+4. Nếu không làm tính năng này thì chuyện gì xảy ra, và hậu quả đến khi nào?
+5. Có việc kỹ thuật nào mình cần làm trong quý để tính năng này khỏi gây sự cố?</code></pre>
+  <p>Mẫu câu khi đề xuất ý tưởng sản phẩm từ hiểu biết kỹ thuật (ví dụ bạn biết dữ liệu giao dịch đang có sẵn):</p>
+<pre><code>Chị ơi, em thấy hệ thống đã lưu lịch sử thanh toán thất bại theo cửa hàng.
+Nếu mình báo cho cửa hàng biết "hôm nay có 6 đơn không thanh toán được,
+đây là lý do", em ước khoảng 2 tuần làm. Em chưa biết khách có cần không.
+Chị thấy mình hỏi thử 5 cửa hàng trước được không?</code></pre>
+
+  <h4>Nói chi phí kỹ thuật bằng ngôn ngữ kinh doanh</h4>
+  <p>Công thức một câu: <b>[việc kỹ thuật] làm [chỉ số] xấu đi [số], tương đương [tiền hoặc khách], sửa tốn [thời gian], hoàn vốn sau [thời gian]</b>. Tránh "nợ kỹ thuật", "refactor", "scalability" khi nói với người không làm kỹ thuật; thay bằng hậu quả: đơn bị rớt, khách bỏ đi, tính năng ra chậm.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">PM muốn làm tính năng "báo cáo nâng cao" (gói cao hơn), ước tính 8 tuần với 4 dev, kỳ vọng 1% cửa hàng nâng cấp. Bạn muốn dành 4 tuần với 2 dev để sửa lỗi thanh toán đang khiến 1,2% giao dịch thất bại. Số liệu: 400.000 giao dịch/tháng, giá trị đơn trung bình 350.000 đ, công ty thu phí 1,8% giá trị giao dịch; 40.000 cửa hàng, gói 300.000 đ/tháng, churn 3%/tháng; 40% khách hàng không thử lại sau khi thanh toán lỗi; khoảng 2% cửa hàng (800) gặp từ 5 lỗi trở lên mỗi tháng và trong số đó 15% rời đi vì lỗi; gói cao hơn thu thêm 200.000 đ/tháng.</p>
+    <ol class="steps">
+      <li><b>Làm rõ:</b> hỏi PM 1% nâng cấp dựa trên đâu (khảo sát, hay phỏng đoán?). Giả sử đáp án: phỏng đoán từ vài cuộc gọi khách.</li>
+      <li><b>Tiền mất trực tiếp mỗi tháng:</b> giao dịch lỗi = 400.000 × 1,2% = 4.800. Khách không thử lại = 4.800 × 40% = 1.920 đơn mất. Giá trị đơn mất = 1.920 × 350.000 = 672 triệu đ. Phí công ty mất = 672 triệu × 1,8% ≈ <b>12,1 triệu đ/tháng</b>.</li>
+      <li><b>Tiền mất gián tiếp (cửa hàng rời đi):</b> 800 × 15% = 120 cửa hàng rời mỗi tháng vì lỗi. Phí gói mất = 120 × 300.000 = <b>36 triệu đ MRR</b>, và mất lặp lại mỗi tháng nếu lỗi còn. Giá trị vòng đời mất = 120 × 10 triệu (LTV = 300.000 ÷ 3%) = 1,2 tỷ đ cho mỗi tháng lỗi tồn tại.</li>
+      <li><b>Tổng thiệt hại có thể đo:</b> 12,1 + 36 ≈ <b>48,1 triệu đ/tháng</b> doanh thu.</li>
+      <li><b>Lợi ích của tính năng PM đề xuất:</b> 1% × 40.000 = 400 cửa hàng × 200.000 = 80 triệu đ/tháng, nhưng chỉ sau khi ra mắt và mức nâng cấp chưa kiểm chứng. Theo mỗi tuần công: 80 ÷ 8 = 10 triệu; sửa lỗi 48,1 ÷ 4 ≈ 12 triệu.</li>
+      <li><b>Năng lực:</b> 6 dev × 8 tuần × 70% (còn lại cho on-call, review, hỗ trợ) ≈ 33,6 người-tuần. Tính năng cần 4 × 8 = 32; sửa lỗi cần 2 × 4 = 8. Tổng 40, vượt 33,6. Làm cả hai song song thì tính năng trễ khoảng 8 ÷ (33,6 ÷ 8) ≈ 1,9 tuần, tức khoảng 2 tuần.</li>
+      <li><b>So sánh trễ:</b> nếu sửa lỗi sau tính năng, lỗi sống thêm khoảng 8 tuần ≈ 1,85 tháng, mất thêm khoảng 48,1 × 1,85 ≈ 89 triệu đ. Nếu sửa trước và tính năng trễ 2 tuần (khoảng 0,46 tháng), mất khoảng 80 × 0,46 ≈ 37 triệu đ lợi ích dời lại.</li>
+      <li><b>Truyền đạt:</b> đưa PM bảng hai dòng, không nói "nợ kỹ thuật".</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> <mark>đề xuất bằng số</mark>: "Lỗi thanh toán đang làm mình mất khoảng 48 triệu mỗi tháng và 120 cửa hàng mỗi tháng. Sửa tốn 4 tuần của 2 người. Tính năng báo cáo vẫn làm, trễ khoảng 2 tuần, và theo ước tính của em việc trễ này tốn khoảng 37 triệu, trong khi để lỗi thêm 8 tuần tốn khoảng 89 triệu. Chị thấy giả định nào cần chỉnh không?" Quyết định cuối vẫn là của PM; việc của bạn là đưa dữ liệu đủ để PM quyết.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Thực hành</p>
+    <p>Cần: 60 phút để vẽ, 30 phút hẹn PM, số liệu thật của sản phẩm (hỏi PM hoặc phân tích dữ liệu: doanh thu, số khách, churn, tỉ lệ chuyển đổi).</p>
+    <ol>
+      <li>Vẽ cây chỉ số cho sản phẩm của bạn: ở đỉnh là doanh thu hoặc chỉ số chính của công ty; 2 đến 4 nhánh; mỗi nhánh có 1 đến 3 chỉ số kỹ thuật bạn kiểm soát được (lỗi, tốc độ, uptime, lead time).</li>
+      <li>Lấy 3 việc kỹ thuật team đang làm hoặc sắp làm, gắn mỗi việc vào một nhánh. Việc nào không gắn được thì ghi dấu hỏi.</li>
+      <li>Hẹn PM 30 phút, hỏi 5 câu trong mục "Đọc roadmap" về mục tiêu quý và ghi lại nguyên văn câu trả lời.</li>
+      <li>Chọn một việc kỹ thuật và viết lại thành một câu "mất bao nhiêu, sửa tốn bao nhiêu" theo công thức ở trên, kèm 2 giả định bạn chưa chắc.</li>
+      <li><b>Kết quả mong đợi:</b> một trang cây chỉ số, 3 việc kỹ thuật đã gắn nhánh, ghi chú 5 câu trả lời của PM, và một câu đề xuất có số mà PM đọc xong không hỏi lại "nghĩa là sao".</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Đưa số "nghe có vẻ chính xác" mà giả định không ai kiểm: ghi rõ giả định, nói "khoảng", và để người khác sửa.</li>
+      <li>Dùng thuật ngữ kỹ thuật để thắng tranh luận với PM; kết quả là PM không tin và không hỏi bạn nữa.</li>
+      <li>Coi PM là người "ra yêu cầu" thay vì đối tác; bạn mất cơ hội đề xuất ý tưởng và phát hiện yêu cầu sai sớm.</li>
+      <li>Chạy theo chỉ số một chiều: giảm lỗi thanh toán nhưng làm chậm mọi tính năng khác trong nhiều quý.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không cần quy mọi việc ra tiền: sửa lỗi bảo mật, dọn lỗi gây mất dữ liệu hay việc pháp lý có thể không cần tính ROI; chỉ cần nêu rủi ro.</li>
+      <li>Công thức LTV ÷ CAC chỉ đáng tin khi có ít nhất vài tháng dữ liệu; đừng áp lên sản phẩm mới ra.</li>
+      <li>Đừng lấy số của ví dụ trong bài đem trình lãnh đạo; hãy thay bằng số của công ty bạn.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Marty Cagan, <i>Inspired</i> (làm việc giữa kỹ sư và product). Eric Ries, <i>The Lean Startup</i> (chỉ số và thí nghiệm). Về chi phí kỹ thuật ở góc kiến trúc: <a href="../system-design/index.html#t-6-3">System Design 6.3 Chi phí và FinOps</a>; về trình bày với lãnh đạo: <a href="#t-6-3">6.3</a>.</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Hỏi trước: ai trả tiền, một khách tốn bao nhiêu để có, ở lại bao lâu.</li>
+      <li>MRR, churn, CAC, LTV và tỉ lệ chuyển đổi là năm khái niệm tối thiểu.</li>
+      <li>Vẽ cây chỉ số để nối từng việc kỹ thuật với doanh thu.</li>
+      <li>PM quyết làm gì và vì sao; TL quyết làm thế nào; ba thứ ở giữa (phạm vi, ngày, chất lượng) cùng quyết bằng dữ liệu.</li>
+      <li>Nói chi phí kỹ thuật bằng hậu quả và tiền, kèm giả định.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>ARPA 400.000 đ/tháng, churn 4%/tháng. LTV gần đúng là bao nhiêu?</p><details class="ans"><summary>Xem đáp án</summary><p>400.000 ÷ 0,04 = 10 triệu đ.</p></details></li>
+      <li><p>Vì sao bài toán tính cả thiệt hại gián tiếp (cửa hàng rời đi) chứ không chỉ phí giao dịch mất?</p><details class="ans"><summary>Xem đáp án</summary><p>Phí giao dịch mất chỉ khoảng 12 triệu, trong khi cửa hàng rời đi làm mất 36 triệu MRR mỗi tháng và còn lặp lại. Bỏ qua phần gián tiếp sẽ đánh giá thấp lỗi.</p></details></li>
+      <li><p>PM nói con số 1% nâng cấp chỉ là phỏng đoán. Bạn làm gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Không phản bác, mà đề nghị kiểm chứng rẻ (hỏi 5 đến 10 cửa hàng, hoặc làm bản demo) và đưa vào bảng so sánh với mức tự tin thấp hơn so với con số đo được từ sự cố.</p></details></li>
+      <li><p>Phỏng vấn: "Làm sao thuyết phục PM ưu tiên sửa một việc kỹ thuật?"</p><details class="ans"><summary>Xem đáp án</summary><p>Quy việc đó về chỉ số kinh doanh (mất bao nhiêu khách, tiền, giờ), nêu giả định, đưa phương án (làm ngay, làm sau, làm một phần) kèm chi phí trễ của từng phương án, và để PM quyết. Không dùng thuật ngữ như "nợ kỹ thuật" làm lý do duy nhất.</p></details></li>
+    </ol>
+  </details>
+</section>

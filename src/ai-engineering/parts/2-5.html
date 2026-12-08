@@ -1,0 +1,201 @@
+<section class="topic" id="t-2-5">
+  <header class="t-head">
+    <p class="t-num">2.5</p>
+    <h3>Chọn model</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: so sánh model qua API với model mở theo đúng các trục quan trọng, đọc benchmark một cách hoài nghi, chọn model bằng eval riêng và thiết kế router đưa câu dễ cho model nhỏ.</p>
+    <p class="t-meta"><span class="pill">75 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Danh sách model thay đổi theo tháng, nên mục này không đề xuất một cái tên. Nó dạy cách chọn: câu hỏi nào cần hỏi, thứ gì cần đo, và cách thiết kế để đổi model không phải viết lại hệ thống. Một quyết định chọn model tốt sống lâu hơn bất kỳ bảng xếp hạng nào.</p>
+
+  <h4>Model qua API và model mở tự chạy</h4>
+  <p><b>Model qua API (đóng, hosted)</b> do nhà cung cấp chạy; bạn gọi qua mạng và trả tiền theo token. <b>Model mở (open-weight)</b> có trọng số tải về được; bạn tự chạy trên hạ tầng của mình (hoặc qua một nhà cung cấp thứ ba), xem <a href="#t-7-4">7.4 Tự chạy model mở</a>. Hai nhóm khác nhau ở bốn điểm:</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Trục</th><th>Model qua API</th><th>Model mở tự chạy</th></tr></thead>
+    <tbody>
+      <tr><td>Chất lượng</td><td>Nhóm model lớn nhất thường dẫn đầu ở tác vụ khó, tổng quát</td><td>Đang thu hẹp khoảng cách; tốt ở tác vụ hẹp sau khi tinh chỉnh hoặc prompt kỹ</td></tr>
+      <tr><td>Chi phí</td><td>Theo token, không có chi phí cố định, tăng tuyến tính theo lượng dùng</td><td>Chi phí cố định (GPU, nhân sự vận hành) cộng chi phí biên thấp; có lợi khi lượng lớn và đều</td></tr>
+      <tr><td>Dữ liệu</td><td>Dữ liệu rời khỏi công ty; phụ thuộc điều khoản của nhà cung cấp</td><td>Dữ liệu ở lại hạ tầng của bạn</td></tr>
+      <tr><td>Vận hành</td><td>Gần như không phải vận hành; chịu rate limit và sự cố phía nhà cung cấp</td><td>Bạn lo serving, mở rộng, cập nhật, giám sát GPU</td></tr>
+    </tbody>
+  </table></div>
+  <p>Cân nhắc dữ liệu là việc phải làm sớm: đọc điều khoản của nhà cung cấp về việc dữ liệu gửi lên có được lưu, dùng để huấn luyện hay không, lưu ở vùng địa lý nào, thời gian lưu giữ, và có cam kết hợp đồng cho doanh nghiệp không. Dữ liệu khách hàng Việt Nam còn chịu quy định pháp luật về dữ liệu cá nhân; xem <a href="#t-8-4">8.4 Guardrail, an toàn nội dung và dữ liệu cá nhân</a> và hỏi bộ phận pháp chế.</p>
+
+  <h4>Kích thước, đa phương thức, suy luận</h4>
+  <ul>
+    <li><b>Kích thước model:</b> model lớn hơn thường tốt hơn ở suy luận và hiểu chỉ dẫn phức tạp, nhưng chậm hơn, đắt hơn và cần nhiều bộ nhớ hơn (<a href="#t-1-5">1.5</a>). Model nhỏ (cỡ vài tỉ tham số) đủ cho phân loại, trích xuất, viết lại câu, nếu được prompt hoặc fine-tune đúng. <mark>Dùng model nhỏ nhất vẫn đạt ngưỡng chất lượng trên eval của bạn</mark>.</li>
+    <li><b>Đa phương thức:</b> một số model nhận cả ảnh, âm thanh; cần khi đầu vào có ảnh, hóa đơn, tài liệu quét (<a href="#t-3-4">3.4</a>). Nếu chỉ có văn bản thì không cần trả thêm cho khả năng này.</li>
+    <li><b>Reasoning model:</b> nghĩ trước khi trả lời (<a href="#t-2-3">2.3</a>), tốt ở bài nhiều bước, toán, lập kế hoạch, mã; đổi lại tốn token và chậm. Dùng cho việc khó, không cho tra cứu đơn giản.</li>
+  </ul>
+
+  <h4>Đọc benchmark một cách hoài nghi</h4>
+  <p>Benchmark công khai là điểm khởi đầu để lọc ứng viên, không phải để quyết định. Lý do:</p>
+  <ul>
+    <li><b>Nhiễm dữ liệu (contamination):</b> câu hỏi của benchmark có thể đã nằm trong dữ liệu huấn luyện, nên điểm cao không chứng minh năng lực.</li>
+    <li><b>Khác tác vụ của bạn:</b> điểm cao ở toán hay mã không nói gì về trả lời chính sách bảo hành bằng tiếng Việt có dấu, không dấu và viết tắt.</li>
+    <li><b>Bão hòa và chọn lọc:</b> các benchmark cũ đã gần chạm trần; điểm do chính hãng công bố có thể dùng cấu hình tốt nhất cho họ.</li>
+    <li><b>Nhạy với prompt và định dạng:</b> chênh vài điểm có thể chỉ do cách hỏi.</li>
+  </ul>
+  <p><mark>Quyết định cuối cùng dựa trên eval riêng, chạy trên dữ liệu thật của bạn</mark>: vài trăm câu đại diện, có đáp án hoặc tiêu chí, đo chất lượng, độ trễ và chi phí (<a href="#t-6-1">6.1 Eval là nền móng</a>). Đo luôn cả độ ổn định: chạy lại vài lần xem điểm dao động bao nhiêu.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 260" role="img" aria-label="Biểu đồ chất lượng theo chi phí: model lớn qua API chi phí tương đối 10 điểm 92, model vừa qua API chi phí 2 điểm 86, model mở 8B chi phí 1 điểm 78, ngưỡng yêu cầu 90">
+      <line class="axis" x1="60" y1="230" x2="680" y2="230"/>
+      <line class="axis" x1="60" y1="230" x2="60" y2="20"/>
+      <text class="tick" x="20" y="30">điểm</text>
+      <text class="tick" x="500" y="250">chi phí tương đối trên 1.000 request</text>
+      <path class="e dash" d="M60 110 H680"/>
+      <text class="tick" x="570" y="104">ngưỡng 90%</text>
+      <g class="n hl" transform="translate(500,78)">
+        <rect width="150" height="40" rx="10"/>
+        <text x="75" y="25" text-anchor="middle">Lớn API: 10, 92</text>
+      </g>
+      <g class="n" transform="translate(120,114)">
+        <rect width="150" height="40" rx="10"/>
+        <text x="75" y="25" text-anchor="middle">Vừa API: 2, 86</text>
+      </g>
+      <g class="n alt" transform="translate(75,162)">
+        <rect width="150" height="40" rx="10"/>
+        <text x="75" y="25" text-anchor="middle">Mở 8B: 1, 78</text>
+      </g>
+    </svg>
+    </div>
+    <figcaption>Chất lượng và chi phí (số liệu giả định của bài toán): chỉ model lớn vượt ngưỡng 90%, nhưng đắt nhất; hai model còn lại rẻ hơn nhiều và hợp với tác vụ có ngưỡng thấp hơn.</figcaption>
+  </figure>
+
+  <h4>Chiến lược nhiều model: router</h4>
+  <p>Không cần một model cho mọi việc. <b>Router</b> đứng trước các model và chọn theo độ khó hoặc loại tác vụ: câu hỏi đơn giản đi qua model nhỏ rẻ và nhanh; câu khó đi tới model lớn. Router có thể là luật (độ dài, từ khóa, loại tác vụ), một model phân loại nhỏ, hoặc chính model nhỏ tự đánh giá độ tin cậy rồi leo thang (cascade). <mark>Chất lượng tổng thể của router bị chặn bởi chất lượng của chính bước định tuyến</mark>: nếu nó đẩy câu khó vào model nhỏ thì người dùng nhận câu sai, nên phải đo cả router. Chi tiết cài đặt ở <a href="#t-3-5">3.5 Kiểm soát chi phí và độ trễ</a>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 230" role="img" aria-label="Router đưa câu hỏi dễ tới model vừa, câu khó tới model lớn, và câu model vừa không chắc được leo thang lên model lớn">
+      <g class="n" transform="translate(20,84)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-chat" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Câu hỏi</text>
+      </g>
+      <g class="n hl" transform="translate(190,84)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-branch" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Router</text>
+        <text class="sub" x="44" y="42">độ khó, loại việc</text>
+      </g>
+      <g class="n" transform="translate(400,30)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-model" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Model vừa</text>
+        <text class="sub" x="44" y="42">rẻ, nhanh</text>
+      </g>
+      <g class="n" transform="translate(400,150)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-model" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Model lớn</text>
+        <text class="sub" x="44" y="42">đắt, chậm</text>
+      </g>
+      <g class="n" transform="translate(600,90)">
+        <rect width="100" height="52" rx="10"/>
+        <use href="#i-check" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Trả lời</text>
+      </g>
+      <path class="e" d="M150 110 H190" marker-end="url(#ah)"/>
+      <path class="e hl" d="M340 100 L400 56" marker-end="url(#ah-hl)"/>
+      <text class="el" x="350" y="66">dễ</text>
+      <path class="e" d="M340 120 L400 176" marker-end="url(#ah)"/>
+      <text class="el" x="350" y="168">khó</text>
+      <path class="e" d="M570 56 L600 100" marker-end="url(#ah)"/>
+      <path class="e" d="M570 176 L600 132" marker-end="url(#ah)"/>
+      <path class="e dash" d="M485 82 V150" marker-end="url(#ah)"/>
+      <text class="el" x="495" y="120">không chắc</text>
+    </svg>
+    </div>
+    <figcaption>Router đưa câu dễ cho model rẻ, câu khó cho model mạnh; câu model rẻ không chắc được leo thang thay vì trả lời bừa.</figcaption>
+  </figure>
+
+  <h4>Tránh khóa chặt vào một nhà cung cấp</h4>
+  <p>Giá, chất lượng, điều khoản và cả sự tồn tại của một model đều có thể đổi. Giảm rủi ro bằng: một lớp bọc mỏng duy nhất gọi model (<code>llm.py</code> ở <a href="#t-3-1">3.1</a>), dùng API tương thích OpenAI khi có thể, không rải tên model khắp code mà đặt trong cấu hình, giữ prompt và eval của bạn tách khỏi nhà cung cấp, và <mark>có sẵn bộ eval để đổi model trong vài giờ chứ không phải vài tuần</mark>. Đổi model của cùng nhà cung cấp cũng là một thay đổi cần chạy lại eval (<a href="#t-6-4">6.4</a>). Với tính năng quan trọng, chuẩn bị phương án dự phòng sang nhà cung cấp khác, xem <a href="#t-8-1">8.1</a>; góc nhìn giá và mua sắm xem <a href="../system-design/index.html#t-7-4">System Design 7.4</a>.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Ba ứng viên được chạy trên bộ eval 200 câu (số liệu giả định): A là model lớn qua API, điểm trả lời chính sách 92%, F1 phân loại ticket 0,90, chi phí tương đối 10 đơn vị cho 1.000 request; B là model vừa qua API, 86%, 0,88, chi phí 2; C là model mở 8B tự chạy, 78%, 0,87, chi phí biên 1 (chưa kể chi phí cố định của máy chủ GPU). Chọn cho hai tác vụ: trả lời chính sách (30.000 request mỗi ngày, yêu cầu tối thiểu 90% vì sai là cam kết sai với khách) và phân loại ticket (50.000 mỗi ngày, yêu cầu F1 tối thiểu 0,85, ticket chứa dữ liệu cá nhân).</p>
+    <ol class="steps">
+      <li><b>Khối lượng tháng:</b> chính sách 30.000 × 30 = 900.000 request; phân loại 50.000 × 30 = 1,5 triệu request.</li>
+      <li><b>Chi phí tương đối tháng (đơn vị × số nghìn request):</b> chính sách: A = 900 × 10 = 9.000; B = 900 × 2 = 1.800; C = 900 × 1 = 900. Phân loại: A = 1.500 × 10 = 15.000; B = 1.500 × 2 = 3.000; C = 1.500 × 1 = 1.500.</li>
+      <li><b>Trả lời chính sách:</b> ngưỡng 90% chỉ A đạt, nên chọn A (9.000). Đánh đổi: đắt hơn B gấp 5 lần. Giảm bằng router: giả sử 60% câu là dễ và model B xử lý đạt chất lượng cho nhóm đó, chi phí = 0,6 × 1.800 + 0,4 × 9.000 = 1.080 + 3.600 = 4.680, giảm gần một nửa; phải đo lại điểm của cả hệ thống bằng eval.</li>
+      <li><b>Phân loại ticket:</b> cả ba đều vượt F1 0,85, nên chọn theo chi phí và dữ liệu. Ticket có dữ liệu cá nhân nên C (tự chạy) có lợi thế về dữ liệu và chi phí biên thấp nhất (1.500). Nhưng C có chi phí cố định F cho máy chủ GPU và nhân sự vận hành: C tốt hơn B khi 1.500 + F &lt; 3.000, tức F &lt; 1.500 đơn vị cùng thang.</li>
+      <li><b>Điều kiện đổi lựa chọn:</b> nếu B đạt 90% sau khi tối ưu prompt và truy hồi thì chuyển tác vụ chính sách sang B, tiết kiệm 7.200 đơn vị mỗi tháng (9.000 - 1.800). Nếu đội không đủ người vận hành GPU, chọn B cho phân loại, kèm điều khoản dữ liệu phù hợp hoặc che dữ liệu cá nhân trước khi gửi.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> tác vụ có ngưỡng chất lượng cao dùng model mạnh (có router để giảm phí); tác vụ có ngưỡng thấp, khối lượng lớn, dữ liệu nhạy cảm nghiêng về model nhỏ hoặc tự chạy, miễn là vận hành nổi.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Ollama với hai model cỡ khác nhau trong cùng họ (ví dụ cỡ 3B và cỡ 7B hoặc 8B, chọn bản instruct mới nhất vừa 16 GB RAM), <code>uv add openai</code>. Khoảng 50 phút. Nếu đã làm <a href="#t-3-1">3.1</a> hãy dùng <code>llm.chat</code>; nếu chưa, dùng hàm tạm bên dưới.</p>
+    <ol>
+      <li>Tự viết một đoạn "chính sách bảo hành" khoảng 15 dòng (bịa, không dùng tài liệu thật) và 30 câu hỏi về nó vào <code>qa.jsonl</code>, mỗi dòng <code>{"q": ..., "expect": ...}</code>, <code>expect</code> là cụm từ ngắn phải có trong câu trả lời đúng; thêm 5 câu mà đoạn chính sách không đề cập.</li>
+      <li>Viết hàm gọi model và chạy cả hai:
+<pre><code>import json, time
+from openai import OpenAI
+c = OpenAI(base_url="http://localhost:11434/v1", api_key="ollama")
+POLICY = open("policy.txt", encoding="utf-8").read()
+
+def ask(model, q):
+    t0 = time.perf_counter()
+    r = c.chat.completions.create(model=model, temperature=0, max_tokens=200, messages=[
+        {"role": "system", "content": "Chỉ trả lời dựa trên chính sách. Nếu không có thông tin, nói 'không có thông tin'.\n\n" + POLICY},
+        {"role": "user", "content": q}])
+    return r.choices[0].message.content, time.perf_counter() - t0
+
+rows = [json.loads(l) for l in open("qa.jsonl", encoding="utf-8")]
+for model in ["qwen2.5:3b", "qwen2.5:7b"]:       # thay bằng hai model bạn có
+    ok = 0; total_t = 0
+    for r in rows:
+        a, dt = ask(model, r["q"]); total_t += dt
+        ok += int(r["expect"].lower() in a.lower())
+    print(model, "khớp từ khóa:", ok, "/", len(rows), "thời gian TB:", round(total_t / len(rows), 1), "s")</code></pre></li>
+      <li>So khớp từ khóa chỉ là chấm sơ bộ. Xuất mọi câu trả lời ra file và chấm tay đúng hoặc sai cho từng câu; để ý riêng 5 câu không có trong chính sách: model nào bịa, model nào nói "không có thông tin".</li>
+      <li>Lập bảng quyết định: model, số câu đúng (chấm tay), số câu bịa, thời gian trung bình, ghi chú. Kết luận cho tác vụ "trả lời chính sách" với ngưỡng bạn đặt.</li>
+      <li><b>Kết quả mong đợi:</b> model lớn hơn thường đúng nhiều hơn và bịa ít hơn nhưng chậm hơn rõ rệt trên CPU; so khớp từ khóa lệch với chấm tay ở một số câu (đây là lý do cần eval cẩn thận, <a href="#t-6-1">6.1</a>). Số liệu của bạn quyết định, không phải con số trong bài này.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Chọn theo bảng xếp hạng công khai rồi không đo trên dữ liệu của mình.</li>
+      <li>Chọn model lớn nhất "cho an toàn" cho mọi việc: chi phí và độ trễ vô ích ở tác vụ đơn giản.</li>
+      <li>Quên chi phí cố định và nhân sự khi so model mở với API.</li>
+      <li>Gửi dữ liệu cá nhân cho nhà cung cấp mà chưa đọc điều khoản về lưu trữ và huấn luyện.</li>
+      <li>Hard-code tên model và cách gọi riêng của một nhà cung cấp khắp codebase.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không tự chạy model mở khi lượng dùng nhỏ, chưa có người vận hành GPU: chi phí cố định lớn hơn tiền API.</li>
+      <li>Không dùng reasoning model cho phân loại hoặc trích xuất đơn giản.</li>
+      <li>Không dùng router phức tạp khi một model nhỏ đã đạt ngưỡng cho mọi câu.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Chọn bằng eval riêng; benchmark công khai chỉ để lọc ứng viên.</li>
+      <li>So bốn trục: chất lượng, chi phí, dữ liệu, vận hành.</li>
+      <li>Dùng model nhỏ nhất vẫn đạt ngưỡng; router đưa câu dễ cho model nhỏ.</li>
+      <li>Đọc điều khoản dữ liệu của nhà cung cấp trước khi gửi dữ liệu thật.</li>
+      <li>Bọc lời gọi model ở một chỗ và giữ bộ eval để đổi model nhanh.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao không nên chọn model chỉ dựa vào điểm benchmark công khai?</p><details class="ans"><summary>Xem đáp án</summary><p>Có thể bị nhiễm dữ liệu, khác tác vụ và ngôn ngữ của bạn, điểm do hãng chọn cấu hình tốt nhất, nhạy với prompt. Cần eval riêng trên dữ liệu thật.</p></details></li>
+      <li><p>Router gửi 70% câu cho model rẻ (chi phí 1) và 30% cho model đắt (chi phí 8). Chi phí trung bình so với dùng toàn model đắt?</p><details class="ans"><summary>Xem đáp án</summary><p>0,7 × 1 + 0,3 × 8 = 3,1 so với 8, tức giảm khoảng 61%, với điều kiện chất lượng của câu bị chuyển vẫn đạt.</p></details></li>
+      <li><p>Khi nào model mở tự chạy rẻ hơn API?</p><details class="ans"><summary>Xem đáp án</summary><p>Khi lượng dùng lớn và đều để chi phí cố định (GPU, vận hành) được chia nhỏ, và chi phí biên mỗi request thấp hơn giá API; cộng thêm lợi ích dữ liệu ở lại nội bộ.</p></details></li>
+      <li><p>Phỏng vấn: "Nhà cung cấp tuyên bố model mới tốt hơn. Bạn làm gì trước khi chuyển?"</p><details class="ans"><summary>Xem đáp án</summary><p>Chạy bộ eval hiện có trên model mới, so chất lượng theo nhóm câu, độ trễ, chi phí và độ ổn định; kiểm tra thay đổi hành vi (định dạng đầu ra, từ chối); thử trên một phần lưu lượng (canary hoặc A/B); có sẵn đường quay lại.</p></details></li>
+    </ol>
+  </details>
+</section>

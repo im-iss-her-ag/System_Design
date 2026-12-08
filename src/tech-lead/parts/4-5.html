@@ -1,0 +1,211 @@
+<section class="topic" id="t-4-5">
+  <header class="t-head">
+    <p class="t-num">4.5</p>
+    <h3>Ra mắt và phát hành lớn</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: lập checklist ra mắt có người chịu trách nhiệm, phát hành theo đợt với tiêu chí chuyển đợt bằng số, chủ trì buổi go/no-go và chuẩn bị rollback đã được tập.</p>
+    <p class="t-meta"><span class="pill">75 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Một lần ra mắt tệ có thể xóa kết quả của ba tháng làm việc: khách gặp lỗi, đội hỗ trợ không biết trả lời gì, người trực ngủ quên vì không ai báo. Ngược lại, một lần ra mắt tốt gần như nhàm chán: mọi thứ có checklist, phát hành từ từ, ai cũng biết mình làm gì. <mark>Nhàm chán là mục tiêu.</mark></p>
+
+  <h4>Checklist ra mắt: năm nhóm</h4>
+  <p>Ra mắt không chỉ là deploy. Có năm nhóm việc, mỗi nhóm một người chịu trách nhiệm cụ thể (tên người, không phải "team"):</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 260" role="img" aria-label="Năm nhóm việc của checklist ra mắt: kỹ thuật, vận hành, hỗ trợ khách, pháp lý, truyền thông; mỗi nhóm có ba mục chính và một người chịu trách nhiệm">
+      <rect class="zone" x="8" y="10" width="134" height="240" rx="10"/>
+      <text class="zl" x="18" y="34">Kỹ thuật</text>
+      <rect class="zone" x="150" y="10" width="134" height="240" rx="10"/>
+      <text class="zl" x="160" y="34">Vận hành</text>
+      <rect class="zone" x="292" y="10" width="134" height="240" rx="10"/>
+      <text class="zl" x="302" y="34">Hỗ trợ khách</text>
+      <rect class="zone" x="434" y="10" width="134" height="240" rx="10"/>
+      <text class="zl" x="444" y="34">Pháp lý</text>
+      <rect class="zone" x="576" y="10" width="134" height="240" rx="10"/>
+      <text class="zl" x="586" y="34">Truyền thông</text>
+
+      <g class="n" transform="translate(16,50)"><rect width="118" height="40" rx="8"/><text x="59" y="25" text-anchor="middle">Test tải</text></g>
+      <g class="n hl" transform="translate(16,100)"><rect width="118" height="40" rx="8"/><text x="59" y="25" text-anchor="middle">Rollback đã tập</text></g>
+      <g class="n" transform="translate(16,150)"><rect width="118" height="40" rx="8"/><text x="59" y="25" text-anchor="middle">Feature flag</text></g>
+      <g class="n" transform="translate(158,50)"><rect width="118" height="40" rx="8"/><text x="59" y="25" text-anchor="middle">Dashboard</text></g>
+      <g class="n" transform="translate(158,100)"><rect width="118" height="40" rx="8"/><text x="59" y="25" text-anchor="middle">Cảnh báo</text></g>
+      <g class="n" transform="translate(158,150)"><rect width="118" height="40" rx="8"/><text x="59" y="25" text-anchor="middle">Lịch trực</text></g>
+      <g class="n" transform="translate(300,50)"><rect width="118" height="40" rx="8"/><text x="59" y="25" text-anchor="middle">Kịch bản trả lời</text></g>
+      <g class="n" transform="translate(300,100)"><rect width="118" height="40" rx="8"/><text x="59" y="25" text-anchor="middle">Đào tạo CS</text></g>
+      <g class="n" transform="translate(300,150)"><rect width="118" height="40" rx="8"/><text x="59" y="25" text-anchor="middle">Kênh khẩn</text></g>
+      <g class="n" transform="translate(442,50)"><rect width="118" height="40" rx="8"/><text x="59" y="25" text-anchor="middle">Điều khoản</text></g>
+      <g class="n" transform="translate(442,100)"><rect width="118" height="40" rx="8"/><text x="59" y="25" text-anchor="middle">Dữ liệu cá nhân</text></g>
+      <g class="n" transform="translate(442,150)"><rect width="118" height="40" rx="8"/><text x="59" y="25" text-anchor="middle">Hợp đồng đối tác</text></g>
+      <g class="n" transform="translate(584,50)"><rect width="118" height="40" rx="8"/><text x="59" y="25" text-anchor="middle">Thông báo khách</text></g>
+      <g class="n" transform="translate(584,100)"><rect width="118" height="40" rx="8"/><text x="59" y="25" text-anchor="middle">Release note</text></g>
+      <g class="n" transform="translate(584,150)"><rect width="118" height="40" rx="8"/><text x="59" y="25" text-anchor="middle">Nội bộ biết</text></g>
+      <text class="tick" x="18" y="222">Chủ: TL</text>
+      <text class="tick" x="160" y="222">Chủ: SRE, Hạ tầng</text>
+      <text class="tick" x="302" y="222">Chủ: Hỗ trợ khách</text>
+      <text class="tick" x="444" y="222">Chủ: Pháp chế</text>
+      <text class="tick" x="586" y="222">Chủ: PM</text>
+    </svg>
+    </div>
+    <figcaption>Năm nhóm việc, mỗi nhóm một chủ; "Rollback đã tập" tô vàng vì là mục hay bị bỏ qua nhất.</figcaption>
+  </figure>
+
+  <h4>Sẵn sàng production</h4>
+  <p>Trước khi phát hành, kiểm tra các điều kiện kỹ thuật (xem thêm <a href="../system-design/index.html#t-5-4">System Design 5.4 Triển khai an toàn</a> và <a href="../devops/index.html#t-3-2">DevOps 3.2 Continuous Delivery</a>): đã test tải ở mức cao hơn dự kiến (ví dụ 2 lần đỉnh dự kiến); giám sát và cảnh báo cho luồng mới đã bật và được thử bằng một lần kích hoạt giả; cấu hình, secret, migration đã chạy ở môi trường gần giống production; feature flag sẵn để tắt trong dưới một phút; log đủ để truy một giao dịch từ đầu tới cuối; và sao lưu dữ liệu được kiểm tra khôi phục được.</p>
+
+  <h4>Phát hành theo từng phần</h4>
+  <p><mark>Phát hành cho 100% khách cùng lúc là đặt cược; phát hành theo đợt là mua bảo hiểm</mark>. Các cách chia đợt: feature flag theo phần trăm, theo nhóm khách (nhân viên nội bộ, rồi khách thân thiết, rồi tất cả), theo vùng, hoặc canary (một phần nhỏ lưu lượng sang phiên bản mới). Mỗi đợt có <b>thời gian quan sát tối thiểu</b> và <b>tiêu chí chuyển đợt</b> bằng số: tỉ lệ lỗi, độ trễ, số ticket hỗ trợ. Không đạt thì dừng hoặc quay lại, không đạt ngay thì không "cho qua vì sát hạn".</p>
+
+  <h4>Họp go/no-go</h4>
+  <p>Họp 20 đến 30 phút ngày trước mỗi đợt quan trọng, có mặt: TL (chủ trì), PM, đại diện vận hành, đại diện hỗ trợ khách, và người trực đợt đó. Tiêu chí viết trước, không thương lượng trong buổi họp. Mẫu:</p>
+<pre><code>GO/NO-GO: Trả góp, đợt 2 (10%), ngày ...
+Điều kiện GO (tất cả phải đạt):
+ [ ] Đợt 1: tỉ lệ lỗi giao dịch dưới 0,5% trong 48 giờ, p95 dưới 800 ms
+ [ ] Không có sự cố mức cao mở, không có lỗi mất tiền chưa xử lý
+ [ ] Ticket hỗ trợ liên quan dưới 0,5 ticket mỗi 100 cửa hàng mỗi ngày
+ [ ] Rollback đã tập trong 7 ngày qua, thời gian 8 phút
+ [ ] Người trực 24/7 đã có tên, kênh khẩn đã thử
+Điều kiện NO-GO (một trong): lỗi mất tiền; tỉ lệ lỗi gấp đôi mức nền; ticket gấp ba dự kiến.
+Quyết định: GO / NO-GO / GO có điều kiện. Người quyết: ...  Ghi biên bản trong 15 phút.</code></pre>
+
+  <h4>Kế hoạch rollback đã tập</h4>
+  <p><mark>Rollback không phải là "chắc deploy lại bản cũ".</mark> Viết từng bước, có lệnh, có người làm, có thời gian, và tập ít nhất một lần ở staging. Ví dụ cho tính năng đặt sau cờ:</p>
+<pre><code>ROLLBACK: tính năng Trả góp
+Kích hoạt khi: tỉ lệ lỗi giao dịch trả góp trên 2% trong 10 phút, hoặc lỗi mất tiền.
+Người quyết định: người trực chính (đợt đầu: TL).
+Bước 1 (1 phút):  đặt cờ installment_checkout = false trong công cụ quản lý cờ.
+Bước 2 (2 phút):  kiểm tra dashboard: lượt checkout trả góp về 0, lỗi giảm.
+Bước 3 (3 phút):  nếu cờ không đủ (lỗi nằm ngoài cờ): kubectl rollout undo deployment/checkout-api
+Bước 4 (ngay):    báo kênh #incident, nhắn Hỗ trợ khách dùng kịch bản "tạm dừng trả góp".
+Bước 5 (30 phút): xử lý đơn dang dở: truy vấn giao dịch trạng thái pending, hoàn hoặc hoàn tất.
+Dữ liệu: migration chỉ thêm cột (tương thích ngược), không cần hoàn tác schema.
+Đã tập: ngày ..., thời gian thực tế 6 phút.</code></pre>
+  <p>Điểm cần chú ý: <mark>thay đổi cơ sở dữ liệu phải tương thích ngược (thêm trước, xóa sau)</mark> để rollback code không làm hỏng dữ liệu.</p>
+
+  <h4>Trực chiến, đo thành công và ghi nhận</h4>
+  <p>Ngày ra mắt: cả team nhỏ trong một phòng (hoặc một kênh gọi), có người trực chính và phụ, đồng hồ theo dõi dashboard ở ba mốc (15 phút, 1 giờ, 4 giờ sau mỗi đợt); không ra mắt vào chiều thứ Sáu hay trước kỳ nghỉ dài nếu có lựa chọn. Sau ra mắt: đo thành công bằng chỉ số đã đặt từ trước (số cửa hàng bật tính năng, tỉ lệ giao dịch dùng trả góp, thay đổi doanh thu, ticket hỗ trợ) ở 7 ngày và 30 ngày, so với mục tiêu. Mở retro sau ra mắt trong tuần sau, và <mark>ghi nhận team bằng cụ thể</mark>: nói tên ai làm gì, gửi cho sếp của họ, thay vì "cảm ơn cả team". Xem <a href="#t-3-3">3.3</a> về postmortem.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Ra mắt tính năng trả góp cho 40.000 cửa hàng. Kế hoạch 4 đợt: 1%, 10%, 50%, 100%. Giả định: mỗi cửa hàng trung bình 1,5 giao dịch trả góp mỗi ngày; thời gian quan sát tối thiểu mỗi đợt: 48 giờ, 48 giờ, 72 giờ; tiêu chí chuyển đợt: tỉ lệ lỗi giao dịch dưới 0,5%, p95 dưới 800 ms, ticket dưới 0,5 mỗi 100 cửa hàng mỗi ngày. Tính số cửa hàng mỗi đợt, lượng giao dịch, số mẫu quan sát và thời gian tối thiểu toàn bộ.</p>
+    <ol class="steps">
+      <li><b>Số cửa hàng tích lũy:</b> 1% × 40.000 = <b>400</b>; 10% = <b>4.000</b>; 50% = <b>20.000</b>; 100% = <b>40.000</b>.</li>
+      <li><b>Số cửa hàng mới thêm mỗi đợt:</b> 400; 4.000 − 400 = 3.600; 20.000 − 4.000 = 16.000; 40.000 − 20.000 = 20.000. Tổng 400 + 3.600 + 16.000 + 20.000 = 40.000.</li>
+      <li><b>Giao dịch trả góp mỗi ngày:</b> 400 × 1,5 = 600; 4.000 × 1,5 = 6.000; 20.000 × 1,5 = 30.000; 40.000 × 1,5 = 60.000.</li>
+      <li><b>Số mẫu quan sát mỗi đợt:</b> đợt 1 (48 giờ = 2 ngày) = 600 × 2 = 1.200 giao dịch; đợt 2 (2 ngày) = 6.000 × 2 = 12.000; đợt 3 (3 ngày) = 30.000 × 3 = 90.000.</li>
+      <li><b>Kiểm tra mẫu đủ chưa:</b> theo "quy tắc ba" (rule of three): nếu quan sát n giao dịch mà không có lỗi nào, giới hạn trên của tỉ lệ lỗi ở độ tin cậy 95% khoảng 3 ÷ n. Với n = 1.200: 3 ÷ 1.200 = 0,25%, thấp hơn ngưỡng 0,5%, nên đợt 1 đủ để phát hiện lỗi hệ thống lớn. Với các lỗi hiếm hơn hoặc theo đặc thù (ngân hàng cụ thể), cần đợt lớn hơn mới thấy.</li>
+      <li><b>Thời gian tối thiểu để lên 100%:</b> đợt 1 quan sát 2 ngày, đợt 2 quan sát 2 ngày, đợt 3 quan sát 3 ngày: 2 + 2 + 3 = <b>7 ngày</b> sau khi bắt đầu đợt 1, cộng 3 ngày chăm sóc chặt (hypercare) sau khi lên 100%: tổng khoảng <b>10 ngày</b>. Nếu ra mắt thứ Hai, 100% vào thứ Hai tuần sau.</li>
+      <li><b>Lượng ticket dự kiến ở 100%:</b> 0,5 ticket mỗi 100 cửa hàng mỗi ngày × 400 (nhóm 100 cửa hàng) = 200 ticket mỗi ngày (ngưỡng tối đa). Nếu mỗi nhân viên hỗ trợ xử lý khoảng 40 ticket mỗi ngày thì cần 200 ÷ 40 = 5 người; hãy báo bộ phận hỗ trợ trước 2 tuần.</li>
+      <li><b>Kế hoạch đợt:</b> go/no-go trước mỗi đợt theo mẫu; đợt 1 chỉ chọn cửa hàng thân thiết và nhân viên nội bộ (có thể báo trực tiếp để nhận phản hồi); đợt 3 chọn lẫn các nhóm quy mô để phát hiện lỗi theo kích thước cửa hàng.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> 4 đợt có 400, 4.000, 20.000 và 40.000 cửa hàng; thời gian tối thiểu để lên 100% là 7 ngày (khoảng 10 ngày kể cả hypercare); nhu cầu hỗ trợ ở mức trần khoảng 200 ticket mỗi ngày, tức khoảng 5 người. Các giả định (1,5 giao dịch mỗi cửa hàng, 40 ticket mỗi người) cần thay bằng số thật của bạn.</p>
+  </div>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 230" role="img" aria-label="Timeline rollout 10 ngày: đợt 1 (1%) 2 ngày, đợt 2 (10%) 2 ngày, đợt 3 (50%) 3 ngày, đợt 4 (100%) và hypercare 3 ngày; ba cổng go/no-go nằm giữa các đợt">
+      <rect class="bar" x="70" y="60" width="120" height="44"/>
+      <rect class="bar" x="190" y="60" width="120" height="44"/>
+      <rect class="bar" x="310" y="60" width="180" height="44"/>
+      <rect class="bar hl" x="490" y="60" width="180" height="44"/>
+      <text class="tick" x="130" y="86" text-anchor="middle">Đợt 1: 1%</text>
+      <text class="tick" x="250" y="86" text-anchor="middle">Đợt 2: 10%</text>
+      <text class="tick" x="400" y="86" text-anchor="middle">Đợt 3: 50%</text>
+      <text class="tick" x="580" y="86" text-anchor="middle">Đợt 4: 100% và hypercare</text>
+      <text class="tick" x="130" y="50" text-anchor="middle">400 cửa hàng</text>
+      <text class="tick" x="250" y="50" text-anchor="middle">4.000</text>
+      <text class="tick" x="400" y="50" text-anchor="middle">20.000</text>
+      <text class="tick" x="580" y="50" text-anchor="middle">40.000</text>
+      <g class="badge" transform="translate(190,130)"><circle r="11"/><text y="4">G1</text></g>
+      <g class="badge" transform="translate(310,130)"><circle r="11"/><text y="4">G2</text></g>
+      <g class="badge" transform="translate(490,130)"><circle r="11"/><text y="4">G3</text></g>
+      <path class="e" d="M190 104 V119"/>
+      <path class="e" d="M310 104 V119"/>
+      <path class="e" d="M490 104 V119"/>
+      <text class="tick" x="190" y="162" text-anchor="middle">go/no-go</text>
+      <text class="tick" x="310" y="162" text-anchor="middle">go/no-go</text>
+      <text class="tick" x="490" y="162" text-anchor="middle">go/no-go</text>
+      <line class="axis" x1="70" y1="190" x2="670" y2="190"/>
+      <text class="tick" x="70" y="208" text-anchor="middle">ngày 0</text>
+      <text class="tick" x="190" y="208" text-anchor="middle">ngày 2</text>
+      <text class="tick" x="310" y="208" text-anchor="middle">ngày 4</text>
+      <text class="tick" x="490" y="208" text-anchor="middle">ngày 7</text>
+      <text class="tick" x="670" y="208" text-anchor="middle">ngày 10</text>
+    </svg>
+    </div>
+    <figcaption>Mỗi đợt có thời gian quan sát tối thiểu và cổng go/no-go; lên 100% sớm nhất vào ngày 7, hypercare đến ngày 10.</figcaption>
+  </figure>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Thực hành</p>
+    <p>Cần: tính năng hoặc đợt phát hành sắp tới của team, 60 đến 75 phút, và một cuộc nói chuyện 15 phút với người phụ trách hỗ trợ khách và vận hành.</p>
+    <ol>
+      <li>Chép checklist 20 mục sau, điền người chịu trách nhiệm (một tên mỗi mục) và hạn:
+<pre><code>KỸ THUẬT (TL)
+ 1 Code merge, qua CI                    2 Test tải gấp 2 lần đỉnh dự kiến
+ 3 Migration tương thích ngược           4 Feature flag sẵn, tắt được trong 1 phút
+ 5 Rollback đã tập (ngày, thời gian)
+VẬN HÀNH
+ 6 Dashboard cho luồng mới               7 Cảnh báo đã thử kích hoạt
+ 8 Lịch trực 24/7 trong 10 ngày          9 Sao lưu, khôi phục đã kiểm tra
+HỖ TRỢ KHÁCH
+10 Kịch bản trả lời 10 câu hỏi hay gặp  11 Đã đào tạo đội hỗ trợ (ngày)
+12 Kênh khẩn giữa hỗ trợ và kỹ thuật    13 Dự báo số ticket, đủ người
+PHÁP LÝ VÀ DỮ LIỆU
+14 Điều khoản, hợp đồng đối tác đã duyệt 15 Dữ liệu cá nhân: đã rà soát
+TRUYỀN THÔNG
+16 Thông báo cho khách, release note     17 Nội bộ biết ngày giờ, ai trực
+ĐO LƯỜNG
+18 Chỉ số thành công và mục tiêu         19 Tiêu chí go/no-go từng đợt
+20 Ngày retro sau ra mắt</code></pre></li>
+      <li>Viết kế hoạch rollback có lệnh hoặc bước cụ thể theo mẫu trong bài (cờ nào, lệnh nào, ai quyết, bao lâu). Nếu chưa có cờ, ghi rõ cách tắt khác.</li>
+      <li>Tập rollback ở staging và bấm giờ; ghi thời gian thật. Nếu quá 10 phút, tìm cách rút ngắn.</li>
+      <li>Họp go/no-go thử 20 phút với đủ các bên bằng mẫu ở trên (kể cả khi chưa ra mắt thật): xem tiêu chí có đo được không.</li>
+      <li><b>Kết quả mong đợi:</b> một checklist 20 mục mỗi mục có tên người, kế hoạch rollback đã tập với thời gian thực tế, và biên bản go/no-go thử có tiêu chí bằng số.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Ra mắt vào ngày cuối tuần hoặc chiều thứ Sáu vì "đỡ ảnh hưởng"; nếu có sự cố, bạn mất cả tuần nghỉ của team.</li>
+      <li>Không báo hỗ trợ khách; ngày ra mắt họ nhận 200 câu hỏi mà không biết gì.</li>
+      <li>Rollback chỉ "có trên giấy"; lúc cần mới phát hiện cờ không tắt được hoặc migration không đảo ngược.</li>
+      <li>Hạ tiêu chí go/no-go khi gần hạn; nếu hạ được thì tiêu chí chưa bao giờ là tiêu chí.</li>
+      <li>Quên ghi nhận team sau khi ra mắt; lần sau họ sẽ không còn cố.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Thay đổi nhỏ, ít rủi ro (sửa chữ, đổi màu): không cần go/no-go và 20 mục; dùng quy trình deploy thường.</li>
+      <li>Thay đổi phải áp cho mọi khách cùng lúc (đổi giá, thay đổi pháp lý): không thể chia đợt, hãy tăng kiểm tra trước và chuẩn bị rollback mạnh hơn.</li>
+      <li>Không kéo dài quan sát vô hạn: nếu chỉ số tốt, đi tiếp; chờ mãi là một dạng sợ hãi.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Betsy Beyer và cộng sự, <i>Site Reliability Engineering</i> (chương về phát hành an toàn và danh sách kiểm tra ra mắt). Jez Humble và David Farley, <i>Continuous Delivery</i>. Về kỹ thuật chia đợt và canary: <a href="../system-design/index.html#t-5-4">System Design 5.4</a>, <a href="../devops/index.html#t-3-2">DevOps 3.2</a>; thêm về cổng và dự án lớn: <a href="#t-7-3">7.3</a>.</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Ra mắt là năm nhóm việc: kỹ thuật, vận hành, hỗ trợ khách, pháp lý, truyền thông; mỗi mục một người chịu trách nhiệm.</li>
+      <li>Phát hành theo đợt với thời gian quan sát và tiêu chí chuyển đợt bằng số.</li>
+      <li>Họp go/no-go có tiêu chí viết trước, không hạ khi gần hạn.</li>
+      <li>Rollback phải có lệnh, có người, có thời gian, và đã được tập.</li>
+      <li>Đo thành công sau 7 và 30 ngày, retro và ghi nhận team bằng tên cụ thể.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao go/no-go cần tiêu chí viết trước?</p><details class="ans"><summary>Xem đáp án</summary><p>Để quyết định không bị áp lực ngày hạn hay cảm xúc làm lệch; tiêu chí viết trước biến buổi họp thành kiểm tra, không thương lượng.</p></details></li>
+      <li><p>Quan sát 3.000 giao dịch không có lỗi nào. Giới hạn trên của tỉ lệ lỗi (độ tin cậy 95%) gần đúng là bao nhiêu?</p><details class="ans"><summary>Xem đáp án</summary><p>Quy tắc ba: 3 ÷ 3.000 = 0,1%.</p></details></li>
+      <li><p>Vì sao migration phải tương thích ngược khi có kế hoạch rollback?</p><details class="ans"><summary>Xem đáp án</summary><p>Rollback code sẽ chạy phiên bản cũ trên schema mới; nếu schema đã xóa hoặc đổi cột thì phiên bản cũ hỏng. Thêm trước, xóa sau cho phép quay lại an toàn.</p></details></li>
+      <li><p>Phỏng vấn: "Anh/chị chuẩn bị gì cho một lần ra mắt lớn?"</p><details class="ans"><summary>Xem đáp án</summary><p>Checklist năm nhóm có người chịu trách nhiệm, test tải và giám sát, phát hành theo đợt với tiêu chí số, go/no-go, rollback đã tập, chuẩn bị đội hỗ trợ, lịch trực, đo thành công sau ra mắt và retro. Nêu một lần bạn đã làm và điều rút ra.</p></details></li>
+    </ol>
+  </details>
+</section>

@@ -1,0 +1,263 @@
+<section class="topic" id="t-4-3">
+  <header class="t-head">
+    <p class="t-num">4.3</p>
+    <h3>Xử lý tài liệu cho RAG</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: trích văn bản sạch từ PDF, Word, HTML và ảnh quét, chuẩn hóa Unicode tiếng Việt, cắt theo cấu trúc, và cập nhật index tăng dần bằng hash để chỉ nhúng lại phần đã đổi.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Trong RAG, "rác vào, rác ra" đúng theo nghĩa đen: model và embedding tốt đến đâu cũng không cứu được một đoạn bị lẫn số trang, một bảng bị làm phẳng thành chuỗi số, hay hai phiên bản của cùng một điều khoản. Phần lớn chất lượng RAG nằm ở khâu nạp dữ liệu, và khâu này thường bị đánh giá thấp.</p>
+
+  <h4>Trích văn bản từ nhiều định dạng</h4>
+  <ul>
+    <li><b>PDF có lớp text:</b> dùng thư viện như <code>pypdf</code> hoặc <code>pymupdf</code>; nhanh và chính xác. Kiểm tra số ký tự trích được mỗi trang; gần 0 nghĩa là PDF quét (<a href="#t-3-4">3.4 Đa phương thức</a>).</li>
+    <li><b>PDF quét và ảnh:</b> cần OCR (Tesseract với gói tiếng Việt) hoặc vision model; đo lỗi trên mẫu thật vì dấu tiếng Việt là chỗ hay sai.</li>
+    <li><b>Word (docx):</b> đọc cấu trúc trực tiếp (tiêu đề, danh sách, bảng) bằng thư viện như <code>python-docx</code>, giữ được nhiều thông tin cấu trúc hơn PDF.</li>
+    <li><b>HTML:</b> bỏ thanh điều hướng, quảng cáo, chân trang; giữ thẻ tiêu đề để cắt theo cấu trúc.</li>
+  </ul>
+  <p>Khi có thể, hãy lấy từ <i>nguồn gốc</i> (file docx, CMS, cơ sở dữ liệu) thay vì từ bản PDF xuất ra: cấu trúc còn nguyên, không phải đoán lại.</p>
+
+  <h4>Bảng biểu</h4>
+  <p>Bảng là chỗ trích văn bản hỏng nặng nhất: đọc theo dòng thường trộn nội dung các ô. Thông số bảo hành theo dòng sản phẩm mà bị làm phẳng thành "Inverter 24 12 Thường 12 6" thì mất hết nghĩa. Cách xử lý: trích bảng bằng công cụ có nhận diện bảng (ví dụ <code>pdfplumber</code> hoặc tính năng tìm bảng của <code>pymupdf</code>), rồi chuyển thành <b>Markdown</b> hoặc từng dòng có tiêu đề cột ("Dòng Inverter: bảo hành máy 24 tháng, bảo hành linh kiện 12 tháng"). Dạng sau tốn token hơn nhưng mỗi dòng tự đứng được khi đoạn bị truy hồi riêng lẻ. <mark>Một đoạn truy hồi riêng lẻ phải tự mang đủ ngữ cảnh để hiểu, nên lặp lại tiêu đề cột ở mỗi dòng bảng là chấp nhận được</mark>.</p>
+
+  <h4>Làm sạch</h4>
+  <ul>
+    <li><b>Header, footer, số trang:</b> lặp lại ở mọi trang, chui vào giữa câu và làm nhiễu embedding. Phát hiện dòng xuất hiện ở hơn nửa số trang và loại bỏ; loại số trang bằng quy tắc.</li>
+    <li><b>Ngắt dòng cứng:</b> PDF ngắt dòng theo chiều rộng trang, cắt đôi câu; nối lại các dòng thuộc cùng một đoạn, xử lý dấu gạch nối cuối dòng.</li>
+    <li><b>Ký tự lạ:</b> ký tự điều khiển, khoảng trắng đặc biệt, ký tự thay thế (dấu hỏi trong ô vuông) báo hiệu lỗi mã hóa.</li>
+    <li><b>Trùng lặp:</b> cùng một đoạn xuất hiện ở nhiều tài liệu hay nhiều phiên bản; loại trùng hoặc gắn metadata phiên bản (<a href="#t-4-2">4.2</a>).</li>
+  </ul>
+
+  <h4>Chuẩn hóa Unicode tiếng Việt</h4>
+  <p>Một chữ có dấu như "ế" có hai cách mã hóa: <b>dựng sẵn</b> (một ký tự U+1EBF, dạng NFC) hoặc <b>tổ hợp</b> (chữ "e" cộng dấu mũ U+0302 và dấu sắc U+0301, dạng NFD). Hai chuỗi trông giống hệt nhau trên màn hình nhưng so sánh bằng nhau thì <i>không</i> bằng, và nếu tách từ hoặc băm thì cho kết quả khác. Hệ quả: BM25 không khớp, hash khác nên bị tính là "đã đổi", tìm kiếm chính xác trượt. Cách chữa: <mark>chuẩn hóa mọi văn bản về NFC ngay khi nạp, và dùng cùng hàm cho cả truy vấn</mark> bằng <code>unicodedata.normalize("NFC", s)</code>. Xem thêm chuẩn hóa văn bản không dấu và viết tắt ở <a href="#t-1-6">1.6</a>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 300" role="img" aria-label="Pipeline nạp tài liệu: phân loại tệp, PDF có text đi trích text, ảnh quét đi OCR, rồi làm sạch và chuẩn hóa NFC, cắt theo mục, làm giàu bằng tiêu đề cha, nhúng và lưu kèm hash và quyền">
+      <g class="n" transform="translate(20,100)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Tệp</text>
+        <text class="sub" x="44" y="42">PDF, docx, ảnh</text>
+      </g>
+      <g class="n hl" transform="translate(170,100)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-branch" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Loại tệp</text>
+        <text class="sub" x="44" y="42">có text hay quét</text>
+      </g>
+      <g class="n" transform="translate(340,40)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-code" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Trích text</text>
+      </g>
+      <g class="n" transform="translate(340,160)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-search" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">OCR</text>
+      </g>
+      <g class="n" transform="translate(540,100)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-wrench" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Làm sạch</text>
+        <text class="sub" x="44" y="42">NFC, bỏ header</text>
+      </g>
+      <g class="n" transform="translate(20,235)"><rect width="150" height="52" rx="10"/><text x="75" y="31" text-anchor="middle">Cắt theo mục</text></g>
+      <g class="n" transform="translate(200,235)"><rect width="150" height="52" rx="10"/><text x="75" y="27" text-anchor="middle">Làm giàu</text><text class="sub" x="75" y="42" text-anchor="middle">thêm tiêu đề cha</text></g>
+      <g class="n" transform="translate(380,235)"><rect width="150" height="52" rx="10"/><text x="75" y="31" text-anchor="middle">Nhúng</text></g>
+      <g class="n hl" transform="translate(560,235)"><rect width="140" height="52" rx="10"/><text x="70" y="27" text-anchor="middle">Lưu</text><text class="sub" x="70" y="42" text-anchor="middle">hash, quyền</text></g>
+      <path class="e" d="M140 126 H170" marker-end="url(#ah)"/>
+      <path class="e" d="M300 116 L340 70" marker-end="url(#ah)"/>
+      <text class="el" x="222" y="84">có lớp text</text>
+      <path class="e" d="M300 136 L340 182" marker-end="url(#ah)"/>
+      <text class="el" x="232" y="192">ảnh quét</text>
+      <path class="e" d="M490 66 L540 114" marker-end="url(#ah)"/>
+      <path class="e" d="M490 186 L540 138" marker-end="url(#ah)"/>
+      <path class="e" d="M620 152 V222 H95 V235" marker-end="url(#ah)"/>
+      <path class="e" d="M170 261 H200" marker-end="url(#ah)"/>
+      <path class="e" d="M350 261 H380" marker-end="url(#ah)"/>
+      <path class="e hl" d="M530 261 H560" marker-end="url(#ah-hl)"/>
+    </svg>
+    </div>
+    <figcaption>Pipeline nạp tài liệu: nhánh OCR chỉ dùng khi không có lớp text; mọi nhánh gặp nhau ở bước làm sạch và chuẩn hóa NFC trước khi cắt và nhúng.</figcaption>
+  </figure>
+
+  <h4>Cắt theo cấu trúc và làm giàu đoạn</h4>
+  <p>Cắt theo cấu trúc (mục, điều khoản, tiêu đề) như ở <a href="#t-4-2">4.2</a>. Rồi <b>làm giàu</b>: thêm vào đầu mỗi đoạn tiêu đề các cấp cha ("Chính sách đổi trả &gt; Điều 3 &gt; 3.1 Điều kiện sản phẩm"), để đoạn "Sản phẩm phải còn nguyên tem" mang theo thông tin nó thuộc chính sách nào. Phần tiêu đề này đi vào cả embedding lẫn context đưa cho model. Một bước nâng cao hơn là nhờ LLM viết một câu ngữ cảnh cho mỗi đoạn trước khi nhúng (contextual retrieval, <a href="#t-4-5">4.5</a>).</p>
+
+  <h4>Cập nhật tăng dần bằng hash</h4>
+  <p>Tài liệu đổi liên tục; nhúng lại cả kho mỗi lần vừa phí vừa chậm. Giải pháp: <b>hash nội dung</b> (SHA-256 của văn bản đã chuẩn hóa). Hai tầng: hash tài liệu để bỏ qua tài liệu không đổi; hash đoạn để, trong tài liệu đã đổi, chỉ nhúng lại những đoạn có hash mới và xóa những đoạn hash không còn. Hai việc dễ quên: <mark>khi tài liệu đổi hoặc bị xóa phải xóa các đoạn cũ khỏi index</mark>, nếu không phiên bản cũ vẫn bị truy hồi; và đổi embedding model thì phải nhúng lại tất cả (lưu tên model cùng mỗi đoạn). Thực hiện cập nhật một tài liệu trong một transaction để index không ở trạng thái nửa cũ nửa mới. Pipeline dữ liệu cho AI ở mức rộng hơn xem <a href="../data-engineering/index.html#t-8-3">Data Engineering 8.3 Dữ liệu cho AI</a>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 250" role="img" aria-label="Cập nhật tăng dần: quét nguồn, so hash tài liệu, tài liệu không đổi thì bỏ qua, đổi thì cắt và so hash từng đoạn với đoạn cũ, nhúng đoạn mới và xóa đoạn đã mất trong một transaction">
+      <g class="n" transform="translate(20,30)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-search" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Quét nguồn</text>
+      </g>
+      <g class="n hl" transform="translate(180,30)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-tag" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Hash tài liệu</text>
+        <text class="sub" x="44" y="42">có đổi không?</text>
+      </g>
+      <g class="n" transform="translate(380,30)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-layers" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Cắt đoạn</text>
+        <text class="sub" x="44" y="42">hash từng đoạn</text>
+      </g>
+      <g class="n" transform="translate(560,30)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-branch" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">So với cũ</text>
+        <text class="sub" x="44" y="42">mới, mất, giữ</text>
+      </g>
+      <g class="n alt" transform="translate(180,160)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-check" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Bỏ qua</text>
+      </g>
+      <rect class="zone" x="370" y="120" width="340" height="115" rx="14"/>
+      <text class="zl" x="386" y="140">Một transaction</text>
+      <g class="n" transform="translate(385,162)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-vector" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Nhúng</text>
+        <text class="sub" x="44" y="42">chỉ đoạn mới</text>
+      </g>
+      <g class="n" transform="translate(545,162)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-x" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Xóa</text>
+        <text class="sub" x="44" y="42">đoạn đã mất</text>
+      </g>
+      <path class="e" d="M150 56 H180" marker-end="url(#ah)"/>
+      <path class="e hl" d="M350 56 H380" marker-end="url(#ah-hl)"/>
+      <text class="el" x="354" y="48">đổi</text>
+      <path class="e" d="M530 56 H560" marker-end="url(#ah)"/>
+      <path class="e dash" d="M265 82 V160" marker-end="url(#ah)"/>
+      <text class="el" x="274" y="126">không đổi</text>
+      <path class="e" d="M630 82 V120" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Cập nhật tăng dần: hash tài liệu loại phần không đổi, hash đoạn tìm ra đúng đoạn cần nhúng và xóa, và cả hai thực hiện trong một transaction.</figcaption>
+  </figure>
+
+  <h4>Phân quyền theo người hỏi</h4>
+  <p>Kho tài liệu của công ty có tài liệu mà không phải ai cũng được xem (chính sách nhân sự, giá nhập, hợp đồng nhà cung cấp). Lưu quyền (nhóm hoặc vai trò được phép) làm metadata của từng đoạn, và <b>lọc theo quyền của người hỏi ngay trong truy vấn tìm kiếm</b>, trước khi đoạn tới tay model. <mark>Không bao giờ dựa vào việc dặn model "đừng tiết lộ" để bảo vệ tài liệu</mark>: nếu đoạn đã nằm trong context, nó có thể bị lộ. Xem <a href="#t-8-3">8.3 Bảo mật ứng dụng LLM</a> và nguyên tắc phân quyền ở <a href="../backend/index.html#t-4-3">Backend 4.3</a>.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Kho 3.000 tài liệu, trung bình 20 đoạn mỗi tài liệu, mỗi tuần thay đổi khoảng 2% tài liệu. So chi phí nhúng lại toàn bộ với cập nhật tăng dần theo hash, và thiết kế bảng lưu trạng thái tài liệu và đoạn.</p>
+    <ol class="steps">
+      <li><b>Quy mô:</b> 3.000 × 20 = 60.000 đoạn; mỗi đoạn khoảng 400 token nên tổng 24 triệu token. Mỗi tuần đổi 2% × 3.000 = 60 tài liệu, tức 60 × 20 = 1.200 đoạn tối đa.</li>
+      <li><b>Nhúng lại toàn bộ mỗi tuần:</b> 60.000 đoạn, 24 triệu token mỗi tuần; một năm 52 × 24 = 1.248 triệu token. Nếu chạy local với giả định 50 đoạn mỗi giây trên CPU: 60.000 / 50 = 1.200 giây, 20 phút mỗi lần.</li>
+      <li><b>Cập nhật tăng dần:</b> tối đa 1.200 đoạn, 0,48 triệu token mỗi tuần; một năm khoảng 25 triệu token, giảm 60.000 / 1.200 = 50 lần. Thời gian local: 1.200 / 50 = 24 giây. Thực tế còn ít hơn vì trong tài liệu đổi, các đoạn không đổi giữ nguyên hash nên không nhúng lại.</li>
+      <li><b>Bảng trạng thái:</b> <code>documents(doc_id PK, source_path, content_hash, version, status, effective_from, effective_to, acl, updated_at)</code> và <code>chunks(chunk_id PK, doc_id FK, ord, content_hash, section_path, body, embed_model, embedding, acl)</code> với chỉ mục theo <code>(doc_id, content_hash)</code>. Cập nhật: so <code>documents.content_hash</code>; nếu đổi thì cắt, tính hash các đoạn, chèn đoạn mới, xóa đoạn có hash không còn, trong một transaction. Tài liệu bị xóa: đánh dấu <code>status = deleted</code> và xóa các đoạn của nó khỏi index.</li>
+      <li><b>Đánh đổi:</b> hash đòi hỏi chuẩn hóa nhất quán (nếu NFC sai, mọi thứ bị coi là "đổi"); và cần một lần nhúng lại toàn bộ khi đổi embedding model hay đổi cách cắt đoạn, nên lưu <code>embed_model</code> và phiên bản bộ cắt cùng mỗi đoạn.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> cập nhật tăng dần giảm khối lượng nhúng mỗi tuần từ 60.000 xuống tối đa 1.200 đoạn (50 lần), với chi phí là một bảng trạng thái và kỷ luật chuẩn hóa.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: <code>uv add pymupdf sentence-transformers numpy</code>. Khoảng 60 phút, chạy trên CPU. PDF tự tạo.</p>
+    <ol>
+      <li>Tạo 3 PDF chính sách mẫu (<code>mkpdf.py</code>), mỗi file vài mục đánh số "1.", "2.", "3.":
+<pre><code>import pymupdf
+FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"   # đổi theo hệ điều hành của bạn
+BODY = {"doitra.pdf": ["1. Điều kiện đổi trả\nSản phẩm còn nguyên tem, đổi trong 30 ngày.", "2. Hoàn tiền\nHoàn tiền trong 7 ngày làm việc."],
+        "baohanh.pdf": ["1. Thời hạn\nMáy lạnh bảo hành máy 24 tháng.", "2. Linh kiện\nLinh kiện bảo hành 12 tháng."],
+        "giaohang.pdf": ["1. Phí giao\nMiễn phí nội thành cho đơn từ 2 triệu.", "2. Thời gian\nGiao trong 48 giờ."]}
+for name, parts in BODY.items():
+    doc = pymupdf.open(); page = doc.new_page()
+    page.insert_textbox(pymupdf.Rect(50, 60, 540, 780), "\n\n".join(parts), fontsize=12, fontfile=FONT, fontname="dj")
+    page.insert_text((280, 820), "Trang 1", fontsize=9, fontfile=FONT, fontname="dj")   # số trang để thử loại bỏ
+    doc.save(name)</code></pre></li>
+      <li>Viết bộ nạp có hash (<code>ingest.py</code>, phần 1: khởi tạo và trích văn bản):
+<pre><code>import hashlib, re, sqlite3, sys, unicodedata
+import numpy as np, pymupdf
+from sentence_transformers import SentenceTransformer
+
+m = SentenceTransformer("paraphrase-multilingual-MiniLM-L12-v2")
+db = sqlite3.connect("rag_state.db")
+db.executescript("""CREATE TABLE IF NOT EXISTS docs(path TEXT PRIMARY KEY, hash TEXT);
+CREATE TABLE IF NOT EXISTS chunks(doc TEXT, h TEXT, section TEXT, body TEXT, emb BLOB, PRIMARY KEY(doc, h));""")
+sha = lambda s: hashlib.sha256(s.encode("utf-8")).hexdigest()
+
+def extract(path):
+    text = unicodedata.normalize("NFC", "\n".join(p.get_text() for p in pymupdf.open(path)))
+    lines = [l.strip() for l in text.splitlines()]
+    return "\n".join(l for l in lines if l and not re.fullmatch(r"(Trang )?\d+", l))   # bỏ dòng số trang</code></pre></li>
+      <li>Phần 2: cắt theo mục, so hash, chỉ nhúng đoạn mới:
+<pre><code>def ingest(path):
+    text = extract(path); dh = sha(text)
+    row = db.execute("SELECT hash FROM docs WHERE path=?", (path,)).fetchone()
+    if row and row[0] == dh:
+        print("bỏ qua", path); return
+    new = {sha(p): p for p in re.split(r"\n(?=\d+\.\s)", text)}
+    old = {r[0] for r in db.execute("SELECT h FROM chunks WHERE doc=?", (path,))}
+    todo = [h for h in new if h not in old]
+    if todo:
+        E = m.encode([f"{new[h].splitlines()[0]}\n{new[h]}" for h in todo], normalize_embeddings=True)
+        for h, e in zip(todo, E):
+            db.execute("INSERT INTO chunks VALUES (?,?,?,?,?)",
+                       (path, h, new[h].splitlines()[0], new[h], e.astype(np.float32).tobytes()))
+    for h in old - set(new): db.execute("DELETE FROM chunks WHERE doc=? AND h=?", (path, h))
+    db.execute("INSERT OR REPLACE INTO docs VALUES (?,?)", (path, dh)); db.commit()
+    print(path, "nhúng mới:", len(todo), "xóa:", len(old - set(new)), "giữ:", len(new) - len(todo))
+
+for p in sys.argv[1:]: ingest(p)</code></pre></li>
+      <li>Chạy <code>uv run python ingest.py doitra.pdf baohanh.pdf giaohang.pdf</code> (cả ba nhúng mới). Chạy lại ngay: cả ba "bỏ qua". Sửa một chữ ở mục "2." của <code>doitra.pdf</code> (đổi "7 ngày" thành "5 ngày" trong <code>mkpdf.py</code> rồi tạo lại file đó) và chạy lại. Thử thêm: lưu một chữ có dấu dạng NFD vào văn bản gốc để xem chuẩn hóa NFC làm hash ổn định.</li>
+      <li><b>Kết quả mong đợi:</b> lần chạy đầu in "nhúng mới: 2" cho mỗi file; lần hai in "bỏ qua" ba lần; sau khi sửa mục 2 của <code>doitra.pdf</code>, nó báo "nhúng mới: 1, xóa: 1, giữ: 1": chỉ đúng đoạn đổi được nhúng lại, đoạn mục 1 giữ nguyên. Dòng "Trang 1" không còn trong nội dung đoạn.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Quên xóa đoạn cũ khi tài liệu đổi: phiên bản cũ và mới cùng bị truy hồi, model trả lời mâu thuẫn.</li>
+      <li>Không chuẩn hóa NFC: hash đổi vô cớ, BM25 và tìm chính xác trượt chữ có dấu.</li>
+      <li>Bảng bị trích thành chuỗi số vô nghĩa: không ai phát hiện cho tới khi khách hỏi về bảo hành theo dòng sản phẩm.</li>
+      <li>Header và số trang lọt vào nội dung đoạn: nhiễu embedding, và đôi khi model trích dẫn "Trang 12" như nội dung.</li>
+      <li>Lọc quyền ở bước hiển thị thay vì trong truy vấn tìm kiếm: nội dung đã vào context của model.</li>
+      <li>Dùng dữ liệu thật chứa thông tin cá nhân của khách để thử mà chưa làm sạch.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không dựng pipeline OCR khi nguồn gốc (file docx, CMS) có sẵn: đọc từ nguồn gốc.</li>
+      <li>Không cập nhật tăng dần phức tạp khi kho nhỏ (vài trăm tài liệu): nhúng lại toàn bộ mỗi đêm đủ rẻ và đơn giản hơn.</li>
+      <li>Không dùng vision model cho mọi trang PDF khi đa số có lớp text.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Chất lượng RAG chủ yếu nằm ở dữ liệu: trích đúng, làm sạch, cắt theo cấu trúc.</li>
+      <li>Bảng cần xử lý riêng; mỗi đoạn truy hồi phải tự đứng được.</li>
+      <li>Chuẩn hóa NFC ngay khi nạp, và dùng cùng hàm cho truy vấn.</li>
+      <li>Hash tài liệu và hash đoạn để chỉ nhúng phần đổi; luôn xóa đoạn cũ.</li>
+      <li>Phân quyền lọc ngay trong truy vấn tìm kiếm, không nhờ model giữ bí mật.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Phụ lục Unicode Standard Annex #15 về các dạng chuẩn hóa (NFC, NFD); tài liệu PyMuPDF về trích text và tìm bảng; tài liệu của Tesseract về cải thiện chất lượng ảnh đầu vào cho OCR.</p>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao cần NFC khi xử lý văn bản tiếng Việt?</p><details class="ans"><summary>Xem đáp án</summary><p>Cùng một chữ có thể mã hóa dựng sẵn hoặc tổ hợp; hai dạng không bằng nhau khi so sánh hay băm. Chuẩn hóa về một dạng giúp BM25, so khớp chính xác và hash nhất quán.</p></details></li>
+      <li><p>Kho 5.000 tài liệu, 30 đoạn mỗi tài liệu, mỗi tuần đổi 1%. Tối đa bao nhiêu đoạn cần nhúng lại mỗi tuần so với nhúng toàn bộ?</p><details class="ans"><summary>Xem đáp án</summary><p>Toàn bộ: 150.000 đoạn. Tăng dần tối đa: 1% × 5.000 = 50 tài liệu × 30 = 1.500 đoạn, giảm 100 lần.</p></details></li>
+      <li><p>Vì sao khi một tài liệu đổi phải xóa đoạn cũ chứ không chỉ thêm đoạn mới?</p><details class="ans"><summary>Xem đáp án</summary><p>Đoạn cũ vẫn nằm trong index và vẫn được truy hồi, nên model thấy cả nội dung cũ lẫn mới và có thể trả lời theo phiên bản lỗi thời hoặc mâu thuẫn.</p></details></li>
+      <li><p>Phỏng vấn: "Nhân viên A hỏi chatbot nội bộ và nhận được thông tin lương của phòng khác. Lỗi ở đâu và sửa thế nào?"</p><details class="ans"><summary>Xem đáp án</summary><p>Quyền truy cập không được áp dụng ở bước truy hồi nên đoạn nhạy cảm vào context. Sửa: lưu ACL làm metadata mỗi đoạn, lọc theo quyền của người hỏi ngay trong truy vấn tìm kiếm, kiểm tra cả bộ nhớ đệm và log; không dựa vào lời dặn trong prompt.</p></details></li>
+    </ol>
+  </details>
+</section>

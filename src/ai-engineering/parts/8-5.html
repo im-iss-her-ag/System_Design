@@ -1,0 +1,259 @@
+<section class="topic" id="t-8-5">
+  <header class="t-head">
+    <p class="t-num">8.5</p>
+    <h3>Thiết kế trải nghiệm cho sản phẩm AI</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: thiết kế giao diện chấp nhận việc AI có thể sai (trích dẫn, nói rõ khi không chắc, sửa và báo sai, chuyển người), chọn copilot hay tự động hóa, và đo giá trị bằng chỉ số kinh doanh.</p>
+    <p class="t-meta"><span class="pill">75 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Một model đúng 95% vẫn sai một trong hai mươi câu, và người dùng chỉ nhớ câu sai. Chất lượng cảm nhận của sản phẩm AI phụ thuộc vào cách giao diện xử lý lúc sai và lúc chờ, ít hơn nhiều người nghĩ so với việc model mạnh đến đâu.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <p><mark>Nguyên tắc thiết kế đầu tiên: AI sai là chuyện bình thường, nên UX phải làm cho cái sai dễ thấy, rẻ để sửa và an toàn để xảy ra.</mark> Điều này nối với đo lường ở <a href="#t-6-4">6.4 Eval trong CI, A/B test và phản hồi người dùng</a>: phản hồi người dùng chỉ có nếu giao diện cho họ cách để nói.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Mẫu thiết kế</th><th>Giải quyết vấn đề gì</th><th>Chi phí hoặc rủi ro</th></tr></thead>
+    <tbody>
+      <tr><td>Streaming và trạng thái "đang tra cứu"</td><td>Chờ 3 đến 8 giây không còn trống rỗng; chữ xuất hiện sớm (TTFT, xem <a href="#t-2-4">2.4 Sinh văn bản</a>)</td><td>Phải xử lý ngắt giữa chừng; nếu có guardrail đầu ra thì kiểm tra theo khối</td></tr>
+      <tr><td>Trích dẫn bấm được</td><td>Người dùng tự kiểm tra nguồn, tăng tin cậy đúng chỗ</td><td>Trích dẫn sai còn tệ hơn không có; phải kiểm tra trích dẫn trỏ đúng đoạn đã lấy</td></tr>
+      <tr><td>Nói rõ khi không chắc hoặc không biết</td><td>Tránh trả lời tự tin mà sai</td><td>Nói quá nhiều "có thể" làm sản phẩm vô dụng; dựa vào tín hiệu thật (không tìm thấy nguồn, điểm thấp)</td></tr>
+      <tr><td>Sửa, làm lại, báo sai</td><td>Có đường thoát khi sai; sinh dữ liệu cho eval</td><td>Cần lưu và đọc phản hồi, nếu không là nút trang trí</td></tr>
+      <tr><td>Chuyển sang người kèm tóm tắt</td><td>Khách không phải kể lại từ đầu</td><td>Cần hàng đợi nhân viên, tóm tắt đúng và che dữ liệu cá nhân</td></tr>
+      <tr><td>Gợi ý câu hỏi tiếp theo</td><td>Người dùng không biết hỏi gì; hướng vào phạm vi trợ lý làm tốt</td><td>Gợi ý ngoài khả năng gây thất vọng</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Streaming và trạng thái</h4>
+  <p>Người dùng chấp nhận chờ khi thấy tiến triển. Hiện từng bước có thật ("Đang tra cứu chính sách bảo hành", "Đang kiểm tra đơn hàng") thay vì vòng xoay vô hồn; bước nào là tool thật thì lấy từ sự kiện của agent. Streaming biến thời gian chờ toàn bộ thành thời gian chờ chữ đầu tiên. Về mặt kỹ thuật, kênh stream thường là server-sent events, xem <a href="../backend/index.html#t-7-3">Backend 7.3 Realtime trong code: WebSocket và SSE</a> và <a href="#t-3-1">3.1 Gọi LLM trong production</a>.</p>
+
+  <h4>Trích dẫn, độ tin cậy, báo sai</h4>
+  <p>Trích dẫn là tính năng UX quan trọng nhất của RAG. Hiển thị tên tài liệu, phiên bản, ngày hiệu lực và đoạn gốc khi bấm; xem cách gắn id đoạn ở <a href="#t-4-2">4.2 RAG cơ bản</a>. <mark>Khi retrieval không tìm được nguồn đủ tốt, giao diện nên nói thẳng "mình không tìm thấy thông tin này" và đưa lối sang nhân viên, thay vì để model bịa.</mark> Nút "câu trả lời sai" nên ghi cả câu hỏi, câu trả lời, id đoạn đã lấy và phiên bản prompt để đưa vào golden set sau này; nhớ che dữ liệu cá nhân trước khi lưu (<a href="#t-8-4">8.4 Guardrail, an toàn nội dung và dữ liệu cá nhân</a>).</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 290" role="img" aria-label="Giao diện chat mẫu có bốn thành phần đánh số: trích dẫn bấm được, câu nói rõ khi không chắc, nút báo sai và làm lại, nút gặp nhân viên">
+      <rect class="zone" x="20" y="20" width="400" height="250" rx="14"/>
+      <text class="zl" x="36" y="44">Màn hình chat</text>
+      <g class="n alt" transform="translate(60,62)">
+        <rect width="320" height="36" rx="10"/>
+        <text x="160" y="23" text-anchor="middle">Máy giặt mua 14 tháng trước còn bảo hành?</text>
+      </g>
+      <g class="n hl" transform="translate(60,116)">
+        <rect width="320" height="70" rx="10"/>
+        <text x="160" y="29" text-anchor="middle">Còn. Bảo hành 24 tháng, theo [doc-3].</text>
+        <text class="sub" x="160" y="51" text-anchor="middle">Mình chưa chắc về phụ kiện đi kèm.</text>
+      </g>
+      <g class="n" transform="translate(60,204)">
+        <rect width="90" height="36" rx="10"/>
+        <text x="45" y="23" text-anchor="middle">Báo sai</text>
+      </g>
+      <g class="n" transform="translate(165,204)">
+        <rect width="90" height="36" rx="10"/>
+        <text x="45" y="23" text-anchor="middle">Làm lại</text>
+      </g>
+      <g class="n" transform="translate(270,204)">
+        <rect width="110" height="36" rx="10"/>
+        <text x="55" y="23" text-anchor="middle">Gặp nhân viên</text>
+      </g>
+      <g class="badge" transform="translate(380,116)"><circle r="11"/><text y="4">1</text></g>
+      <g class="badge" transform="translate(380,172)"><circle r="11"/><text y="4">2</text></g>
+      <g class="badge" transform="translate(150,204)"><circle r="11"/><text y="4">3</text></g>
+      <g class="badge" transform="translate(380,204)"><circle r="11"/><text y="4">4</text></g>
+      <g class="badge" transform="translate(460,76)"><circle r="11"/><text y="4">1</text></g>
+      <text x="482" y="76">Trích dẫn bấm được</text>
+      <text class="sub" x="482" y="94">để người dùng tự kiểm tra</text>
+      <g class="badge" transform="translate(460,136)"><circle r="11"/><text y="4">2</text></g>
+      <text x="482" y="136">Nói rõ khi không chắc</text>
+      <text class="sub" x="482" y="154">thay vì trả lời tự tin</text>
+      <g class="badge" transform="translate(460,196)"><circle r="11"/><text y="4">3</text></g>
+      <text x="482" y="196">Báo sai, làm lại</text>
+      <text class="sub" x="482" y="214">phản hồi chảy về eval</text>
+      <g class="badge" transform="translate(460,256)"><circle r="11"/><text y="4">4</text></g>
+      <text x="482" y="256">Chuyển sang người</text>
+      <text class="sub" x="482" y="274">kèm tóm tắt hội thoại</text>
+    </svg>
+    </div>
+    <figcaption>Bốn thành phần giúp giao diện chịu được lúc AI sai: trích dẫn, lời nói rõ về độ chắc chắn, đường báo sai và đường sang người.</figcaption>
+  </figure>
+
+  <h4>Chuyển sang người êm ái</h4>
+  <p>Chuyển người là lúc khách đã bực. Hệ thống nên gửi cho nhân viên: tóm tắt vấn đề, dữ liệu đã thu thập (mã đơn, sản phẩm), các bước agent đã thử, và lý do chuyển. Khách không phải lặp lại. Kích hoạt chuyển khi: khách yêu cầu, model không tìm được nguồn, hành động vượt ngưỡng cần duyệt (<a href="#t-5-5">5.5 Multi-agent, agent chạy dài và con người trong vòng lặp</a>), hoặc phát hiện giận dữ nhiều lượt. Tóm tắt này cũng phải che PII theo chính sách.</p>
+
+  <h4>Copilot trước, tự động hóa sau</h4>
+  <p>Copilot là AI soạn nháp, người duyệt và gửi. Tự động hóa là AI gửi thẳng cho khách. <mark>Nên bắt đầu bằng copilot: rủi ro thấp, thu được dữ liệu chỉnh sửa thật, và biết rõ nhóm câu nào AI làm đủ tốt để chuyển sang tự động.</mark> Lượng chỉnh sửa của nhân viên là tín hiệu eval rất giá trị: câu nào gần như không bị sửa là ứng viên tự động hóa.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 280" role="img" aria-label="Vòng copilot: ticket vào, AI soạn nháp, nhân viên sửa, gửi cho khách, log chỉnh sửa, đưa vào eval rồi cải tiến prompt quay lại AI">
+      <g class="n" transform="translate(20,40)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-mail" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Ticket mới</text>
+      </g>
+      <g class="n hl" transform="translate(230,40)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-model" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">AI soạn nháp</text>
+        <text class="sub" x="44" y="42">kèm nguồn trích</text>
+      </g>
+      <g class="n" transform="translate(530,40)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-users" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Nhân viên sửa</text>
+      </g>
+      <g class="n" transform="translate(530,170)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-chat" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Gửi khách</text>
+      </g>
+      <g class="n alt" transform="translate(270,170)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-log" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Log chỉnh sửa</text>
+      </g>
+      <g class="n" transform="translate(20,170)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-test" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Eval + golden set</text>
+      </g>
+      <path class="e" d="M170 66 H230" marker-end="url(#ah)"/>
+      <path class="e hl" d="M420 66 H530" marker-end="url(#ah-hl)"/>
+      <text class="el" x="475" y="58" text-anchor="middle">bản nháp</text>
+      <path class="e" d="M615 92 V170" marker-end="url(#ah)"/>
+      <text class="el" x="627" y="136">bản cuối</text>
+      <path class="e" d="M530 196 H460" marker-end="url(#ah)"/>
+      <text class="el" x="495" y="188" text-anchor="middle">sửa gì</text>
+      <path class="e" d="M270 196 H210" marker-end="url(#ah)"/>
+      <text class="el" x="240" y="188" text-anchor="middle">mẫu</text>
+      <path class="e dash" d="M150 170 L260 92" marker-end="url(#ah)"/>
+      <text class="el" x="20" y="130">cải tiến prompt</text>
+    </svg>
+    </div>
+    <figcaption>Vòng copilot: mỗi lần nhân viên sửa nháp là một mẫu eval miễn phí, quay về làm prompt tốt hơn.</figcaption>
+  </figure>
+
+  <h4>Đo giá trị bằng chỉ số kinh doanh</h4>
+  <p>Điểm eval cho biết model tốt đến đâu; sản phẩm có đáng tiền hay không phải đo bằng chỉ số kinh doanh: thời gian xử lý trung bình mỗi ticket, tỉ lệ giải quyết ngay lần đầu, tỉ lệ khách liên hệ lại, mức hài lòng, và số ticket mỗi nhân viên mỗi ngày. <mark>Một tính năng AI "chính xác 90%" vẫn có thể làm tăng thời gian xử lý nếu nhân viên mất công kiểm tra và sửa nháp tệ.</mark> Đo trước khi triển khai (đường cơ sở) và so bằng A/B hoặc theo nhóm nhân viên.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Nhân viên CSKH xử lý trung bình 6 phút mỗi ticket, 1.500 ticket mỗi ngày. Bản copilot soạn sẵn câu trả lời giúp giảm còn 4 phút với 70% ticket. So với phương án tự động trả lời 30% ticket với tỉ lệ sai 5%. Giả định 26 ngày làm việc mỗi tháng.</p>
+    <ol class="steps">
+      <li><b>Đường cơ sở:</b> 1.500 x 6 = 9.000 phút mỗi ngày, tức 150 giờ.</li>
+      <li><b>Copilot:</b> 70% của 1.500 là 1.050 ticket, mỗi ticket tiết kiệm 6 - 4 = 2 phút. 1.050 x 2 = 2.100 phút = 35 giờ mỗi ngày. Mỗi tháng: 35 x 26 = 910 giờ, tương đương khoảng 5,7 nhân viên toàn thời gian nếu mỗi người làm 160 giờ mỗi tháng (910 chia 160).</li>
+      <li><b>Tự động hóa:</b> 30% của 1.500 là 450 ticket, tiết kiệm trọn 6 phút: 450 x 6 = 2.700 phút = 45 giờ mỗi ngày, tức 45 x 26 = 1.170 giờ mỗi tháng. Nhưng 5% sai là 450 x 0,05 = 22,5 câu trả lời sai gửi thẳng cho khách mỗi ngày, khoảng 585 mỗi tháng. Nếu mỗi ca sai tốn thêm 10 phút xử lý lại (giả định), phải trừ 22,5 x 10 = 225 phút, tức 3,75 giờ mỗi ngày, tiết kiệm ròng khoảng 41,25 giờ mỗi ngày.</li>
+      <li><b>Lỗi lọt tới khách trong copilot:</b> giả định tỉ lệ nháp sai cũng 5% và nhân viên bỏ sót 10% trong số đó: 1.050 x 0,05 x 0,10 = 5,25 câu sai mỗi ngày, khoảng 137 mỗi tháng, ít hơn khoảng bốn lần so với 22,5 của tự động hóa.</li>
+      <li><b>Đánh đổi:</b> tự động tiết kiệm nhiều giờ hơn trên giấy (khoảng 41 so với 35 giờ mỗi ngày) nhưng đẩy rủi ro sang khách; copilot ít giờ hơn, an toàn hơn và sinh dữ liệu eval. Chúng không loại trừ nhau.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> bắt đầu bằng copilot cho toàn bộ ticket (tiết kiệm khoảng 910 giờ mỗi tháng), đo tỉ lệ nháp bị sửa theo nhóm, rồi chỉ tự động hóa nhóm ticket mà nháp gần như không bị sửa và hậu quả sai thấp.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: endpoint FastAPI <code>/chat</code> từ <a href="#t-3-1">3.1 Gọi LLM trong production</a> (giả sử trả về chữ thuần theo từng khối; nếu của bạn là SSE thì cắt tiền tố <code>data:</code> ở trình duyệt) và RAG ở 4.2 (có id đoạn dạng <code>[doc-3]</code>). Khoảng 45 phút. Không cần framework giao diện.</p>
+    <ol>
+      <li>Thêm vào app FastAPI ba route: trang chat, nguồn trích dẫn, ghi phản hồi:
+<pre><code>import json, time
+from fastapi.responses import FileResponse, PlainTextResponse
+
+DOCS = {"doc-3": "Máy giặt được bảo hành 24 tháng kể từ ngày mua."}
+
+@app.get("/")
+def index():
+    return FileResponse("chat.html")
+
+@app.get("/nguon/{doc_id}", response_class=PlainTextResponse)
+def nguon(doc_id: str):
+    return DOCS.get(doc_id, "Không tìm thấy nguồn.")
+
+@app.post("/feedback")
+def feedback(item: dict):
+    with open("feedback.jsonl", "a", encoding="utf-8") as f:
+        f.write(json.dumps({**item, "ts": time.time()}, ensure_ascii=False) + "\n")
+    return {"ok": True}</code></pre></li>
+      <li>Tạo <code>chat.html</code> chỉ gồm một ô nhập và vùng hiển thị, rồi một thẻ script gồm hàm gửi và đọc stream. Điểm mấu chốt: dùng <code>textContent</code>, không dùng <code>innerHTML</code> với đầu ra của model (xem 8.3):
+<pre><code>const log = document.getElementById("log");
+document.getElementById("f").onsubmit = async (e) =&gt; {
+  e.preventDefault();
+  const q = document.getElementById("q").value;
+  const box = document.createElement("p");
+  log.append(box);
+  box.textContent = "Đang tra cứu...";
+  const res = await fetch("/chat", {method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({message: q})});
+  const reader = res.body.getReader(), dec = new TextDecoder();
+  let text = "";
+  for (;;) {
+    const {done, value} = await reader.read();
+    if (done) break;
+    text += dec.decode(value, {stream: true});
+    box.textContent = text;
+  }
+  render(box, text, q);
+};</code></pre>
+      Trong HTML có <code>&lt;div id="log"&gt;&lt;/div&gt;</code> và <code>&lt;form id="f"&gt;&lt;input id="q" size="60"&gt;&lt;button&gt;Gửi&lt;/button&gt;&lt;/form&gt;</code>.</li>
+      <li>Viết <code>render</code>: biến <code>[doc-N]</code> thành liên kết bấm được và thêm nút báo sai:
+<pre><code>function render(box, text, q) {
+  box.textContent = "";
+  text.split(/(\[doc-\d+\])/).forEach((part) =&gt; {
+    const m = part.match(/^\[(doc-\d+)\]$/);
+    if (m) {
+      const a = document.createElement("a");
+      a.textContent = part;
+      a.href = "/nguon/" + m[1];
+      a.target = "_blank";
+      box.append(a);
+    } else box.append(part);
+  });
+  const bad = document.createElement("button");
+  bad.textContent = "Câu trả lời sai";
+  bad.onclick = () =&gt; fetch("/feedback", {method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({question: q, answer: text, label: "wrong"})});
+  box.append(" ", bad);
+}</code></pre></li>
+      <li>Chạy <code>uv run uvicorn app:app --reload</code> (đổi <code>app</code> theo tên file của bạn), mở <code>http://localhost:8000</code>, hỏi vài câu, bấm liên kết trích dẫn, bấm "Câu trả lời sai" cho một câu. Bổ sung <code>mask()</code> từ 8.4 trước khi ghi feedback.</li>
+      <li><b>Kết quả mong đợi:</b> chữ hiện dần từng khối với dòng "Đang tra cứu..." lúc đầu; <code>[doc-3]</code> thành liên kết mở đoạn nguồn; file <code>feedback.jsonl</code> có một dòng JSON cho mỗi lần bấm báo sai, đã che số điện thoại nếu có.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Giao diện giống người thật đến mức khách tưởng đang nói với nhân viên: phải nói rõ là AI.</li>
+      <li>Hiển thị trích dẫn nhưng không kiểm tra nó khớp đoạn đã lấy: biến trích dẫn thành dấu hiệu giả của sự tin cậy.</li>
+      <li>Nút báo sai ghi vào file không ai đọc: người dùng nhận ra và thôi bấm.</li>
+      <li>Chèn đầu ra của model vào trang bằng <code>innerHTML</code>: mở cửa cho XSS và ảnh rò dữ liệu.</li>
+      <li>Đo thành công bằng điểm eval mà bỏ qua thời gian xử lý thật của nhân viên.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không tự động trả lời nhóm có hậu quả lớn khi sai (bồi thường, cam kết pháp lý, y tế): giữ ở copilot hoặc chuyển người.</li>
+      <li>Không dùng chat tự do khi một form hoặc nút chọn giải quyết nhanh hơn (tra trạng thái đơn bằng mã đơn).</li>
+      <li>Không hiển thị "độ tin cậy 87%" như một con số chính xác nếu bạn chưa hiệu chỉnh nó với dữ liệu thật.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Thiết kế cho lúc AI sai: trích dẫn, nói rõ khi không chắc, báo sai, chuyển người.</li>
+      <li>Streaming và trạng thái thật làm thời gian chờ chịu được.</li>
+      <li>Copilot trước, tự động hóa sau, và chỉ cho nhóm mà nháp hầu như không bị sửa.</li>
+      <li>Chỉnh sửa của nhân viên và phản hồi của khách là dữ liệu eval miễn phí.</li>
+      <li>Đo bằng chỉ số kinh doanh: thời gian xử lý, giải quyết lần đầu, không chỉ điểm model.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao nên chọn copilot trước khi tự động hóa?</p><details class="ans"><summary>Xem đáp án</summary><p>Rủi ro thấp vì có người duyệt trước khi gửi, thu được dữ liệu chỉnh sửa thật làm eval, và cho biết nhóm câu nào model làm đủ tốt để tự động hóa an toàn.</p></details></li>
+      <li><p>Tính giờ công tiết kiệm mỗi ngày: 800 ticket, giảm từ 5 xuống 3 phút cho 60% ticket.</p><details class="ans"><summary>Xem đáp án</summary><p>60% của 800 là 480 ticket; mỗi ticket tiết kiệm 2 phút: 960 phút, tức 16 giờ mỗi ngày.</p></details></li>
+      <li><p>Vì sao không gán đầu ra của model bằng <code>innerHTML</code>?</p><details class="ans"><summary>Xem đáp án</summary><p>Đầu ra chịu ảnh hưởng của dữ liệu không tin cậy, có thể chứa thẻ HTML hoặc ảnh trỏ domain lạ, dẫn tới XSS hoặc rò dữ liệu qua URL. Dùng <code>textContent</code> hoặc escape trước khi hiển thị.</p></details></li>
+      <li><p>Phỏng vấn: Bạn chứng minh với ban giám đốc rằng chatbot CSKH đáng đầu tư bằng chỉ số nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Thời gian xử lý trung bình mỗi ticket, tỉ lệ giải quyết lần đầu, tỉ lệ chuyển người và liên hệ lại, mức hài lòng, ticket mỗi nhân viên mỗi ngày; so với đường cơ sở hoặc nhóm đối chứng, kèm chi phí token và vận hành.</p></details></li>
+    </ol>
+  </details>
+</section>

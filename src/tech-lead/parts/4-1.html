@@ -1,0 +1,205 @@
+<section class="topic" id="t-4-1">
+  <header class="t-head">
+    <p class="t-num">4.1</p>
+    <h3>Ước lượng và lập kế hoạch</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: ước lượng theo khoảng và mức tự tin, dự báo ngày xong bằng throughput và mô phỏng Monte Carlo, và nói với PM "85% xong trước ngày X" thay vì một con số.</p>
+    <p class="t-meta"><span class="pill">100 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">"Bao giờ xong?" là câu hỏi bạn sẽ nghe mỗi tuần. Trả lời bằng một ngày cụ thể thì gần như chắc chắn sai; trả lời "không biết" thì không giúp ai. Ước lượng tốt là nói thật về độ bất định bằng ngôn ngữ mà PM và lãnh đạo dùng được để quyết định.</p>
+
+  <h4>Ước lượng là một phân phối</h4>
+  <p>Một việc "mất 5 ngày" thực ra có thể mất 3, có thể mất 12. <mark>Ước lượng là một phân phối chứ không phải một con số</mark>: có ngày hay xảy ra nhất, nhưng đuôi bên phải (trễ) dài hơn đuôi bên trái (sớm), vì việc xong sớm tối đa chỉ vài ngày mà việc trễ có thể gấp đôi gấp ba. Hệ quả: cộng các ước lượng "hay xảy ra nhất" của nhiều việc sẽ thấp hơn thực tế.</p>
+  <p>Ba thao tác thực tế:</p>
+  <ul>
+    <li><b><mark>Chia việc nhỏ:</mark></b> việc ước lượng 1 đến 3 ngày chính xác hơn nhiều so với việc "khoảng 3 tuần". Việc to hơn 5 ngày thì chia tiếp.</li>
+    <li><b>Ước lượng theo khoảng kèm mức tự tin:</b> "từ 3 đến 8 ngày, 80% tự tin" thay vì "5 ngày". Khoảng rộng cho biết việc còn nhiều điều chưa rõ, và đó là thông tin quý với PM.</li>
+    <li><b>Ghi giả định:</b> "giả định cổng thanh toán cho môi trường sandbox đúng hẹn". Giả định sai là nguồn trễ lớn nhất.</li>
+  </ul>
+
+  <h4>Nón bất định</h4>
+  <p>Nón bất định (cone of uncertainty), do Barry Boehm mô tả và Steve McConnell phổ biến trong sách <i>Software Estimation</i>, cho thấy khoảng ước lượng thu hẹp dần khi dự án tiến triển và ta hiểu thêm. Ở đầu dự án, khoảng có thể rộng vài lần; sau khi xong thiết kế và làm xong phần khó nhất, khoảng hẹp lại. Ý nghĩa với TL: <mark>đừng báo một ngày chắc chắn ở đầu dự án; báo khoảng và hẹn thời điểm báo lại khi biết thêm</mark>.</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 260" role="img" aria-label="Nón bất định: khoảng ước lượng tổng thời gian dự án thu hẹp dần từ khoảng 5 đến 20 tuần ở đầu dự án xuống còn đúng 10 tuần khi xong; đường nét đứt là kết quả thật">
+      <line class="axis" x1="80" y1="210" x2="690" y2="210"/>
+      <line class="axis" x1="80" y1="20" x2="80" y2="210"/>
+      <text class="tick" x="72" y="214" text-anchor="end">0</text>
+      <text class="tick" x="72" y="124" text-anchor="end">10</text>
+      <text class="tick" x="72" y="34" text-anchor="end">20 tuần</text>
+      <polyline class="line" points="80,30 200,75 320,93 440,106 560,115 680,120"/>
+      <polyline class="line" points="80,165 200,151 320,142 440,133 560,126 680,120"/>
+      <path class="e dash" d="M80 120 H680"/>
+      <text class="tick" x="80" y="232">Đầu dự án</text>
+      <text class="tick" x="330" y="232" text-anchor="middle">Sau thiết kế</text>
+      <text class="tick" x="560" y="232" text-anchor="middle">Làm xong phần khó</text>
+      <text class="tick" x="680" y="232" text-anchor="end">Xong</text>
+      <text x="96" y="104">Khoảng ước lượng rộng: 5 đến 20 tuần</text>
+      <text x="380" y="190">Kết quả thật: 10 tuần (nét đứt)</text>
+    </svg>
+    </div>
+    <figcaption>Hình minh họa chiều hướng: khoảng ước lượng thu hẹp khi biết thêm; báo một con số chắc chắn ở đầu dự án là báo sai.</figcaption>
+  </figure>
+
+  <h4>Dự báo theo dữ liệu quá khứ: throughput</h4>
+  <p>Con người ước lượng kém; dữ liệu thì không có thiên kiến lạc quan. <b>Throughput</b> là số việc hoàn thành mỗi tuần (đếm số việc đã xong, không đếm điểm hay giờ). Khi các việc có kích cỡ tương tự nhau (đã chia nhỏ về 1 đến 3 ngày), lịch sử throughput 8 đến 12 tuần là dự báo tốt hơn nhiều so với ước lượng tay. Công thức thô: số việc còn ÷ throughput trung bình. Nhưng trung bình che mất biến động: tuần có 3 việc và tuần có 9 việc đều xảy ra.</p>
+
+  <h4>Mô phỏng Monte Carlo</h4>
+  <p>Mô phỏng Monte Carlo giải quyết biến động đó bằng cách "chơi lại" tương lai nhiều lần: mỗi tuần mô phỏng, rút ngẫu nhiên một giá trị từ throughput đã thấy, cộng dồn cho tới khi đủ số việc còn lại, ghi số tuần đã dùng. Lặp 10.000 lần, bạn có phân phối số tuần cần, và đọc phần trăm: <b>P50</b> là số tuần mà 50% lần mô phỏng xong, <b>P85</b> là số tuần mà 85% lần xong. <mark>Dự báo tốt có dạng "85% xong trước ngày X", không phải "sẽ xong ngày X"</mark>. Xem thêm <a href="../system-design/index.html#t-1-3">System Design 1.3 Ước lượng nhanh</a>.</p>
+  <p>Cam kết và dự báo khác nhau. <b>Dự báo</b> là mô tả kết quả có khả năng xảy ra theo dữ liệu. <b>Cam kết</b> là lời hứa, thường lấy mức tin cậy cao (P85 trở lên) kèm điều kiện (phạm vi không đổi, team không mất người). Đừng biến dự báo P50 thành cam kết.</p>
+
+  <h4>Bộ đệm, mốc và lập lại kế hoạch</h4>
+  <ul>
+    <li><b>Bộ đệm:</b> cho việc không lường trước (sự cố, nghỉ ốm, yêu cầu mới), thường 15 đến 30% thời gian. Đặt đệm ở <i>cuối dự án</i>, không rải vào từng việc (nếu rải thì sẽ bị ăn hết).</li>
+    <li><b>Kế hoạch theo mốc:</b> chia dự án thành 3 đến 5 mốc có kết quả thấy được (một luồng chạy end-to-end, demo cho khách), không theo "làm xong phần backend rồi phần frontend".</li>
+    <li><b>Khi nào lập lại kế hoạch:</b> theo lịch (mỗi 2 tuần) và theo sự kiện (phạm vi đổi hơn 10%, throughput tụt dưới mức P15 của lịch sử trong 2 tuần liên tiếp, có người rời đi). <mark>Việc báo lại sớm tốt hơn nhiều so với báo muộn lúc đã đỏ.</mark></li>
+  </ul>
+
+  <h4>Truyền đạt ngày hạn kèm độ tin cậy</h4>
+<pre><code>Chị ơi, dự án Trả góp còn 46 việc. Theo throughput 10 tuần gần nhất
+(trung bình 6 việc/tuần), mô phỏng cho thấy:
+ - 50% khả năng xong trong 8 tuần (thứ Sáu 30/1)
+ - 85% khả năng xong trong 9 tuần (thứ Sáu 6/2)
+Các dự án trước của team phình thêm khoảng 20% việc nên em đề nghị
+mình lấy mốc cam kết là 11 tuần (thứ Sáu 20/2), mức tin cậy khoảng 85%.
+Em sẽ cập nhật mô phỏng mỗi thứ Hai, và báo ngay nếu 2 tuần liền
+throughput dưới 4 việc/tuần.</code></pre>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Dự án trả góp còn 46 việc (đã chia 1 đến 3 ngày mỗi việc). Throughput 10 tuần gần nhất (số việc xong mỗi tuần): 7, 4, 9, 5, 8, 3, 6, 7, 5, 6. Chạy Monte Carlo bằng tay đơn giản (lấy mẫu 5 lần), rồi đọc kết quả mô phỏng 10.000 lần cho sẵn và viết câu trả lời cho PM.</p>
+    <ol class="steps">
+      <li><b>Trung bình:</b> (7 + 4 + 9 + 5 + 8 + 3 + 6 + 7 + 5 + 6) ÷ 10 = 60 ÷ 10 = 6 việc/tuần. Ước lượng thô: 46 ÷ 6 ≈ 7,7 → "8 tuần".</li>
+      <li><b>Mô phỏng tay 5 lần:</b> mỗi lần, rút ngẫu nhiên (bằng xúc xắc 10 mặt hoặc bốc thăm) một giá trị mỗi tuần, cộng dồn tới khi đạt từ 46 trở lên. Năm lần mẫu cho kết quả:
+        <div class="scroll"><table>
+          <thead><tr><th>Lần</th><th>Giá trị rút theo từng tuần</th><th>Tổng</th><th>Số tuần</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>3, 9, 6, 7, 4, 5, 4, 3, 6</td><td>47</td><td>9</td></tr>
+            <tr><td>2</td><td>7, 5, 5, 7, 4, 6, 6, 4, 5</td><td>49</td><td>9</td></tr>
+            <tr><td>3</td><td>4, 5, 6, 7, 6, 4, 5, 6, 7</td><td>50</td><td>9</td></tr>
+            <tr><td>4</td><td>6, 6, 6, 7, 5, 7, 5, 9</td><td>51</td><td>8</td></tr>
+            <tr><td>5</td><td>8, 6, 9, 5, 4, 6, 8</td><td>46</td><td>7</td></tr>
+          </tbody>
+        </table></div>
+        Kết quả 7, 8, 9, 9, 9 tuần: chỉ 5 lần nên chưa kết luận được phần trăm, nhưng cho thấy "8 tuần" (ước lượng thô) không phải là kết quả an toàn.</li>
+      <li><b>Đọc mô phỏng 10.000 lần (cho sẵn):</b> số lần xong sau 6, 7, 8, 9, 10 tuần là 110, 2.095, 4.683, 2.580, 501 (còn 31 lần xong muộn hơn). Cộng dồn: sau 7 tuần 22,1%; sau 8 tuần 68,9%; sau 9 tuần 94,7%; sau 10 tuần 99,7%.</li>
+      <li><b>Đọc P50 và P85:</b> P50 là số tuần nhỏ nhất mà cộng dồn đạt 50%: <b>8 tuần</b> (68,9%). P85: <b>9 tuần</b> (94,7%, vì sau 8 tuần mới 68,9% chưa tới 85%). Ước lượng thô "8 tuần" thực ra chỉ có khoảng 69% khả năng đúng.</li>
+      <li><b>Tính thêm phạm vi phình:</b> các dự án trước của team phình khoảng 20% số việc: 46 × 1,2 ≈ 55 việc. Chạy lại mô phỏng với 55 việc cho kết quả cộng dồn: 9 tuần 45,9%, 10 tuần 84,0%, 11 tuần 97,6%. P50 = <b>10 tuần</b>, P85 = <b>11 tuần</b> (84,0% sát 85%, nên lấy 11 tuần để an toàn).</li>
+      <li><b>Câu trả lời cho PM:</b> "Nếu phạm vi giữ đúng 46 việc, 50% khả năng xong trong 8 tuần và 85% trong 9 tuần. Vì các dự án trước phình thêm khoảng 20% việc, em đề nghị cam kết 11 tuần (mức tin cậy khoảng 85%) và báo lại hằng tuần. Nếu chị cần xong trong 8 tuần với độ tin cậy tương đương, mình bỏ khoảng 3 việc ưu tiên thấp nhất."</li>
+      <li><b>Nếu PM cần đúng 8 tuần:</b> chạy lại mô phỏng với số việc nhỏ hơn: 44 việc cho xác suất kịp 8 tuần khoảng 82%, 43 việc khoảng 87%. Vậy để có 85% trong 8 tuần, phạm vi phải giảm xuống khoảng 43 việc, tức bỏ 3 việc ưu tiên thấp nhất (xem <a href="#t-4-4">4.4</a>).</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> thay vì "8 tuần", bạn nói "85% trong 9 tuần nếu phạm vi giữ nguyên, hoặc 11 tuần nếu phạm vi phình như dự án trước". PM có đủ thông tin để chọn: cắt phạm vi hoặc chấp nhận ngày muộn hơn.</p>
+  </div>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 260" role="img" aria-label="Phân phối số tuần hoàn thành của 10.000 lần mô phỏng cho 46 việc: nhiều nhất ở 8 tuần, P50 là 8 tuần, P85 là 9 tuần">
+      <line class="axis" x1="70" y1="210" x2="690" y2="210"/>
+      <rect class="bar" x="100" y="206" width="56" height="4"/>
+      <rect class="bar" x="180" y="143" width="56" height="67"/>
+      <rect class="bar hl" x="260" y="60" width="56" height="150"/>
+      <rect class="bar hl" x="340" y="127" width="56" height="83"/>
+      <rect class="bar" x="420" y="194" width="56" height="16"/>
+      <rect class="bar" x="500" y="209" width="56" height="1"/>
+      <text class="tick" x="128" y="230" text-anchor="middle">6 tuần</text>
+      <text class="tick" x="208" y="230" text-anchor="middle">7 tuần</text>
+      <text class="tick" x="288" y="230" text-anchor="middle">8 tuần</text>
+      <text class="tick" x="368" y="230" text-anchor="middle">9 tuần</text>
+      <text class="tick" x="448" y="230" text-anchor="middle">10 tuần</text>
+      <text class="tick" x="528" y="230" text-anchor="middle">11 tuần</text>
+      <text class="tick" x="208" y="136" text-anchor="middle">21%</text>
+      <text class="tick" x="288" y="52" text-anchor="middle">47%</text>
+      <text class="tick" x="368" y="119" text-anchor="middle">26%</text>
+      <text class="tick" x="448" y="186" text-anchor="middle">5%</text>
+      <path class="e dash" d="M316 210 V30"/>
+      <path class="e dash" d="M396 210 V30"/>
+      <text class="el" x="322" y="40">P50: 8 tuần (cộng dồn 69%)</text>
+      <text class="el" x="402" y="64">P85: 9 tuần (95%)</text>
+      <text class="tick" x="70" y="252">Phần trăm số lần mô phỏng xong đúng tuần đó (10.000 lần, 46 việc)</text>
+    </svg>
+    </div>
+    <figcaption>Phân phối số tuần: đỉnh ở 8 tuần nhưng đuôi phải kéo dài; chọn mức tin cậy 85% để cam kết.</figcaption>
+  </figure>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Thực hành</p>
+    <p>Cần: Python 3 (không cần thư viện ngoài), số việc hoàn thành mỗi tuần của team trong 10 đến 12 tuần gần nhất (đếm từ Jira, GitHub hoặc bảng Kanban), số việc còn lại của một dự án đang chạy, 45 phút.</p>
+    <ol>
+      <li>Đếm throughput: mỗi tuần bao nhiêu việc (ticket) đã xong. Tuần nghỉ lễ vẫn tính (kể cả 0), vì tương lai cũng có tuần như vậy.</li>
+      <li>Lưu đoạn script này thành <code>mc.py</code>, thay danh sách và số còn lại:
+<pre><code>import random
+
+throughput = [7, 4, 9, 5, 8, 3, 6, 7, 5, 6]   # việc xong mỗi tuần, 10 tuần gần nhất
+remaining = 46                                # số việc còn lại của dự án
+deadline_weeks = 8                            # hạn đã cam kết (tính từ hôm nay)
+runs = 10000
+
+results = []
+for _ in range(runs):
+    done, weeks = 0, 0
+    while done &lt; remaining:
+        done += random.choice(throughput)
+        weeks += 1
+    results.append(weeks)
+
+results.sort()
+def percentile(p):
+    return results[int(runs * p) - 1]
+
+print("P50:", percentile(0.50), "tuần")
+print("P85:", percentile(0.85), "tuần")
+print("P95:", percentile(0.95), "tuần")
+on_time = sum(1 for w in results if w &lt;= deadline_weeks) / runs
+print("Xác suất kịp hạn", deadline_weeks, "tuần: %.0f%%" % (on_time * 100))</code></pre>
+      Chạy: <code>python3 mc.py</code>. Nếu throughput có tuần bằng 0, giữ nguyên số 0 trong danh sách; nếu cả danh sách toàn 0, vòng lặp sẽ không dừng.</li>
+      <li>So P50 và P85 với ngày hạn bạn đã cam kết. Nếu xác suất kịp hạn dưới 70%, soạn một tin nhắn cho PM theo mẫu ở trên với hai phương án: giảm phạm vi hoặc dời ngày.</li>
+      <li>Chạy lại sau 2 tuần với throughput và số việc còn lại mới; ghi lại P85 cũ và mới để xem dự báo có ổn định không.</li>
+      <li><b>Kết quả mong đợi:</b> một file <code>mc.py</code> chạy được cho ra P50, P85, P95 và xác suất kịp hạn của một dự án thật, cùng một tin nhắn dạng "85% xong trước ngày X" đã gửi PM.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Cộng các ước lượng "hay xảy ra nhất" và coi đó là ngày hạn; đuôi bên phải làm tổng luôn lớn hơn.</li>
+      <li>Bị ép nói một con số rồi con số đó thành cam kết; hãy luôn nói khoảng và mức tin cậy.</li>
+      <li>Dùng throughput khi các việc có kích thước quá khác nhau (một việc 1 giờ và một việc 3 tuần); chia nhỏ trước.</li>
+      <li>Đếm cả tuần nghỉ lễ như tuần bình thường hoặc loại hết tuần xấu khỏi dữ liệu, làm dự báo quá lạc quan.</li>
+      <li>Quên phạm vi phình: số việc còn lại tăng khi hiểu thêm; hãy dùng dữ liệu các dự án trước.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Việc nghiên cứu hoàn toàn mới, chưa có việc tương tự: dùng khoảng rộng và hẹn bản ước lượng thứ hai sau spike 1 đến 2 tuần.</li>
+      <li>Team mới thành lập, chưa có 6 tuần lịch sử: dùng ước lượng khoảng và cập nhật nhanh.</li>
+      <li>Việc nhỏ dưới 1 tuần: không cần mô phỏng, một khoảng ước lượng là đủ.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Steve McConnell, <i>Software Estimation: Demystifying the Black Art</i> (nón bất định, ước lượng theo khoảng). Daniel Vacanti, <i>Actionable Agile Metrics for Predictability</i> (throughput và dự báo bằng Monte Carlo). Troy Magennis, các bài viết và công cụ về dự báo bằng mô phỏng. Tiếp theo: <a href="#t-4-3">4.3 Quản lý rủi ro</a>.</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Ước lượng là một phân phối; chia việc nhỏ 1 đến 3 ngày và ước lượng theo khoảng kèm mức tự tin.</li>
+      <li>Nón bất định: khoảng thu hẹp khi biết thêm, nên báo khoảng và hẹn báo lại.</li>
+      <li>Dự báo bằng throughput quá khứ và Monte Carlo tốt hơn ước lượng tay.</li>
+      <li>Báo ngày hạn dạng "85% xong trước ngày X", và tách dự báo khỏi cam kết.</li>
+      <li>Có bộ đệm ở cuối dự án và lập lại kế hoạch theo lịch lẫn theo sự kiện.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao tổng các ước lượng "hay xảy ra nhất" thường thấp hơn thực tế?</p><details class="ans"><summary>Xem đáp án</summary><p>Vì phân phối lệch phải: việc trễ có thể gấp nhiều lần, việc sớm chỉ nhỉnh hơn một chút, nên trung bình lớn hơn mốt, và tổng của nhiều việc lớn hơn tổng các mốt.</p></details></li>
+      <li><p>Throughput trung bình 6 việc/tuần, còn 46 việc. Vì sao "8 tuần" không phải câu trả lời an toàn?</p><details class="ans"><summary>Xem đáp án</summary><p>46 ÷ 6 ≈ 7,7 chỉ là ước lượng theo trung bình; mô phỏng cho thấy chỉ khoảng 69% khả năng xong trong 8 tuần, 85% cần 9 tuần.</p></details></li>
+      <li><p>Dự báo khác cam kết ở điểm nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Dự báo mô tả kết quả có khả năng theo dữ liệu, có xác suất; cam kết là lời hứa với điều kiện, thường chọn mức tin cậy cao (P85 trở lên).</p></details></li>
+      <li><p>Phỏng vấn: "PM ép anh/chị đưa một ngày chính xác cho dự án còn nhiều điều chưa rõ. Anh/chị làm gì?"</p><details class="ans"><summary>Xem đáp án</summary><p>Không đưa một ngày; đưa khoảng kèm mức tin cậy và giả định, nêu điều chưa rõ nhất, đề xuất spike ngắn để thu hẹp khoảng, hẹn ngày báo lại, và nếu PM cần một mốc thì cam kết ở mức tin cậy cao kèm điều kiện về phạm vi.</p></details></li>
+    </ol>
+  </details>
+</section>

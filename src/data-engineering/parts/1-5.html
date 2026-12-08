@@ -1,0 +1,230 @@
+<section class="topic" id="t-1-5">
+  <header class="t-head">
+    <p class="t-num">1.5</p>
+    <h3>Định dạng file và lưu trữ cột</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: chọn định dạng file phù hợp (CSV, JSON, Avro, Parquet), giải thích vì sao lưu cột nhanh cho phân tích, đọc được cấu trúc file Parquet, và ước lượng dung lượng cùng lượng dữ liệu phải đọc.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Định dạng file quyết định chi phí lưu trữ và tốc độ mọi truy vấn về sau. Chuyển 20 GB JSON mỗi ngày sang Parquet có thể giảm dung lượng nhiều lần và giảm lượng dữ liệu phải đọc còn một phần nhỏ. Đây là một trong những thay đổi rẻ nhất mà hiệu quả nhất trong nền tảng dữ liệu.</p>
+
+  <h4>CSV và JSON: tiện nhưng đắt</h4>
+  <p>CSV và JSON đọc được bằng mắt, mọi công cụ đều hỗ trợ, nên là định dạng trao đổi mặc định. Nhược điểm cũng rõ:</p>
+  <ul>
+    <li><b>Không có kiểu dữ liệu.</b> CSV chỉ có chuỗi; <code>2025-03-01</code> là ngày hay chuỗi, <code>007</code> là số hay mã, do công cụ đọc đoán. JSON có kiểu rất ít (không có ngày, không phân biệt số nguyên với số thực).</li>
+    <li><b>Khó tách và song song hóa.</b> Dấu phẩy, xuống dòng nằm trong dữ liệu làm việc cắt file ở byte bất kỳ trở nên nguy hiểm.</li>
+    <li><b>Tốn chỗ.</b> JSON lặp lại tên trường ở mỗi dòng; số được lưu bằng chữ số.</li>
+    <li><b>Phải đọc cả dòng.</b> Muốn lấy một cột vẫn phải phân tích mọi byte của mọi dòng.</li>
+  </ul>
+
+  <h4>Lưu theo hàng và lưu theo cột</h4>
+  <p>Có hai cách xếp một bảng thành dãy byte. <b>Lưu theo hàng</b>: các giá trị của cùng một dòng nằm cạnh nhau. Hợp cho OLTP, nơi bạn đọc hoặc ghi cả một đơn hàng. <b>Lưu theo cột</b>: các giá trị của cùng một cột nằm cạnh nhau. Hợp cho phân tích, nơi truy vấn như <code>SUM(price_vnd) GROUP BY platform</code> chỉ cần hai trong hai mươi lăm cột.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Cùng một bảng ba dòng lưu theo hàng thì truy vấn tổng giá phải đọc cả chín ô; lưu theo cột thì chỉ đọc dải giá gồm ba ô và bỏ qua sáu ô còn lại">
+      <rect class="zone" x="20" y="20" width="330" height="240" rx="14"/>
+      <text class="zl" x="36" y="44">Lưu theo hàng</text>
+      <g class="n" transform="translate(36,90)"><rect width="34" height="30" rx="6"/><text x="17" y="20" text-anchor="middle">1</text></g>
+      <g class="n" transform="translate(70,90)"><rect width="34" height="30" rx="6"/><text x="17" y="20" text-anchor="middle">A</text></g>
+      <g class="n" transform="translate(104,90)"><rect width="34" height="30" rx="6"/><text x="17" y="20" text-anchor="middle">50</text></g>
+      <g class="n" transform="translate(138,90)"><rect width="34" height="30" rx="6"/><text x="17" y="20" text-anchor="middle">2</text></g>
+      <g class="n" transform="translate(172,90)"><rect width="34" height="30" rx="6"/><text x="17" y="20" text-anchor="middle">B</text></g>
+      <g class="n" transform="translate(206,90)"><rect width="34" height="30" rx="6"/><text x="17" y="20" text-anchor="middle">70</text></g>
+      <g class="n" transform="translate(240,90)"><rect width="34" height="30" rx="6"/><text x="17" y="20" text-anchor="middle">3</text></g>
+      <g class="n" transform="translate(274,90)"><rect width="34" height="30" rx="6"/><text x="17" y="20" text-anchor="middle">A</text></g>
+      <g class="n" transform="translate(308,90)"><rect width="34" height="30" rx="6"/><text x="17" y="20" text-anchor="middle">20</text></g>
+      <text class="tick" x="87" y="140" text-anchor="middle">dòng 1</text>
+      <text class="tick" x="189" y="140" text-anchor="middle">dòng 2</text>
+      <text class="tick" x="291" y="140" text-anchor="middle">dòng 3</text>
+      <text x="36" y="180">SUM(price): phải đọc qua cả</text>
+      <text x="36" y="198">9 ô, kể cả 6 ô không cần.</text>
+
+      <rect class="zone" x="370" y="20" width="330" height="240" rx="14"/>
+      <text class="zl" x="386" y="44">Lưu theo cột</text>
+      <text x="386" y="90">user_id</text>
+      <g class="n alt" transform="translate(470,70)"><rect width="34" height="30" rx="6"/><text x="17" y="20" text-anchor="middle">1</text></g>
+      <g class="n alt" transform="translate(504,70)"><rect width="34" height="30" rx="6"/><text x="17" y="20" text-anchor="middle">2</text></g>
+      <g class="n alt" transform="translate(538,70)"><rect width="34" height="30" rx="6"/><text x="17" y="20" text-anchor="middle">3</text></g>
+      <text x="386" y="130">platform</text>
+      <g class="n alt" transform="translate(470,110)"><rect width="34" height="30" rx="6"/><text x="17" y="20" text-anchor="middle">A</text></g>
+      <g class="n alt" transform="translate(504,110)"><rect width="34" height="30" rx="6"/><text x="17" y="20" text-anchor="middle">B</text></g>
+      <g class="n alt" transform="translate(538,110)"><rect width="34" height="30" rx="6"/><text x="17" y="20" text-anchor="middle">A</text></g>
+      <text x="386" y="170">price_vnd</text>
+      <g class="n hl" transform="translate(470,150)"><rect width="34" height="30" rx="6"/><text x="17" y="20" text-anchor="middle">50</text></g>
+      <g class="n hl" transform="translate(504,150)"><rect width="34" height="30" rx="6"/><text x="17" y="20" text-anchor="middle">70</text></g>
+      <g class="n hl" transform="translate(538,150)"><rect width="34" height="30" rx="6"/><text x="17" y="20" text-anchor="middle">20</text></g>
+      <text x="386" y="216">SUM(price): chỉ đọc dải thứ ba,</text>
+      <text x="386" y="234">3 ô; bỏ qua 6 ô (màu xám).</text>
+    </svg>
+    </div>
+    <figcaption>Cùng chín ô dữ liệu: xếp theo hàng thì phải đọc hết, xếp theo cột thì chỉ đọc dải cột cần.</figcaption>
+  </figure>
+
+  <p>Lưu cột còn nén tốt hơn: các giá trị trong một cột cùng kiểu và thường giống nhau (cột <code>platform</code> chỉ có vài giá trị). <mark>Hai lợi ích gộp lại là đọc ít byte hơn và mỗi byte nén tốt hơn</mark>, nên truy vấn phân tích trên dữ liệu cột thường nhanh hơn nhiều lần so với trên dữ liệu hàng.</p>
+
+  <h4>Các định dạng thường gặp</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Định dạng</th><th>Bố cục</th><th>Schema</th><th>Dùng khi</th></tr></thead>
+    <tbody>
+      <tr><td>CSV, JSON</td><td>Văn bản theo hàng</td><td>Không (hoặc tự suy)</td><td>Trao đổi với người, file nhỏ, nguồn từ hệ khác</td></tr>
+      <tr><td>Avro</td><td>Nhị phân theo hàng</td><td>Có, lưu cùng file, hỗ trợ tiến hóa schema</td><td>Truyền tin qua Kafka, ghi từng bản ghi</td></tr>
+      <tr><td>Parquet</td><td>Nhị phân theo cột</td><td>Có, ở footer</td><td>Lưu trữ và phân tích trên lake, lakehouse</td></tr>
+      <tr><td>ORC</td><td>Nhị phân theo cột</td><td>Có</td><td>Hệ sinh thái Hive; chức năng gần Parquet</td></tr>
+    </tbody>
+  </table></div>
+  <p>Quy tắc thực dụng: <mark>truyền tin và ghi từng bản ghi thì dùng Avro (theo hàng), lưu trữ để phân tích thì dùng Parquet (theo cột)</mark>. Phần lớn công cụ trong roadmap này (DuckDB, Spark, Trino, Iceberg) dùng Parquet làm định dạng mặc định.</p>
+
+  <h4>Cấu trúc một file Parquet</h4>
+  <p>File Parquet chia thành nhiều <b>row group</b>: mỗi row group chứa một số dòng liên tiếp. Trong row group, mỗi cột có một <b>column chunk</b>, và mỗi chunk chia nhỏ thành các <b>page</b> là đơn vị mã hóa và nén. Cuối file là <b>footer</b> chứa schema và thống kê của từng chunk, gồm giá trị nhỏ nhất, lớn nhất (min/max) và số giá trị NULL.</p>
+  <p>Footer cho phép <b>predicate pushdown</b> (đẩy điều kiện lọc xuống tầng đọc file): với <code>WHERE event_id &lt; 1000</code>, engine đọc footer, thấy row group nào có min lớn hơn 1000 thì bỏ qua không đọc. Kết hợp với <b>column pruning</b> (chỉ đọc chunk của các cột được nhắc tới), truy vấn đọc một phần rất nhỏ của file. <mark>Dữ liệu được sắp xếp theo cột hay lọc thì min/max càng chặt và càng bỏ qua được nhiều row group</mark>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 320" role="img" aria-label="Cấu trúc file Parquet gồm hai row group, mỗi row group có ba column chunk user_id, platform, price_vnd; footer chứa schema và min max cho phép bỏ qua row group không cần đọc">
+      <rect class="zone" x="20" y="20" width="680" height="290" rx="14"/>
+      <text class="zl" x="36" y="44">File Parquet</text>
+
+      <rect class="zone" x="40" y="60" width="440" height="100" rx="12"/>
+      <text class="zl" x="56" y="80">Row group 1</text>
+      <g class="n" transform="translate(56,92)"><rect width="130" height="52" rx="10"/><text x="65" y="23" text-anchor="middle">user_id</text><text class="sub" x="65" y="40" text-anchor="middle">nhiều page, nén</text></g>
+      <g class="n" transform="translate(196,92)"><rect width="130" height="52" rx="10"/><text x="65" y="23" text-anchor="middle">platform</text><text class="sub" x="65" y="40" text-anchor="middle">nhiều page, nén</text></g>
+      <g class="n" transform="translate(336,92)"><rect width="130" height="52" rx="10"/><text x="65" y="23" text-anchor="middle">price_vnd</text><text class="sub" x="65" y="40" text-anchor="middle">nhiều page, nén</text></g>
+
+      <rect class="zone" x="40" y="180" width="440" height="100" rx="12"/>
+      <text class="zl" x="56" y="200">Row group 2</text>
+      <g class="n" transform="translate(56,212)"><rect width="130" height="52" rx="10"/><text x="65" y="23" text-anchor="middle">user_id</text><text class="sub" x="65" y="40" text-anchor="middle">nhiều page, nén</text></g>
+      <g class="n" transform="translate(196,212)"><rect width="130" height="52" rx="10"/><text x="65" y="23" text-anchor="middle">platform</text><text class="sub" x="65" y="40" text-anchor="middle">nhiều page, nén</text></g>
+      <g class="n" transform="translate(336,212)"><rect width="130" height="52" rx="10"/><text x="65" y="23" text-anchor="middle">price_vnd</text><text class="sub" x="65" y="40" text-anchor="middle">nhiều page, nén</text></g>
+
+      <g class="n hl" transform="translate(510,112)"><rect width="170" height="52" rx="10"/><text x="85" y="23" text-anchor="middle">Footer</text><text class="sub" x="85" y="40" text-anchor="middle">schema, min/max</text></g>
+      <path class="e hl" d="M510 130 H482" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M595 164 V230 H482" marker-end="url(#ah-hl)"/>
+      <text class="el" x="605" y="196">bỏ qua nếu</text>
+      <text class="el" x="605" y="212">ngoài khoảng</text>
+    </svg>
+    </div>
+    <figcaption>Footer ở cuối file cho engine biết min/max của từng column chunk, nhờ đó bỏ qua cả row group và cả cột không cần.</figcaption>
+  </figure>
+
+  <h4>Mã hóa và nén</h4>
+  <p>Trước khi nén, Parquet mã hóa từng cột theo đặc tính của nó. <b>Dictionary encoding</b>: cột <code>platform</code> chỉ có ba giá trị, nên lưu một từ điển ba chuỗi và mỗi dòng chỉ lưu chỉ số nhỏ. <b>Run-length encoding (RLE)</b>: dãy giá trị giống nhau liên tiếp được lưu thành "giá trị và số lần lặp", rất hiệu quả với cột đã sắp xếp. Sau đó mới đến bước nén toàn page bằng codec:</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Codec</th><th>Tốc độ</th><th>Tỉ lệ nén</th><th>Ghi chú</th></tr></thead>
+    <tbody>
+      <tr><td>Snappy</td><td>Rất nhanh</td><td>Vừa</td><td>Mặc định ở nhiều công cụ cũ; nhẹ CPU</td></tr>
+      <tr><td>Zstd</td><td>Nhanh, chỉnh được theo mức</td><td>Tốt hơn Snappy</td><td>Thường là lựa chọn cân bằng tốt cho dữ liệu mới</td></tr>
+      <tr><td>Gzip</td><td>Chậm hơn</td><td>Tốt</td><td>Tương thích rộng; tốn CPU khi đọc</td></tr>
+    </tbody>
+  </table></div>
+  <p>Mức nén cụ thể phụ thuộc dữ liệu của bạn, nên hãy đo trên một mẫu thật thay vì tin con số của người khác (xem lab). Tên và mức (<code>level</code>) của codec do từng thư viện quy định; xem tài liệu của công cụ ghi file.</p>
+
+  <h4>Kích thước file và vấn đề file nhỏ</h4>
+  <p>Mỗi file có chi phí cố định: mở file, đọc footer, một request tới object storage. Hàng trăm nghìn file nhỏ làm engine tốn thời gian ở việc liệt kê và mở file hơn là đọc dữ liệu thật. <mark>Mục tiêu thường dùng là file từ vài chục MB tới khoảng một GB, không phải vài MB</mark>. Streaming và job chạy thường xuyên hay sinh ra file nhỏ; giải pháp là gộp file định kỳ (compaction), xem <a href="#t-5-1">5.1 Object storage và data lake</a> và <a href="#t-5-3">5.3 Catalog, query engine và bảo trì lakehouse</a>. Lưu ý Parquet không sửa tại chỗ: muốn đổi một dòng phải ghi lại file, vì thế cần các table format như <a href="#t-5-2">5.2 Table format: Iceberg, Delta và Hudi</a>.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Bảng sự kiện nhận 50 triệu dòng mỗi ngày, mỗi dòng khoảng 400 byte ở dạng JSON, có 25 cột. Tính dung lượng mỗi ngày và mỗi năm ở JSON và Parquet, và lượng dữ liệu phải đọc khi truy vấn chỉ dùng 3 trong 25 cột.</p>
+    <ol class="steps">
+      <li><b>JSON:</b> 50.000.000 x 400 byte = 20.000.000.000 byte = 20 GB mỗi ngày. Một năm: 20 GB x 365 = 7.300 GB = 7,3 TB.</li>
+      <li><b>Parquet (giả định nén):</b> giả định so với JSON, Snappy nhỏ hơn 6 lần và Zstd nhỏ hơn 8 lần (hãy tự đo, xem lab). Snappy: 20 / 6 khoảng 3,33 GB mỗi ngày, 3,33 x 365 khoảng 1.217 GB, tức khoảng 1,2 TB mỗi năm. Zstd: 20 / 8 = 2,5 GB mỗi ngày, 2,5 x 365 = 912,5 GB, khoảng 0,91 TB mỗi năm.</li>
+      <li><b>Dữ liệu phải đọc khi dùng 3 cột:</b> giả định 25 cột chiếm kích thước gần bằng nhau (thực tế cột chuỗi dài lớn hơn cột số nên con số thực sẽ lệch), 3 cột là 3 / 25 = 12%. Với Zstd: 2,5 GB x 0,12 = 0,3 GB mỗi ngày. Với JSON phải phân tích toàn bộ 20 GB.</li>
+      <li><b>So sánh:</b> 20 GB so với 0,3 GB, tức đọc ít hơn khoảng 67 lần cho một ngày. Một truy vấn quét 30 ngày: JSON 600 GB, Parquet Zstd khoảng 9 GB.</li>
+      <li><b>Đánh đổi:</b> Parquet không đọc được bằng mắt, cần công cụ; ghi đòi hỏi gom đủ dòng thành row group. Nếu ghi mỗi phút một file: 1.440 file mỗi ngày, mỗi file chỉ khoảng 2,5 GB / 1.440 = 1,7 MB, một năm 525.600 file nhỏ. Hãy gom về vài file khoảng 128 MB đến 1 GB mỗi ngày.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> chuyển từ JSON sang Parquet với Zstd giảm lưu trữ từ 7,3 TB xuống khoảng 0,9 TB mỗi năm (theo giả định), và truy vấn 3 cột đọc ít hơn khoảng 67 lần. Cả hai con số cần được kiểm chứng bằng đo thực tế trên dữ liệu của bạn.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Python 3.12 với <code>uv</code>, DuckDB CLI. Khoảng 40 phút, vài trăm MB đĩa. Dữ liệu sinh bằng script.</p>
+    <ol>
+      <li>Tạo <code>fmt.py</code> sinh 2 triệu dòng và ghi ra bốn file, in dung lượng và thời gian ghi:
+<pre><code>import os, time
+import numpy as np
+import polars as pl
+
+n = 2_000_000
+rng = np.random.default_rng(42)
+df = pl.DataFrame({
+    "event_id": np.arange(n),
+    "user_id": rng.integers(1, 500_000, n),
+    "event_type": rng.choice(["page_view", "add_to_cart", "checkout"], n, p=[0.8, 0.15, 0.05]).tolist(),
+    "platform": rng.choice(["android", "ios", "web"], n, p=[0.5, 0.3, 0.2]).tolist(),
+    "price_vnd": rng.integers(10, 5000, n) * 1000,
+    "ts": 1_740_787_200 + rng.integers(0, 86_400, n),
+})
+jobs = {
+    "ev.csv": lambda: df.write_csv("ev.csv"),
+    "ev.json": lambda: df.write_ndjson("ev.json"),
+    "ev_snappy.parquet": lambda: df.write_parquet("ev_snappy.parquet", compression="snappy"),
+    "ev_zstd.parquet": lambda: df.write_parquet("ev_zstd.parquet", compression="zstd"),
+}
+for path, write in jobs.items():
+    t = time.perf_counter()
+    write()
+    print(f"{path:20s} {os.path.getsize(path) / 1e6:8.1f} MB  ghi {time.perf_counter() - t:5.2f} s")</code></pre>
+      Chạy: <code>uv run --with polars --with numpy python fmt.py</code>.</li>
+      <li>Mở <code>duckdb</code>, bật <code>.timer on</code> và chạy cùng một truy vấn trên từng file:
+<pre><code>SELECT platform, sum(price_vnd) FROM read_csv('ev.csv') GROUP BY 1;
+SELECT platform, sum(price_vnd) FROM read_json('ev.json') GROUP BY 1;
+SELECT platform, sum(price_vnd) FROM 'ev_snappy.parquet' GROUP BY 1;
+SELECT platform, sum(price_vnd) FROM 'ev_zstd.parquet' GROUP BY 1;</code></pre></li>
+      <li>Xem metadata của Parquet:
+<pre><code>SELECT row_group_id, path_in_schema, compression, stats_min_value, stats_max_value, total_compressed_size
+FROM parquet_metadata('ev_zstd.parquet') WHERE row_group_id = 0;
+SELECT count(DISTINCT row_group_id) FROM parquet_metadata('ev_zstd.parquet');</code></pre></li>
+      <li>Thử predicate pushdown: chạy <code>EXPLAIN ANALYZE SELECT count(*) FROM 'ev_zstd.parquet' WHERE event_id &lt; 100000;</code> và so thời gian với <code>WHERE user_id &lt; 100000</code>. Cột <code>event_id</code> tăng dần nên min/max từng row group chặt, còn <code>user_id</code> ngẫu nhiên nên row group nào cũng có thể chứa giá trị khớp.</li>
+      <li><b>Kết quả mong đợi:</b> CSV khoảng 100 MB, JSON khoảng 230 MB, hai file Parquet khoảng vài chục MB (Zstd nhỏ hơn Snappy); truy vấn trên Parquet nhanh hơn CSV và JSON nhiều lần; metadata hiện min/max và dung lượng từng cột; lọc theo <code>event_id</code> thường đọc ít row group hơn lọc theo <code>user_id</code> (xem số dòng mà toán tử quét báo trong plan). Số đo chính xác của bạn sẽ khác tùy máy và phiên bản. Dữ liệu sinh ngẫu nhiên nên tỉ lệ nén thấp hơn dữ liệu thật có nhiều giá trị lặp.</li>
+    </ol>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <ul>
+      <li>Tài liệu và đặc tả định dạng của Apache Parquet (phần file format, encodings).</li>
+      <li>Bài báo "Dremel: Interactive Analysis of Web-Scale Datasets" của Google (2010), nguồn gốc của cách lưu cột cho dữ liệu lồng nhau mà Parquet kế thừa.</li>
+      <li>Tài liệu DuckDB về đọc Parquet và hàm <code>parquet_metadata</code>.</li>
+    </ul>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Ghi quá nhiều file Parquet nhỏ (mỗi lô một file), làm truy vấn chậm vì chi phí mở file.</li>
+      <li>Dùng <code>SELECT *</code> trên Parquet: mất hết lợi ích của column pruning.</li>
+      <li>Giả định tỉ lệ nén của dữ liệu người khác áp được cho dữ liệu của mình. Dữ liệu ngẫu nhiên hoặc nhiều chuỗi dài nén kém hơn.</li>
+      <li>Để CSV tự suy kiểu: cột mã có số 0 đứng đầu bị đọc thành số và mất số 0.</li>
+      <li>Tin rằng mã hóa ngày giờ là giống nhau giữa các công cụ ghi file; kiểm tra kiểu timestamp và múi giờ khi đọc lại bằng công cụ khác.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Parquet cho dữ liệu ghi từng dòng liên tục và cần đọc lại ngay: dùng Avro hoặc message queue, gom lô rồi mới ghi Parquet.</li>
+      <li>Parquet cho bảng nhỏ vài nghìn dòng trao đổi với người dùng nghiệp vụ: CSV mở được bằng bảng tính sẽ tiện hơn.</li>
+      <li>Parquet cho dữ liệu cần cập nhật từng dòng thường xuyên: dùng database hoặc table format có hỗ trợ update.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Lưu cột đọc ít byte hơn và nén tốt hơn, nên nhanh cho phân tích.</li>
+      <li>Parquet gồm row group, column chunk, page và footer chứa schema cùng min/max.</li>
+      <li>Predicate pushdown và column pruning giảm mạnh lượng dữ liệu phải đọc.</li>
+      <li>Zstd thường cân bằng tốt; luôn đo trên dữ liệu thật.</li>
+      <li>Tránh file nhỏ: gom về vài chục MB đến khoảng một GB.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao lưu theo cột nén tốt hơn lưu theo hàng?</p><details class="ans"><summary>Xem đáp án</summary><p>Giá trị trong một cột cùng kiểu và thường giống nhau hoặc lặp lại, nên dictionary, RLE và codec nén làm việc hiệu quả hơn so với dãy byte trộn nhiều kiểu của một dòng.</p></details></li>
+      <li><p>Footer của file Parquet chứa gì và dùng để làm gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Schema, vị trí các column chunk và thống kê (min, max, số NULL) của từng chunk. Engine đọc footer trước để biết cần đọc cột nào và bỏ qua row group nào theo điều kiện lọc.</p></details></li>
+      <li><p>Bảng 100 triệu dòng, mỗi dòng 300 byte JSON. Nếu Parquet Zstd nhỏ hơn 8 lần, dung lượng Parquet là bao nhiêu?</p><details class="ans"><summary>Xem đáp án</summary><p>100.000.000 x 300 = 30 GB JSON; 30 / 8 = 3,75 GB.</p></details></li>
+      <li><p>Phỏng vấn: Job streaming ghi mỗi phút một file Parquet và truy vấn ngày càng chậm. Nguyên nhân và cách xử lý?</p><details class="ans"><summary>Xem đáp án</summary><p>Vấn đề file nhỏ: hàng nghìn file mỗi ngày làm chi phí mở file và liệt kê vượt chi phí đọc dữ liệu. Xử lý bằng compaction (gộp file định kỳ thành file lớn), tăng khoảng thời gian gom lô, và dùng table format có hỗ trợ bảo trì file.</p></details></li>
+    </ol>
+  </details>
+</section>

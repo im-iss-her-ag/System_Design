@@ -1,0 +1,224 @@
+<section class="topic" id="t-6-2">
+  <header class="t-head">
+    <p class="t-num">6.2</p>
+    <h3>Xử lý dòng: thời gian, cửa sổ và trạng thái</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: phân biệt event time với processing time, chọn cửa sổ và watermark cho dữ liệu đến trễ, hiểu state và checkpoint, và biết khi nào micro-batch là đủ.</p>
+    <p class="t-meta"><span class="pill">120 phút</span><span class="pill adv">Nâng cao</span></p>
+  </header>
+
+  <p class="why">Tính "số đơn mỗi 5 phút" nghe như một câu GROUP BY, nhưng dữ liệu đến trễ, sai thứ tự và trùng lặp khiến con số thay đổi sau khi bạn đã công bố. Hiểu thời gian, cửa sổ và watermark là phần khó nhất và cũng là phần quyết định streaming của bạn đúng hay sai.</p>
+
+  <h4>Hai loại thời gian</h4>
+  <dl class="terms">
+    <dt>Event time (thời gian sự kiện)</dt><dd>Lúc sự kiện thật sự xảy ra, ghi bởi nguồn: lúc khách bấm đặt hàng trên điện thoại.</dd>
+    <dt>Processing time (thời gian xử lý)</dt><dd>Lúc hệ thống của bạn nhìn thấy sự kiện: lúc job streaming đọc được nó từ Kafka.</dd>
+  </dl>
+  <p>Hai thời gian lệch nhau vì mạng, hàng đợi, thiết bị offline rồi online lại, hoặc job bị ngừng và đọc bù. <mark>Tính theo processing time thì dễ nhưng sai: một lô sự kiện lúc 10:00 đến muộn lúc 10:07 sẽ bị tính vào 10:07.</mark> Nghiệp vụ gần như luôn cần event time. Cái giá là bạn phải trả lời: bao giờ thì coi một khoảng thời gian đã "đủ dữ liệu" để chốt kết quả?</p>
+
+  <h4>Watermark: ước lượng "đã đủ dữ liệu"</h4>
+  <p>Watermark là một mốc event time mà engine tuyên bố: "tôi tin các sự kiện cũ hơn mốc này đã đến đủ". Cách tính phổ biến: watermark = (event time lớn nhất đã thấy) trừ độ trễ cho phép (allowed lateness hoặc delay threshold). Khi watermark vượt qua cuối một cửa sổ, engine chốt cửa sổ đó, phát kết quả cuối và xóa state của nó. Sự kiện đến sau khi cửa sổ đã chốt là sự kiện trễ (late), thường bị bỏ hoặc chuyển sang xử lý riêng.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 300" role="img" aria-label="Biểu đồ event time theo chiều ngang và processing time theo chiều dọc: đường chéo là lý tưởng, đường watermark nằm lệch bên trái, các sự kiện bên trái watermark là trễ">
+      <line class="axis" x1="80" y1="270" x2="360" y2="270"/>
+      <line class="axis" x1="80" y1="270" x2="80" y2="14"/>
+      <text class="tick" x="360" y="288" text-anchor="end">event time</text>
+      <text class="tick" x="90" y="22">processing time</text>
+      <polyline class="line" points="80,270 330,20"/>
+      <polyline class="line hl" points="80,236 296,20"/>
+
+      <g class="n" transform="translate(137,184)"><rect width="12" height="12" rx="2"/></g>
+      <g class="n" transform="translate(179,142)"><rect width="12" height="12" rx="2"/></g>
+      <g class="n" transform="translate(227,94)"><rect width="12" height="12" rx="2"/></g>
+      <g class="n" transform="translate(257,64)"><rect width="12" height="12" rx="2"/></g>
+      <g class="n bad" transform="translate(124,118)"><rect width="12" height="12" rx="2"/></g>
+      <g class="n bad" transform="translate(184,52)"><rect width="12" height="12" rx="2"/></g>
+
+      <text x="400" y="50">Đường chéo: không có độ trễ</text>
+      <text class="sub" x="400" y="68">event time bằng processing time</text>
+      <text x="400" y="116">Đường watermark (vàng)</text>
+      <text class="sub" x="400" y="134">processing time trừ độ trễ cho phép</text>
+      <text class="sub" x="400" y="150">cũ hơn đường này: coi như đã đến đủ</text>
+      <text x="400" y="198">Ô thường: đến đúng hạn</text>
+      <text class="sub" x="400" y="216">nằm giữa đường chéo và watermark</text>
+      <text x="400" y="248">Ô đỏ: đến trễ hơn watermark</text>
+      <text class="sub" x="400" y="266">bị bỏ hoặc xử lý riêng, không đổi kết quả đã chốt</text>
+    </svg>
+    </div>
+    <figcaption>Watermark là đường ranh giới: sự kiện nằm ở phía trái đường này đến quá muộn so với độ trễ ta chấp nhận.</figcaption>
+  </figure>
+
+  <p>Chọn độ trễ cho watermark là đánh đổi trực tiếp: <mark>độ trễ lớn thì kết quả đầy đủ hơn nhưng công bố chậm và giữ nhiều state hơn; độ trễ nhỏ thì nhanh nhưng bỏ nhiều sự kiện trễ</mark>. Không có giá trị đúng cho mọi trường hợp; nhìn vào phân bố độ trễ thật (phần trăm sự kiện đến muộn hơn X phút) rồi chọn theo nhu cầu nghiệp vụ.</p>
+
+  <h4>Ba loại cửa sổ</h4>
+  <dl class="terms">
+    <dt>Tumbling (cố định, không chồng)</dt><dd>Chia trục thời gian thành các khoảng bằng nhau liền nhau: 00-05, 05-10... Mỗi sự kiện thuộc đúng một cửa sổ. Dùng cho "đơn mỗi 5 phút".</dd>
+    <dt>Sliding (trượt, chồng nhau)</dt><dd>Cửa sổ dài 10 phút, trượt mỗi 5 phút: mỗi sự kiện thuộc 2 cửa sổ. Dùng cho trung bình trượt, phát hiện xu hướng; tốn state và tính toán gấp (độ dài / bước) lần.</dd>
+    <dt>Session (theo phiên)</dt><dd>Gom các sự kiện của cùng một khóa miễn khoảng cách giữa hai sự kiện liên tiếp nhỏ hơn khoảng nghỉ; vượt khoảng nghỉ thì phiên kết thúc. Độ dài không cố định. Dùng cho hành vi người dùng (sessionization, xem <a href="#t-1-2">1.2 SQL phân tích nâng cao</a>).</dd>
+  </dl>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 300" role="img" aria-label="Ba loại cửa sổ trên trục 25 phút: tumbling 5 phút không chồng, sliding 10 phút trượt 5 phút chồng nhau, session với khoảng nghỉ 5 phút">
+      <text x="80" y="36">Tumbling 5 phút: mỗi sự kiện thuộc một cửa sổ</text>
+      <rect class="bar" x="80" y="44" width="116" height="22" rx="3"/><rect class="bar" x="200" y="44" width="116" height="22" rx="3"/><rect class="bar" x="320" y="44" width="116" height="22" rx="3"/><rect class="bar" x="440" y="44" width="116" height="22" rx="3"/><rect class="bar" x="560" y="44" width="116" height="22" rx="3"/>
+
+      <text x="80" y="98">Sliding 10 phút, trượt 5 phút: mỗi sự kiện thuộc hai cửa sổ</text>
+      <rect class="bar hl" x="80" y="106" width="236" height="20" rx="3"/>
+      <rect class="bar" x="200" y="130" width="236" height="20" rx="3"/>
+      <rect class="bar hl" x="320" y="106" width="236" height="20" rx="3"/>
+      <rect class="bar" x="440" y="130" width="236" height="20" rx="3"/>
+
+      <text x="80" y="184">Session, khoảng nghỉ 5 phút: ba phiên độ dài khác nhau</text>
+      <rect class="bar hl" x="104" y="194" width="4" height="16"/><rect class="bar hl" x="128" y="194" width="4" height="16"/><rect class="bar hl" x="176" y="194" width="4" height="16"/>
+      <rect class="bar hl" x="368" y="194" width="4" height="16"/><rect class="bar hl" x="392" y="194" width="4" height="16"/>
+      <rect class="bar hl" x="560" y="194" width="4" height="16"/>
+      <rect class="bar" x="104" y="214" width="192" height="20" rx="3"/>
+      <rect class="bar" x="368" y="214" width="144" height="20" rx="3"/>
+      <rect class="bar" x="560" y="214" width="120" height="20" rx="3"/>
+
+      <line class="axis" x1="80" y1="256" x2="680" y2="256"/>
+      <text class="tick" x="80" y="274" text-anchor="middle">0</text>
+      <text class="tick" x="200" y="274" text-anchor="middle">5</text>
+      <text class="tick" x="320" y="274" text-anchor="middle">10</text>
+      <text class="tick" x="440" y="274" text-anchor="middle">15</text>
+      <text class="tick" x="560" y="274" text-anchor="middle">20</text>
+      <text class="tick" x="680" y="274" text-anchor="middle">25 phút</text>
+    </svg>
+    </div>
+    <figcaption>Tumbling chia đều, sliding chồng nhau (tốn state gấp đôi ở đây), session co giãn theo hoạt động; các vạch vàng là sự kiện.</figcaption>
+  </figure>
+
+  <h4>State và checkpoint</h4>
+  <p>Đếm theo cửa sổ cần nhớ kết quả dở dang: đó là state (trạng thái) của job, khóa theo (cửa sổ, khóa nhóm). State có thể rất nhỏ (một bộ đếm mỗi tỉnh) hoặc rất lớn (tập user_id đã thấy để đếm phân biệt trong 24 giờ). Quy tắc: <mark>state phải có hạn dùng</mark>; watermark chính là cơ chế để engine biết khi nào xóa state cũ, nếu thiếu nó state phình mãi đến khi hết bộ nhớ.</p>
+  <p>Để chịu được lỗi, engine định kỳ chụp checkpoint: ghi state cùng vị trí đã đọc của nguồn (offset Kafka) vào nơi lưu bền. Sau khi job chết và chạy lại, nó nạp checkpoint cuối và đọc tiếp từ offset đó, không mất và không đếm lại phần đã chốt. Trong Spark Structured Streaming bạn đặt thư mục bằng tùy chọn <code>checkpointLocation</code>; trong Flink bật checkpointing và chọn state backend. Đổi logic job một cách không tương thích thì checkpoint cũ có thể không dùng được: cần quy trình nâng cấp. Liên hệ với exactly-once ở <a href="#t-6-3">6.3 Exactly-once, dữ liệu trễ và streaming vào lakehouse</a>.</p>
+
+  <h4>Join trong streaming</h4>
+  <ul>
+    <li><b>Luồng với bảng (enrichment):</b> gắn thông tin người bán hay tỉnh vào mỗi sự kiện. Bảng tra nhỏ thì nạp vào bộ nhớ và làm mới định kỳ, hoặc đọc từ topic compacted. Chú ý bảng đổi theo thời gian (xem SCD ở <a href="#t-2-3">2.3 Slowly Changing Dimension</a>).</li>
+    <li><b>Luồng với luồng:</b> ví dụ ghép "thêm giỏ" với "thanh toán" trong vòng 30 phút. Phải giữ state của cả hai phía trong khoảng ràng buộc thời gian, và watermark quyết định khi nào xóa. Không có ràng buộc thời gian thì state vô hạn.</li>
+  </ul>
+
+  <h4>Chọn engine</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Engine</th><th>Mô hình</th><th>Điểm mạnh</th><th>Lưu ý</th></tr></thead>
+    <tbody>
+      <tr><td>Apache Flink</td><td>Xử lý từng sự kiện (true streaming), event time là công dân hạng nhất</td><td>Độ trễ thấp, state lớn, cửa sổ và timer linh hoạt</td><td>Vận hành phức tạp hơn; PyFlink kém trưởng thành hơn Java</td></tr>
+      <tr><td>Spark Structured Streaming</td><td>Micro-batch: chia luồng thành các lô nhỏ chạy như job batch</td><td>Cùng API DataFrame và SQL với batch, đội đã biết Spark thì dễ học</td><td>Độ trễ vài giây trở lên; state rất lớn cần chú ý cấu hình</td></tr>
+      <tr><td>Kafka Streams / ksqlDB</td><td>Thư viện chạy trong ứng dụng, đọc ghi Kafka</td><td>Không cần cụm riêng, gắn chặt Kafka</td><td>Chủ yếu JVM; chỉ nguồn và đích là Kafka</td></tr>
+      <tr><td>Thư viện Python nhẹ</td><td>Ví dụ Bytewax, Quix Streams</td><td>Dễ bắt đầu bằng Python</td><td>Trưởng thành và hệ sinh thái nhỏ hơn; đánh giá kỹ trước khi dùng cho dữ liệu quan trọng</td></tr>
+    </tbody>
+  </table></div>
+  <p><mark>Micro-batch đủ dùng khi độ trễ chấp nhận được là vài giây tới vài phút</mark>, mà phần lớn dashboard kinh doanh nằm trong khoảng này. Chỉ khi cần phản hồi dưới giây (phát hiện gian lận lúc thanh toán) hoặc state rất lớn mới đáng gánh độ phức tạp của Flink. Ở nền tảng cỡ 4 data engineer, lựa chọn mặc định hợp lý là engine bạn đã vận hành được.</p>
+
+  <h4>Bài toán "doanh thu theo phút" khó ở đâu</h4>
+  <p>Khó không ở phép cộng mà ở những thứ xung quanh: đơn bị hủy hoặc hoàn tiền sau khi đã tính (cần sự kiện bù trừ), sự kiện trùng, múi giờ và ranh giới phút, sự kiện đến trễ làm con số đã hiển thị đổi, và việc số streaming phải khớp số batch của kế toán. Cách làm bền: streaming cho số "gần đúng, nhanh", batch đối soát cho số "đúng, cuối ngày", và ghi rõ trên dashboard con số nào là tạm thời.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Tính số đơn mỗi 5 phút theo tỉnh để phát hiện bất thường. Đo được: 2% sự kiện đến trễ hơn 2 phút, 0,1% trễ hơn 30 phút. Chọn watermark, chính sách với dữ liệu trễ, và tính kích thước state với 34 tỉnh, thành (số đơn vị cấp tỉnh từ giữa năm 2025).</p>
+    <ol class="steps">
+      <li><b>Mức độ nhiễu:</b> 2 triệu đơn mỗi tháng là khoảng 66.700 đơn/ngày, chia 288 cửa sổ 5 phút được khoảng 231 đơn mỗi cửa sổ toàn quốc, tức trung bình 231 / 34 = khoảng 6,8 đơn mỗi tỉnh mỗi cửa sổ (nhiều hơn ở các thành phố lớn, ít hơn nhiều ở tỉnh nhỏ). Số đếm nhỏ thì dao động ngẫu nhiên lớn, nên cảnh báo "giảm 50%" ở từng tỉnh nhỏ sẽ báo nhầm; nên gộp vùng hoặc dùng cửa sổ dài hơn cho tỉnh nhỏ.</li>
+      <li><b>Chọn watermark:</b> độ trễ cho phép 2 phút nghĩa là 98% sự kiện kịp vào cửa sổ đúng. Với mục tiêu phát hiện bất thường, thiếu 2% không đổi kết luận nhưng giúp cảnh báo đến sau cuối cửa sổ khoảng 2 phút thay vì 30 phút.</li>
+      <li><b>Chính sách với dữ liệu trễ:</b> sự kiện trễ hơn 2 phút (2%) ghi sang một topic hoặc bảng riêng "late" thay vì bỏ lặng lẽ; job batch đối soát ban đêm tính lại từ lake nên 0,1% trễ hơn 30 phút cũng được đưa vào số cuối ngày. Dashboard ghi rõ số gần nhất là tạm thời.</li>
+      <li><b>Kích thước state:</b> một cửa sổ còn giữ đến khi watermark vượt cuối cửa sổ, tức 5 + 2 = 7 phút kể từ đầu cửa sổ; tại mỗi thời điểm có tối đa 2 cửa sổ mở cho mỗi tỉnh, vậy khoảng 34 × 2 = 68 bộ đếm. Mỗi bộ đếm cỡ vài chục đến trăm byte, tổng dưới 20 KB: state không phải vấn đề.</li>
+      <li><b>So sánh:</b> nếu chọn độ trễ 30 phút để lấy 99,9% sự kiện: 5 + 30 = 35 phút giữ, 7 cửa sổ mở mỗi tỉnh, 34 × 7 = 238 bộ đếm, vẫn nhỏ; nhưng mỗi kết quả chỉ chốt sau 35 phút nên cảnh báo trễ nửa tiếng, mất ý nghĩa phát hiện nhanh.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> watermark 2 phút, sự kiện trễ đi vào nhánh riêng và được đối soát bằng batch; state chỉ khoảng 126 bộ đếm. Điểm khó thực sự là số đếm nhỏ ở tỉnh nhỏ, không phải bộ nhớ.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Redpanda từ lab 6.1 đang chạy, Java 17, <code>pip install "pyspark==3.5.3" confluent-kafka</code>. Khoảng 45 phút, RAM khoảng 3 GB. Gói Kafka cho Spark có tọa độ khớp với phiên bản Spark và Scala (ở đây Spark 3.5.3, Scala 2.12); nếu dùng phiên bản Spark khác, đổi theo tài liệu tích hợp Kafka của Spark.</p>
+    <ol>
+      <li>Tạo topic <code>orders</code>:
+<pre><code>docker exec -it redpanda rpk topic create orders -p 3</code></pre></li>
+      <li>Lưu <code>stream.py</code>. Job đếm đơn theo cửa sổ 1 phút và tỉnh, watermark 2 phút, in ra console ở chế độ <code>update</code>:
+<pre><code>from pyspark.sql import SparkSession
+from pyspark.sql import functions as F
+
+spark = (SparkSession.builder.appName("win")
+         .config("spark.sql.shuffle.partitions", "4")
+         .config("spark.sql.session.timeZone", "UTC").getOrCreate())
+spark.sparkContext.setLogLevel("WARN")
+raw = (spark.readStream.format("kafka")
+       .option("kafka.bootstrap.servers", "localhost:9092")
+       .option("subscribe", "orders").option("startingOffsets", "latest").load())
+ev = (raw.select(F.from_json(F.col("value").cast("string"),
+        "order_id STRING, province STRING, event_time TIMESTAMP").alias("e"))
+      .select("e.*"))
+agg = (ev.withWatermark("event_time", "2 minutes")
+         .groupBy(F.window("event_time", "1 minute"), "province").count())
+q = (agg.writeStream.outputMode("update").format("console")
+     .option("truncate", "false").start())
+q.awaitTermination()</code></pre>
+Chạy: <code>spark-submit --packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.3 stream.py</code></li>
+      <li>Khi job đã khởi động xong (console báo đang chờ lô), ở terminal khác lưu và chạy <code>send.py</code>. Mỗi sự kiện gửi trong một lô riêng cách nhau 6 giây để watermark kịp tiến. Event time là giá trị cố định để dễ đọc kết quả:
+<pre><code>import json, time
+from confluent_kafka import Producer
+
+p = Producer({"bootstrap.servers": "localhost:9092"})
+steps = [
+    ("a1", "HCM", "2026-12-01T10:00:10Z"), ("a2", "HCM", "2026-12-01T10:00:40Z"),
+    ("a3", "HN",  "2026-12-01T10:00:50Z"), ("b1", "HCM", "2026-12-01T10:01:20Z"),
+    ("c1", "HN",  "2026-12-01T10:03:30Z"),  # đẩy watermark lên 10:01:30
+    ("d1", "HCM", "2026-12-01T10:03:31Z"),  # lô mới: cửa sổ 10:00-10:01 đã chốt
+    ("late1", "HCM", "2026-12-01T10:00:50Z"),  # trễ quá watermark: sẽ bị bỏ
+    ("ok1", "HCM", "2026-12-01T10:02:10Z"),    # trễ nhưng cửa sổ còn mở: được tính
+]
+for oid, prov, ts in steps:
+    p.produce("orders", key=oid,
+              value=json.dumps({"order_id": oid, "province": prov, "event_time": ts}))
+    p.flush()
+    time.sleep(6)</code></pre></li>
+      <li>Đọc console của job sau mỗi lô: bảng kết quả chỉ in các dòng vừa đổi, và giữa các lô có nội dung sẽ có những lô trống (<code>Batch: n</code> với bảng rỗng). Với <code>late1</code> và <code>ok1</code> hãy chú ý lô nào in ra dòng nào. Thử đổi watermark thành <code>"30 seconds"</code> hoặc <code>"10 minutes"</code> rồi chạy lại để thấy khác biệt (xóa thư mục checkpoint nếu có; job này dùng checkpoint tạm nên mỗi lần chạy mới là một job mới).</li>
+      <li><b>Kết quả mong đợi:</b> cửa sổ 10:00-10:01 có HCM = 2 và HN = 1 (rồi không đổi nữa); 10:01-10:02 có HCM = 1; 10:03-10:04 có HN = 1 và HCM = 1. Khi <code>late1</code> đến, lô tương ứng không in dòng nào (sự kiện bị bỏ lặng lẽ, HCM của cửa sổ đầu vẫn là 2). Khi <code>ok1</code> đến, cửa sổ 10:02-10:03 xuất hiện với HCM = 1 dù nó đến sau sự kiện 10:03:31. Với watermark 10 phút, <code>late1</code> sẽ được tính và HCM của cửa sổ đầu thành 3.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Dùng processing time cho nghiệp vụ: số liệu nhảy theo độ trễ hệ thống, không tái lập được khi chạy lại từ offset cũ.</li>
+      <li>Không đặt watermark khi tổng hợp theo cửa sổ: state không bao giờ được dọn, job hết bộ nhớ sau vài ngày.</li>
+      <li>Thiết bị có đồng hồ sai: event time từ tương lai kéo watermark vọt lên và biến mọi sự kiện thật thành "trễ". Kiểm tra và giới hạn event time hợp lệ.</li>
+      <li>Bỏ sự kiện trễ mà không đếm: bạn không biết mình mất bao nhiêu. Luôn ghi số lượng hoặc nhánh sự kiện trễ.</li>
+      <li>Đổi logic job rồi dùng lại checkpoint cũ: lỗi khó hiểu hoặc kết quả sai. Có quy trình nâng cấp cho job có state.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Người dùng chỉ xem báo cáo ngày hoặc mỗi giờ: batch 15 phút hoặc mỗi giờ đơn giản hơn nhiều và dễ đúng hơn.</li>
+      <li>Khối lượng nhỏ (vài sự kiện mỗi giây): truy vấn SQL định kỳ trên bảng nguồn là đủ.</li>
+      <li>Đội chưa có người trực vận hành job chạy 24/7: streaming có chi phí vận hành cao, xem <a href="#t-6-3">6.3</a>.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Sách "Streaming Systems" của Tyler Akidau, Slava Chernyak và Reuven Lax; bài báo "The Dataflow Model" (Akidau và cộng sự, 2015); tài liệu Structured Streaming Programming Guide của Spark và tài liệu về event time, watermark của Apache Flink.</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Tính theo event time, không theo processing time; watermark cho engine biết khi nào chốt cửa sổ và dọn state.</li>
+      <li>Độ trễ watermark đánh đổi giữa độ đầy đủ và độ trễ kết quả; chọn theo phân bố độ trễ thật.</li>
+      <li>Tumbling, sliding, session có chi phí state khác nhau; state phải có hạn dùng.</li>
+      <li>Checkpoint lưu state cùng offset nguồn để chạy lại không mất không đếm trùng phần đã chốt.</li>
+      <li>Micro-batch đủ dùng cho phần lớn dashboard; streaming số gần đúng, batch đối soát số đúng.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Event time lớn nhất đã thấy là 14:10:00, watermark delay 3 phút. Cửa sổ tumbling 14:05-14:10 đã chốt chưa? Sự kiện event time 14:08:30 đến lúc này có được tính không?</p><details class="ans"><summary>Xem đáp án</summary><p>Watermark = 14:10:00 trừ 3 phút = 14:07:00. Cuối cửa sổ là 14:10:00 lớn hơn watermark nên chưa chốt. Sự kiện 14:08:30 lớn hơn watermark 14:07:00 nên vẫn được tính vào cửa sổ đang mở.</p></details></li>
+      <li><p>Cửa sổ sliding dài 15 phút, trượt 5 phút. Mỗi sự kiện thuộc bao nhiêu cửa sổ? State tăng bao nhiêu lần so với tumbling 5 phút?</p><details class="ans"><summary>Xem đáp án</summary><p>15 / 5 = 3 cửa sổ mỗi sự kiện, và số bộ đếm cần giữ nhiều gấp khoảng 3 lần so với tumbling 5 phút.</p></details></li>
+      <li><p>Phỏng vấn: dashboard doanh thu theo phút cho số khác với báo cáo kế toán cuối ngày. Giải thích và đề xuất cách xử lý.</p><details class="ans"><summary>Xem đáp án</summary><p>Streaming chốt cửa sổ sớm theo watermark nên bỏ sự kiện trễ; đơn hủy, hoàn tiền và sự kiện trùng đến sau cũng chưa được phản ánh. Xử lý: ghi nhận sự kiện trễ vào nhánh riêng, đối soát bằng job batch ban đêm từ dữ liệu đầy đủ, ghi rõ trên dashboard số nào là tạm thời, và chấp nhận chênh lệch có giới hạn được thỏa thuận với kế toán.</p></details></li>
+      <li><p>Vì sao job có tổng hợp theo cửa sổ mà không đặt watermark thì dần hết bộ nhớ?</p><details class="ans"><summary>Xem đáp án</summary><p>Không có watermark engine không biết khi nào cửa sổ cũ không còn nhận dữ liệu, nên giữ state của mọi cửa sổ đã từng mở, mãi mãi.</p></details></li>
+    </ol>
+  </details>
+</section>

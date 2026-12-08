@@ -1,0 +1,238 @@
+<section class="topic" id="t-5-2">
+  <header class="t-head">
+    <p class="t-num">5.2</p>
+    <h3>Workflow hay agent: các mẫu thiết kế</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: phân biệt workflow với agent, chọn đúng mức tự chủ cho từng bài toán, nhận ra năm mẫu thiết kế phổ biến và biết khi nào framework giúp ích.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Sai lầm đắt giá nhất khi xây hệ thống LLM là dùng agent tự do cho việc mà một chuỗi bước cố định làm được: chậm hơn, đắt hơn, khó test hơn và hay sai hơn. Nguyên tắc là <mark>bắt đầu từ thứ đơn giản nhất, và chỉ thêm tự chủ khi đo thấy cần</mark>.</p>
+
+  <h4>Workflow và agent</h4>
+  <p><b>Workflow</b> là hệ thống mà <i>code</i> quyết định thứ tự các bước; LLM được gọi ở những bước định sẵn như một hàm thông minh. <b>Agent</b> là hệ thống mà <i>model</i> quyết định bước tiếp theo trong vòng lặp (<a href="#t-5-1">5.1 Tool use từ đầu</a>): chọn tool nào, gọi mấy lần, khi nào dừng. Đây là hai đầu của một dải liên tục, và nhiều hệ thống tốt nằm ở giữa: khung workflow cố định, với một vài bước nhỏ có tự chủ.</p>
+  <p>Đánh đổi chính: <mark>workflow cho độ dự đoán, độ trễ ổn định, chi phí thấp và dễ test; agent cho độ linh hoạt khi không biết trước cần bao nhiêu bước</mark>. Bài toán biết trước các bước thì dùng workflow. Bài toán mở, số bước thay đổi, không thể liệt kê trước (nghiên cứu, sửa lỗi code) mới cần agent.</p>
+
+  <h4>Năm mẫu thiết kế workflow</h4>
+  <dl class="terms">
+    <dt>Prompt chaining (chuỗi prompt)</dt><dd>Chia việc thành các bước tuần tự, đầu ra bước này là đầu vào bước sau, có thể có bước kiểm tra giữa chừng. Ví dụ: phân loại ticket, rồi tra cứu, rồi soạn trả lời. Mỗi bước đơn giản nên dễ làm đúng hơn một prompt khổng lồ; đổi lại thêm độ trễ.</dd>
+    <dt>Routing (định tuyến)</dt><dd>Phân loại đầu vào rồi đưa tới xử lý chuyên biệt: câu dễ cho model nhỏ, câu khiếu nại cho quy trình riêng, câu về số liệu cho text-to-SQL (<a href="#t-4-5">4.5</a>).</dd>
+    <dt>Parallelization (song song)</dt><dd>Hai dạng: <i>chia việc</i> (nhiều phần độc lập chạy cùng lúc rồi gộp, ví dụ kiểm tra nhiều tiêu chí) và <i>bỏ phiếu</i> (chạy cùng việc nhiều lần, lấy đa số hoặc gộp để tăng độ tin cậy). Giảm độ trễ hoặc tăng độ chắc chắn, tăng chi phí.</dd>
+    <dt>Orchestrator-workers (điều phối và thợ)</dt><dd>Một model điều phối phân rã việc thành các việc con khi chưa biết trước chúng là gì, giao cho các worker rồi tổng hợp. Giống agent hơn: số việc con do model quyết định.</dd>
+    <dt>Evaluator-optimizer (chấm và sửa)</dt><dd>Một model sinh kết quả, model khác chấm theo tiêu chí; nếu chưa đạt thì phản hồi quay lại để sinh lại, lặp tối đa vài vòng. Hợp khi có tiêu chí rõ và sửa theo phản hồi giúp thật sự; xem <a href="#t-6-2">6.2 LLM-as-judge</a> cho cách viết tiêu chí chấm.</dd>
+  </dl>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 290" role="img" aria-label="Năm mẫu workflow: chuỗi prompt gồm ba bước nối tiếp; định tuyến tới model nhỏ hoặc lớn; song song hai kiểm tra rồi gộp; điều phối giao cho ba worker; chấm và sửa lặp giữa soạn và chấm">
+      <rect class="zone" x="10" y="10" width="225" height="125" rx="12"/>
+      <text class="zl" x="22" y="30">1. Prompt chaining</text>
+      <g class="n" transform="translate(16,62)"><rect width="66" height="40" rx="8"/><text x="33" y="25" text-anchor="middle">Phân loại</text></g>
+      <g class="n" transform="translate(92,62)"><rect width="66" height="40" rx="8"/><text x="33" y="25" text-anchor="middle">Tra cứu</text></g>
+      <g class="n" transform="translate(168,62)"><rect width="60" height="40" rx="8"/><text x="30" y="25" text-anchor="middle">Soạn</text></g>
+      <path class="e" d="M82 82 H92" marker-end="url(#ah)"/>
+      <path class="e" d="M158 82 H168" marker-end="url(#ah)"/>
+
+      <rect class="zone" x="245" y="10" width="225" height="125" rx="12"/>
+      <text class="zl" x="257" y="30">2. Routing</text>
+      <g class="n hl" transform="translate(256,62)"><rect width="66" height="40" rx="8"/><text x="33" y="25" text-anchor="middle">Router</text></g>
+      <g class="n" transform="translate(366,42)"><rect width="94" height="34" rx="8"/><text x="47" y="22" text-anchor="middle">Model nhỏ</text></g>
+      <g class="n" transform="translate(366,86)"><rect width="94" height="34" rx="8"/><text x="47" y="22" text-anchor="middle">Model lớn</text></g>
+      <path class="e" d="M322 72 L366 60" marker-end="url(#ah)"/>
+      <path class="e" d="M322 92 L366 104" marker-end="url(#ah)"/>
+
+      <rect class="zone" x="480" y="10" width="225" height="125" rx="12"/>
+      <text class="zl" x="492" y="30">3. Parallelization</text>
+      <g class="n" transform="translate(490,62)"><rect width="46" height="40" rx="8"/><text x="23" y="25" text-anchor="middle">Vào</text></g>
+      <g class="n" transform="translate(566,42)"><rect width="78" height="34" rx="8"/><text x="39" y="22" text-anchor="middle">Kiểm tra A</text></g>
+      <g class="n" transform="translate(566,86)"><rect width="78" height="34" rx="8"/><text x="39" y="22" text-anchor="middle">Kiểm tra B</text></g>
+      <g class="n" transform="translate(656,62)"><rect width="42" height="40" rx="8"/><text x="21" y="25" text-anchor="middle">Gộp</text></g>
+      <path class="e" d="M536 72 L566 59" marker-end="url(#ah)"/>
+      <path class="e" d="M536 92 L566 103" marker-end="url(#ah)"/>
+      <path class="e" d="M644 59 L656 72" marker-end="url(#ah)"/>
+      <path class="e" d="M644 103 L656 92" marker-end="url(#ah)"/>
+
+      <rect class="zone" x="10" y="150" width="225" height="130" rx="12"/>
+      <text class="zl" x="22" y="170">4. Orchestrator-workers</text>
+      <g class="n hl" transform="translate(70,180)"><rect width="104" height="32" rx="8"/><text x="52" y="21" text-anchor="middle">Điều phối</text></g>
+      <g class="n" transform="translate(18,238)"><rect width="62" height="32" rx="8"/><text x="31" y="21" text-anchor="middle">Thợ 1</text></g>
+      <g class="n" transform="translate(88,238)"><rect width="62" height="32" rx="8"/><text x="31" y="21" text-anchor="middle">Thợ 2</text></g>
+      <g class="n" transform="translate(158,238)"><rect width="62" height="32" rx="8"/><text x="31" y="21" text-anchor="middle">Thợ 3</text></g>
+      <path class="e" d="M100 212 L52 238" marker-end="url(#ah)"/>
+      <path class="e" d="M122 212 V238" marker-end="url(#ah)"/>
+      <path class="e" d="M144 212 L190 238" marker-end="url(#ah)"/>
+
+      <rect class="zone" x="245" y="150" width="225" height="130" rx="12"/>
+      <text class="zl" x="257" y="170">5. Evaluator-optimizer</text>
+      <g class="n" transform="translate(262,206)"><rect width="76" height="40" rx="8"/><text x="38" y="25" text-anchor="middle">Soạn</text></g>
+      <g class="n" transform="translate(372,206)"><rect width="84" height="40" rx="8"/><text x="42" y="25" text-anchor="middle">Chấm</text></g>
+      <path class="e" d="M338 218 H372" marker-end="url(#ah)"/>
+      <path class="e dash" d="M414 246 V264 H300 V246" marker-end="url(#ah)"/>
+      <text class="el" x="318" y="277">phản hồi, tối đa 2 vòng</text>
+
+      <rect class="zone" x="480" y="150" width="225" height="130" rx="12"/>
+      <text class="zl" x="492" y="170">Cách chọn</text>
+      <text x="492" y="196">Biết trước các bước: workflow.</text>
+      <text x="492" y="218">Số bước không đoán trước,</text>
+      <text x="492" y="236">cần tự quyết: agent.</text>
+      <text class="sub" x="492" y="262">Bắt đầu từ đơn giản nhất.</text>
+    </svg>
+    </div>
+    <figcaption>Năm mẫu workflow: chuỗi, định tuyến, song song, điều phối và chấm-sửa; mỗi mẫu là một khối xây dựng, có thể ghép lại với nhau.</figcaption>
+  </figure>
+
+  <h4>Độ linh hoạt đổi lấy gì</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Tiêu chí</th><th>Workflow cố định</th><th>Agent tự do</th></tr></thead>
+    <tbody>
+      <tr><td>Số lần gọi model</td><td>Biết trước, nhỏ</td><td>Thay đổi, thường nhiều hơn</td></tr>
+      <tr><td>Độ trễ</td><td>Ổn định, dễ đặt SLA</td><td>Biến thiên lớn, đuôi dài</td></tr>
+      <tr><td>Test và debug</td><td>Test được từng bước, trace ngắn</td><td>Đường đi khác nhau mỗi lần, khó tái lập</td></tr>
+      <tr><td>Xử lý ca lạ</td><td>Chỉ xử lý ca đã nghĩ tới</td><td>Có thể xoay xở ca chưa gặp</td></tr>
+      <tr><td>Rủi ro</td><td>Thấp, hành động nằm trong code</td><td>Cao hơn, cần giới hạn và xác nhận</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Framework: khi nào giúp, khi nào che mất</h4>
+  <p>Các framework (LangGraph, các agent SDK của nhà cung cấp và các thư viện khác) cung cấp sẵn: mô hình đồ thị trạng thái, lưu trạng thái giữa các bước, tiếp tục sau lỗi, tracing, chen bước người duyệt. Chúng giúp khi quy trình đủ phức tạp và bạn cần các tính năng đó. Chúng gây hại khi che đi prompt thật và lời gọi thật gửi cho model, làm gỡ lỗi khó, hoặc thay đổi API nhanh. <mark>Hãy hiểu và tự viết được vòng lặp gốc (5.1) trước khi dùng framework</mark>, để biết framework đang làm gì thay bạn; nhiều hệ thống production chỉ cần vài trăm dòng code thuần với vài hàm.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 180" role="img" aria-label="So sánh workflow bốn bước cố định với agent: workflow gồm phân loại, tra cứu, soạn, kiểm tra giọng văn; agent gồm một model chọn tool qua nhiều vòng">
+      <rect class="zone" x="10" y="10" width="340" height="160" rx="14"/>
+      <text class="zl" x="26" y="32">Workflow: code quyết định</text>
+      <g class="n" transform="translate(20,56)"><rect width="72" height="40" rx="8"/><text x="36" y="25" text-anchor="middle">Phân loại</text></g>
+      <g class="n" transform="translate(104,56)"><rect width="72" height="40" rx="8"/><text x="36" y="25" text-anchor="middle">Tra cứu</text></g>
+      <g class="n" transform="translate(188,56)"><rect width="72" height="40" rx="8"/><text x="36" y="25" text-anchor="middle">Soạn</text></g>
+      <g class="n" transform="translate(272,56)"><rect width="68" height="40" rx="8"/><text x="34" y="25" text-anchor="middle">Kiểm tra</text></g>
+      <path class="e" d="M92 76 H104" marker-end="url(#ah)"/>
+      <path class="e" d="M176 76 H188" marker-end="url(#ah)"/>
+      <path class="e" d="M260 76 H272" marker-end="url(#ah)"/>
+      <text class="sub" x="26" y="124">4 bước cố định, 3 lần gọi model</text>
+      <text class="sub" x="26" y="146">Độ trễ khoảng 5 giây (giả định)</text>
+
+      <rect class="zone" x="370" y="10" width="340" height="160" rx="14"/>
+      <text class="zl" x="386" y="32">Agent: model quyết định</text>
+      <g class="n hl" transform="translate(490,44)"><rect width="100" height="40" rx="8"/><text x="50" y="25" text-anchor="middle">LLM</text></g>
+      <g class="n" transform="translate(384,114)"><rect width="84" height="36" rx="8"/><text x="42" y="23" text-anchor="middle">Tra đơn</text></g>
+      <g class="n" transform="translate(484,114)"><rect width="112" height="36" rx="8"/><text x="56" y="23" text-anchor="middle">Chính sách</text></g>
+      <g class="n" transform="translate(612,114)"><rect width="88" height="36" rx="8"/><text x="44" y="23" text-anchor="middle">Soạn</text></g>
+      <path class="e" d="M510 84 L440 114" marker-start="url(#ah-s)" marker-end="url(#ah)"/>
+      <path class="e" d="M540 84 V114" marker-start="url(#ah-s)" marker-end="url(#ah)"/>
+      <path class="e" d="M570 84 L650 114" marker-start="url(#ah-s)" marker-end="url(#ah)"/>
+      <text class="sub" x="386" y="164">Số vòng do model quyết định, khoảng 5 lần gọi (giả định)</text>
+    </svg>
+    </div>
+    <figcaption>Cùng một quy trình xử lý ticket: workflow đi một đường định sẵn; agent để model chọn đường qua nhiều vòng.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Quy trình xử lý ticket gồm bốn việc: phân loại, tra cứu thông tin, soạn trả lời, kiểm tra giọng văn. So hai thiết kế: workflow 4 bước cố định và một agent tự do có công cụ; ước lượng số lần gọi model, độ trễ, tỉ lệ lỗi, độ dễ debug; chọn và giải thích. Số liệu giả định để so sánh.</p>
+    <ol class="steps">
+      <li><b>Workflow:</b> phân loại (model nhỏ, 0,8 s), tra cứu (code và truy hồi, không cần gọi model sinh, 0,3 s), soạn (3 s), kiểm tra giọng (1 s). 3 lần gọi model, tổng 0,8 + 0,3 + 3 + 1 = 5,1 giây, ổn định.</li>
+      <li><b>Agent:</b> trung bình 5 lần gọi model (một vòng quyết định, hai vòng tra cứu, soạn, kiểm tra), mỗi lần khoảng 2,5 giây vì context tăng dần: khoảng 12,5 giây, và đuôi dài: ca khó có thể tới 8 vòng, khoảng 20 giây.</li>
+      <li><b>Tỉ lệ lỗi:</b> nếu mỗi lần model ra quyết định đúng 97%, thì workflow có 3 điểm quyết định: 0,97³ = 0,913 (91,3% đúng); agent với 5 điểm: 0,97⁵ = 0,859 (85,9%). Ước lượng thô, giả định lỗi độc lập, nhưng nói rõ xu hướng: <mark>mỗi bước tự chủ thêm là thêm cơ hội sai</mark>.</li>
+      <li><b>Debug:</b> workflow có đường đi cố định, log cho thấy bước nào lỗi, test từng bước bằng bộ ví dụ riêng. Agent có đường khác nhau mỗi lần nên cần đọc cả quỹ đạo.</li>
+      <li><b>Chọn:</b> workflow 4 bước cho đường chính, vì bước biết trước. Thêm routing (<a href="#t-4-5">4.5</a>): chỉ ca phức tạp (khoảng 10%, ví dụ ticket nhiều vấn đề, cần tra nhiều hệ thống) đi nhánh agent có giới hạn vòng. Số lần gọi model trung bình = 0,9 × 3 + 0,1 × 8 = 3,5.</li>
+      <li><b>Đánh đổi:</b> workflow không xử lý được ca ngoài kịch bản (ticket lạ): cần nhánh "chuyển cho người". Agent xử lý được nhưng chỉ bật khi đo thấy workflow thất bại ở một nhóm ca đáng kể.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> với bước biết trước, workflow nhanh hơn khoảng 2,5 lần (5,1 so với 12,5 giây), ít lỗi hơn và dễ debug hơn; agent dành cho nhánh ca khó, có giới hạn.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: <code>llm.py</code> từ <a href="#t-3-1">3.1</a>, hai model Ollama cỡ nhỏ và vừa. Khoảng 60 phút.</p>
+    <ol>
+      <li>Viết <code>reply.py</code>, phần định tuyến và soạn:
+<pre><code>import json
+import llm
+SMALL, LARGE = "qwen2.5:3b", "qwen2.5:7b"     # thay bằng hai model bạn có
+CALLS = {"n": 0}
+
+def ask(model, system, user, **o):
+    CALLS["n"] += 1
+    return llm.chat([{"role": "system", "content": system}, {"role": "user", "content": user}],
+                    model=model, temperature=0, **o).content
+
+def route(ticket):
+    out = ask(SMALL, "Phân loại ticket: 'don_gian' (hỏi thông tin, chính sách) hoặc 'phuc_tap' "
+                     "(khiếu nại, nhiều vấn đề, đòi bồi thường). Chỉ trả đúng một từ.", ticket, max_tokens=8)
+    return "phuc_tap" if "phuc" in out.lower() else "don_gian"
+
+def draft(ticket, model, feedback=None):
+    sys = "Bạn là nhân viên CSKH chuỗi điện máy. Viết thư trả lời khách, lịch sự, dưới 120 từ."
+    if feedback: sys += " Sửa các lỗi sau: " + "; ".join(feedback)
+    return ask(model, sys, ticket, max_tokens=300)</code></pre></li>
+      <li>Thêm evaluator-optimizer (model thứ hai chấm theo checklist), tối đa 2 vòng sửa:
+<pre><code>CHECK = ["Có lời chào và xưng hô lịch sự", "Nhắc đúng số đơn nếu ticket có",
+         "Không hứa điều không có trong ticket", "Dưới 120 từ"]
+
+def judge(ticket, reply, model):
+    p = (f"Ticket: {ticket}\nThư trả lời: {reply}\nChấm từng tiêu chí: " + "; ".join(CHECK) +
+         '. Trả JSON {"failed": [tiêu chí không đạt]}, mảng rỗng nếu đạt hết.')
+    try:
+        return json.loads(ask(model, "Bạn là người chấm thư CSKH. Chỉ trả JSON.", p,
+                              max_tokens=200, response_format={"type": "json_object"}))["failed"]
+    except Exception:
+        return []
+
+def respond(ticket, loop=True):
+    CALLS["n"] = 0
+    model = LARGE if route(ticket) == "phuc_tap" else SMALL
+    d = draft(ticket, model)
+    for _ in range(2 if loop else 0):
+        failed = judge(ticket, d, LARGE if model == SMALL else SMALL)
+        if not failed: break
+        d = draft(ticket, model, failed)
+    return d, CALLS["n"]</code></pre></li>
+      <li>Tạo 20 ticket tự viết (một nửa có số đơn, một phần là khiếu nại). Với mỗi ticket chạy <code>respond(t, loop=False)</code> và <code>respond(t, loop=True)</code>. Chấm bằng code độc lập: dưới 120 từ, và nhắc đúng số đơn khi ticket có. Ghi tỉ lệ đạt và tổng số lần gọi model của hai chế độ.</li>
+      <li>Đọc tay 5 thư trước và sau vòng sửa để xem phản hồi có thật sự cải thiện hay chỉ đổi cách diễn đạt.</li>
+      <li><b>Kết quả mong đợi:</b> chế độ có vòng sửa tốn thêm 1 đến 5 lần gọi model mỗi ticket, và chất lượng theo kiểm tra bằng code tăng ở một số ticket nhưng không phải tất cả (model chấm cũng có thể sai, <a href="#t-6-2">6.2</a>). Bạn có hai con số cụ thể: chất lượng tăng bao nhiêu, và đổi lại số lần gọi tăng bao nhiêu.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Dùng agent cho quy trình đã biết rõ các bước, vì "nghe hiện đại": tốn và khó đoán hơn.</li>
+      <li>Evaluator-optimizer không có tiêu chí cụ thể: model chấm tự khen hoặc chê vô nguyên tắc, vòng lặp không hội tụ.</li>
+      <li>Bỏ phiếu bằng nhiều lần gọi cùng model và cùng prompt ở temperature 0: ra kết quả giống nhau, không tăng độ tin cậy.</li>
+      <li>Không giới hạn số vòng sửa và số worker do điều phối sinh ra.</li>
+      <li>Chọn framework trước khi hiểu vấn đề: bị khóa vào cách làm của nó, khó thấy prompt thật.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không dùng prompt chaining khi một prompt đã đạt chất lượng: thêm bước chỉ thêm độ trễ.</li>
+      <li>Không dùng evaluator-optimizer khi sửa theo phản hồi không giúp được (lỗi do thiếu thông tin, không phải do cách viết).</li>
+      <li>Không dùng orchestrator-workers cho việc chia được bằng code (một danh sách cố định): dùng vòng lặp thường, song song bằng asyncio.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Workflow: code quyết định thứ tự; agent: model quyết định; bắt đầu từ workflow.</li>
+      <li>Năm mẫu: chaining, routing, parallelization, orchestrator-workers, evaluator-optimizer.</li>
+      <li>Tự chủ đổi lấy: nhiều lần gọi hơn, độ trễ biến thiên, lỗi nhân lên, khó debug.</li>
+      <li>Dùng agent cho nhánh ca khó, có giới hạn, bên trong khung workflow.</li>
+      <li>Hiểu vòng lặp gốc trước khi dùng framework.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Bài "Building effective agents" của Anthropic (2024), nguồn của cách phân loại workflow và agent ở trên; tài liệu của LangGraph về các mẫu workflow và agent; bài báo "Self-Refine: Iterative Refinement with Self-Feedback" (Madaan và cộng sự, 2023) về vòng chấm và sửa.</p>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Điểm khác nhau chính giữa workflow và agent?</p><details class="ans"><summary>Xem đáp án</summary><p>Workflow: thứ tự bước do code định sẵn. Agent: model quyết định bước tiếp theo, số vòng và khi nào dừng.</p></details></li>
+      <li><p>Workflow 4 điểm quyết định, mỗi điểm đúng 95%. Tỉ lệ đúng cả chuỗi?</p><details class="ans"><summary>Xem đáp án</summary><p>0,95⁴ = 0,8145, tức khoảng 81,5%.</p></details></li>
+      <li><p>Khi nào chọn evaluator-optimizer?</p><details class="ans"><summary>Xem đáp án</summary><p>Khi có tiêu chí chấm rõ ràng, đo được và việc sửa theo phản hồi cải thiện được kết quả; luôn giới hạn số vòng và kiểm tra bằng đo thật.</p></details></li>
+      <li><p>Phỏng vấn: "Sếp muốn chuyển cả quy trình xử lý ticket sang một agent tự do. Bạn phản biện thế nào?"</p><details class="ans"><summary>Xem đáp án</summary><p>Các bước đã biết trước nên workflow nhanh, rẻ, ít lỗi, dễ test hơn; agent tăng số lần gọi, độ trễ biến thiên và khó debug. Đề xuất workflow cho đường chính, chỉ dùng agent có giới hạn cho nhóm ca phức tạp, và đo bằng eval trên ca thật trước khi mở rộng tự chủ.</p></details></li>
+    </ol>
+  </details>
+</section>

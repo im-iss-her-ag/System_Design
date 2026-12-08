@@ -1,0 +1,191 @@
+<section class="topic" id="t-3-5">
+  <header class="t-head">
+    <p class="t-num">3.5</p>
+    <h3>Kiểm soát chi phí và độ trễ</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: xếp được các đòn bẩy giảm chi phí và độ trễ theo thứ tự hiệu quả, ước lượng mức giảm của từng đòn, và đo chi phí theo tác vụ thành công thay vì theo request.</p>
+    <p class="t-meta"><span class="pill">75 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Tính năng LLM chạy tốt trong demo nhưng khoản hóa đơn cuối tháng làm cả đội giật mình là chuyện thường. May là phần lớn chi phí đến từ vài nguyên nhân quen thuộc, và mỗi nguyên nhân có đòn bẩy rõ ràng. Mục này xếp chúng theo thứ tự nên làm.</p>
+
+  <h4>Các đòn bẩy, theo thứ tự nên thử</h4>
+  <p><mark>Nguyên tắc: làm trước những gì rẻ để làm, ít rủi ro chất lượng, và giảm được nhiều.</mark> Sau đó mới đến những gì đòi hỏi đo đạc cẩn thận.</p>
+  <ol>
+    <li><b>Bớt token đầu vào.</b> Rút gọn system prompt, bỏ chỉ dẫn thừa, ít đoạn tài liệu hơn trong RAG (nhưng đo recall, <a href="#t-6-3">6.3</a>), cắt lịch sử hội thoại hợp lý (<a href="#t-5-4">5.4</a>). Input thường chiếm đa số token (<a href="#t-2-2">2.2</a>).</li>
+    <li><b>Giới hạn đầu ra.</b> Đặt <code>max_tokens</code> hợp lý, yêu cầu trả lời ngắn, dùng định dạng gọn (JSON thay vì văn xuôi dài). Token đầu ra thường đắt hơn và còn quyết định độ trễ (<a href="#t-2-4">2.4</a>).</li>
+    <li><b>Prompt caching.</b> Khi nhiều request chia sẻ cùng phần đầu prompt (system prompt, tài liệu cố định), nhà cung cấp có thể tính rẻ hơn và xử lý nhanh hơn phần trùng lặp. Điều kiện chung: phần giống nhau phải nằm ở <i>đầu</i> prompt và giống từng ký tự; phần thay đổi để ở cuối. Cách bật, điều kiện độ dài tối thiểu, thời gian sống và mức giảm giá tùy nhà cung cấp, xem tài liệu chính thức.</li>
+    <li><b>Model nhỏ cho việc dễ.</b> Routing: phân luồng theo độ khó hoặc loại tác vụ, hoặc cascade: thử model nhỏ trước, nếu không đủ tin cậy thì leo lên model lớn (<a href="#t-2-5">2.5</a>).</li>
+    <li><b>Batch API cho việc không gấp.</b> Nhiều nhà cung cấp có chế độ xử lý hàng loạt bất đồng bộ (kết quả trong vài giờ) với giá thấp hơn; hợp cho phân loại hàng loạt, tóm tắt ban đêm, chạy eval. Điều kiện và mức giá tùy nhà cung cấp.</li>
+    <li><b>Cache kết quả.</b> Nếu cùng câu hỏi xuất hiện lại, trả kết quả cũ mà không gọi model. Có hai loại, xem bên dưới.</li>
+    <li><b>Song song hóa</b> để giảm độ trễ: các bước độc lập (ví dụ truy hồi từ hai nguồn, hoặc chạy nhiều phần của một tài liệu) gọi cùng lúc bằng asyncio (<a href="#t-1-2">1.2</a>). Cái này giảm thời gian chờ, không giảm tiền.</li>
+  </ol>
+
+  <h4>Cache kết quả: exact và semantic</h4>
+  <p><b>Exact cache</b> dùng khóa là hàm băm của (model, messages, tham số). Chỉ trúng khi đầu vào giống hệt, an toàn và dễ làm, và chỉ hợp lý khi <code>temperature = 0</code> hoặc khi bạn chấp nhận trả lại câu trả lời cũ. Nên chuẩn hóa đầu vào (bỏ khoảng trắng thừa, chữ thường) để tăng tỉ lệ trúng.</p>
+  <p><b>Semantic cache</b> dùng embedding: nếu câu hỏi mới đủ gần một câu đã có (cosine vượt ngưỡng) thì trả câu trả lời cũ (<a href="#t-4-1">4.1</a>). Tỉ lệ trúng cao hơn, nhưng <mark>rủi ro là trả nhầm: hai câu rất giống nhau về chữ nhưng đáp án khác nhau ("bảo hành máy giặt 12 tháng" so với "bảo hành máy giặt 24 tháng") có thể bị coi là một</mark>. Giảm rủi ro bằng ngưỡng cao, gắn cache với phạm vi (phiên bản chính sách, quyền của người hỏi), TTL ngắn, và đo tỉ lệ trả nhầm bằng eval. Nguyên tắc cache và vô hiệu hóa nói chung xem <a href="../system-design/index.html#t-3-2">System Design 3.2 Caching toàn tập</a>; Redis trong code xem <a href="../backend/index.html#t-5-1">Backend 5.1</a>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 280" role="img" aria-label="Thác chi phí tương đối: cơ sở 100, sau exact cache 80, sau prompt caching 51,2, sau routing 38,9">
+      <line class="axis" x1="40" y1="230" x2="690" y2="230"/>
+      <rect class="bar" x="70" y="30" width="100" height="200"/>
+      <rect class="bar" x="230" y="70" width="100" height="160"/>
+      <rect class="bar" x="390" y="128" width="100" height="102"/>
+      <rect class="bar hl" x="550" y="152" width="100" height="78"/>
+      <text class="tick" x="105" y="22">100</text>
+      <text class="tick" x="265" y="62">80</text>
+      <text class="tick" x="420" y="120">51,2</text>
+      <text class="tick" x="580" y="144">38,9</text>
+      <text class="tick" x="90" y="250">Cơ sở</text>
+      <text class="tick" x="222" y="250">+ exact cache</text>
+      <text class="tick" x="376" y="250">+ prompt caching</text>
+      <text class="tick" x="552" y="250">+ routing</text>
+      <text class="tick" x="222" y="268">-20%</text>
+      <text class="tick" x="376" y="268">-36% trên phần còn lại</text>
+      <text class="tick" x="552" y="268">-24% trên phần còn lại</text>
+    </svg>
+    </div>
+    <figcaption>Thác chi phí: mỗi đòn bẩy cắt một phần của số còn lại; ba đòn cộng dồn đưa chi phí từ 100 xuống khoảng 39 (với các giả định của bài toán).</figcaption>
+  </figure>
+
+  <h4>Model nhỏ trước, model lớn sau: cascade</h4>
+  <p>Cascade cho model nhỏ trả lời trước, rồi một bước kiểm tra quyết định có chấp nhận hay không. Bước kiểm tra có thể là: độ dài và định dạng đạt yêu cầu, JSON hợp lệ (<a href="#t-3-3">3.3</a>), logprobs đủ cao (<a href="#t-2-4">2.4</a>), model nhỏ tự báo "không chắc", hoặc một model chấm. Nếu không đạt thì chuyển câu đó lên model lớn. <mark>Chi phí trung bình = chi phí model nhỏ cho mọi câu + tỉ lệ bị leo thang × chi phí model lớn</mark>, nên cascade chỉ có lợi khi model nhỏ giải quyết được phần lớn câu và bước kiểm tra đáng tin; nếu leo thang nhiều thì bạn trả cả hai.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 220" role="img" aria-label="Cascade: câu hỏi vào model nhỏ, bước kiểm tra độ tin cậy; nếu đạt thì trả lời, nếu không đạt thì chuyển lên model lớn rồi trả lời">
+      <g class="n" transform="translate(20,84)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-chat" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Câu hỏi</text>
+      </g>
+      <g class="n hl" transform="translate(180,84)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-model" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Model nhỏ</text>
+        <text class="sub" x="44" y="42">rẻ, nhanh</text>
+      </g>
+      <g class="n" transform="translate(370,84)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-test" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Kiểm tra</text>
+        <text class="sub" x="44" y="42">đủ tin cậy?</text>
+      </g>
+      <g class="n" transform="translate(580,30)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-check" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Trả lời</text>
+      </g>
+      <g class="n" transform="translate(370,160)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-model" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Model lớn</text>
+        <text class="sub" x="44" y="42">đắt, chậm</text>
+      </g>
+      <path class="e" d="M140 110 H180" marker-end="url(#ah)"/>
+      <path class="e" d="M330 110 H370" marker-end="url(#ah)"/>
+      <path class="e hl" d="M520 100 L580 62" marker-end="url(#ah-hl)"/>
+      <text class="el" x="540" y="104">đạt</text>
+      <path class="e" d="M445 136 V160" marker-end="url(#ah)"/>
+      <text class="el" x="455" y="153">không đạt</text>
+      <path class="e" d="M520 186 H640 V82" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Cascade: model nhỏ trả lời trước, chỉ ca không đủ tin cậy mới leo lên model lớn.</figcaption>
+  </figure>
+
+  <h4>Đo đúng thứ: chi phí trên mỗi tác vụ thành công</h4>
+  <p>Chi phí mỗi request là con số dễ đo nhưng dễ đánh lừa. Thứ quan trọng là <mark>chi phí trên mỗi tác vụ thành công, tính cả chi phí khắc phục khi thất bại</mark>. Ví dụ: model rẻ tốn 4 đơn vị mỗi lần và sai 40% số ca; mỗi ca sai cần người sửa, tốn 20 đơn vị. Chi phí mỗi tác vụ = 4 + 0,4 × 20 = 12. Model đắt tốn 10 đơn vị, sai 5%: 10 + 0,05 × 20 = 11. Model đắt hóa ra rẻ hơn, vì sai sót đắt hơn tiền model. Muốn tính được phải có eval (<a href="#t-6-1">6.1</a>) và log tách theo tính năng.</p>
+  <p>Về vận hành: đặt ngân sách theo tính năng, cảnh báo khi vượt 50% và 80%, gắn nhãn (tính năng, khách hàng, phiên bản prompt) vào mỗi log để thấy cái gì tăng, và có công tắc tắt. Góc nhìn FinOps xem <a href="../system-design/index.html#t-6-3">System Design 6.3 Chi phí và FinOps</a>; log token ở <a href="#t-3-1">3.1</a>.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Tính năng tóm tắt ticket tốn chi phí C mỗi tháng. Số liệu: 40% token là system prompt cố định; 30% số ticket là câu dễ; 20% số request lặp lại gần như y hệt. Ước lượng mức giảm của từng đòn bẩy (giả định tỉ lệ giảm giá cache là tham số) và thứ tự làm.</p>
+    <ol class="steps">
+      <li><b>Đặt tham số:</b> chi phí cơ sở = 100 đơn vị (C). Gọi d là tỉ lệ giá của token được cache so với giá thường (giả định d = 0,1, tức giảm 90%; thay bằng giá nhà cung cấp của bạn). Gọi r là tỉ lệ chi phí model nhỏ so với model lớn (giả định r = 0,2).</li>
+      <li><b>Exact cache:</b> 20% request lặp y hệt không cần gọi model: chi phí còn 100 × 0,8 = 80 (giảm 20%).</li>
+      <li><b>Prompt caching:</b> trên các request còn gọi model, 40% token là phần cố định ở đầu, được tính giá d: hệ số = 0,6 + 0,4 × d = 0,6 + 0,04 = 0,64 (giảm 36%). Chi phí còn 80 × 0,64 = 51,2.</li>
+      <li><b>Routing:</b> 30% câu dễ chuyển sang model nhỏ, giá r: hệ số = 0,7 + 0,3 × r = 0,7 + 0,06 = 0,76 (giảm 24%). Chi phí còn 51,2 × 0,76 = 38,9.</li>
+      <li><b>Tổng:</b> 0,8 × 0,64 × 0,76 = 0,389, tức giảm khoảng 61%. Giả định ba đòn độc lập; thực tế hơi khác, và prompt caching tỉ lệ thuận với việc phần cố định đứng đầu và giống từng ký tự.</li>
+      <li><b>Thứ tự làm:</b> (1) prompt caching: giảm lớn nhất (36%), gần như không rủi ro chất lượng, công sức thấp (sắp xếp lại prompt, bật tính năng). (2) exact cache: giảm 20%, an toàn, cần lưu trữ và chuẩn hóa khóa. (3) routing: giảm 24% nhưng rủi ro chất lượng, cần eval cho nhóm câu dễ, nên làm sau cùng. Trước tất cả, kiểm tra xem còn token thừa nào có thể cắt ở input và output không.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> ba đòn bẩy đưa chi phí từ 100 xuống khoảng 39; làm theo thứ tự ít rủi ro nhất trước, và đo lại chất lượng sau mỗi bước, nhất là với routing.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: <code>llm.py</code> từ <a href="#t-3-1">3.1</a>, Ollama với hai model cỡ nhỏ và vừa (ví dụ 3B và 7B). Khoảng 50 phút.</p>
+    <ol>
+      <li>Thêm exact cache SQLite vào <code>llm.py</code> (dùng thêm <code>import hashlib, sqlite3</code> ở đầu file):
+<pre><code>_db = sqlite3.connect(os.environ.get("LLM_CACHE", "llm_cache.db"), check_same_thread=False)
+_db.execute("CREATE TABLE IF NOT EXISTS cache (key TEXT PRIMARY KEY, content TEXT, pt INT, ct INT)")
+
+def chat_cached(messages, model=None, **opts):
+    if opts.get("temperature", 1) != 0:          # chỉ cache khi temperature = 0
+        return chat(messages, model=model, **opts)
+    name = model or MODEL
+    key = hashlib.sha256(json.dumps([name, messages, opts], sort_keys=True,
+                                    ensure_ascii=False).encode()).hexdigest()
+    row = _db.execute("SELECT content, pt, ct FROM cache WHERE key=?", (key,)).fetchone()
+    if row:
+        _log(model=name, ok=True, cache_hit=True)
+        return Result(row[0], 0, 0, 0.0, name)
+    res = chat(messages, model=model, **opts)
+    _db.execute("INSERT OR REPLACE INTO cache VALUES (?,?,?,?)",
+                (key, res.content, res.prompt_tokens, res.completion_tokens))
+    _db.commit()
+    return res</code></pre></li>
+      <li>Thêm router đơn giản theo độ dài và từ khóa vào <code>bench.py</code>:
+<pre><code>SMALL, LARGE = "qwen2.5:3b", "qwen2.5:7b"     # thay bằng hai model bạn có
+HARD = ("so sánh", "vì sao", "tại sao", "khiếu nại", "bồi thường")
+
+def route(q):
+    return LARGE if len(q) &gt; 200 or any(w in q.lower() for w in HARD) else SMALL</code></pre></li>
+      <li>Sinh 200 câu hỏi về chính sách điện máy: 120 câu khác nhau (ghép từ mẫu như ở <a href="#t-1-4">1.4</a>, một phần ngắn, một phần có từ khóa khó) và 80 câu lặp lại câu có sẵn. Trộn thứ tự.</li>
+      <li>Chạy hai lượt, xóa <code>llm_log.jsonl</code> và <code>llm_cache.db</code> giữa các lượt. Lượt A: mọi câu qua <code>llm.chat(..., model=LARGE, temperature=0, max_tokens=150)</code>. Lượt B: <code>llm.chat_cached(..., model=route(q), temperature=0, max_tokens=150)</code>. Sau mỗi lượt, cộng <code>prompt_tokens + completion_tokens</code> từ <code>llm_log.jsonl</code>, tách theo model, và đếm số dòng <code>cache_hit</code>.</li>
+      <li>Quy ra chi phí tương đối: coi model nhỏ có giá mỗi token bằng 0,2 lần model lớn (giả định) và tính tổng token theo model nhân giá; so lượt A và B.</li>
+      <li><b>Kết quả mong đợi:</b> lượt B ít token gọi model hơn rõ rệt: khoảng 80 trên 200 câu trúng cache (đúng bằng số câu lặp, vì cache khớp từng ký tự), và các câu còn lại chia giữa model nhỏ và lớn; chi phí tương đối giảm đáng kể. Số liệu cụ thể tùy bộ câu hỏi. Đọc lại một vài câu do model nhỏ trả lời để xem chất lượng có giảm không: routing chưa chứng minh được gì nếu bạn chưa chấm chất lượng (<a href="#t-6-1">6.1</a>).</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Chèn nội dung thay đổi (giờ hiện tại, tên người dùng) vào đầu prompt: phá prefix cache và mất lợi ích caching.</li>
+      <li>Semantic cache với ngưỡng lỏng: trả nhầm đáp án cho câu gần giống mà khác nghĩa.</li>
+      <li>Cache câu trả lời có dữ liệu riêng của người dùng rồi phục vụ cho người khác: lộ dữ liệu. Khóa cache phải gồm phạm vi quyền.</li>
+      <li>Quên vô hiệu hóa cache khi chính sách đổi: trả lời theo bản cũ.</li>
+      <li>Tối ưu chi phí request mà không đo chất lượng: tiết kiệm bằng cách làm sản phẩm tệ đi.</li>
+      <li>Router quyết định bằng luật quá thô: câu khó rơi vào model nhỏ.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không cache khi câu trả lời phụ thuộc thời gian thực (tồn kho, giá hôm nay) hoặc cá nhân hóa mạnh.</li>
+      <li>Không dùng batch API cho tác vụ người dùng đang chờ.</li>
+      <li>Không xây router và cascade phức tạp khi chi phí còn nhỏ: một model và prompt caching thường đã đủ.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Thứ tự: bớt token vào, giới hạn ra, prompt caching, model nhỏ cho việc dễ, batch, cache kết quả, song song.</li>
+      <li>Prompt caching cần phần cố định ở đầu và giống từng ký tự; cách bật tùy nhà cung cấp.</li>
+      <li>Semantic cache có rủi ro trả nhầm; exact cache an toàn hơn.</li>
+      <li>Đo chi phí trên mỗi tác vụ thành công, gồm cả chi phí sửa lỗi.</li>
+      <li>Mỗi đòn bẩy phải đi kèm eval chất lượng và theo dõi ngân sách theo tính năng.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>50% token là phần cố định, giá cache bằng 20% giá thường. Hệ số chi phí sau caching?</p><details class="ans"><summary>Xem đáp án</summary><p>0,5 + 0,5 × 0,2 = 0,6, tức giảm 40%.</p></details></li>
+      <li><p>Cascade: model nhỏ giá 1, model lớn giá 10, 25% câu bị leo thang. Chi phí trung bình mỗi câu?</p><details class="ans"><summary>Xem đáp án</summary><p>1 (model nhỏ cho mọi câu) + 0,25 × 10 = 3,5, so với 10 nếu dùng toàn model lớn.</p></details></li>
+      <li><p>Vì sao đặt giờ hiện tại ở đầu system prompt làm hại prompt caching?</p><details class="ans"><summary>Xem đáp án</summary><p>Cache khớp theo phần đầu giống hệt; giá trị đổi mỗi giây làm phần đầu khác nhau ở mọi request, nên không còn đoạn trùng để cache. Đặt nội dung thay đổi ở cuối.</p></details></li>
+      <li><p>Phỏng vấn: "Sếp muốn giảm một nửa chi phí LLM. Bạn bắt đầu từ đâu?"</p><details class="ans"><summary>Xem đáp án</summary><p>Đo trước: log token theo tính năng, chia input và output, tìm chỗ chiếm nhiều nhất. Rồi theo thứ tự ít rủi ro: cắt token thừa, prompt caching, exact cache, model nhỏ cho câu dễ (kèm eval), batch cho việc không gấp. Luôn đo chất lượng sau mỗi bước và theo dõi chi phí trên tác vụ thành công.</p></details></li>
+    </ol>
+  </details>
+</section>

@@ -1,0 +1,233 @@
+<section class="topic" id="t-3-1">
+  <header class="t-head">
+    <p class="t-num">3.1</p>
+    <h3>Ingestion theo lô từ database</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: thiết kế job nạp incremental từ database nguồn theo watermark, tránh các bẫy làm mất hoặc trùng dữ liệu, và viết job idempotent ghi Parquet theo partition.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Phần lớn dữ liệu của kho đến từ database của ứng dụng. Việc copy một bảng nghe đơn giản, nhưng cách copy sai làm mất dòng một cách lặng lẽ, hoặc làm database production chậm đi. Hai lỗi này thường chỉ lộ ra sau vài tuần, khi con số báo cáo lệch với kế toán.</p>
+
+  <h4>Full load và incremental load</h4>
+  <p><b>Full load</b>: mỗi lần đọc toàn bộ bảng và thay thế bản trong kho. Đơn giản, tự động sửa mọi sai lệch cũ, bắt được cả dòng bị xóa. Nhưng tốn thời gian và tải nguồn tăng theo kích thước bảng. <b>Incremental load</b>: chỉ đọc những dòng mới hoặc đã đổi kể từ lần trước. Nhanh và nhẹ, nhưng phải tự giải quyết những gì full load cho sẵn: dòng bị xóa, dòng bị bỏ sót, dòng trùng.</p>
+  <p><mark>Quy tắc thực dụng: bảng dưới vài triệu dòng thì full load mỗi đêm, đừng làm phức tạp.</mark> Bảng lớn thì incremental, kèm một full load hoặc đối chiếu định kỳ để bắt sai lệch.</p>
+
+  <h4>Watermark</h4>
+  <p><b>Watermark</b> (mốc nước) là giá trị lớn nhất của cột thời gian cập nhật (<code>updated_at</code>) mà job đã xử lý. Lần chạy sau đọc <code>WHERE updated_at &gt; watermark</code>. Cách này chỉ đúng khi cột đó thực sự phản ánh mọi thay đổi. <mark>Watermark chỉ đúng khi cột thời gian phản ánh mọi thay đổi.</mark> Bốn bẫy kinh điển:</p>
+  <ul>
+    <li><b>Cập nhật không đổi <code>updated_at</code>:</b> câu <code>UPDATE</code> chạy từ script quản trị, hoặc ORM không cập nhật cột. Dòng đổi nhưng job không thấy. Chống: trigger hoặc ràng buộc ở tầng database, và đối chiếu định kỳ.</li>
+    <li><b>Xóa cứng (hard delete):</b> dòng biến mất, không còn gì để đọc. Incremental theo watermark <mark>không bao giờ thấy dòng bị xóa</mark>. Chống: xóa mềm (<code>deleted_at</code>), CDC (<a href="#t-3-2">3.2 Change Data Capture</a>), hoặc định kỳ lấy toàn bộ khóa chính và so với kho.</li>
+    <li><b>Đồng hồ lệch:</b> <code>updated_at</code> do app server ghi thì đồng hồ các server lệch nhau vài giây đến vài phút. Nên để database tự đặt thời gian.</li>
+    <li><b>Giao dịch commit muộn:</b> bẫy khó thấy nhất, giải thích bên dưới.</li>
+  </ul>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Timeline giao dịch commit muộn: T1 cập nhật lúc 10:00 nhưng commit lúc 10:05, lần chạy 10:02 đặt watermark 10:02 nên lần chạy 10:10 bỏ sót dòng; lùi watermark 10 phút để bắt được">
+      <g class="n bad" transform="translate(60,20)">
+        <rect width="300" height="52" rx="10"/>
+        <text x="150" y="25" text-anchor="middle">Giao dịch T1 (chạy lâu)</text>
+        <text class="sub" x="150" y="42" text-anchor="middle">updated_at = 10:00, COMMIT lúc 10:05</text>
+      </g>
+      <line class="axis" x1="40" y1="120" x2="690" y2="120"/>
+      <line class="axis" x1="60" y1="114" x2="60" y2="126"/>
+      <line class="axis" x1="180" y1="114" x2="180" y2="126"/>
+      <line class="axis" x1="360" y1="114" x2="360" y2="126"/>
+      <line class="axis" x1="660" y1="114" x2="660" y2="126"/>
+      <text class="tick" x="60" y="144" text-anchor="middle">10:00</text>
+      <text class="tick" x="180" y="144" text-anchor="middle">10:02</text>
+      <text class="tick" x="360" y="144" text-anchor="middle">10:05</text>
+      <text class="tick" x="660" y="144" text-anchor="middle">10:10</text>
+      <g class="badge" transform="translate(180,98)"><circle r="11"/><text y="4">1</text></g>
+      <g class="badge" transform="translate(660,98)"><circle r="11"/><text y="4">2</text></g>
+      <g class="badge" transform="translate(30,178)"><circle r="11"/><text y="4">1</text></g>
+      <text x="52" y="182">Chạy lúc 10:02: T1 chưa commit nên chưa thấy; watermark = 10:02.</text>
+      <g class="badge" transform="translate(30,208)"><circle r="11"/><text y="4">2</text></g>
+      <text x="52" y="212">Chạy lúc 10:10: lọc updated_at &gt; 10:02, nhưng dòng của T1 có updated_at = 10:00: bị bỏ sót.</text>
+      <text x="52" y="242">Cách sửa: lọc updated_at &gt; watermark - 10 phút, rồi ghi đè theo khóa để dòng trùng không nhân đôi.</text>
+    </svg>
+    </div>
+    <figcaption>Trong PostgreSQL, <code>now()</code> trả về thời điểm bắt đầu giao dịch, không phải lúc commit; dòng commit muộn có <code>updated_at</code> cũ hơn watermark.</figcaption>
+  </figure>
+  <p>Lưu ý chi tiết trên: trong PostgreSQL, <code>now()</code> là thời điểm <b>bắt đầu</b> giao dịch. Một giao dịch chạy 5 phút ghi <code>updated_at</code> là lúc nó bắt đầu, và dòng chỉ hiện ra với người đọc khác sau khi commit. Vì vậy <mark>luôn đọc lùi một khoảng chồng lấn (overlap) lớn hơn thời gian giao dịch dài nhất</mark> (và lớn hơn độ trễ replica nếu đọc từ replica), rồi dùng upsert hoặc khử trùng theo khóa ở phía sau. Dữ liệu được đọc hai lần là chấp nhận được; dữ liệu không được đọc thì không.</p>
+
+  <h4>Giảm tải lên nguồn</h4>
+  <ul>
+    <li><b>Đọc từ read replica</b> (xem <a href="../system-design/index.html#t-1-6">System Design 1.6 Replication</a>), không đọc từ primary. Đặt <code>statement_timeout</code> và chạy ngoài giờ cao điểm.</li>
+    <li><b>Phân trang theo khóa (keyset pagination)</b> thay vì <code>OFFSET</code>: <code>WHERE id &gt; :last_id ORDER BY id LIMIT 50000</code>. <code>OFFSET n</code> phải đọc rồi bỏ n dòng nên chậm dần theo trang; keyset luôn đi thẳng nhờ index.</li>
+    <li><b>Giới hạn tốc độ và số kết nối</b> của job. Một job nạp không được chiếm hết connection pool của replica (xem <a href="../backend/index.html#t-2-5">Backend 2.5 ORM, N+1 và connection pool</a>).</li>
+    <li>Index trên <code>updated_at</code> nếu không, mỗi lần chạy incremental là một lần quét toàn bảng.</li>
+  </ul>
+
+  <h4>Ghi vào tầng thô một cách idempotent</h4>
+  <p>Job phải chạy lại được mà không làm trùng dữ liệu (idempotent). Cách đơn giản nhất: <mark>ghi đè cả partition thay vì append</mark>. Định nghĩa job theo khoảng thời gian logic: chạy cho ngày <code>D</code> đọc các dòng có <code>updated_at</code> trong [<code>D</code> - overlap, <code>D</code> + 1 ngày) và ghi vào <code>raw/orders/dt=D/</code>, thay thế mọi file cũ trong đó. Chạy lại ngày <code>D</code> cho cùng kết quả. Cách này không cần file trạng thái lưu watermark, và backfill chỉ là chạy lại cho nhiều ngày. Phần chồng lấn khiến một dòng có thể xuất hiện ở hai partition liền kề, nên tầng silver khử trùng bằng cách giữ bản có <code>updated_at</code> mới nhất theo khóa (xem <a href="#t-1-2">1.2 SQL phân tích nâng cao</a>).</p>
+  <p>Cuối mỗi lần chạy, <b>đối chiếu số dòng</b>: đếm dòng thỏa cùng điều kiện ở nguồn và đếm dòng đã ghi. Lệch thì job thất bại và báo động, không để lặng lẽ.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 230" role="img" aria-label="Luồng incremental: job đọc từ replica PostgreSQL theo khoảng updated_at có chồng lấn, ghi Parquet vào partition ngày trên MinIO, đối chiếu số dòng">
+      <g class="n" transform="translate(20,40)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Read replica</text>
+        <text class="sub" x="44" y="42">orders (50 triệu)</text>
+      </g>
+      <g class="n hl" transform="translate(270,40)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Job Python</text>
+        <text class="sub" x="44" y="42">keyset, 50.000 dòng</text>
+      </g>
+      <g class="n" transform="translate(520,40)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-storage" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">MinIO / S3</text>
+        <text class="sub" x="44" y="42">dt=2025-06-01/</text>
+      </g>
+      <g class="n alt" transform="translate(270,150)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-check" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Đối chiếu</text>
+        <text class="sub" x="44" y="42">số dòng nguồn = đích</text>
+      </g>
+      <path class="e hl" d="M200 66 H270" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M450 66 H520" marker-end="url(#ah-hl)"/>
+      <path class="e dash" d="M360 92 V150" marker-end="url(#ah)"/>
+      <text class="el" x="232" y="58" text-anchor="middle">1. đọc</text>
+      <text class="el" x="485" y="58" text-anchor="middle">2. ghi</text>
+      <text class="el" x="372" y="128">3. kiểm</text>
+    </svg>
+    </div>
+    <figcaption>Job đọc theo khoảng thời gian logic, ghi đè partition của ngày, rồi đối chiếu số dòng với nguồn.</figcaption>
+  </figure>
+
+  <h4>Công cụ</h4>
+  <p>Có thể tự viết (như lab), hoặc dùng công cụ có sẵn: Airbyte (nhiều connector, giao diện, chạy self-host hoặc cloud) và dlt (thư viện Python khai báo nguồn và cột incremental, tự quản lý trạng thái và schema). Đều giải quyết cùng các bài toán ở trên; bạn vẫn phải hiểu bẫy watermark để cấu hình đúng. Khi bảng cần bắt cả xóa và độ trễ dưới vài phút, chuyển sang CDC.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Bảng <code>orders</code> có 50 triệu dòng, mỗi ngày thêm 70.000 và sửa 200.000. So full load hằng đêm với incremental theo <code>updated_at</code> về thời gian và tải lên nguồn; thiết kế cách bắt bản ghi bị xóa.</p>
+    <ol class="steps">
+      <li><b>Giả định:</b> mỗi dòng khoảng 200 byte; job đọc được khoảng 20.000 dòng/giây từ replica (do serialize và mạng); các dòng sửa là dòng đã có, không trùng dòng mới.</li>
+      <li><b>Full load:</b> 50.000.000 x 200 byte = 10 GB mỗi đêm; 50.000.000 / 20.000 = 2.500 giây, khoảng 42 phút.</li>
+      <li><b>Incremental:</b> 70.000 + 200.000 = 270.000 dòng mỗi ngày, khoảng 54 MB; 270.000 / 20.000 = 13,5 giây. Thêm overlap 10 phút: 270.000 / 1.440 phút x 10 = khoảng 1.900 dòng, không đáng kể. Giảm khoảng 185 lần về dòng đọc (50.000.000 / 270.000).</li>
+      <li><b>Bắt xóa:</b> incremental không thấy xóa cứng. Phương án: (a) yêu cầu đội backend chuyển sang xóa mềm; (b) mỗi tuần lấy toàn bộ khóa chính, 50 triệu x 8 byte = 400 MB, so với khóa trong kho và đánh dấu các khóa không còn; (c) dài hạn dùng CDC.</li>
+      <li><b>Đánh đổi:</b> incremental nhanh gấp trăm lần nhưng có thêm phần logic cần kiểm thử (overlap, khử trùng, đối chiếu). Giữ full load hằng tuần hoặc hằng tháng làm lưới an toàn khi tải cho phép.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> incremental theo <code>updated_at</code> với overlap 10 phút, ghi đè partition theo ngày, đối chiếu số dòng; bắt xóa bằng đối chiếu khóa hằng tuần cho tới khi có CDC.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker, Python 3.12 với <code>pip install "psycopg[binary]" boto3 pyarrow</code>. Dữ liệu 200.000 dòng, khoảng 45 phút.</p>
+    <ol>
+      <li>Chạy PostgreSQL và MinIO:
+<pre><code>docker run -d --name pg-lab -e POSTGRES_PASSWORD=dev -p 5432:5432 postgres:16
+docker run -d --name minio -p 9000:9000 -p 9001:9001 \
+  -e MINIO_ROOT_USER=minio -e MINIO_ROOT_PASSWORD=minio12345 \
+  bitnamilegacy/minio:2025.7.23-debian-12-r5</code></pre></li>
+      <li>Tạo bảng nguồn (<code>docker exec -it pg-lab psql -U postgres</code>), có index trên <code>updated_at</code>:
+<pre><code>CREATE TABLE orders (order_id bigint PRIMARY KEY, user_id int, status text,
+  total_vnd bigint, created_at timestamptz, updated_at timestamptz);
+INSERT INTO orders
+SELECT g, 1 + (random()*50000)::int, 'paid', 50000 + (random()*3000000)::bigint, t, t
+FROM (SELECT g, timestamptz '2025-06-01 00:00+00' + random() * interval '3 days' AS t
+      FROM generate_series(1, 200000) g) s;
+CREATE INDEX orders_updated_idx ON orders (updated_at);</code></pre>
+      Mỗi ngày từ 01 đến 03/06/2025 có khoảng 66.000 dòng.</li>
+      <li>Viết <code>extract.py</code>:
+<pre><code>import io, sys, datetime as dt
+import boto3, psycopg, pyarrow as pa, pyarrow.parquet as pq
+
+DSN = "postgresql://postgres:dev@localhost:5432/postgres"
+OVERLAP = dt.timedelta(minutes=10)
+Q = """SELECT order_id, user_id, status, total_vnd, created_at, updated_at
+       FROM orders WHERE updated_at &gt;= %s AND updated_at &lt; %s AND order_id &gt; %s
+       ORDER BY order_id LIMIT 50000"""
+
+def run(day):
+    day_start = dt.datetime.combine(day, dt.time.min, dt.timezone.utc)
+    lo, hi = day_start - OVERLAP, day_start + dt.timedelta(days=1)
+    rows, last = [], 0
+    with psycopg.connect(DSN) as conn:
+        while True:
+            cur = conn.execute(Q, (lo, hi, last))
+            batch = cur.fetchall()
+            if not batch:
+                break
+            rows += batch
+            last = batch[-1][0]
+        cols = [c.name for c in cur.description]
+        src = conn.execute("SELECT count(*) FROM orders WHERE updated_at &gt;= %s AND updated_at &lt; %s",
+                           (lo, hi)).fetchone()[0]
+    table = pa.table({c: [r[i] for r in rows] for i, c in enumerate(cols)})
+    assert table.num_rows == src, f"lệch số dòng: {table.num_rows} vs {src}"
+    buf = io.BytesIO(); pq.write_table(table, buf, compression="zstd")
+    s3 = boto3.client("s3", endpoint_url="http://localhost:9000",
+                      aws_access_key_id="minio", aws_secret_access_key="minio12345")
+    try: s3.create_bucket(Bucket="raw")
+    except Exception: pass
+    s3.put_object(Bucket="raw", Key=f"orders/dt={day}/part-0.parquet", Body=buf.getvalue())
+    print(day, table.num_rows, "dòng")
+
+run(dt.date.fromisoformat(sys.argv[1]))</code></pre></li>
+      <li>Chạy hai lần cho cùng một ngày rồi đếm object:
+<pre><code>python extract.py 2025-06-01
+python extract.py 2025-06-01
+python -c "import boto3; s=boto3.client('s3',endpoint_url='http://localhost:9000',aws_access_key_id='minio',aws_secret_access_key='minio12345'); print([o['Key'] for o in s.list_objects_v2(Bucket='raw',Prefix='orders/')['Contents']])"</code></pre></li>
+      <li>Kiểm tra overlap: thêm một dòng cập nhật lúc 23:55 ngày trước đó rồi chạy ngày sau:
+<pre><code>INSERT INTO orders VALUES (200001, 1, 'paid', 100000,
+  '2025-06-01 23:55+00', '2025-06-01 23:55+00');
+-- rồi: python extract.py 2025-06-02</code></pre></li>
+      <li><b>Kết quả mong đợi:</b> hai lần chạy in cùng số dòng (khoảng 66.000) và chỉ có đúng một object <code>orders/dt=2025-06-01/part-0.parquet</code>: không trùng. Partition <code>dt=2025-06-02</code> chứa cả dòng 200001 nhờ overlap 10 phút. Thử đặt <code>OVERLAP</code> bằng 0 để thấy dòng đó biến mất khỏi partition ngày 02.</li>
+    </ol>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <ul>
+      <li>Designing Data-Intensive Applications (Martin Kleppmann): các chương về xử lý theo lô, về replication và đồng bộ dữ liệu giữa hệ thống.</li>
+      <li>Tài liệu chính thức của PostgreSQL, phần Date/Time Functions (hành vi của <code>now()</code> và <code>clock_timestamp()</code>).</li>
+      <li>Tài liệu chính thức của dlt về incremental loading.</li>
+    </ul>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Watermark lấy từ <code>max(updated_at)</code> của dữ liệu đã ghi, và job lỗi giữa chừng: lần sau bỏ qua phần chưa ghi xong. Chỉ nâng watermark sau khi ghi và đối chiếu thành công.</li>
+      <li>Dùng <code>OFFSET</code> để phân trang trên bảng đang thay đổi: dòng bị lặp hoặc bỏ sót giữa các trang.</li>
+      <li>Append thay vì ghi đè partition: chạy lại một lần là dữ liệu nhân đôi.</li>
+      <li>Nhiều dòng cùng <code>updated_at</code> đúng bằng watermark mà dùng <code>&gt;</code>: bỏ sót một phần chúng. Dùng <code>&gt;=</code> cộng khử trùng, hoặc overlap.</li>
+      <li>Đọc từ primary giờ cao điểm, hoặc không biết replica trễ bao lâu: dữ liệu thiếu hoặc nguồn bị chậm.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Bảng nhỏ (dưới vài triệu dòng) hoặc bảng tham chiếu: full load mỗi đêm đơn giản và tự sửa sai lệch.</li>
+      <li>Bảng không có cột thời gian cập nhật đáng tin và có nhiều xóa: dùng CDC thay vì cố ghép watermark.</li>
+      <li>Cần độ trễ tính bằng giây hoặc cần lịch sử từng thay đổi: batch incremental không phải công cụ phù hợp.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Incremental theo watermark nhanh hơn trăm lần nhưng không thấy xóa cứng và có thể bỏ sót giao dịch commit muộn.</li>
+      <li>Luôn đọc lùi một khoảng overlap và khử trùng theo khóa ở phía sau.</li>
+      <li>Ghi đè partition, không append; đối chiếu số dòng nguồn và đích mỗi lần chạy.</li>
+      <li>Đọc từ replica, phân trang theo khóa, có index trên cột cập nhật.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao <code>now()</code> trong PostgreSQL gây bỏ sót dòng khi dùng watermark?</p><details class="ans"><summary>Xem đáp án</summary><p><code>now()</code> là thời điểm bắt đầu giao dịch. Giao dịch chạy lâu commit muộn hơn, nên dòng của nó có <code>updated_at</code> cũ hơn watermark đã được đặt trước khi nó hiện ra. Đọc lùi một khoảng overlap để bắt được.</p></details></li>
+      <li><p>Bảng 80 triệu dòng, 300.000 dòng đổi mỗi ngày, đọc 25.000 dòng/giây. Thời gian full load và incremental?</p><details class="ans"><summary>Xem đáp án</summary><p>Full: 80.000.000 / 25.000 = 3.200 giây, khoảng 53 phút. Incremental: 300.000 / 25.000 = 12 giây (chưa tính overlap).</p></details></li>
+      <li><p>Vì sao ghi đè partition tốt hơn append?</p><details class="ans"><summary>Xem đáp án</summary><p>Chạy lại cùng ngày cho cùng kết quả (idempotent), nên retry và backfill an toàn. Append nhân đôi dữ liệu mỗi lần chạy lại.</p></details></li>
+      <li><p>Phỏng vấn: nguồn xóa cứng đơn hàng và bạn chưa có CDC. Làm sao kho biết?</p><details class="ans"><summary>Xem đáp án</summary><p>Đề nghị xóa mềm. Nếu không được, định kỳ lấy toàn bộ khóa chính từ nguồn và so với khóa trong kho: khóa có trong kho nhưng không còn ở nguồn thì đánh dấu đã xóa. Dài hạn dùng CDC theo log.</p></details></li>
+    </ol>
+  </details>
+</section>

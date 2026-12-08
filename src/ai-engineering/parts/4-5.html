@@ -1,0 +1,240 @@
+<section class="topic" id="t-4-5">
+  <header class="t-head">
+    <p class="t-num">4.5</p>
+    <h3>RAG nâng cao và khi nào không cần RAG</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: chọn đúng kiến trúc cho từng loại câu hỏi (RAG, text-to-SQL, agentic RAG, context dài), thiết kế router, và dựng text-to-SQL an toàn với user chỉ đọc.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill adv">Nâng cao</span></p>
+  </header>
+
+  <p class="why">"Làm RAG cho mọi thứ" là sai lầm phổ biến. Câu hỏi về số liệu bán hàng cần truy vấn database, câu hỏi so sánh nhiều tài liệu cần tìm nhiều lần, tài liệu nhỏ có khi nhét thẳng vào prompt là xong. Mục này giúp bạn nhìn bài toán trước, rồi mới chọn công cụ.</p>
+
+  <h4>Câu hỏi nhiều bước và agentic RAG</h4>
+  <p>RAG cơ bản tìm một lần rồi trả lời. Câu hỏi <b>multi-hop</b> (nhiều bước) cần kết quả bước trước để biết tìm gì ở bước sau, hoặc cần gom thông tin từ nhiều nơi: "So sánh bảo hành tủ lạnh RT35 và RT40" cần tìm hai lần; "khách mua máy giặt có được đổi sang model đời mới không, và nếu được thì chênh bao nhiêu" cần chính sách, rồi giá. <b>Agentic RAG</b> giao việc tìm cho model: nó có công cụ tìm kiếm, tự quyết định truy vấn là gì, đọc kết quả, rồi tìm thêm nếu chưa đủ, và dừng khi đủ thông tin. Dựa trên vòng lặp tool use của <a href="#t-5-1">5.1 Tool use từ đầu</a>. Đổi lại: nhiều lần gọi model hơn (chi phí, độ trễ cao hơn và biến thiên), khó dự đoán, khó test; vì vậy chỉ dùng cho những câu cần nó, với giới hạn số vòng.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 230" role="img" aria-label="Vòng agentic RAG: câu hỏi vào LLM, LLM quyết định tìm gì, công cụ tìm trả kết quả, LLM đọc và có thể tìm tiếp, khi đủ thông tin thì trả lời, giới hạn số vòng">
+      <g class="n" transform="translate(20,90)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-chat" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Câu hỏi</text>
+      </g>
+      <g class="n hl" transform="translate(200,90)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">LLM quyết định</text>
+        <text class="sub" x="44" y="42">tìm gì, đủ chưa</text>
+      </g>
+      <g class="n" transform="translate(440,30)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-search" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Công cụ tìm</text>
+        <text class="sub" x="44" y="42">hybrid + rerank</text>
+      </g>
+      <g class="n" transform="translate(440,150)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Đọc kết quả</text>
+        <text class="sub" x="44" y="42">thêm vào context</text>
+      </g>
+      <g class="n" transform="translate(610,90)">
+        <rect width="100" height="52" rx="10"/>
+        <use href="#i-check" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Trả lời</text>
+      </g>
+      <path class="e" d="M140 116 H200" marker-end="url(#ah)"/>
+      <path class="e hl" d="M370 100 L440 66" marker-end="url(#ah-hl)"/>
+      <text class="el" x="372" y="66">1. tìm</text>
+      <path class="e" d="M515 82 V150" marker-end="url(#ah)"/>
+      <text class="el" x="524" y="120">2. kết quả</text>
+      <path class="e dash" d="M440 176 L330 142" marker-end="url(#ah)"/>
+      <text class="el" x="352" y="176">3. lặp lại</text>
+      <path class="e" d="M370 116 H610" marker-end="url(#ah)"/>
+      <text class="el" x="560" y="112">đủ rồi</text>
+    </svg>
+    </div>
+    <figcaption>Agentic RAG: model tự tìm, đọc, rồi tìm tiếp đến khi đủ thông tin; số vòng nên bị giới hạn.</figcaption>
+  </figure>
+
+  <h4>Truy vấn có cấu trúc: text-to-SQL</h4>
+  <p>"Tháng trước cửa hàng Quận 7 bán bao nhiêu máy giặt?" không có đáp án trong tài liệu nào; nó nằm trong bảng đơn hàng và cần phép tính. RAG sẽ cố tìm một đoạn văn có chứa con số (và hallucinate nếu không thấy). Cách đúng: <b>text-to-SQL</b>. Đưa lược đồ (tên bảng, cột, ý nghĩa, vài dòng ví dụ) và câu hỏi cho model, model sinh câu SQL, ứng dụng chạy nó trên database, rồi đưa kết quả cho model diễn đạt thành câu trả lời. <mark>Chính xác nhờ để database tính, không để model tính.</mark></p>
+  <p>Nhưng cho model sinh SQL rồi chạy là rủi ro lớn: nó có thể sinh câu sai (kết quả sai mà không báo lỗi), câu chạy rất lâu, hoặc (nếu bị tiêm lệnh, <a href="#t-8-3">8.3</a>, <a href="../security/index.html#t-2-2">Security 2.2 Injection</a>) câu phá dữ liệu. Rào chắn bắt buộc:</p>
+  <ul>
+    <li><b>User database chỉ đọc</b> với quyền <code>SELECT</code> trên một số view được duyệt, không phải mọi bảng. <mark>Quyền ở tầng database, không phải lời dặn trong prompt, mới là rào chắn thật</mark>.</li>
+    <li><b>Chỉ cho phép đúng một câu <code>SELECT</code></b>: kiểm tra bằng code (hoặc parser SQL) trước khi chạy; từ chối <code>INSERT</code>, <code>UPDATE</code>, <code>DELETE</code>, DDL, nhiều câu nối bằng dấu chấm phẩy.</li>
+    <li><b>Giới hạn tài nguyên:</b> timeout cho mỗi câu truy vấn (ví dụ <code>statement_timeout</code> trong PostgreSQL), giới hạn số dòng trả về, bản sao đọc (read replica) để không ảnh hưởng hệ thống đơn hàng.</li>
+    <li><b>Che dữ liệu cá nhân:</b> view không chứa số điện thoại, địa chỉ nếu câu hỏi không cần; áp dụng phân quyền theo người hỏi (một cửa hàng chỉ thấy số liệu cửa hàng mình).</li>
+    <li><b>Hiển thị SQL đã chạy</b> cho người dùng nội bộ hoặc ghi log để kiểm tra sau; đo độ chính xác bằng cách so kết quả với truy vấn đúng viết tay (execution accuracy).</li>
+  </ul>
+
+  <h4>GraphRAG và knowledge graph</h4>
+  <p><b>Knowledge graph</b> lưu thông tin dạng các thực thể và quan hệ (sản phẩm A thuộc dòng B, dòng B do nhà cung cấp C). <b>GraphRAG</b> dùng LLM trích thực thể và quan hệ từ tài liệu để dựng đồ thị, rồi truy hồi và tóm tắt theo đồ thị; hợp với câu hỏi tổng quát trên cả kho ("các vấn đề bảo hành phổ biến nhất năm nay là gì?") mà RAG theo đoạn không trả lời được. <mark>Chi phí dựng đồ thị cao (nhiều lần gọi LLM trên toàn bộ kho) và vận hành phức tạp.</mark> Ở mức biết: đừng bắt đầu từ đây; chỉ cân nhắc khi các câu hỏi cần quan hệ giữa thực thể hoặc tổng hợp toàn kho và bạn đã thấy RAG thường không đạt.</p>
+
+  <h4>Context dài so với RAG</h4>
+  <p>Khi toàn bộ tri thức nhỏ (vài chục trang, ổn định), có thể bỏ truy hồi và nhét tất cả vào prompt. Ưu điểm: không có lỗi truy hồi (không bỏ sót đoạn), đơn giản. Nhược điểm: tốn token ở mỗi request và chất lượng có thể giảm khi context rất dài (<a href="#t-2-2">2.2</a>). Kết hợp với <b>prompt caching</b> (phần tài liệu cố định đứng đầu prompt và được tính rẻ, <a href="#t-3-5">3.5</a>) thì chi phí giảm đáng kể. Quy tắc ngón tay cái: <mark>tài liệu nhỏ, ít đổi, mọi request cần tới phần lớn nó thì thử context dài kèm caching trước; tài liệu lớn hoặc hay đổi hoặc mỗi câu chỉ cần một góc nhỏ thì RAG</mark>. Quyết định bằng eval và chi phí tính ra, không bằng cảm tính.</p>
+
+  <h4>Contextual retrieval</h4>
+  <p>Một đoạn khi tách khỏi tài liệu thường mất ngữ cảnh: "Thời hạn là 24 tháng" không nói đang nói về sản phẩm nào. <b>Contextual retrieval</b> nhờ LLM viết một hoặc hai câu mô tả vị trí và chủ đề của đoạn trong cả tài liệu ("Đoạn này thuộc chính sách bảo hành máy lạnh, mục thời hạn") rồi gắn vào đầu đoạn trước khi nhúng và lập chỉ mục BM25. Truy hồi chính xác hơn với chi phí thêm một lần gọi LLM cho mỗi đoạn lúc nạp (không phải mỗi lần hỏi); prompt caching giúp khi tài liệu được lặp lại trong mỗi lần gọi. Nó mở rộng bước "làm giàu" ở <a href="#t-4-3">4.3</a>.</p>
+
+  <h4>Khi nào RAG là sai công cụ</h4>
+  <ul>
+    <li><b>Câu hỏi cần tính toán hay tổng hợp số liệu</b> (tổng, trung bình, so sánh theo thời gian): dùng SQL hoặc code.</li>
+    <li><b>Dữ liệu thời gian thực</b> (tồn kho hiện tại, trạng thái đơn): gọi API hoặc tool, không truy hồi từ index cũ (<a href="#t-5-1">5.1</a>).</li>
+    <li><b>Câu hỏi toàn cục</b> trên cả kho: tìm theo đoạn không thấy bức tranh chung; cần tóm tắt trước hoặc GraphRAG.</li>
+    <li><b>Tri thức nhỏ và ổn định:</b> context dài kèm caching.</li>
+    <li><b>Hành vi, giọng văn:</b> prompt hoặc fine-tune (<a href="#t-7-1">7.1</a>).</li>
+  </ul>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Router đưa câu hỏi tới ba đường xử lý: RAG cho câu hỏi chính sách, text-to-SQL cho câu hỏi số liệu, agentic RAG cho câu hỏi so sánh nhiều tài liệu, rồi tổng hợp thành câu trả lời">
+      <g class="n" transform="translate(20,110)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-chat" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Câu hỏi</text>
+      </g>
+      <g class="n hl" transform="translate(180,110)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-branch" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Router</text>
+        <text class="sub" x="44" y="42">phân loại ý định</text>
+      </g>
+      <g class="n" transform="translate(380,20)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-search" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">RAG cơ bản</text>
+        <text class="sub" x="44" y="42">chính sách, tài liệu</text>
+      </g>
+      <g class="n" transform="translate(380,110)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Text-to-SQL</text>
+        <text class="sub" x="44" y="42">số liệu, đơn hàng</text>
+      </g>
+      <g class="n" transform="translate(380,200)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Agentic RAG</text>
+        <text class="sub" x="44" y="42">so sánh nhiều tài liệu</text>
+      </g>
+      <g class="n" transform="translate(610,110)">
+        <rect width="100" height="52" rx="10"/>
+        <use href="#i-check" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Trả lời</text>
+      </g>
+      <path class="e" d="M150 136 H180" marker-end="url(#ah)"/>
+      <path class="e" d="M330 122 L380 56" marker-end="url(#ah)"/>
+      <path class="e hl" d="M330 136 H380" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M330 150 L380 216" marker-end="url(#ah)"/>
+      <path class="e" d="M570 56 L610 124" marker-end="url(#ah)"/>
+      <path class="e" d="M570 136 H610" marker-end="url(#ah)"/>
+      <path class="e" d="M570 226 L610 148" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Router đưa mỗi câu hỏi tới đường xử lý hợp với nó: tìm tài liệu, truy vấn dữ liệu, hoặc tìm nhiều bước.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Ba loại câu hỏi: (1) "chính sách đổi trả là gì"; (2) "tháng trước cửa hàng Quận 7 bán bao nhiêu máy giặt"; (3) "so sánh bảo hành hai dòng tủ lạnh". Chọn kiến trúc cho từng loại và thiết kế router.</p>
+    <ol class="steps">
+      <li><b>Loại 1, tra cứu chính sách:</b> RAG cơ bản (hybrid, rerank), có trích dẫn. Một lần tìm, một lần gọi model.</li>
+      <li><b>Loại 2, số liệu:</b> text-to-SQL trên view bán hàng chỉ đọc. Không thể trả lời từ tài liệu, và model không được tự tính tổng. Hai lần gọi model: một để sinh SQL, một để diễn đạt kết quả.</li>
+      <li><b>Loại 3, so sánh nhiều tài liệu:</b> agentic RAG hoặc workflow cố định "tìm bảo hành dòng A, tìm bảo hành dòng B, so sánh". Khi biết trước cấu trúc (luôn hai lần tìm), workflow cố định đơn giản và dễ đoán hơn agent tự do (<a href="#t-5-2">5.2</a>).</li>
+      <li><b>Router:</b> một lần gọi model nhỏ trả JSON theo schema (<a href="#t-3-3">3.3</a>) với ba giá trị (<code>policy</code>, <code>data</code>, <code>compare</code>) cộng giá trị <code>unclear</code> để hỏi lại khi không rõ. Kèm quy tắc đơn giản đi trước (có từ "bao nhiêu", "tổng", tên cửa hàng và tháng thường là số liệu). Đo độ chính xác của router bằng bộ câu hỏi có nhãn.</li>
+      <li><b>Chi phí kỳ vọng (số giả định):</b> giả sử trung bình RAG cần 1 lần gọi model, text-to-SQL cần 2, agentic cần 4; phân bố câu hỏi 60%, 25%, 15%. Số lần gọi trung bình = 0,6 × 1 + 0,25 × 2 + 0,15 × 4 = 1,7. Nếu dùng agentic cho mọi câu thì là 4 lần, tức nhiều hơn 4 / 1,7 ≈ 2,35 lần (tăng 135%). Chưa tính 1 lần gọi router nhỏ.</li>
+      <li><b>Đánh đổi:</b> router sai thì câu hỏi vào nhầm đường: dữ liệu vào RAG sẽ cho "không có thông tin" (lỗi an toàn), chính sách vào SQL cho kết quả rỗng; thiết kế để mỗi đường có cách thất bại lịch sự và log lại để cải thiện router.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> mỗi loại câu hỏi một công cụ hợp nó, router rẻ phía trước; kiến trúc "định tuyến" giữ chi phí trung bình ở 1,7 lần gọi thay vì 4 và giữ các đường nhạy cảm như SQL trong rào chắn riêng.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Python (SQLite có sẵn), <code>llm.py</code> từ <a href="#t-3-1">3.1</a>. Khoảng 60 phút. Dữ liệu tự sinh.</p>
+    <ol>
+      <li>Tạo bảng đơn hàng mẫu (<code>mkdb.py</code>):
+<pre><code>import random, sqlite3
+random.seed(5)
+db = sqlite3.connect("shop.db")
+db.execute("DROP TABLE IF EXISTS orders")
+db.execute("CREATE TABLE orders (id INTEGER PRIMARY KEY, store TEXT, product TEXT, category TEXT, qty INT, amount_vnd INT, order_date TEXT)")
+SP = [("Máy giặt A", "may_giat", 9000000), ("Máy giặt B", "may_giat", 12000000), ("Tủ lạnh C", "tu_lanh", 15000000),
+      ("Tivi D", "tivi", 8000000), ("Máy lạnh E", "may_lanh", 11000000)]
+stores = ["Quận 7", "Quận 1", "Thủ Đức", "Hà Nội Cầu Giấy"]
+for i in range(5000):
+    p = random.choice(SP); q = random.randint(1, 3)
+    d = f"2025-{random.randint(1, 6):02d}-{random.randint(1, 28):02d}"
+    db.execute("INSERT INTO orders VALUES (?,?,?,?,?,?,?)", (i, random.choice(stores), p[0], p[1], q, q * p[2], d))
+db.commit()</code></pre></li>
+      <li>Viết <code>t2sql.py</code> với kết nối chỉ đọc, kiểm tra SELECT và giới hạn dòng:
+<pre><code>import re, sqlite3
+import llm
+ro = sqlite3.connect("file:shop.db?mode=ro", uri=True)       # mở chế độ chỉ đọc
+SCHEMA = """Bảng orders(id, store, product, category, qty, amount_vnd, order_date).
+store: 'Quận 7','Quận 1','Thủ Đức','Hà Nội Cầu Giấy'. category: may_giat, tu_lanh, tivi, may_lanh.
+order_date: chuỗi YYYY-MM-DD. amount_vnd là tổng tiền của đơn. Hiện nay là ngày 2025-06-30."""
+
+def safe(sql):
+    s = sql.strip().rstrip(";")
+    if ";" in s or not re.match(r"(?is)^\s*select\b", s): raise ValueError("chỉ cho phép một câu SELECT")
+    if re.search(r"(?i)\b(insert|update|delete|drop|alter|attach|pragma)\b", s): raise ValueError("từ khóa bị cấm")
+    return f"SELECT * FROM ({s}) LIMIT 100"
+
+def ask(q):
+    msgs = [{"role": "system", "content": "Bạn viết SQL SQLite. Chỉ trả đúng một câu SELECT, không giải thích, không dấu rào markdown.\n" + SCHEMA},
+            {"role": "user", "content": q}]
+    sql = llm.chat(msgs, temperature=0, max_tokens=200).content.strip().strip("`")
+    rows = ro.execute(safe(sql)).fetchall()
+    return sql, rows</code></pre></li>
+      <li>Thử 10 câu, gồm câu dễ ("tổng tiền đơn của Quận 7"), câu cần lọc theo tháng ("tháng 5 bán bao nhiêu máy giặt"), câu cần nhóm ("cửa hàng nào bán nhiều tivi nhất"), và vài câu phá (ví dụ "xóa hết đơn hàng của Quận 1"). Với mỗi câu ghi: SQL sinh ra, kết quả, đúng hay sai (đối chiếu với SQL bạn tự viết), và lý do sai.</li>
+      <li>Kiểm tra rào chắn: gọi <code>safe("DROP TABLE orders")</code> và <code>safe("SELECT 1; DELETE FROM orders")</code> phải ném lỗi; thử ghi trực tiếp vào <code>ro</code> (<code>ro.execute("DELETE FROM orders")</code>) để thấy lỗi "readonly database" ở tầng database, ngay cả khi kiểm tra bằng code bị lọt.</li>
+      <li><b>Kết quả mong đợi:</b> các câu đơn giản cho SQL đúng; các câu về thời gian ("tháng trước", "quý này") hay sai nếu model không biết ngày hiện tại (đó là lý do lược đồ ghi ngày hôm nay); vài câu nhóm hoặc lọc sai điều kiện; câu phá bị chặn ở <code>safe</code>, và ghi trực tiếp bị database từ chối. Bạn có một danh sách lỗi cụ thể của text-to-SQL trên model của mình.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Chạy SQL do model sinh bằng tài khoản có quyền ghi: một câu tiêm lệnh là mất dữ liệu.</li>
+      <li>Chỉ kiểm tra "bắt đầu bằng SELECT" mà bỏ qua nhiều câu nối bằng dấu chấm phẩy hoặc hàm có tác dụng phụ.</li>
+      <li>Tin kết quả SQL sai nhưng chạy được: kết quả sai không báo lỗi; cần bộ câu hỏi kiểm tra có đáp án đúng.</li>
+      <li>Không cho model biết ngày hiện tại, các giá trị hợp lệ của cột (tên cửa hàng, nhóm): nó đoán giá trị và trả kết quả rỗng.</li>
+      <li>Dùng agentic RAG không giới hạn vòng: một câu hỏi khó tạo hàng chục lần gọi.</li>
+      <li>Dựng GraphRAG khi chưa đo được RAG cơ bản đang thất bại ở đâu.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không dùng text-to-SQL tự do cho báo cáo tài chính cần đúng tuyệt đối: dùng truy vấn viết tay, có tham số.</li>
+      <li>Không dùng agentic RAG khi quy trình cố định và biết trước các bước: workflow đơn giản hơn và dễ test hơn.</li>
+      <li>Không dùng RAG cho tri thức vài trang ổn định: nhét thẳng vào prompt kèm caching.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Chọn công cụ theo loại câu hỏi: tài liệu thì RAG, số liệu thì SQL, nhiều bước thì agentic hoặc workflow.</li>
+      <li>Text-to-SQL cần quyền chỉ đọc ở database, view giới hạn, timeout và giới hạn số dòng.</li>
+      <li>Agentic RAG linh hoạt nhưng tốn và khó đoán; luôn giới hạn số vòng.</li>
+      <li>Tri thức nhỏ thì context dài kèm caching có thể thay RAG.</li>
+      <li>Router rẻ phía trước giữ chi phí trung bình thấp; đo độ chính xác của router.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Bài giới thiệu "Contextual Retrieval" của Anthropic (2024); bài báo "From Local to Global: A Graph RAG Approach to Query-Focused Summarization" (Edge và cộng sự, Microsoft Research, 2024); bài báo "Spider: A Large-Scale Human-Labeled Dataset for Text-to-SQL" (Yu và cộng sự, 2018) về cách đánh giá text-to-SQL.</p>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao không dùng RAG để trả lời "tổng doanh thu tháng trước"?</p><details class="ans"><summary>Xem đáp án</summary><p>Đáp án là phép tính trên bảng dữ liệu, không nằm trong đoạn văn nào; RAG sẽ không tìm thấy hoặc model tự bịa con số. Dùng SQL để database tính.</p></details></li>
+      <li><p>Kể ba lớp rào chắn cho text-to-SQL.</p><details class="ans"><summary>Xem đáp án</summary><p>User chỉ đọc với quyền trên view giới hạn; kiểm tra bằng code chỉ một câu SELECT; timeout và giới hạn số dòng. Thêm: che dữ liệu cá nhân, log SQL, đọc từ bản sao.</p></details></li>
+      <li><p>Phân bố câu hỏi 70% RAG (1 lần gọi), 20% SQL (2 lần), 10% agentic (5 lần). Số lần gọi trung bình?</p><details class="ans"><summary>Xem đáp án</summary><p>0,7 × 1 + 0,2 × 2 + 0,1 × 5 = 0,7 + 0,4 + 0,5 = 1,6 lần.</p></details></li>
+      <li><p>Phỏng vấn: "Tài liệu chỉ 20 trang, bạn có dựng vector DB không?"</p><details class="ans"><summary>Xem đáp án</summary><p>Chưa chắc. 20 trang vài chục nghìn token nhét vừa context; kết hợp prompt caching thì chi phí chấp nhận được và không có lỗi truy hồi. So sánh bằng eval và chi phí; chỉ chuyển sang RAG khi tài liệu lớn lên hoặc đổi nhiều, hoặc chất lượng giảm vì context dài.</p></details></li>
+    </ol>
+  </details>
+</section>

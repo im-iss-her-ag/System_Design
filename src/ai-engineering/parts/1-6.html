@@ -1,0 +1,258 @@
+<section class="topic" id="t-1-6">
+  <header class="t-head">
+    <p class="t-num">1.6</p>
+    <h3>Xử lý ngôn ngữ và embedding trước thời LLM</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: giải thích được TF-IDF, BM25 và sentence embedding khác nhau thế nào, biết vì sao tiếng Việt cần tách từ và chuẩn hóa, và hiểu vì sao các kỹ thuật cũ vẫn nằm trong hệ thống RAG hiện đại.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Trước khi có LLM, ngành NLP (xử lý ngôn ngữ tự nhiên) đã có ba mươi năm kỹ thuật biến văn bản thành số. Hệ thống tìm kiếm trong RAG ngày nay vẫn dùng chúng, đặc biệt BM25 ở hybrid search. Hiểu chúng giúp bạn gỡ lỗi khi truy hồi tài liệu sai, nhất là với tiếng Việt có dấu, không dấu và viết tắt.</p>
+
+  <h4>Tokenization: từ chữ thành mảnh</h4>
+  <p><b>Tokenization (tách token)</b> là cắt văn bản thành các đơn vị để máy xử lý. Ba mức:</p>
+  <ul>
+    <li><b>Theo từ:</b> cắt theo khoảng trắng. Đơn giản, nhưng từ vựng phình to (mọi dạng từ là một mục) và gặp từ lạ thì bó tay.</li>
+    <li><b>Theo ký tự:</b> từ vựng nhỏ, nhưng chuỗi rất dài và mỗi ký tự ít nghĩa.</li>
+    <li><b>Subword:</b> ở giữa. Từ phổ biến giữ nguyên, từ hiếm được cắt thành các mảnh phổ biến. <b>BPE (byte pair encoding)</b> xây từ vựng bằng cách bắt đầu từ ký tự rồi lần lượt gộp cặp mảnh xuất hiện nhiều nhất thành một mảnh mới, lặp cho tới khi đủ cỡ từ vựng. Mọi LLM hiện nay dùng subword (chi tiết ở <a href="#t-2-2">2.2 Token, context window và chi phí</a>).</li>
+  </ul>
+  <h4>Tách từ tiếng Việt</h4>
+  <p>Tiếng Việt viết có khoảng trắng giữa các <i>âm tiết</i>, không phải giữa các <i>từ</i>. "Bảo hành" là một từ hai âm tiết; nếu cắt theo khoảng trắng ta được "bảo" và "hành", mất nghĩa gốc. <mark>Với phương pháp dựa trên từ như TF-IDF và BM25, tách từ tiếng Việt đúng ("bảo_hành", "máy_lạnh") thường cải thiện kết quả so với cắt theo âm tiết</mark>, nhưng hãy đo thay vì tin. Thư viện phổ biến: <code>underthesea</code> và <code>pyvi</code>; mỗi thư viện có mô hình và độ chính xác riêng, và chúng được huấn luyện trên chữ có dấu nên thường kém hơn trên câu không dấu. Với subword tokenizer của LLM thì không cần bước này.</p>
+
+  <h4>Bag-of-words, TF-IDF, BM25</h4>
+  <p><b>Bag-of-words (túi từ)</b> coi câu là tập hợp từ kèm số lần xuất hiện, bỏ qua thứ tự. Vector có một chiều cho mỗi từ trong từ vựng, hầu hết bằng 0 (vector thưa). Hạn chế: từ phổ biến ("của", "và") chiếm ưu thế.</p>
+  <p><b>TF-IDF</b> sửa điều đó: TF (term frequency) là số lần từ xuất hiện trong tài liệu; IDF (inverse document frequency) là ln(N / df), với N là tổng số tài liệu và df là số tài liệu chứa từ; từ hiếm có IDF cao. Ví dụ N = 1.000 đoạn: từ "bảo hành" có mặt ở 500 đoạn, IDF = ln(2) = 0,693; mã "RT35" ở 5 đoạn, IDF = ln(200) = 5,298. Nếu mỗi từ xuất hiện 2 lần trong một đoạn thì điểm lần lượt là 2 × 0,693 = 1,386 và 2 × 5,298 = 10,597. <mark>Từ hiếm như mã sản phẩm mang trọng lượng gấp nhiều lần từ chung chung</mark> (scikit-learn dùng biến thể có làm trơn của công thức này nhưng cùng ý).</p>
+  <p><b>BM25</b> là cải tiến của TF-IDF cho tìm kiếm, vẫn là chuẩn của các công cụ tìm kiếm từ khóa. Hai ý cải tiến: TF bão hòa (xuất hiện 10 lần không nhiều gấp 10 lần xuất hiện 1 lần) và chuẩn hóa theo độ dài đoạn. Phần TF của một từ: tf × (k1 + 1) / (tf + k1 × (1 - b + b × độ dài / độ dài trung bình)). Với k1 = 1,5 và b = 0,75, đoạn có độ dài bằng trung bình (hệ số = 1): tf = 1 cho 2,5 / 2,5 = 1,0; tf = 2 cho 5 / 3,5 = 1,43; tf = 10 cho 25 / 11,5 = 2,17. Mười lần xuất hiện chỉ đáng 2,17 lần một lần: đó là bão hòa. Trần của phần này là k1 + 1 = 2,5.</p>
+
+  <h4>Word2vec và ý tưởng "nghĩa nằm ở ngữ cảnh"</h4>
+  <p>Giả thuyết phân phối: <mark>những từ xuất hiện trong ngữ cảnh giống nhau thì có nghĩa gần nhau</mark>. <b>Word2vec</b> huấn luyện một mạng nhỏ dự đoán từ từ hàng xóm của nó (hoặc ngược lại); trọng số học được trở thành vector đặc (vài trăm chiều) cho mỗi từ. "Tủ lạnh" và "tủ đông" có vector gần nhau vì xuất hiện cạnh những từ như "bảo quản", "ngăn", "công suất". Khác với TF-IDF, hai từ đồng nghĩa nhưng khác mặt chữ vẫn gần nhau. Hạn chế: mỗi từ chỉ có một vector bất kể ngữ cảnh, "cứng" của tủ khác "cứng" của tính cách.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 236" role="img" aria-label="Ba cách biến văn bản thành vector: TF-IDF và BM25 qua tách từ và đếm từ cho vector thưa; word2vec qua tách từ rồi trung bình vector từ; sentence embedding qua tokenizer subword và encoder cho vector đặc theo ngữ cảnh">
+      <g class="n" transform="translate(20,20)">
+        <rect width="100" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Câu</text>
+      </g>
+      <g class="n" transform="translate(150,20)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-code" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Tách từ</text>
+      </g>
+      <g class="n" transform="translate(360,20)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-table" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Đếm từ</text>
+        <text class="sub" x="44" y="42">bag-of-words</text>
+      </g>
+      <g class="n hl" transform="translate(540,20)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-vector" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">TF-IDF, BM25</text>
+        <text class="sub" x="44" y="42">vector thưa</text>
+      </g>
+
+      <g class="n" transform="translate(20,90)">
+        <rect width="100" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Câu</text>
+      </g>
+      <g class="n" transform="translate(150,90)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-code" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Tách từ</text>
+      </g>
+      <g class="n" transform="translate(360,90)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-model" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">word2vec</text>
+        <text class="sub" x="44" y="42">vector mỗi từ</text>
+      </g>
+      <g class="n" transform="translate(540,90)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-vector" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Trung bình</text>
+        <text class="sub" x="44" y="42">vector đặc</text>
+      </g>
+
+      <g class="n" transform="translate(20,160)">
+        <rect width="100" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Câu</text>
+      </g>
+      <g class="n" transform="translate(150,160)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-code" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Tokenizer subword</text>
+      </g>
+      <g class="n" transform="translate(360,160)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-model" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Encoder</text>
+        <text class="sub" x="44" y="42">đọc cả câu</text>
+      </g>
+      <g class="n hl" transform="translate(540,160)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-vector" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Embedding câu</text>
+        <text class="sub" x="44" y="42">vector đặc</text>
+      </g>
+
+      <path class="e" d="M120 46 H150" marker-end="url(#ah)"/>
+      <path class="e" d="M330 46 H360" marker-end="url(#ah)"/>
+      <path class="e" d="M510 46 H540" marker-end="url(#ah)"/>
+      <path class="e" d="M120 116 H150" marker-end="url(#ah)"/>
+      <path class="e" d="M330 116 H360" marker-end="url(#ah)"/>
+      <path class="e" d="M510 116 H540" marker-end="url(#ah)"/>
+      <path class="e" d="M120 186 H150" marker-end="url(#ah)"/>
+      <path class="e" d="M330 186 H360" marker-end="url(#ah)"/>
+      <path class="e hl" d="M510 186 H540" marker-end="url(#ah-hl)"/>
+    </svg>
+    </div>
+    <figcaption>Ba đường biến văn bản thành vector: TF-IDF/BM25 cho vector thưa theo mặt chữ; word2vec cho vector từ rồi lấy trung bình; encoder cho vector câu theo ngữ cảnh.</figcaption>
+  </figure>
+
+  <h4>Sentence embedding và giới hạn của cách cũ</h4>
+  <p>Trung bình vector từ làm mất thứ tự và ngữ cảnh. <b>Sentence embedding</b> dùng một encoder (model kiểu BERT, đọc cả câu cùng lúc) huấn luyện sao cho các câu cùng nghĩa cho vector gần nhau. Nhờ đó "máy lạnh không mát" gần "điều hòa chạy mà không lạnh" dù chẳng trùng từ nào. Đây là nền của <a href="#t-4-1">4.1 Embedding và vector search</a>. Giới hạn tồn tại ở mọi cách:</p>
+  <ul>
+    <li><b>Phủ định:</b> "máy lạnh mát" và "máy lạnh không mát" dùng gần như cùng từ, nên TF-IDF và trung bình word2vec thấy chúng rất giống. Embedding câu tốt hơn nhưng vẫn có thể gần nhau hơn bạn mong đợi.</li>
+    <li><b>Ngữ cảnh dài:</b> đoạn vài nghìn từ bị nén vào một vector, chi tiết nhỏ mất đi. Vì thế RAG phải cắt tài liệu thành đoạn (<a href="#t-4-2">4.2</a>).</li>
+    <li><b>Từ hiếm, mã, số:</b> "RT35" hay số seri không có nghĩa phân phối; embedding đa ngôn ngữ xử lý kém, BM25 làm tốt.</li>
+  </ul>
+  <p>Vì vậy các hệ thống tìm kiếm tốt kết hợp cả hai: <mark>BM25 bắt khớp mặt chữ chính xác, embedding bắt khớp ngữ nghĩa, và hybrid search gộp kết quả</mark>. Xem <a href="#t-4-4">4.4 Tìm kiếm lai, rerank và viết lại truy vấn</a>; phần full-text search trong cơ sở dữ liệu ở <a href="../backend/index.html#t-5-4">Backend 5.4</a>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 230" role="img" aria-label="Không gian embedding minh họa 2 chiều: ba câu cùng nghĩa về máy lạnh không mát nằm gần nhau, hai câu về giao hàng chậm nằm ở cụm khác xa hơn">
+      <rect class="zone" x="20" y="22" width="430" height="190" rx="14"/>
+      <text class="zl" x="36" y="42">Cùng ý: máy lạnh không mát</text>
+      <rect class="zone" x="490" y="22" width="210" height="190" rx="14"/>
+      <text class="zl" x="506" y="42">Ý khác: giao hàng chậm</text>
+
+      <g class="n hl" transform="translate(40,60)">
+        <rect width="170" height="52" rx="10"/>
+        <text x="85" y="31" text-anchor="middle">máy lạnh không mát</text>
+      </g>
+      <g class="n" transform="translate(240,80)">
+        <rect width="190" height="52" rx="10"/>
+        <text x="95" y="31" text-anchor="middle">điều hòa không lạnh</text>
+      </g>
+      <g class="n" transform="translate(110,144)">
+        <rect width="170" height="52" rx="10"/>
+        <text x="85" y="31" text-anchor="middle">may lanh ko mat</text>
+      </g>
+      <g class="n alt" transform="translate(520,60)">
+        <rect width="150" height="52" rx="10"/>
+        <text x="75" y="31" text-anchor="middle">giao hàng trễ</text>
+      </g>
+      <g class="n alt" transform="translate(520,144)">
+        <rect width="150" height="52" rx="10"/>
+        <text x="75" y="31" text-anchor="middle">đơn giao chậm</text>
+      </g>
+      <path class="e dash" d="M450 117 H490" marker-end="url(#ah)" marker-start="url(#ah-s)"/>
+    </svg>
+    </div>
+    <figcaption>Sentence embedding đặt câu cùng nghĩa gần nhau dù khác mặt chữ; câu khác chủ đề rơi sang cụm khác (hình minh họa, không phải đo thật).</figcaption>
+  </figure>
+
+  <h4>Chuẩn hóa văn bản tiếng Việt</h4>
+  <p>Văn bản của khách rất bẩn. Một bước chuẩn hóa nhẹ trước khi index và trước khi truy vấn thường đáng giá:</p>
+  <ol>
+    <li><b>Unicode NFC:</b> cùng một chữ có thể được mã hóa dựng sẵn hoặc tổ hợp; chuẩn hóa về một dạng, xem <a href="#t-4-3">4.3</a>.</li>
+    <li><b>Chữ thường</b> và gọn khoảng trắng.</li>
+    <li><b>Mở rộng viết tắt</b> bằng từ điển do bạn xây từ dữ liệu thật ("ko", "k" thành "không"; "dc", "đc" thành "được"; "sp" thành "sản phẩm").</li>
+    <li><b>Xử lý không dấu:</b> khôi phục dấu cần model và dễ sai; cách rẻ hơn là lập thêm bản "bỏ dấu" của cả tài liệu lẫn truy vấn và tìm trên cả hai.</li>
+    <li><b>Tách từ</b> nếu dùng BM25.</li>
+  </ol>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Khách gõ "may lanh ko mat". Kho có đoạn "Máy lạnh không mát: kiểm tra gas và vệ sinh dàn lạnh". So cách TF-IDF và sentence embedding xử lý, và đề xuất chuẩn hóa.</p>
+    <ol class="steps">
+      <li><b>TF-IDF/BM25 thô:</b> các token truy vấn là {may, lanh, ko, mat}; đoạn có {máy, lạnh, không, mát,...}. Khớp mặt chữ chính xác không có token nào chung: điểm 0. Đoạn đúng không được tìm thấy dù nội dung trùng khớp.</li>
+      <li><b>Sentence embedding đa ngôn ngữ:</b> mô hình đã thấy nhiều văn bản có và không có dấu nên thường đặt hai câu khá gần nhau, nhưng không đảm bảo: "ko" có thể bị coi như từ lạ, và mức gần giảm so với câu có dấu đầy đủ. Hãy đo bằng lab dưới đây chứ không giả định.</li>
+      <li><b>Chuẩn hóa đề xuất:</b> NFC, chữ thường; từ điển "ko" thành "không"; lập bản bỏ dấu cho cả kho và truy vấn, truy vấn thành "may lanh khong mat" và so với bản bỏ dấu "may lanh khong mat kiem tra gas..." của đoạn. Khi đó BM25 khớp đủ 4 token.</li>
+      <li><b>Đánh đổi:</b> bỏ dấu tạo nhập nhằng ("ma" có thể là "má", "mã", "mà"...), nên dùng bản bỏ dấu như kênh phụ cùng với bản có dấu rồi gộp bằng hybrid search, không thay thế hoàn toàn.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> với truy vấn bẩn, chuẩn hóa trước khi lập chỉ mục cứu BM25 từ điểm 0; embedding giúp phần còn lại nhưng cần đo; cách an toàn là hybrid cả hai.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: <code>uv add rank-bm25 pyvi sentence-transformers</code> (có thể thay <code>pyvi</code> bằng <code>underthesea</code>); embedding model tải từ Hugging Face lần đầu. Chạy được trên CPU, khoảng 45 phút.</p>
+    <ol>
+      <li>Tự viết khoảng 30 đoạn ngắn về điện máy (bảo hành, đổi trả, mã sản phẩm, lỗi thường gặp) vào list <code>docs</code>, và 10 truy vấn kèm chỉ số đoạn đúng, trong đó có truy vấn có dấu, không dấu, có viết tắt.</li>
+      <li>So BM25 có và không tách từ:
+<pre><code>from rank_bm25 import BM25Okapi
+from pyvi import ViTokenizer
+
+def plain(s): return s.lower().split()
+def vi(s): return ViTokenizer.tokenize(s.lower()).split()
+
+def hit_at_1(tok):
+    bm = BM25Okapi([tok(d) for d in docs])
+    ok = 0
+    for q, gold in queries:            # queries = [(chuỗi truy vấn, chỉ số đoạn đúng), ...]
+        scores = bm.get_scores(tok(q))
+        ok += int(scores.argmax() == gold)
+    return ok / len(queries)
+
+print("khoảng trắng:", hit_at_1(plain), "| pyvi:", hit_at_1(vi))</code></pre></li>
+      <li>Thêm chuẩn hóa: từ điển viết tắt và bản bỏ dấu (<code>unicodedata.normalize("NFD", ...)</code> rồi bỏ ký tự dấu, thay "đ" thành "d"); chạy lại và ghi điểm.</li>
+      <li>So với embedding đa ngôn ngữ chạy local:
+<pre><code>from sentence_transformers import SentenceTransformer
+m = SentenceTransformer("paraphrase-multilingual-MiniLM-L12-v2")  # hoặc embedding đa ngôn ngữ mới hơn
+D = m.encode(docs, normalize_embeddings=True)
+Q = m.encode([q for q, _ in queries], normalize_embeddings=True)
+pred = (Q @ D.T).argmax(axis=1)
+print(sum(int(p == g) for p, (_, g) in zip(pred, queries)) / len(queries))</code></pre></li>
+      <li>Ghi bảng 4 dòng (BM25 thô, BM25 tách từ, BM25 chuẩn hóa, embedding) cho từng nhóm truy vấn: có dấu, không dấu, viết tắt.</li>
+      <li><b>Kết quả mong đợi:</b> BM25 thô kém rõ ở truy vấn không dấu và viết tắt (có thể về gần 0 ở nhóm đó); tách từ và chuẩn hóa cải thiện; embedding làm tốt hơn ở nhiều truy vấn lệch mặt chữ nhưng có thể sai ở truy vấn chứa mã sản phẩm. Số cụ thể phụ thuộc bộ dữ liệu của bạn; chính sự khác biệt giữa các nhóm là điều cần quan sát.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Dùng embedding model chỉ tiếng Anh cho tiếng Việt: kết quả gần như ngẫu nhiên. Chọn model đa ngôn ngữ.</li>
+      <li>Chuẩn hóa tài liệu một kiểu, truy vấn kiểu khác: không khớp. Cùng một hàm chuẩn hóa cho cả hai.</li>
+      <li>Bỏ dấu rồi vứt bản gốc: mất thông tin, tăng nhập nhằng.</li>
+      <li>Xóa stopword máy móc làm mất phủ định ("không") và đổi nghĩa.</li>
+      <li>Tin cảm giác "embedding hiểu nghĩa" mà không đo trên truy vấn thật.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không dùng word2vec trung bình làm embedding câu trong hệ thống mới: encoder câu tốt hơn nhiều với chi phí tương đương.</li>
+      <li>Không dùng riêng embedding cho truy vấn theo mã sản phẩm, số model, tên riêng: cần BM25 hoặc lọc chính xác.</li>
+      <li>Không cần tách từ khi chỉ dùng embedding hoặc LLM; chỉ BM25 mới cần.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>LLM dùng subword (BPE); BM25 cần tách từ tiếng Việt.</li>
+      <li>TF-IDF thưởng từ hiếm; BM25 thêm bão hòa tần suất và chuẩn hóa độ dài.</li>
+      <li>Embedding câu đặt các câu cùng nghĩa gần nhau, nhưng yếu với mã, số và có thể lẫn phủ định.</li>
+      <li>Chuẩn hóa văn bản (NFC, viết tắt, bỏ dấu phụ) trước khi index và truy vấn bằng cùng một hàm.</li>
+      <li>BM25 cộng embedding trong hybrid search là mặc định thực dụng.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Sách "Speech and Language Processing" (Jurafsky và Martin), các chương về từ vựng, TF-IDF và embedding; bài báo word2vec của Mikolov và cộng sự (2013); bài báo "Sentence-BERT" (Reimers và Gurevych, 2019); tài liệu của thư viện <code>rank_bm25</code> và <code>sentence-transformers</code>.</p>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao "bảo hành" nên được xử lý như một đơn vị khi dùng BM25?</p><details class="ans"><summary>Xem đáp án</summary><p>Vì đó là một từ hai âm tiết; nếu tách "bảo" và "hành" thì khớp với những từ khác chứa "hành" (hành lý, hành động) và mất độ chính xác.</p></details></li>
+      <li><p>Một từ có df = 20 trong N = 2.000 đoạn. IDF theo ln(N/df)?</p><details class="ans"><summary>Xem đáp án</summary><p>ln(100) = 4,605.</p></details></li>
+      <li><p>Với k1 = 1,5, đoạn dài bằng trung bình, tf = 3 cho phần TF của BM25 bao nhiêu?</p><details class="ans"><summary>Xem đáp án</summary><p>3 × 2,5 / (3 + 1,5) = 7,5 / 4,5 = 1,67.</p></details></li>
+      <li><p>Phỏng vấn: "Vì sao hệ thống RAG của bạn vẫn dùng BM25 khi đã có embedding?"</p><details class="ans"><summary>Xem đáp án</summary><p>BM25 mạnh ở khớp chính xác (mã sản phẩm, số model, tên riêng, từ hiếm) mà embedding hay làm trượt; embedding mạnh ở đồng nghĩa và diễn đạt khác. Hybrid search lấy ưu điểm cả hai, và gộp bằng RRF, được đo bằng recall@k trên bộ câu hỏi thật.</p></details></li>
+    </ol>
+  </details>
+</section>

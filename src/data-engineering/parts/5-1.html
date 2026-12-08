@@ -1,0 +1,260 @@
+<section class="topic" id="t-5-1">
+  <header class="t-head">
+    <p class="t-num">5.1</p>
+    <h3>Object storage và data lake</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: hiểu object storage hoạt động khác file system ở đâu, tổ chức một data lake theo vùng và partition, và tính được tác hại của file nhỏ cùng cách compaction chữa nó.</p>
+    <p class="t-meta"><span class="pill">75 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Gần như mọi nền tảng dữ liệu hiện đại đặt dữ liệu thô và dữ liệu đã xử lý trên object storage vì nó rẻ, bền và gần như không giới hạn dung lượng. Nhưng nếu coi nó như một ổ đĩa mạng bình thường, bạn sẽ có một "đầm lầy dữ liệu": hàng triệu file nhỏ, ghi dở dang, không ai biết bảng hiện tại gồm những file nào.</p>
+
+  <h4>Object storage là gì</h4>
+  <p>Object storage (lưu trữ đối tượng) lưu dữ liệu dưới dạng các object, mỗi object gồm nội dung (bytes), một key (tên) và metadata. Amazon S3 là dịch vụ khai sinh ra giao diện này; Google Cloud Storage, Azure Blob Storage và các hệ thống tự dựng như MinIO đều có giao diện tương đương hoặc tương thích S3. Trong roadmap này ta dùng MinIO chạy bằng Docker làm "S3 trên laptop".</p>
+  <dl class="terms">
+    <dt>Bucket</dt><dd>Vùng chứa cao nhất, có tên duy nhất. Quyền truy cập, vòng đời và mã hóa thường đặt ở mức bucket hoặc prefix.</dd>
+    <dt>Key</dt><dd>Chuỗi định danh một object trong bucket, ví dụ <code>raw/events/dt=2026-12-01/hr=21/part-0007.parquet</code>. <mark>Dấu <code>/</code> chỉ là ký tự trong chuỗi, không có thư mục thật</mark>; giao diện web chỉ gom các key có chung prefix cho dễ nhìn.</dd>
+    <dt>Prefix</dt><dd>Đoạn đầu của key. Liệt kê (LIST) theo prefix là cách duy nhất để "xem thư mục".</dd>
+    <dt>Object bất biến</dt><dd>Muốn đổi một byte phải ghi lại cả object. Ghi object là nguyên tử: người đọc thấy bản cũ hoặc bản mới, không thấy bản ghi dở.</dd>
+  </dl>
+  <p>Vài hệ quả quan trọng cho người làm dữ liệu. Thứ nhất, <mark>"đổi tên thư mục" thực chất là sao chép rồi xóa từng object</mark>, không nguyên tử và chậm với hàng nghìn file. Thứ hai, mỗi thao tác (LIST, GET, PUT) là một request HTTP có độ trễ cỡ chục mili giây, nên đọc 10.000 file nhỏ chậm hơn đọc 10 file lớn dù tổng dung lượng như nhau. Thứ ba, một lần LIST trả tối đa 1.000 key (giới hạn của S3), nên liệt kê hai triệu file cần hơn 2.000 request tuần tự. Thứ tư, S3 hiện cho nhất quán đọc-sau-ghi mạnh với object mới, nhưng không có giao dịch nhiều object: ghi 100 file rồi đọc giữa chừng, bạn thấy một nửa.</p>
+  <p>Về độ bền, nhà cung cấp cloud lớn công bố độ bền thiết kế 11 con số 9 cho lớp lưu trữ tiêu chuẩn bằng cách nhân bản qua nhiều zone; xem tài liệu của từng dịch vụ để biết cam kết cụ thể. Chi phí gồm ba phần: dung lượng lưu, số request và dữ liệu đi ra khỏi cloud. Vì request cũng tính tiền và tốn thời gian, file nhỏ vừa chậm vừa đắt. Mục <a href="../system-design/index.html#t-3-4">System Design 3.4 Lưu trữ file và object storage</a> giải thích kiến trúc bên trong; ở đây ta tập trung vào cách tổ chức cho phân tích.</p>
+
+  <h4>Bố cục data lake</h4>
+  <p>Data lake là kho file (thường Parquet, xem <a href="#t-1-5">1.5 Định dạng file và lưu trữ cột</a>) trên object storage, nơi nhiều engine như Spark, Trino, DuckDB cùng đọc. Cách tổ chức phổ biến là chia theo vùng (zone), mỗi vùng một mức độ tin cậy:</p>
+  <ul>
+    <li><b>raw (thô):</b> bản sao nguyên trạng từ nguồn, chỉ ghi thêm, không sửa. Đây là nơi bạn quay về khi logic biến đổi sai.</li>
+    <li><b>staging (trung gian):</b> đã ép kiểu, đổi tên cột, khử trùng lặp cơ bản, chuẩn hóa múi giờ.</li>
+    <li><b>curated (đã chuẩn):</b> dữ liệu sẵn sàng cho truy vấn và BI, kích thước file được tối ưu. Tên gọi tương ứng với bronze, silver, gold ở <a href="#t-2-4">2.4 Data Vault, One Big Table và kiến trúc medallion</a>.</li>
+  </ul>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 290" role="img" aria-label="Bố cục data lake trong một bucket: ba vùng raw, staging, curated, mỗi vùng chia partition theo ngày, raw còn chia theo giờ">
+      <rect class="zone" x="10" y="14" width="700" height="262" rx="14"/>
+      <text class="zl" x="26" y="38">Bucket lake</text>
+
+      <g class="n alt" transform="translate(30,56)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-storage" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">raw/</text>
+        <text class="sub" x="44" y="42">bản gốc, chỉ thêm</text>
+      </g>
+      <g class="n" transform="translate(270,56)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-layers" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">staging/</text>
+        <text class="sub" x="44" y="42">ép kiểu, làm sạch</text>
+      </g>
+      <g class="n hl" transform="translate(510,56)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-warehouse" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">curated/</text>
+        <text class="sub" x="44" y="42">cho truy vấn, BI</text>
+      </g>
+
+      <g class="n" transform="translate(30,134)">
+        <rect width="180" height="52" rx="10"/>
+        <text x="90" y="31" text-anchor="middle">events/dt=2026-12-01/</text>
+      </g>
+      <g class="n" transform="translate(270,134)">
+        <rect width="180" height="52" rx="10"/>
+        <text x="90" y="31" text-anchor="middle">events/dt=2026-12-01/</text>
+      </g>
+      <g class="n" transform="translate(510,134)">
+        <rect width="180" height="52" rx="10"/>
+        <text x="90" y="31" text-anchor="middle">events/dt=2026-12-01/</text>
+      </g>
+
+      <g class="n" transform="translate(30,212)">
+        <rect width="180" height="52" rx="10"/>
+        <text x="90" y="27" text-anchor="middle">hr=21/</text>
+        <text class="sub" x="90" y="42" text-anchor="middle">part-0007.parquet (2 MB)</text>
+      </g>
+      <g class="n" transform="translate(270,212)">
+        <rect width="180" height="52" rx="10"/>
+        <text x="90" y="27" text-anchor="middle">part-000.parquet</text>
+        <text class="sub" x="90" y="42" text-anchor="middle">khoảng 128 MB</text>
+      </g>
+      <g class="n" transform="translate(510,212)">
+        <rect width="180" height="52" rx="10"/>
+        <text x="90" y="27" text-anchor="middle">part-000.parquet</text>
+        <text class="sub" x="90" y="42" text-anchor="middle">khoảng 128 MB</text>
+      </g>
+
+      <path class="e" d="M210 82 H270" marker-end="url(#ah)"/>
+      <text class="el" x="240" y="74" text-anchor="middle">ép kiểu</text>
+      <path class="e hl" d="M450 82 H510" marker-end="url(#ah-hl)"/>
+      <text class="el" x="480" y="74" text-anchor="middle">gộp, nén</text>
+      <path class="e" d="M120 108 V134" marker-end="url(#ah)"/>
+      <path class="e" d="M360 108 V134" marker-end="url(#ah)"/>
+      <path class="e" d="M600 108 V134" marker-end="url(#ah)"/>
+      <path class="e" d="M120 186 V212" marker-end="url(#ah)"/>
+      <path class="e" d="M360 186 V212" marker-end="url(#ah)"/>
+      <path class="e" d="M600 186 V212" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Ba vùng của lake: vùng thô giữ file nhỏ theo giờ đúng như lúc nạp; vùng curated chỉ giữ ít file lớn theo ngày.</figcaption>
+  </figure>
+
+  <h4>Partition kiểu Hive</h4>
+  <p>Quy ước Hive đặt giá trị cột partition vào tên thư mục: <code>dt=2026-12-01/</code>. Engine đọc tên key, suy ra giá trị cột <code>dt</code> mà không cần mở file, và với điều kiện <code>WHERE dt = '2026-12-01'</code> nó chỉ liệt kê đúng prefix đó (partition pruning, xem <a href="#t-4-2">4.2 Tối ưu truy vấn trên warehouse</a>). Chọn cột partition theo cách người ta lọc nhiều nhất, gần như luôn là ngày. Đừng partition theo cột có quá nhiều giá trị (như <code>user_id</code>): mỗi partition chứa vài KB, bạn tự tạo ra vấn đề file nhỏ.</p>
+
+  <h4>Vấn đề file nhỏ</h4>
+  <p>Pipeline streaming hoặc micro-batch ghi thường xuyên nên mỗi lần ghi ra file nhỏ. <mark>Mỗi file Parquet có footer, metadata và ít nhất một request mở; với file vài MB, chi phí cố định này lấn át chi phí đọc dữ liệu.</mark> Engine phải lập kế hoạch cho từng file (Spark tạo ít nhất một task cho mỗi file hoặc nhóm file nhỏ), LIST chậm, và thống kê min/max bị xé nhỏ nên pushdown kém hiệu quả. Quy tắc ngón tay cái: <mark>nhắm file Parquet khoảng 128 MB đến 1 GB sau nén</mark> cho bảng lớn; con số chính xác phụ thuộc engine, hãy đo trên dữ liệu của bạn.</p>
+  <p>Cách chữa là compaction (gộp file): một job định kỳ đọc nhiều file nhỏ của một partition đã "đóng" (không còn ghi), ghi ra vài file lớn, rồi mới xóa file cũ. Phải làm theo thứ tự ghi trước, xóa sau; và người đang đọc trong lúc bạn xóa sẽ lỗi. Đây chính là điểm yếu của lake thuần mà table format giải quyết ở <a href="#t-5-2">5.2 Table format: Iceberg, Delta và Hudi</a>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 250" role="img" aria-label="So sánh trước và sau compaction: 5.760 file nhỏ 2 MB mỗi ngày so với 100 file khoảng 115 MB mỗi ngày cho cùng dữ liệu">
+      <rect class="zone" x="20" y="14" width="330" height="222" rx="14"/>
+      <text class="zl" x="36" y="38">Trước: ghi mỗi 5 phút</text>
+      <rect class="zone" x="370" y="14" width="330" height="222" rx="14"/>
+      <text class="zl" x="386" y="38">Sau: compaction theo ngày</text>
+
+      <rect class="bar" x="40" y="58" width="28" height="20" rx="3"/><rect class="bar" x="76" y="58" width="28" height="20" rx="3"/><rect class="bar" x="112" y="58" width="28" height="20" rx="3"/><rect class="bar" x="148" y="58" width="28" height="20" rx="3"/><rect class="bar" x="184" y="58" width="28" height="20" rx="3"/><rect class="bar" x="220" y="58" width="28" height="20" rx="3"/><rect class="bar" x="256" y="58" width="28" height="20" rx="3"/><rect class="bar" x="292" y="58" width="28" height="20" rx="3"/>
+      <rect class="bar" x="40" y="86" width="28" height="20" rx="3"/><rect class="bar" x="76" y="86" width="28" height="20" rx="3"/><rect class="bar" x="112" y="86" width="28" height="20" rx="3"/><rect class="bar" x="148" y="86" width="28" height="20" rx="3"/><rect class="bar" x="184" y="86" width="28" height="20" rx="3"/><rect class="bar" x="220" y="86" width="28" height="20" rx="3"/><rect class="bar" x="256" y="86" width="28" height="20" rx="3"/><rect class="bar" x="292" y="86" width="28" height="20" rx="3"/>
+      <rect class="bar" x="40" y="114" width="28" height="20" rx="3"/><rect class="bar" x="76" y="114" width="28" height="20" rx="3"/><rect class="bar" x="112" y="114" width="28" height="20" rx="3"/><rect class="bar" x="148" y="114" width="28" height="20" rx="3"/><rect class="bar" x="184" y="114" width="28" height="20" rx="3"/><rect class="bar" x="220" y="114" width="28" height="20" rx="3"/><rect class="bar" x="256" y="114" width="28" height="20" rx="3"/><rect class="bar" x="292" y="114" width="28" height="20" rx="3"/>
+      <rect class="bar" x="40" y="142" width="28" height="20" rx="3"/><rect class="bar" x="76" y="142" width="28" height="20" rx="3"/><rect class="bar" x="112" y="142" width="28" height="20" rx="3"/><rect class="bar" x="148" y="142" width="28" height="20" rx="3"/><rect class="bar" x="184" y="142" width="28" height="20" rx="3"/><rect class="bar" x="220" y="142" width="28" height="20" rx="3"/><rect class="bar" x="256" y="142" width="28" height="20" rx="3"/><rect class="bar" x="292" y="142" width="28" height="20" rx="3"/>
+      <text x="40" y="190">20 loại × 288 lần = 5.760 file/ngày</text>
+      <text class="sub" x="40" y="210">mỗi file 2 MB: mở, liệt kê, lập kế hoạch từng file</text>
+
+      <rect class="bar hl" x="390" y="58" width="48" height="104" rx="4"/>
+      <rect class="bar hl" x="448" y="58" width="48" height="104" rx="4"/>
+      <rect class="bar hl" x="506" y="58" width="48" height="104" rx="4"/>
+      <rect class="bar hl" x="564" y="58" width="48" height="104" rx="4"/>
+      <rect class="bar hl" x="622" y="58" width="48" height="104" rx="4"/>
+      <text x="390" y="190">20 loại × 5 file = 100 file/ngày</text>
+      <text class="sub" x="390" y="210">mỗi file khoảng 115 MB (576 MB chia 5)</text>
+
+      <path class="e hl" d="M332 110 H386" marker-end="url(#ah-hl)"/>
+    </svg>
+    </div>
+    <figcaption>Cùng khoảng 11,5 GB dữ liệu mỗi ngày: từ 5.760 file nhỏ còn 100 file vừa, giảm 57,6 lần số file phải mở.</figcaption>
+  </figure>
+
+  <h4>Nóng, lạnh và vòng đời lưu trữ</h4>
+  <p>Dữ liệu mới được đọc nhiều, dữ liệu cũ thì ít. Cloud object storage có các lớp lưu trữ: lớp nóng (truy cập thường xuyên, chi phí lưu cao hơn) và các lớp lạnh hoặc lưu trữ lâu dài (chi phí lưu thấp hơn nhưng có phí truy xuất và thời gian lấy lại). Quy tắc vòng đời (lifecycle rule) tự chuyển hoặc xóa object theo tuổi và prefix, ví dụ: vùng raw chuyển sang lớp lạnh sau 90 ngày, xóa các file tạm trong <code>tmp/</code> sau 7 ngày. Tên lớp và điều kiện khác nhau giữa các nhà cung cấp, xem tài liệu của dịch vụ bạn dùng. Lưu ý: đừng chuyển lạnh dữ liệu mà bảng vẫn truy vấn thường xuyên, vì phí truy xuất có thể vượt phần tiết kiệm.</p>
+
+  <h4>Vì sao lake thuần thành đầm lầy</h4>
+  <ul>
+    <li><mark>Không có giao dịch:</mark> job ghi 200 file chết ở file thứ 120, người đọc thấy 120 file và tưởng đó là toàn bộ dữ liệu.</li>
+    <li><b>Ghi dở dang và trùng lặp:</b> chạy lại job mà không xóa file cũ thì dữ liệu nhân đôi.</li>
+    <li><b>Không biết schema hiện tại:</b> các file cũ và mới có thể khác cột; mỗi engine suy ra schema một kiểu.</li>
+    <li><b>Liệt kê chậm:</b> "bảng" thực ra là kết quả LIST của một prefix, và LIST tốn thời gian theo số file.</li>
+    <li><b>Không sửa, không xóa theo dòng được:</b> xóa dữ liệu của một khách hàng nghĩa là viết lại cả file chứa dòng đó.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Pipeline sự kiện của sàn ghi mỗi 5 phút một file 2 MB cho mỗi loại trong 20 loại sự kiện, vào <code>raw/events/dt=.../</code>. Tính số file, tác động lên truy vấn và đề xuất compaction.</p>
+    <ol class="steps">
+      <li><b>Số file:</b> một ngày có 24 × 60 / 5 = 288 lần ghi. Mỗi lần 20 file, nên 288 × 20 = 5.760 file/ngày. Một năm: 5.760 × 365 = 2.102.400 file (khoảng 2,1 triệu).</li>
+      <li><b>Dung lượng:</b> 5.760 × 2 MB = 11.520 MB, khoảng 11,5 GB/ngày; một năm khoảng 4.205 GB, tức khoảng 4,2 TB. Dung lượng không phải vấn đề, số file mới là vấn đề.</li>
+      <li><b>Tác động:</b> một analyst truy vấn một loại sự kiện trong 30 ngày phải mở 288 × 30 = 8.640 file (17,3 GB). Giả định mỗi lần mở và đọc footer mất khoảng 30 ms, tuần tự là 8.640 × 0,03 = 259 giây; song song 16 luồng còn khoảng 16 giây, chưa tính đọc dữ liệu. Quét cả năm cần liệt kê 2.102.400 / 1.000 = khoảng 2.103 request LIST.</li>
+      <li><b>Đề xuất:</b> một giờ chỉ có 12 × 2 MB = 24 MB mỗi loại, nên compaction theo giờ vẫn ra file nhỏ. Compaction theo ngày: 288 × 2 MB = 576 MB mỗi loại mỗi ngày, ghi thành 5 file khoảng 115 MB. Vùng curated còn 20 × 5 = 100 file/ngày, tức 36.500 file/năm, giảm 57,6 lần. Chạy job sau khi partition ngày đóng (ví dụ 01:00 sáng hôm sau), giữ vùng raw theo chính sách vòng đời.</li>
+      <li><b>Đánh đổi:</b> dashboard chỉ đọc curated sẽ trễ tới 1 ngày với dữ liệu hôm nay. Nếu cần dữ liệu trong ngày, đọc raw của hôm nay cộng curated của các ngày trước (UNION), hoặc dùng table format để compaction chạy nền an toàn.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> 5.760 file nhỏ mỗi ngày sẽ thành 2,1 triệu file mỗi năm; gộp theo ngày đưa về 100 file khoảng 115 MB, truy vấn một tháng từ 8.640 file xuống 150 file (30 ngày × 5 file).</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker, Python 3.12 với <code>polars</code> và <code>pyarrow</code> (<code>pip install polars pyarrow</code>), DuckDB CLI hoặc <code>pip install duckdb</code>. Khoảng 45 phút, RAM dưới 2 GB. Quy mô lab: 2.016.000 dòng chia thành 288 file nhỏ, chạy trong vài phút.</p>
+    <ol>
+      <li>Chạy MinIO. Lưu <code>docker-compose.yml</code> rồi <code>docker compose up -d</code>. Image <code>minio/minio</code> trên Docker Hub đã ngừng được phát hành (hãy kiểm tra lại ở thời điểm bạn làm); lab dùng bản MinIO đóng băng do Bitnami để lại, đủ cho các lệnh bên dưới, và bạn có thể thay bằng bất kỳ server tương thích S3 nào mà vẫn giữ nguyên phần còn lại.
+<pre><code>services:
+  minio:
+    image: bitnamilegacy/minio:2025.7.23-debian-12-r5
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports: ["9000:9000", "9001:9001"]
+    volumes: ["minio-data:/bitnami/minio/data"]
+volumes:
+  minio-data:</code></pre></li>
+      <li>Ghi 288 file nhỏ (mô phỏng 24 giờ × 12 lần), mỗi file 7.000 dòng, vào <code>lake/raw/events/dt=2026-12-01/hr=HH/</code>. Lưu <code>write_small.py</code>:
+<pre><code>import random
+import polars as pl
+import pyarrow.fs as pafs
+import pyarrow.parquet as pq
+
+fs = pafs.S3FileSystem(endpoint_override="localhost:9000", scheme="http",
+                       access_key="minioadmin", secret_key="minioadmin",
+                       allow_bucket_creation=True)
+fs.create_dir("lake")
+random.seed(1)
+for i in range(288):
+    hr, slot = divmod(i, 12)
+    n = 7000
+    df = pl.DataFrame({
+        "event_id": [f"{i}-{j}" for j in range(n)],
+        "user_id": [random.randint(1, 500_000) for _ in range(n)],
+        "event_type": ["page_view"] * n,
+        "amount_vnd": [random.randint(0, 2_000_000) for _ in range(n)],
+    })
+    path = f"lake/raw/events/dt=2026-12-01/hr={hr:02d}/part-{slot:02d}.parquet"
+    pq.write_table(df.to_arrow(), path, filesystem=fs, compression="zstd")</code></pre></li>
+      <li>Viết job compaction <code>compact.py</code>: đọc mọi file của ngày, ghi lại thành file 504.000 dòng (đúng 4 file). Ở quy mô lab mỗi file chỉ vài MB; ở production bạn đặt ngưỡng theo dung lượng (khoảng 128 MB). Ghi file mới xong rồi mới xóa file cũ.
+<pre><code>import pyarrow.fs as pafs
+import pyarrow.parquet as pq
+
+fs = pafs.S3FileSystem(endpoint_override="localhost:9000", scheme="http",
+                       access_key="minioadmin", secret_key="minioadmin")
+sel = pafs.FileSelector("lake/raw/events/dt=2026-12-01", recursive=True)
+files = sorted(f.path for f in fs.get_file_info(sel) if f.is_file)
+tbl = pq.read_table(files, filesystem=fs, partitioning=None)
+step = 504_000
+for k, off in enumerate(range(0, tbl.num_rows, step)):
+    out = f"lake/curated/events/dt=2026-12-01/part-{k:03d}.parquet"
+    pq.write_table(tbl.slice(off, step), out, filesystem=fs, compression="zstd")
+print(len(files), "file ->", -(-tbl.num_rows // step), "file;", tbl.num_rows, "dòng")</code></pre></li>
+      <li>Đo thời gian bằng DuckDB (CLI), so hai nguồn:
+<pre><code>INSTALL httpfs; LOAD httpfs;
+SET s3_endpoint='localhost:9000'; SET s3_use_ssl=false; SET s3_url_style='path';
+SET s3_access_key_id='minioadmin'; SET s3_secret_access_key='minioadmin';
+.timer on
+SELECT count(*), sum(amount_vnd) FROM read_parquet('s3://lake/raw/events/dt=2026-12-01/*/*.parquet');
+SELECT count(*), sum(amount_vnd) FROM read_parquet('s3://lake/curated/events/dt=2026-12-01/*.parquet');</code></pre></li>
+      <li><b>Kết quả mong đợi:</b> job compaction in <code>288 file -> 4 file; 2016000 dòng</code>. Hai truy vấn trả cùng <code>count = 2016000</code> và cùng tổng <code>amount_vnd</code>; truy vấn trên 288 file chậm hơn truy vấn trên 4 file rõ rệt (thường vài lần, tự đo trên máy bạn). Mở console MinIO tại <code>localhost:9001</code> để thấy hai prefix. Dọn dẹp: <code>docker compose down -v</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Xóa file nhỏ ngay khi ghi file lớn xong trong lúc có người đang đọc: truy vấn lỗi "file not found". Cần quy trình đổi con trỏ hoặc table format.</li>
+      <li>Partition quá mịn (theo giờ và theo user_id): phần lớn partition chỉ vài KB.</li>
+      <li>Nhầm "thư mục" trong giao diện web với thư mục thật, rồi viết script "rename thư mục" mong nguyên tử.</li>
+      <li>Để bucket công khai hoặc cấp quyền quá rộng cho vùng raw chứa dữ liệu cá nhân (xem <a href="#t-7-4">7.4 Quản trị dữ liệu, bảo mật và dữ liệu cá nhân</a>).</li>
+      <li>Compaction chạy trên partition vẫn còn dữ liệu đến trễ: file mới ghi sau đó bị bỏ sót hoặc tạo lại file nhỏ.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Dữ liệu nhỏ (vài chục GB) và chỉ vài người truy vấn: một PostgreSQL hoặc một file DuckDB đơn giản hơn nhiều.</li>
+      <li>Workload cần cập nhật hoặc xóa từng dòng thường xuyên, hoặc nhiều writer đồng thời: lake thuần không phù hợp, cần table format (5.2) hoặc database.</li>
+      <li>Truy cập key-value độ trễ thấp (vài mili giây): object storage không phải nơi cho việc đó.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Object storage lưu object theo key; không có thư mục thật, không đổi tên nguyên tử, không giao dịch nhiều object.</li>
+      <li>Lake chia vùng raw, staging, curated và partition Hive theo ngày; raw giữ nguyên gốc để chạy lại.</li>
+      <li>File nhỏ làm tăng số request, thời gian lập kế hoạch và chi phí; nhắm khoảng 128 MB trở lên mỗi file.</li>
+      <li>Compaction: ghi file mới trước, xóa file cũ sau, và chỉ làm trên partition đã đóng.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao đổi tên một "thư mục" 10.000 file trên S3 không nguyên tử?</p><details class="ans"><summary>Xem đáp án</summary><p>Vì thư mục không tồn tại; key là chuỗi. Đổi tên là sao chép từng object sang key mới rồi xóa key cũ, 10.000 thao tác độc lập. Giữa chừng người đọc thấy trạng thái nửa cũ nửa mới.</p></details></li>
+      <li><p>Pipeline ghi mỗi 10 phút một file 4 MB cho 15 loại sự kiện. Tính số file mỗi ngày và dung lượng.</p><details class="ans"><summary>Xem đáp án</summary><p>144 lần ghi × 15 = 2.160 file/ngày; 2.160 × 4 MB = 8.640 MB, khoảng 8,6 GB/ngày. Compaction theo ngày: mỗi loại 144 × 4 = 576 MB, ghi thành khoảng 5 file.</p></details></li>
+      <li><p>Phỏng vấn: data lake của công ty có hàng triệu file nhỏ và truy vấn chậm dần. Bạn chẩn đoán và xử lý thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Đếm số file và kích thước trung bình theo partition. Chi phí cố định mỗi file (LIST, mở, đọc footer, task riêng) lấn át đọc dữ liệu. Xử lý: compaction theo partition đã đóng ra file khoảng 128 MB trở lên, giảm tần suất ghi hoặc tăng kích thước lô ở nguồn, và dùng table format để compaction chạy an toàn song song với người đọc.</p></details></li>
+      <li><p>Vì sao không nên partition bảng sự kiện theo <code>user_id</code>?</p><details class="ans"><summary>Xem đáp án</summary><p>Số giá trị rất lớn tạo hàng trăm nghìn partition, mỗi cái chỉ vài KB: file nhỏ, LIST chậm, metadata phình. Partition theo ngày, còn user_id để cho thống kê min/max trong file hoặc sắp xếp.</p></details></li>
+    </ol>
+  </details>
+</section>

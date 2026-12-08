@@ -1,0 +1,195 @@
+<section class="topic" id="t-4-5">
+  <header class="t-head">
+    <p class="t-num">4.5</p>
+    <h3>DuckDB và xử lý trên một máy</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: dùng DuckDB để chạy SQL đầy đủ trên Parquet và CSV ở local hoặc trên object storage, ước lượng khi nào một máy là đủ, và đặt ngưỡng chuyển sang cluster.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Nhiều đội dựng cluster cho dữ liệu mà một laptop mạnh xử lý được trong vài phút. Cluster tốn tiền, tốn công vận hành và làm mọi việc chậm lại ở khâu dựng và debug. Biết giới hạn của một máy cho bạn quyền chọn đơn giản trước, và chỉ trả giá phân tán khi buộc phải.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <p>Một máy ngày nay có thể có 16 đến 64 core, hàng trăm GB RAM và đĩa NVMe đọc vài GB mỗi giây. <mark>Khoảng cách giữa "dữ liệu lớn" theo cảm giác và dữ liệu vượt một máy thật sự lớn hơn nhiều người nghĩ: nhiều bài toán "big data" thực ra chỉ vài chục đến vài trăm GB.</mark> <mark>Điều quan trọng không phải tổng dữ liệu mà là <i>working set</i></mark>: phần dữ liệu và kết quả trung gian mà truy vấn cần giữ cùng lúc.</p>
+  <p><b>DuckDB</b> là engine phân tích lưu cột, chạy nhúng trong process của ứng dụng (như SQLite, nhưng cho phân tích): không có server riêng, không cần cài đặt phức tạp. Nó đọc thẳng Parquet, CSV, JSON ở local hoặc trên S3, chạy SQL đầy đủ (window function, CTE, <code>QUALIFY</code> như ở <a href="#t-1-2">1.2 SQL phân tích nâng cao</a>), xử lý song song trên mọi core, và có thể "tràn" ra đĩa khi bộ nhớ không đủ. Các điểm chính:</p>
+  <dl class="terms">
+    <dt>Đọc trực tiếp file</dt><dd><code>select * from 'file.parquet'</code> hoặc <code>read_parquet('dir/*.parquet')</code>: không cần nạp trước. Áp dụng pruning cột, partition và min/max như đã nói ở <a href="#t-1-5">1.5 Định dạng file và lưu trữ cột</a> và <a href="#t-4-2">4.2 Tối ưu truy vấn trên warehouse</a>.</dd>
+    <dt>Vectorized, song song</dt><dd>Xử lý theo lô nhiều dòng một lúc và dùng mọi core, nên tận dụng tốt phần cứng một máy.</dd>
+    <dt>Out-of-core</dt><dd>Khi tập trung gian vượt giới hạn bộ nhớ, DuckDB ghi tạm ra thư mục tạm thay vì chết, với nhiều toán tử (sắp xếp, tổng hợp, join). Giới hạn bộ nhớ chỉnh bằng <code>memory_limit</code>, thư mục tạm bằng <code>temp_directory</code>.</dd>
+    <dt>Tích hợp Python</dt><dd>DuckDB truy vấn trực tiếp DataFrame pandas hoặc Polars trong biến Python bằng SQL, và trả kết quả về DataFrame. Hợp cho notebook và test.</dd>
+  </dl>
+  <p>Polars là lựa chọn gần kề: thư viện DataFrame viết bằng Rust, có chế độ lazy và streaming (xem <a href="#t-1-3">1.3 Python cho data engineer</a>). Chọn theo thói quen đội: người quen SQL chọn DuckDB, người quen API DataFrame chọn Polars. Hai công cụ đọc ghi Arrow và Parquet nên đổi qua lại dễ dàng.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 280" role="img" aria-label="Phổ quy mô dữ liệu theo thang logarit từ 100 MB tới 10 TB: pandas trong RAM cho đến vài GB, DuckDB và Polars trên một máy tới vài trăm GB, Spark và warehouse từ khoảng 100 GB trở lên">
+      <g class="n alt" transform="translate(60,20)">
+        <rect width="204" height="52" rx="10"/>
+        <text x="102" y="31" text-anchor="middle">pandas, trong RAM</text>
+      </g>
+      <g class="n hl" transform="translate(180,90)">
+        <rect width="297" height="52" rx="10"/>
+        <text x="148" y="27" text-anchor="middle">DuckDB, Polars: một máy</text>
+        <text class="sub" x="148" y="42" text-anchor="middle">tràn ra đĩa khi cần</text>
+      </g>
+      <g class="n" transform="translate(420,160)">
+        <rect width="280" height="52" rx="10"/>
+        <text x="140" y="31" text-anchor="middle">Spark, warehouse: phân tán</text>
+      </g>
+      <line class="axis" x1="60" y1="232" x2="700" y2="232"/>
+      <text class="tick" x="60" y="250" text-anchor="middle">100 MB</text>
+      <text class="tick" x="180" y="250" text-anchor="middle">1 GB</text>
+      <text class="tick" x="300" y="250" text-anchor="middle">10 GB</text>
+      <text class="tick" x="420" y="250" text-anchor="middle">100 GB</text>
+      <text class="tick" x="540" y="250" text-anchor="middle">1 TB</text>
+      <text class="tick" x="660" y="250" text-anchor="middle">10 TB</text>
+      <text class="sub" x="60" y="272">Ranh giới mờ: phụ thuộc số cột đọc, kiểu truy vấn và số người dùng đồng thời</text>
+    </svg>
+    </div>
+    <figcaption>Thang logarit về kích thước dữ liệu làm việc: các vùng chồng lên nhau, và vùng giữa là nơi một máy thường đủ.</figcaption>
+  </figure>
+
+  <h4>Khi nào một máy đủ, khi nào phải phân tán</h4>
+  <p>Bốn câu hỏi giúp quyết định:</p>
+  <ol>
+    <li><b>Working set có vừa không?</b> Không phải tổng dữ liệu mà là phần truy vấn đụng tới sau khi pruning cột và partition. Truy vấn đọc 4 trong 20 cột của 300 GB chỉ chạm khoảng 60 GB nén.</li>
+    <li><b>Tốc độ đọc có đủ không?</b> Thời gian xấp xỉ bằng dữ liệu cần đọc chia băng thông hiệu dụng. Dữ liệu trên object storage qua mạng bị giới hạn bởi băng thông mạng chứ không phải CPU.</li>
+    <li><b>Bao nhiêu người cùng chạy?</b> Một máy chia sẻ cho nhiều người dùng nặng cùng lúc thì chậm; warehouse hoặc cluster chia việc tốt hơn.</li>
+    <li><b>Yêu cầu độ trễ thế nào?</b> Muốn nhanh hơn băng thông một máy cho phép thì buộc phải nhiều máy đọc song song.</li>
+  </ol>
+  <p><mark>Chi phí ẩn của cluster: thời gian dựng, vận hành, debug lỗi phân tán, và tiền cho cả những lúc máy rảnh.</mark> <mark>Vì vậy quy tắc ngón tay cái hợp lý là bắt đầu bằng một máy, đo, và chỉ phân tán khi một trong bốn câu trên trả lời "không".</mark> Nhiều công ty chạy cả hai: DuckDB cho phân tích thăm dò và kiểm thử, Spark hoặc warehouse cho khối lượng sản xuất lớn.</p>
+
+  <h4>DuckDB trong pipeline</h4>
+  <p>DuckDB không chỉ để chạy ad hoc. Nó đóng vai thành phần trong nhiều chỗ: adapter <code>dbt-duckdb</code> để chạy dự án dbt (<a href="#t-4-1">4.1 ELT với dbt</a>) trên laptop hoặc CI mà không cần warehouse thật; kiểm thử logic biến đổi trên mẫu dữ liệu nhỏ trong pytest; notebook thăm dò trên file Parquet của lakehouse trước khi viết job lớn; và bước làm sạch hoặc tổng hợp nhẹ trong một task điều phối. Lưu ý: DuckDB là engine một tiến trình ghi một file, không phải database nhiều người ghi đồng thời; đừng dùng làm kho dùng chung cho nhiều dịch vụ ghi cùng lúc.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 260" role="img" aria-label="DuckDB đọc Parquet trên MinIO qua httpfs và phục vụ dbt-duckdb, notebook và pytest trong cùng một process">
+      <g class="n alt" transform="translate(20,104)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-storage" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">MinIO</text>
+        <text class="sub" x="44" y="42">Parquet, S3 API</text>
+      </g>
+      <g class="n hl" transform="translate(270,104)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">DuckDB</text>
+        <text class="sub" x="44" y="42">nhúng, không server</text>
+      </g>
+      <g class="n" transform="translate(520,30)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-pipeline" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">dbt-duckdb</text>
+      </g>
+      <g class="n" transform="translate(520,104)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Notebook</text>
+      </g>
+      <g class="n" transform="translate(520,178)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-test" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">pytest</text>
+      </g>
+      <path class="e hl" d="M210 130 H270" marker-end="url(#ah-hl)"/>
+      <text class="el" x="214" y="122">httpfs</text>
+      <path class="e" d="M440 118 L520 62" marker-end="url(#ah)"/>
+      <path class="e" d="M440 130 H520" marker-end="url(#ah)"/>
+      <path class="e" d="M440 142 L520 198" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>DuckDB là thư viện trong process: cùng một câu SQL chạy trên dữ liệu ở object storage cho dbt, notebook và test.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Nhóm phân tích cần chạy báo cáo trên 300 GB Parquet (20 cột). Mỗi báo cáo chỉ dùng 4 cột. So một máy 16 core, 64 GB RAM, NVMe với DuckDB và một cluster Spark 5 node (mỗi node cùng cấu hình). Giả định: đọc đĩa hiệu dụng khoảng 1 GB/s mỗi máy; các cột có kích thước ngang nhau.</p>
+    <ol class="steps">
+      <li><b>Làm rõ yêu cầu:</b> báo cáo chạy vài lần mỗi ngày, độ trễ chấp nhận được vài phút; 5 người dùng; dữ liệu tăng khoảng 20 GB mỗi tuần.</li>
+      <li><b>Working set:</b> 300 GB x 4/20 = 60 GB dữ liệu cần đọc. Kết quả tổng hợp trung gian thường nhỏ hơn rất nhiều (nếu có 50 triệu nhóm, mỗi nhóm 40 byte, khoảng 2 GB), dư sức nằm trong 64 GB RAM.</li>
+      <li><b>Một máy với DuckDB:</b> thời gian đọc 60 GB / 1 GB/s = 60 giây; cộng giải nén và tổng hợp trên 16 core, kỳ vọng 1 đến 2 phút. Không phải dựng gì. Nếu dữ liệu nằm trên S3 qua đường mạng 10 Gbit/s (khoảng 1,2 GB/s) thì thời gian đọc tương đương; qua đường 1 Gbit/s (khoảng 0,12 GB/s) lên tới 60 / 0,12 = 500 giây, khoảng 8 phút: <mark>lúc này nút cổ chai là mạng chứ không phải số node.</mark></li>
+      <li><b>Cluster 5 node:</b> băng thông gộp khoảng 5 GB/s nên đọc 60 GB mất khoảng 12 giây; nhưng thêm thời gian khởi động job, cấp executor và shuffle, thực tế cỡ 1 đến 2 phút cho cùng báo cáo. Chi phí: 5 máy-giờ cho mỗi giờ chạy so với 1 máy-giờ, cộng công vận hành cluster.</li>
+      <li><b>Ngưỡng đổi lựa chọn:</b> để đạt 10 giây trên 60 GB cần 6 GB/s đọc gộp, tức khoảng 6 máy: đó là lý do duy nhất để phân tán nếu yêu cầu độ trễ chặt. Cũng nên đổi khi (a) dữ liệu cần đọc mỗi truy vấn vượt khoảng 1 TB, (b) working set vượt RAM cộng đĩa tràn, hoặc (c) hơn khoảng 10 người dùng nặng cùng lúc.</li>
+      <li><b>Đánh đổi:</b> một máy là điểm lỗi duy nhất và dung lượng bị chặn trần; cần sao lưu dữ liệu (đã nằm sẵn ở object storage) và có kế hoạch khi tăng trưởng.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> chọn DuckDB trên một máy cho năm đầu: nhanh tương đương (1 đến 2 phút), chi phí khoảng một phần năm và gần như không vận hành. Chuyển sang phân tán khi cần dưới 10 giây, hoặc dữ liệu mỗi truy vấn vượt khoảng 1 TB.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker, Python 3.12, <code>uv add duckdb</code>; lab 4.3 để có PySpark. Dữ liệu 5 triệu dòng. Khoảng 40 phút.</p>
+    <ol>
+      <li>Chạy MinIO (bản đóng băng của Bitnami, vì image <code>minio/minio</code> chính thức đã ngừng phát hành); biến <code>MINIO_DEFAULT_BUCKETS</code> tạo sẵn bucket <code>lake</code>:
+<pre><code>docker run -d --name minio -p 9000:9000 -p 9001:9001 \
+  -e MINIO_ROOT_USER=minioadmin -e MINIO_ROOT_PASSWORD=minioadmin \
+  -e MINIO_DEFAULT_BUCKETS=lake \
+  bitnamilegacy/minio:2025.7.23-debian-12-r5</code></pre>
+      Mở <code>http://localhost:9001</code>, đăng nhập <code>minioadmin</code> để thấy bucket <code>lake</code>.</li>
+      <li>Sinh dữ liệu, ghi một bản local và một bản lên MinIO bằng DuckDB:
+<pre><code>import duckdb
+con = duckdb.connect()
+con.sql("install httpfs")
+con.sql("load httpfs")
+for q in ["set s3_endpoint='localhost:9000'", "set s3_access_key_id='minioadmin'",
+          "set s3_secret_access_key='minioadmin'", "set s3_use_ssl=false",
+          "set s3_url_style='path'"]:
+    con.sql(q)
+con.sql("""create table ev as select
+  i as event_id, date '2026-01-01' + (i % 90)::int as event_date,
+  ['page_view','add_to_cart','checkout'][1 + (i // 90) % 3] as event_name,
+  (i * 7919) % 200000 as user_id
+  from range(5000000) t(i)""")
+con.sql("copy ev to 'events.parquet' (format parquet)")
+con.sql("copy ev to 's3://lake/events.parquet' (format parquet)")</code></pre></li>
+      <li>Chạy truy vấn phễu như ở mục 4.3 trên cả hai nguồn và đo thời gian:
+<pre><code>import time
+q = """select event_date, event_name, count(distinct user_id) as users
+       from read_parquet('{}') group by 1, 2 order by 1, 2"""
+for src in ["events.parquet", "s3://lake/events.parquet"]:
+    s = time.perf_counter(); con.sql(q.format(src)).fetchall()
+    print(src, round(time.perf_counter() - s, 2), "s")</code></pre></li>
+      <li>Chạy lại phễu bằng PySpark local trên file <code>events.parquet</code> (ở 4.3, thay đường dẫn đọc; cần tên cột khớp: <code>event_date</code>, <code>event_name</code>, <code>user_id</code>) và ghi thời gian. Đọc S3 bằng Spark cần thêm thư viện kết nối và cấu hình, nằm ngoài bài lab này.</li>
+      <li>Thử giới hạn bộ nhớ để xem tràn đĩa: <code>con.sql("set memory_limit='500MB'")</code>, <code>con.sql("set temp_directory='tmp_duck'")</code>, rồi chạy <code>select user_id, count(*) from ev group by 1 order by 2 desc limit 5</code> và xem thư mục <code>tmp_duck</code> trong lúc chạy (ở quy mô nhỏ có thể không tràn; tăng số dòng nếu muốn thấy).</li>
+      <li><b>Kết quả mong đợi:</b> truy vấn trên file local và trên MinIO đều hoàn thành trong vài giây (bản MinIO chậm hơn một chút vì qua mạng loopback); PySpark local trên cùng dữ liệu thường chậm hơn ở phần khởi động nhưng cùng kết quả; số dòng kết quả là 270 (90 ngày x 3 sự kiện) và bạn tự so được số liệu của hai engine khớp nhau.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Đo thời gian khi file đã nằm trong cache của hệ điều hành rồi kết luận "nhanh như chớp": lần chạy đầu và lần sau khác nhau, hãy ghi cả hai.</li>
+      <li>Đọc dữ liệu từ S3 qua mạng yếu rồi đổ lỗi cho engine: băng thông mạng là giới hạn thật.</li>
+      <li>Mở cùng một file database DuckDB để ghi từ nhiều process: chỉ cho phép một process ghi.</li>
+      <li>Thiếu giới hạn bộ nhớ trên máy dùng chung hoặc container: DuckDB dùng phần lớn RAM nó thấy; đặt <code>memory_limit</code> cho phù hợp.</li>
+      <li>Chọn Spark chỉ vì "dữ liệu lớn" mà không tính working set.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Nhiều người, nhiều dịch vụ ghi đồng thời vào cùng một kho: cần warehouse hoặc database nhiều người dùng.</li>
+      <li>Working set vượt RAM cộng đĩa tràn của một máy, hoặc cần quét nhiều TB mỗi truy vấn với độ trễ ngắn.</li>
+      <li>Phục vụ truy vấn trực tuyến cho ứng dụng với hàng nghìn request đồng thời: DuckDB nhắm vào phân tích, không phải OLTP.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Đo working set, không phải tổng dữ liệu; một máy mạnh xử lý được vài trăm GB Parquet.</li>
+      <li>DuckDB chạy nhúng, đọc trực tiếp Parquet và CSV, tràn đĩa khi cần.</li>
+      <li>Thời gian xấp xỉ bằng dữ liệu cần đọc chia băng thông hiệu dụng; nhiều khi mạng là nút cổ chai.</li>
+      <li>Phân tán khi cần độ trễ dưới băng thông một máy, dữ liệu mỗi truy vấn cỡ TB, hoặc nhiều người dùng nặng.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao nói working set quan trọng hơn tổng dung lượng khi chọn công cụ?</p><details class="ans"><summary>Xem đáp án</summary><p>Nhờ lưu cột, pruning cột và partition, truy vấn chỉ đụng một phần nhỏ dữ liệu; một bảng 300 GB mà truy vấn chỉ đọc 4 trong 20 cột là 60 GB. Công cụ phải xử lý phần đó và kết quả trung gian, không phải toàn bộ.</p></details></li>
+      <li><p>Dữ liệu 120 GB cần đọc, mạng 1 Gbit/s (khoảng 0,12 GB/s). Đọc mất bao lâu và cách cải thiện?</p><details class="ans"><summary>Xem đáp án</summary><p>120 / 0,12 = 1.000 giây, khoảng 16,7 phút. Cải thiện: chạy gần dữ liệu (cùng vùng cloud hoặc tải về đĩa local), giảm dữ liệu đọc bằng pruning cột và partition, hoặc dùng nhiều máy đọc song song.</p></details></li>
+      <li><p>Phỏng vấn: sếp muốn mua cluster Spark cho báo cáo trên 200 GB. Bạn phản biện thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Hỏi working set, tần suất, độ trễ yêu cầu và số người dùng. Với 200 GB Parquet và truy vấn dùng vài cột, một máy 64 GB với DuckDB thường đủ trong vài phút, rẻ và ít vận hành. Đề xuất đo thử trên một máy, và đặt ngưỡng để chuyển sang phân tán nếu độ trễ hoặc khối lượng vượt.</p></details></li>
+      <li><p>Vì sao DuckDB không thay thế được database giao dịch cho ứng dụng?</p><details class="ans"><summary>Xem đáp án</summary><p>Nó tối ưu cho phân tích quét lớn trên cột, chỉ một process ghi cùng lúc và không phục vụ nhiều kết nối ghi đồng thời với giao dịch ngắn như OLTP.</p></details></li>
+    </ol>
+  </details>
+</section>

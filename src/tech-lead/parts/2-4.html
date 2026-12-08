@@ -1,0 +1,187 @@
+<section class="topic" id="t-2-4">
+  <header class="t-head">
+    <p class="t-num">2.4</p>
+    <h3>Nợ kỹ thuật: đo, ưu tiên và thuyết phục</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: phân loại nợ kỹ thuật, đo "lãi" của nó bằng giờ công, lập sổ nợ, chọn mục đáng trả trước và trình bày với PM bằng số.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">"Cần dọn nợ kỹ thuật" là câu mà PM nghe nhiều nhất và tin ít nhất, vì nó không có con số. Mục này giúp bạn thay câu đó bằng "module này tốn team 220 giờ mỗi quý, sửa tốn 480 giờ, hoàn vốn sau chưa tới 3 quý", và chọn đúng nợ để trả thay vì trả tất cả.</p>
+
+  <h4>Nợ kỹ thuật là gì, và loại nào</h4>
+  <p>Ward Cunningham dùng phép ẩn dụ nợ để giải thích vì sao đi đường tắt trong code đôi khi hợp lý: bạn vay thời gian bây giờ để ra sản phẩm sớm, và phải trả <b>lãi</b> (mọi thay đổi sau chậm hơn) cho tới khi trả <b>gốc</b> (sửa lại cho đúng). Điểm quan trọng của phép ẩn dụ: <mark>nợ không xấu, nợ không có kế hoạch trả mới xấu</mark>.</p>
+  <p>Martin Fowler chia nợ thành bốn ô theo hai trục: cố ý hay vô ý, và thận trọng hay liều lĩnh.</p>
+  <div class="scroll"><table>
+    <thead><tr><th></th><th>Thận trọng</th><th>Liều lĩnh</th></tr></thead>
+    <tbody>
+      <tr><td><b>Cố ý</b></td><td>"Ra trước hạn khuyến mãi, tuần sau tách lại." Chấp nhận được nếu có lịch trả.</td><td>"Không có thời gian thiết kế." Không có kế hoạch trả; thường là lỗi quản lý.</td></tr>
+      <tr><td><b>Vô ý</b></td><td>"Giờ mới hiểu cách làm đúng." Nợ của việc học, không tránh được hoàn toàn.</td><td>"Layer là cái gì?" Nợ từ thiếu kỹ năng; giải quyết bằng đào tạo và review.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Cách phân loại này giúp nói chuyện bớt đổ lỗi: <mark>nợ vô ý thận trọng là bình thường, nợ cố ý liều lĩnh mới là thứ team cần thảo luận</mark>.</p>
+
+  <h4>Chỉ trả nợ nào có lãi</h4>
+  <p>Một đoạn code xấu nhưng không ai chạm tới, chạy ổn trong 3 năm thì không có lãi, và trả gốc là lãng phí. <mark>Nợ đáng trả là nợ đang tính lãi</mark>: làm chậm tính năng, gây sự cố, hoặc làm người mới khó vào. Ba cách đo lãi, mỗi cách quy ra giờ công mỗi quý:</p>
+  <ul>
+    <li><b>Thời gian tính năng:</b> so thời gian làm tính năng có chạm vùng code đó với tính năng tương đương không chạm. Lấy 5 đến 10 ticket gần nhất từ Jira; hệ số "gấp 1,8 lần" là con số bạn muốn có.</li>
+    <li><b>Số sự cố:</b> đếm sự cố và giờ xử lý (phát hiện, sửa, báo cáo, họp) có nguyên nhân từ vùng đó.</li>
+    <li><b>Thời gian onboarding:</b> hỏi người mới vào trong 6 tháng qua: "Phần nào mất bao lâu để hiểu?".</li>
+  </ul>
+
+  <h4>Sổ nợ kỹ thuật</h4>
+  <p>Một bảng đơn giản, ai trong team cũng thêm được, TL xem lại mỗi quý. Mỗi dòng cần lãi đo được, không chỉ mô tả.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Mục</th><th>Mô tả</th><th>Lãi (giờ/quý)</th><th>Chi phí trả (giờ)</th><th>Ảnh hưởng ai</th></tr></thead>
+    <tbody>
+      <tr><td>D-01</td><td>Module thanh toán nhiều nhánh if, không test</td><td>220</td><td>480</td><td>Cả team, on-call</td></tr>
+      <tr><td>D-02</td><td>CI 25 phút</td><td>90</td><td>80</td><td>Cả team</td></tr>
+      <tr><td>D-03</td><td>Thiếu test tích hợp luồng đặt đơn</td><td>90</td><td>160</td><td>Cả team, QA</td></tr>
+      <tr><td>D-04</td><td>Tài liệu onboarding lỗi thời</td><td>45</td><td>24</td><td>Người mới</td></tr>
+      <tr><td>D-05</td><td>Thư viện cũ, chưa có CVE</td><td>25</td><td>120</td><td>Bảo trì</td></tr>
+    </tbody>
+  </table></div>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 260" role="img" aria-label="Biểu đồ cột giờ công mất mỗi quý theo từng khoản nợ: module thanh toán 220, CI chậm 90, thiếu test tích hợp 90, tài liệu onboarding 45, thư viện cũ 25">
+      <line class="axis" x1="60" y1="210" x2="690" y2="210"/>
+      <line class="axis" x1="60" y1="20" x2="60" y2="210"/>
+      <text class="tick" x="52" y="214" text-anchor="end">0</text>
+      <text class="tick" x="52" y="140" text-anchor="end">100</text>
+      <text class="tick" x="52" y="66" text-anchor="end">200</text>
+      <rect class="bar hl" x="90" y="56" width="80" height="154"/>
+      <rect class="bar" x="210" y="147" width="80" height="63"/>
+      <rect class="bar" x="330" y="147" width="80" height="63"/>
+      <rect class="bar" x="450" y="178" width="80" height="32"/>
+      <rect class="bar" x="570" y="192" width="80" height="18"/>
+      <text class="tick" x="130" y="48" text-anchor="middle">220</text>
+      <text class="tick" x="250" y="139" text-anchor="middle">90</text>
+      <text class="tick" x="370" y="139" text-anchor="middle">90</text>
+      <text class="tick" x="490" y="170" text-anchor="middle">45</text>
+      <text class="tick" x="610" y="184" text-anchor="middle">25</text>
+      <text class="tick" x="130" y="232" text-anchor="middle">Module TT</text>
+      <text class="tick" x="250" y="232" text-anchor="middle">CI chậm</text>
+      <text class="tick" x="370" y="232" text-anchor="middle">Thiếu test</text>
+      <text class="tick" x="490" y="232" text-anchor="middle">Onboarding</text>
+      <text class="tick" x="610" y="232" text-anchor="middle">Thư viện cũ</text>
+      <text class="tick" x="60" y="250">Giờ công mất mỗi quý</text>
+    </svg>
+    </div>
+    <figcaption>Lãi của từng khoản nợ quy ra giờ công mỗi quý; một khoản (module thanh toán) chiếm gần một nửa tổng, nên đáng chú ý trước.</figcaption>
+  </figure>
+
+  <h4>Ưu tiên: lãi và chi phí trả</h4>
+  <p>Hai câu hỏi cho mỗi mục: lãi mỗi quý là bao nhiêu, và trả gốc mất bao nhiêu. <mark>Thời gian hoàn vốn = chi phí trả ÷ lãi tiết kiệm mỗi quý</mark>. Mục lãi cao, chi phí thấp (như CI chậm) làm ngay. Mục lãi cao, chi phí cao (như module thanh toán) cần dự án và trình bày. Mục lãi thấp, chi phí thấp làm kèm khi có dịp. Mục lãi thấp, chi phí cao ghi vào sổ và để yên.</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 320" role="img" aria-label="Ma trận lãi và chi phí trả: lãi cao chi phí thấp làm ngay (CI chậm, thiếu test), lãi cao chi phí cao lập dự án (module thanh toán), lãi thấp chi phí thấp làm kèm (tài liệu onboarding), lãi thấp chi phí cao ghi sổ (thư viện cũ)">
+      <rect class="zone" x="70" y="14" width="300" height="130" rx="10"/>
+      <rect class="zone" x="380" y="14" width="300" height="130" rx="10"/>
+      <rect class="zone" x="70" y="154" width="300" height="130" rx="10"/>
+      <rect class="zone" x="380" y="154" width="300" height="130" rx="10"/>
+      <text class="zl" x="84" y="38">Lãi cao, rẻ: làm ngay</text>
+      <text class="zl" x="394" y="38">Lãi cao, đắt: lập dự án</text>
+      <text class="zl" x="84" y="178">Lãi thấp, rẻ: làm kèm</text>
+      <text class="zl" x="394" y="178">Lãi thấp, đắt: ghi sổ</text>
+      <g class="n hl" transform="translate(90,56)"><rect width="150" height="44" rx="8"/><text x="75" y="27" text-anchor="middle">CI chậm</text></g>
+      <g class="n hl" transform="translate(250,56)"><rect width="100" height="44" rx="8"/><text x="50" y="27" text-anchor="middle">Thiếu test</text></g>
+      <g class="n hl" transform="translate(420,56)"><rect width="220" height="44" rx="8"/><text x="110" y="27" text-anchor="middle">Module thanh toán</text></g>
+      <g class="n" transform="translate(90,196)"><rect width="180" height="44" rx="8"/><text x="90" y="27" text-anchor="middle">Doc onboarding</text></g>
+      <g class="n alt" transform="translate(420,196)"><rect width="180" height="44" rx="8"/><text x="90" y="27" text-anchor="middle">Thư viện cũ</text></g>
+      <line class="axis" x1="70" y1="298" x2="680" y2="298"/>
+      <text class="tick" x="70" y="314">chi phí trả thấp</text>
+      <text class="tick" x="680" y="314" text-anchor="end">chi phí trả cao</text>
+    </svg>
+    </div>
+    <figcaption>Hàng trên là nợ có lãi cao; chi phí trả quyết định đó là việc làm ngay hay là dự án cần trình bày.</figcaption>
+  </figure>
+
+  <h4>Các cách trả</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Cách</th><th>Mô tả</th><th>Dùng khi</th><th>Rủi ro</th></tr></thead>
+    <tbody>
+      <tr><td>Ngân sách cố định</td><td>Dành khoảng 15 đến 20% năng lực mỗi sprint cho nợ (con số phổ biến, chọn theo team)</td><td>Nợ rải rác, nhiều mục nhỏ</td><td>Bị cắt khi sát hạn</td></tr>
+      <tr><td>Trả kèm tính năng</td><td>Khi làm tính năng chạm vùng code, dọn trước rồi mới thêm</td><td>Nợ nằm ngay đường đi của tính năng</td><td>Ước lượng tính năng phình, cần nói rõ với PM</td></tr>
+      <tr><td>Dự án riêng</td><td>Một dự án có ngày bắt đầu, kết thúc và chỉ số</td><td>Nợ lớn như module thanh toán</td><td>Bị kéo dài, trở thành migration bỏ dở (xem <a href="#t-2-5">2.5</a>)</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Module thanh toán: 6 sự cố mỗi quý, mỗi sự cố tốn khoảng 10 giờ công. Mỗi tính năng chạm vào module tốn gấp 1,8 lần thời gian bình thường; mỗi quý có khoảng 5 tính năng như vậy, mỗi cái khoảng 40 giờ nếu code sạch. Tái cấu trúc ước tính 6 tuần cho 2 người. Tính thời gian hoàn vốn và viết đề xuất cho PM.</p>
+    <ol class="steps">
+      <li><b>Lãi do sự cố:</b> 6 × 10 = 60 giờ/quý.</li>
+      <li><b>Lãi do tính năng chậm:</b> mỗi tính năng tốn thêm 40 × (1,8 − 1) = 32 giờ; 5 tính năng = 160 giờ/quý.</li>
+      <li><b>Tổng lãi:</b> 60 + 160 = <b>220 giờ/quý</b>, tương đương khoảng 220 ÷ 40 = 5,5 người-tuần mỗi quý.</li>
+      <li><b>Chi phí trả:</b> 6 tuần × 2 người × 40 giờ = <b>480 giờ</b>.</li>
+      <li><b>Giả định hiệu quả:</b> sau khi tái cấu trúc, lãi giảm khoảng 75% (không hết hẳn, vì vẫn còn sự cố hợp lý). Tiết kiệm = 220 × 0,75 = 165 giờ/quý.</li>
+      <li><b>Hoàn vốn:</b> 480 ÷ 165 ≈ <b>2,9 quý</b> (khoảng 9 tháng). Trong 12 tháng tiết kiệm 4 × 165 = 660 giờ, hơn chi phí 180 giờ.</li>
+      <li><b>Thử giả định xấu:</b> nếu chỉ giảm được 50%, tiết kiệm 110 giờ/quý, hoàn vốn 480 ÷ 110 ≈ 4,4 quý (khoảng 13 tháng): trên một năm, không còn hấp dẫn. Đó là lý do cần làm thử trên một phần nhỏ (ví dụ module xử lý hoàn tiền) trước, đo hệ số 1,8 giảm còn bao nhiêu.</li>
+      <li><b>Đề xuất cho PM:</b> không dùng từ "refactor", dùng mẫu dưới đây.</li>
+    </ol>
+<pre><code>Chị ơi, module thanh toán đang làm mọi tính năng chạm vào nó chậm gấp 1,8 lần
+và gây 6 sự cố mỗi quý. Em ước tính nó tốn team khoảng 220 giờ mỗi quý,
+tương đương 5,5 người-tuần. Sửa mất 6 tuần của 2 người (480 giờ).
+Sau khoảng 3 quý thì hoàn vốn, và tính năng thanh toán ra nhanh hơn.
+Em đề xuất làm thử 2 tuần trên phần hoàn tiền, đo lại hệ số 1,8,
+rồi mới quyết làm tiếp. Trong 6 tuần đó tính năng X sẽ dời khoảng 2 tuần.</code></pre>
+    <p class="result"><b>Kết luận:</b> lãi 220 giờ/quý, trả 480 giờ, hoàn vốn khoảng 2,9 quý nếu giảm được 75% lãi; kế hoạch an toàn là <mark>thử 2 tuần để kiểm chứng giả định trước khi cam kết 6 tuần</mark>.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Thực hành</p>
+    <p>Cần: 90 phút, lịch sử Jira hoặc ticket 3 tháng, danh sách sự cố quý vừa rồi, và 30 phút họp team để bổ sung sổ.</p>
+    <ol>
+      <li>Họp team 20 phút: mỗi người ghi lên 3 mục "chỗ nào trong code làm mình chậm nhất". Gom lại thành khoảng 10 mục.</li>
+      <li>Chép bảng sổ nợ ở trên, điền mô tả cho 10 mục.</li>
+      <li>Đo lãi: với mỗi mục, đếm số sự cố trong 3 tháng và giờ xử lý; lấy 3 đến 5 ticket gần nhất chạm vùng đó và so thời gian thực với ticket tương đương. Ước lượng khi không đo được thì ghi "ước lượng".</li>
+      <li>Ước lượng chi phí trả (giờ) cùng team, ghi người chịu ảnh hưởng.</li>
+      <li>Tính thời gian hoàn vốn mỗi mục với giả định giảm 75% lãi; xếp hạng, chọn 2 mục để đề xuất cho quý sau và viết đề xuất theo mẫu ở trên.</li>
+      <li><b>Kết quả mong đợi:</b> sổ nợ 10 mục có lãi và chi phí, thứ tự ưu tiên theo hoàn vốn, và một đề xuất một đoạn cho 2 mục đã gửi PM.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li><mark>Gọi mọi thứ mình không thích là "nợ kỹ thuật"</mark>; sổ nợ phình ra và mất uy tín. Chỉ ghi mục có lãi đo được hoặc ước lượng có căn cứ.</li>
+      <li>Xin "một quý không làm tính năng để dọn nợ": thường bị từ chối và nếu được duyệt thì khó chứng minh kết quả. Xin phần nhỏ, có chỉ số.</li>
+      <li>Ước lượng chi phí trả quá lạc quan; tái cấu trúc thường dài hơn dự tính, nên thử nhỏ trước.</li>
+      <li>Trả nợ nhưng không ngăn nợ mới: nếu review và tiêu chuẩn không đổi, 6 tháng sau nợ quay lại.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không trả nợ ở code sắp bị xóa hoặc thay thế trong quý này.</li>
+      <li>Không viết lại cả hệ thống để "sạch"; trả theo từng phần có lãi (xem <a href="#t-2-5">2.5</a> nếu cần thay lớn).</li>
+      <li>Nợ về bảo mật hoặc rủi ro mất dữ liệu: không cần chờ tính hoàn vốn, nêu rủi ro và xử lý theo mức độ.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Ward Cunningham, báo cáo trải nghiệm về WyCash (nguồn của phép ẩn dụ nợ). Martin Fowler, bài "Technical Debt Quadrant" và "Technical Debt". Thêm về thiết kế code dễ thay đổi: <a href="../backend/index.html#t-6-4">Backend 6.4</a>; áp dụng vào case: <a href="#t-8-2">8.2 Thuyết phục đầu tư một quý trả nợ</a>.</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Nợ kỹ thuật là phép ẩn dụ: vay thời gian, trả lãi bằng sự chậm chạp, trả gốc bằng sửa lại.</li>
+      <li>Chỉ trả nợ đang tính lãi: làm chậm tính năng, gây sự cố, làm người mới khó vào.</li>
+      <li>Đo lãi bằng giờ công mỗi quý; hoàn vốn = chi phí trả ÷ lãi tiết kiệm.</li>
+      <li>Có ba cách trả: ngân sách cố định, kèm tính năng, dự án riêng.</li>
+      <li>Trình bày với PM bằng số và thử nhỏ trước khi cam kết lớn.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao không nên trả nợ ở đoạn code chạy ổn, không ai chạm tới?</p><details class="ans"><summary>Xem đáp án</summary><p>Nó không tính lãi; trả gốc là tốn giờ công mà không thu lại được gì.</p></details></li>
+      <li><p>Lãi 150 giờ/quý, chi phí trả 400 giờ, giảm 60% lãi. Hoàn vốn mấy quý?</p><details class="ans"><summary>Xem đáp án</summary><p>Tiết kiệm 150 × 0,6 = 90 giờ/quý; 400 ÷ 90 ≈ 4,4 quý.</p></details></li>
+      <li><p>Nợ "cố ý, thận trọng" khác "cố ý, liều lĩnh" thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Cố ý thận trọng: chấp nhận đường tắt có hiểu biết và có lịch trả. Cố ý liều lĩnh: bỏ qua thiết kế mà không tính hậu quả hay kế hoạch trả.</p></details></li>
+      <li><p>Phỏng vấn: "PM nói không có thời gian trả nợ kỹ thuật. Anh/chị làm gì?"</p><details class="ans"><summary>Xem đáp án</summary><p>Đo lãi bằng giờ công và sự cố, tính hoàn vốn, đề xuất phương án nhỏ có thể thử (ngân sách cố định hoặc trả kèm tính năng), nêu chi phí của việc không làm, và để PM quyết bằng dữ liệu. Không dùng thuật ngữ làm lý do duy nhất.</p></details></li>
+    </ol>
+  </details>
+</section>

@@ -1,0 +1,195 @@
+<section class="topic" id="t-3-2">
+  <header class="t-head">
+    <p class="t-num">3.2</p>
+    <h3>Tiêu chuẩn engineering của team</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: viết definition of done cho team, chọn tiêu chuẩn theo rủi ro thay vì theo cảm tính, tự động hóa cổng chất lượng trong CI và cập nhật tiêu chuẩn mà không gây phản kháng.</p>
+    <p class="t-meta"><span class="pill">75 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Mỗi người trong team có một ý khác nhau về "xong": người này coi merge là xong, người kia chờ deploy, người thứ ba chờ có dashboard. Khi không có thỏa thuận chung, chất lượng phụ thuộc vào người review hôm đó. Tiêu chuẩn chung giúp bạn bớt phải nhắc, và giúp người mới biết kỳ vọng ngay từ tuần đầu.</p>
+
+  <h4>Tiêu chuẩn là thỏa thuận của team</h4>
+  <p>Tiêu chuẩn không phải luật do TL ban hành. Nó là thỏa thuận của cả team, viết ra, có lý do, và <mark>nếu máy kiểm tra được thì để máy kiểm tra</mark>. Tiêu chuẩn chỉ nằm trên giấy sẽ bị bỏ qua khi sát hạn; tiêu chuẩn được CI chặn thì không ai phải nhắc. Hai câu hỏi cho mỗi tiêu chuẩn: nó ngăn loại lỗi hay rủi ro nào (có số bug làm bằng chứng không), và nó kiểm tra tự động được không.</p>
+
+  <h4>Definition of done (DoD)</h4>
+  <p>DoD là danh sách điều kiện một thay đổi phải đạt trước khi coi là xong. Nên ngắn (8 đến 12 mục), cụ thể, kiểm tra được. Đánh dấu mục nào CI kiểm tự động (A) và mục nào người kiểm (M). Mẫu cho team "Đơn hàng và thanh toán":</p>
+<pre><code>DEFINITION OF DONE (đã thống nhất ngày ..., xem lại mỗi quý)
+Code
+ 1. [A] Build, lint, format qua; không giảm test coverage của file đã sửa
+ 2. [M] Có ít nhất 1 người review, comment BLOCK đã xử lý
+Test
+ 3. [A] Unit test cho logic mới; test tích hợp cho mọi thay đổi chạm DB hoặc cổng thanh toán
+ 4. [M] Tiêu chí chấp nhận trong ticket đã được PM kiểm trên staging
+Vận hành
+ 5. [A] Cấu hình mới có giá trị mặc định an toàn và qua kiểm tra schema trong CI
+ 6. [M] Có log và metric cho đường đi mới; cảnh báo nếu thay đổi chạm luồng tiền
+ 7. [M] Migration DB có bước rollback và đã chạy thử trên bản sao
+ 8. [M] Thay đổi rủi ro đặt sau feature flag, có kế hoạch bật dần
+Tài liệu
+ 9. [M] README hoặc runbook cập nhật nếu đổi cách chạy hoặc xử lý sự cố
+10. [M] ADR ngắn nếu có quyết định thiết kế khó đảo ngược</code></pre>
+  <p><mark>Hãy bắt đầu với 8 mục và để tiêu chuẩn lớn dần khi team thấy hữu ích.</mark> DoD khác với tiêu chí chấp nhận (acceptance criteria): DoD áp cho mọi ticket, tiêu chí chấp nhận riêng cho từng ticket.</p>
+
+  <h4>Chiến lược kiểm thử theo rủi ro</h4>
+  <p>Không cần coverage 90% ở mọi nơi. Phân theo rủi ro: luồng tiền, dữ liệu khách, quyền truy cập cần test kỹ (đơn vị, tích hợp, kịch bản đầu cuối nhỏ); báo cáo nội bộ, trang quản trị ít dùng thì test nhẹ hơn. Hình dạng phổ biến: nhiều unit test nhanh, vừa đủ test tích hợp với database thật, ít test đầu cuối. Chi tiết kỹ thuật ở <a href="../backend/index.html#t-6-1">Backend 6.1 Chiến lược kiểm thử</a>; <mark>điều TL quyết là mức đầu tư theo rủi ro, không phải một con số coverage chung</mark>.</p>
+
+  <h4>Quy ước nhánh và release</h4>
+  <p>Chọn một quy ước, viết thành một trang và đừng đổi liên tục. Với team 7 người, phát hành thường xuyên, mô hình nhánh ngắn (trunk-based: nhánh sống dưới 1 đến 2 ngày, merge vào main thường xuyên, dùng feature flag cho phần chưa xong) thường dễ hơn mô hình nhiều nhánh dài. Ghi rõ: tên nhánh, kiểu merge (squash hay merge commit), ai tạo tag release, cách đặt phiên bản, hotfix đi đường nào. Xem <a href="../devops/index.html#t-1-5">DevOps 1.5 Git nâng cao và chiến lược nhánh</a> và <a href="../devops/index.html#t-3-1">3.1 Continuous Integration</a>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 220" role="img" aria-label="Các cổng chất lượng trên đường từ commit tới production: commit, pull request, CI, staging, canary, production, mỗi cổng có các kiểm tra tương ứng; CI là cổng chặn bắt buộc">
+      <g class="n" transform="translate(10,30)"><rect width="100" height="44" rx="8"/><text x="50" y="27" text-anchor="middle">Commit</text></g>
+      <g class="n" transform="translate(126,30)"><rect width="100" height="44" rx="8"/><text x="50" y="27" text-anchor="middle">Pull request</text></g>
+      <g class="n hl" transform="translate(242,30)"><rect width="100" height="44" rx="8"/><text x="50" y="27" text-anchor="middle">CI</text></g>
+      <g class="n" transform="translate(358,30)"><rect width="100" height="44" rx="8"/><text x="50" y="27" text-anchor="middle">Staging</text></g>
+      <g class="n" transform="translate(474,30)"><rect width="100" height="44" rx="8"/><text x="50" y="27" text-anchor="middle">Canary</text></g>
+      <g class="n" transform="translate(590,30)"><rect width="100" height="44" rx="8"/><text x="50" y="27" text-anchor="middle">Production</text></g>
+      <path class="e" d="M110 52 H126" marker-end="url(#ah)"/>
+      <path class="e" d="M226 52 H242" marker-end="url(#ah)"/>
+      <path class="e hl" d="M342 52 H358" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M458 52 H474" marker-end="url(#ah)"/>
+      <path class="e" d="M574 52 H590" marker-end="url(#ah)"/>
+      <text class="tick" x="14" y="102">format, lint</text>
+      <text class="tick" x="14" y="118">hook cục bộ</text>
+      <text class="tick" x="130" y="102">1 người review</text>
+      <text class="tick" x="130" y="118">mô tả theo mẫu</text>
+      <text class="tick" x="246" y="102">unit + tích hợp</text>
+      <text class="tick" x="246" y="118">quét phụ thuộc</text>
+      <text class="tick" x="246" y="134">chặn merge</text>
+      <text class="tick" x="362" y="102">smoke test</text>
+      <text class="tick" x="362" y="118">kiểm tra cấu hình</text>
+      <text class="tick" x="478" y="102">1% cửa hàng</text>
+      <text class="tick" x="478" y="118">tỉ lệ lỗi, latency</text>
+      <text class="tick" x="594" y="102">cảnh báo</text>
+      <text class="tick" x="594" y="118">rollback sẵn</text>
+      <rect class="zone" x="10" y="150" width="680" height="56" rx="8"/>
+      <text x="24" y="174">Người chịu trách nhiệm cổng: tác giả (commit), reviewer (PR), máy (CI),</text>
+      <text x="24" y="194">QA và PM (staging), TL (canary), on-call (production).</text>
+    </svg>
+    </div>
+    <figcaption>Mỗi cổng bắt một loại lỗi khác nhau; CI là cổng tự động duy nhất không phụ thuộc vào ai đó nhớ làm.</figcaption>
+  </figure>
+
+  <h4>CI là cổng bắt buộc, và tài liệu tối thiểu</h4>
+  <p>Quy tắc dễ nhất để giữ: <mark>không merge khi CI đỏ, không ngoại lệ không có tên người duyệt</mark>. Đặt branch protection để máy chặn. Test chập chờn (flaky) phải được sửa hoặc cách ly trong vòng vài ngày, nếu không team sẽ quen với CI đỏ.</p>
+  <p>Ba loại tài liệu tối thiểu, mỗi loại ngắn nhưng có người sở hữu:</p>
+  <ul>
+    <li><b>README:</b> cách chạy local trong 10 phút, cách chạy test, kiến trúc một đoạn.</li>
+    <li><b>Runbook:</b> mỗi cảnh báo quan trọng có một trang "cảnh báo này nghĩa là gì, kiểm tra gì trước, ai gọi". Xem <a href="#t-3-3">3.3</a>.</li>
+    <li><b>ADR:</b> quyết định khó đảo ngược (xem <a href="#t-2-2">2.2</a>).</li>
+  </ul>
+
+  <h4>Thay đổi tiêu chuẩn, và code cũ</h4>
+  <p>Quy trình thay đổi tiêu chuẩn nên nhẹ: bất kỳ ai đề xuất bằng một đoạn (vấn đề, đề xuất, chi phí), thảo luận ở retro, thử 2 sprint, rồi quyết giữ hay bỏ. Mỗi tiêu chuẩn mới phải nêu loại lỗi nó ngăn; tiêu chuẩn không còn ngăn được gì thì xóa. Với code cũ: <b><mark>áp dụng cho code mới và code bạn chạm vào</mark></b>, không bắt cả hệ thống đạt chuẩn trong một sprint; các chỗ lệch chuẩn ghi vào sổ nợ (xem <a href="#t-2-4">2.4</a>).</p>
+  <p>Cân bằng giữa chuẩn và tốc độ: tiêu chuẩn có giá. Mỗi mục thêm vào DoD tốn thời gian mỗi lần; nếu một mục không ngăn được lỗi nào trong 2 quý, hãy bỏ nó. Với bản thử nghiệm hoặc spike, nói rõ "code này sẽ bị bỏ, không áp dụng DoD đầy đủ" và giữ lời.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">3 tháng qua có 40 bug production. Bảng phân loại theo nguyên nhân gốc: thiếu test tích hợp 16 (40%), cấu hình sai 10 (25%), migration DB khó rollback 4, thiếu xử lý lỗi và timeout khi gọi dịch vụ ngoài 4, hiểu sai yêu cầu 4, khác 2. Mỗi bug tốn trung bình 8 giờ công. Chọn 5 mục cho DoD có tác động lớn nhất, ước lượng giảm bug và chi phí.</p>
+    <ol class="steps">
+      <li><b>Kiểm tra bảng:</b> 16 + 10 + 4 + 4 + 4 + 2 = 40. Tỉ lệ: 16 ÷ 40 = 40%, 10 ÷ 40 = 25%. Hai nguyên nhân đầu chiếm 65% bug.</li>
+      <li><b>Chọn 5 mục, mỗi mục nhắm vào một nguyên nhân, kèm giả định tỉ lệ bắt được:</b>
+        <div class="scroll"><table>
+          <thead><tr><th>Mục DoD</th><th>Nhắm vào</th><th>Giả định bắt được</th><th>Bug tránh được/quý</th></tr></thead>
+          <tbody>
+            <tr><td>Test tích hợp cho thay đổi chạm DB hoặc cổng thanh toán, bắt buộc trong CI</td><td>16 bug</td><td>60%</td><td>9,6</td></tr>
+            <tr><td>Cấu hình có kiểm tra schema trong CI và giá trị mặc định an toàn</td><td>10 bug</td><td>70%</td><td>7,0</td></tr>
+            <tr><td>Migration có rollback và chạy thử trên bản sao</td><td>4 bug</td><td>75%</td><td>3,0</td></tr>
+            <tr><td>Checklist timeout, retry, xử lý lỗi khi gọi dịch vụ ngoài</td><td>4 bug</td><td>50%</td><td>2,0</td></tr>
+            <tr><td>Tiêu chí chấp nhận viết với PM trước khi code</td><td>4 bug</td><td>50%</td><td>2,0</td></tr>
+          </tbody>
+        </table></div></li>
+      <li><b>Tổng:</b> 9,6 + 7,0 + 3,0 + 2,0 + 2,0 = 23,6 bug trên 40, tức khoảng <b>59%</b>. Đó là mức trần lý thuyết; thực tế đạt nửa là hợp lý, tức khoảng 30% (khoảng 12 bug).</li>
+      <li><b>Giá trị:</b> 23,6 × 8 = 189 giờ công mỗi quý nếu đạt mức trần; nếu chỉ đạt một nửa, khoảng 94 giờ.</li>
+      <li><b>Chi phí đầu tư:</b> dựng test tích hợp trong CI 60 giờ, kiểm tra cấu hình 24 giờ, hướng dẫn migration và checklist 16 giờ, thay đổi quy trình ticket 8 giờ, tổng 108 giờ; cộng chi phí viết test và kiểm tra mỗi lần khoảng 10% thời gian làm tính năng ở vùng chạm. Hoàn vốn: 108 ÷ 94 ≈ 1,15 quý trong kịch bản nửa, 108 ÷ 189 ≈ 0,57 quý trong kịch bản trần.</li>
+      <li><b>Cách đo:</b> số bug production theo nguyên nhân gốc mỗi tháng; tỉ lệ PR chạm DB có test tích hợp; số lần CI đỏ do kiểm tra cấu hình (bắt được lỗi thay vì lọt production).</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> 5 mục DoD nhắm vào các nguyên nhân gốc, giảm từ khoảng 30% (kịch bản thực tế) đến 59% (mức trần) số bug, hoàn vốn trong khoảng một quý. Nói với team bằng câu: "mình chọn 5 mục vì 65% bug quý trước đến từ hai chỗ này".</p>
+  </div>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 260" role="img" aria-label="Biểu đồ cột số bug production theo nguyên nhân gốc: thiếu test tích hợp 16, cấu hình sai 10, migration 4, xử lý lỗi 4, hiểu sai yêu cầu 4, khác 2">
+      <line class="axis" x1="60" y1="210" x2="690" y2="210"/>
+      <line class="axis" x1="60" y1="20" x2="60" y2="210"/>
+      <text class="tick" x="52" y="214" text-anchor="end">0</text>
+      <text class="tick" x="52" y="134" text-anchor="end">8</text>
+      <text class="tick" x="52" y="54" text-anchor="end">16</text>
+      <rect class="bar hl" x="80" y="50" width="70" height="160"/>
+      <rect class="bar hl" x="190" y="110" width="70" height="100"/>
+      <rect class="bar" x="300" y="170" width="70" height="40"/>
+      <rect class="bar" x="410" y="170" width="70" height="40"/>
+      <rect class="bar" x="520" y="170" width="70" height="40"/>
+      <rect class="bar" x="630" y="190" width="50" height="20"/>
+      <text class="tick" x="115" y="42" text-anchor="middle">16</text>
+      <text class="tick" x="225" y="102" text-anchor="middle">10</text>
+      <text class="tick" x="335" y="162" text-anchor="middle">4</text>
+      <text class="tick" x="445" y="162" text-anchor="middle">4</text>
+      <text class="tick" x="555" y="162" text-anchor="middle">4</text>
+      <text class="tick" x="655" y="182" text-anchor="middle">2</text>
+      <text class="tick" x="115" y="228" text-anchor="middle">Test tích hợp</text>
+      <text class="tick" x="225" y="228" text-anchor="middle">Cấu hình</text>
+      <text class="tick" x="335" y="228" text-anchor="middle">Migration</text>
+      <text class="tick" x="445" y="228" text-anchor="middle">Xử lý lỗi</text>
+      <text class="tick" x="555" y="228" text-anchor="middle">Hiểu sai YC</text>
+      <text class="tick" x="655" y="228" text-anchor="middle">Khác</text>
+      <text class="tick" x="60" y="250">Bug production trong 3 tháng, theo nguyên nhân gốc (tổng 40)</text>
+    </svg>
+    </div>
+    <figcaption>Hai nguyên nhân đầu (vàng) chiếm 26 trên 40 bug; DoD nên bắt đầu từ đó.</figcaption>
+  </figure>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Thực hành</p>
+    <p>Cần: danh sách bug production 3 tháng gần nhất của team, mẫu DoD ở trên, 60 phút, và một buổi retro 45 phút.</p>
+    <ol>
+      <li>Phân loại 15 đến 30 bug gần nhất theo nguyên nhân gốc (không phải triệu chứng). Đếm mỗi loại.</li>
+      <li>Chép mẫu DoD, bỏ hoặc sửa để còn 8 đến 12 mục; ít nhất 3 mục nhắm vào hai nguyên nhân bug nhiều nhất. Đánh dấu [A] hoặc [M] cho từng mục.</li>
+      <li>Với mỗi mục [M], ghi một câu: có thể chuyển thành [A] không, bằng cách nào (kiểm tra trong CI, template PR, hook)?</li>
+      <li>Mang bản nháp đến retro. Với mỗi mục, hỏi: "mục này sẽ ngăn bug nào?". Bỏ mục không ai trả lời được. Thống nhất thử 2 sprint.</li>
+      <li>Đưa DoD vào template PR (checklist) và cấu hình một mục [A] đầu tiên trong CI.</li>
+      <li><b>Kết quả mong đợi:</b> một DoD 8 đến 12 mục đã được team đồng ý ở retro, ít nhất 3 mục tự động trong CI, và ngày xem lại sau 2 sprint.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>DoD dài 30 mục, không ai đọc; chọn ít mục nhưng được giữ nghiêm.</li>
+      <li>Tiêu chuẩn do TL viết một mình, team coi là thủ tục; hãy để cả team sửa trước khi công bố.</li>
+      <li>Ngoại lệ thành thói quen: "lần này gấp" lặp lại hàng tuần; nếu ngoại lệ thường xuyên, tiêu chuẩn hoặc kế hoạch có vấn đề.</li>
+      <li>Ép code cũ đạt chuẩn trong một lần; team ngừng làm tính năng trong khi giá trị thấp.</li>
+      <li>Coverage thành mục tiêu: người ta viết test vô nghĩa để đạt số.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không áp DoD đầy đủ cho spike, prototype sẽ bị bỏ (nói rõ và gắn nhãn).</li>
+      <li>Không thêm tiêu chuẩn khi chưa có bằng chứng loại lỗi nó ngăn; chờ hoặc thử một sprint.</li>
+      <li>Không dùng tiêu chuẩn để đánh giá cá nhân; chúng là công cụ của team.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Tiêu chuẩn là thỏa thuận của team; thứ gì máy kiểm được thì để máy kiểm.</li>
+      <li>DoD ngắn (8 đến 12 mục), đánh dấu tự động hay người kiểm, mỗi mục nhắm vào một loại lỗi có thật.</li>
+      <li>Kiểm thử theo rủi ro: luồng tiền và dữ liệu khách cần test kỹ nhất.</li>
+      <li>CI là cổng bắt buộc; ngoại lệ phải có tên người duyệt.</li>
+      <li>Áp dụng cho code mới và code chạm vào; thay đổi tiêu chuẩn qua retro và thử 2 sprint.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Khác biệt giữa definition of done và tiêu chí chấp nhận?</p><details class="ans"><summary>Xem đáp án</summary><p>DoD áp dụng cho mọi ticket (test, review, tài liệu, vận hành); tiêu chí chấp nhận riêng cho từng ticket, mô tả hành vi mong muốn của tính năng.</p></details></li>
+      <li><p>Nếu mục đạt hiệu quả 40% trên 16 bug, bao nhiêu bug tránh được?</p><details class="ans"><summary>Xem đáp án</summary><p>16 × 0,4 = 6,4 bug mỗi quý.</p></details></li>
+      <li><p>Vì sao nên áp tiêu chuẩn mới cho code chạm vào thay vì cả hệ thống?</p><details class="ans"><summary>Xem đáp án</summary><p>Giá trị tập trung ở phần đang thay đổi (nơi lỗi xảy ra); sửa toàn bộ tốn nhiều giờ công mà lãi thấp. Phần lệch chuẩn còn lại ghi vào sổ nợ.</p></details></li>
+      <li><p>Phỏng vấn: "Team không tuân thủ quy ước, anh/chị làm gì?"</p><details class="ans"><summary>Xem đáp án</summary><p>Tìm hiểu lý do (quy ước vô lý, tốn công, hay chưa ai hiểu), kiểm tra tiêu chuẩn có nhắm vào lỗi thật không, tự động hóa nếu có thể, đưa ra retro để team sửa hoặc bỏ. Chỉ nhắc cá nhân khi lặp lại sau khi đã làm rõ.</p></details></li>
+    </ol>
+  </details>
+</section>

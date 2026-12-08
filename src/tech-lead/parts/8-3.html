@@ -1,0 +1,186 @@
+<section class="topic" id="t-8-3">
+  <header class="t-head">
+    <p class="t-num">8.3</p>
+    <h3>Case: Tách module khỏi monolith với team 8 người trong 6 tháng</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: viết RFC và so các phương án tách module, lập kế hoạch migration theo giai đoạn có chỉ số tiến độ, chạy pre-mortem và RAID log, phối hợp ba team, và ra quyết định tiếp tục, thu hẹp hay dừng khi tiến độ chỉ đạt 45% ở tháng thứ 4.</p>
+    <p class="t-meta"><span class="pill">120 phút</span><span class="pill case">Thực chiến</span></p>
+  </header>
+
+  <p class="why">Tách một module khỏi monolith là loại dự án mà kỹ thuật tốt vẫn có thể thất bại vì con người, phối hợp và tiến độ. Case này đi từ RFC tới tháng thứ 4 khi dự án chậm, với số liệu cụ thể và quyết định khó. Tình huống và số liệu là minh họa dựng lại cho mục đích học.</p>
+
+  <h4>Tình huống</h4>
+  <p>Công ty SaaS bán hàng cho cửa hàng nhỏ có monolith đã 7 năm. Module thanh toán (nhận thanh toán, hoàn tiền, đối soát, webhook của cổng) nằm trong monolith, dùng chung database với module đơn hàng. Hai lý do buộc tách: (1) đối tác ngân hàng yêu cầu dữ liệu thanh toán được cô lập, có kiểm toán truy cập và mã hóa riêng trước hạn 6 tháng; (2) module thanh toán bị ảnh hưởng mỗi khi deploy monolith, và cần mở rộng độc lập. Team của bạn 8 người; bạn dành khoảng 40% năng lực cho dự án (khoảng 3,2 người), còn lại giữ tính năng và vận hành. Có ba team liên quan: Đơn hàng (gọi module thanh toán), Mobile (SDK và webhook), Dữ liệu (đọc bảng thanh toán).</p>
+
+  <h4>RFC và các phương án</h4>
+  <p>Một RFC tốt (xem <a href="#t-2-1">2.1 Viết design doc và RFC</a>) nêu bối cảnh, mục tiêu và ngoài phạm vi, các phương án, đánh đổi, kế hoạch triển khai và rollback, câu hỏi mở. Ba phương án chính:</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Phương án</th><th>Ưu</th><th>Nhược</th><th>Hợp khi</th></tr></thead>
+    <tbody>
+      <tr><td>A. Modular monolith: tách ranh giới trong code, vẫn một database</td><td>Rẻ nhất, ít rủi ro</td><td>Không đáp ứng yêu cầu cô lập dữ liệu và kiểm toán của đối tác</td><td>Chỉ cần ranh giới code, không cần cô lập dữ liệu</td></tr>
+      <tr><td>B. Tách service bằng strangler fig và lớp chống hỏng (anti-corruption layer)</td><td>Cô lập dữ liệu, chuyển từng luồng, rollback từng luồng</td><td>Phối hợp nhiều team, giai đoạn chạy song song phức tạp</td><td>Cần cô lập thật, có hạn, team vừa đủ</td></tr>
+      <tr><td>C. Viết lại toàn bộ rồi chuyển một lần (big-bang)</td><td>Gọn trên giấy</td><td>Rủi ro rất lớn, không rollback được từng phần, kéo dài</td><td>Hiếm khi; khi hệ cũ không thể chạy song song</td></tr>
+    </tbody>
+  </table></div>
+  <p>Chọn phương án B: <mark>strangler fig cho phép chuyển từng luồng thanh toán, đo kết quả và quay lại từng luồng nếu lỗi</mark>. Chi tiết kỹ thuật xem <a href="../system-design/index.html#t-7-3">System Design 7.3 Cải tạo hệ thống cũ: Strangler Fig và Anti-corruption Layer</a>, <a href="../system-design/index.html#t-4-1">4.1 Monolith, Modular Monolith, Microservices</a> và <a href="#t-2-5">2.5 Thay đổi lớn: migration và kiến trúc tiến hóa</a>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 310" role="img" aria-label="Kiến trúc trước và sau khi tách: trước, Orders và Payments gọi hàm và dùng chung một database; sau, Orders gọi Payment service qua API, Payment service có database riêng và gửi sự kiện về qua outbox">
+      <rect class="zone" x="10" y="14" width="340" height="284" rx="14"/>
+      <text class="zl" x="26" y="38">Trước: một monolith, một database</text>
+      <rect class="zone" x="370" y="14" width="340" height="284" rx="14"/>
+      <text class="zl" x="386" y="38">Sau: thanh toán thành service</text>
+      <g class="n" transform="translate(30,70)"><rect width="140" height="52" rx="10"/><use href="#i-service" x="12" y="14" width="24" height="24"/><text x="44" y="31">Orders</text></g>
+      <g class="n" transform="translate(190,70)"><rect width="140" height="52" rx="10"/><use href="#i-service" x="12" y="14" width="24" height="24"/><text x="44" y="31">Payments</text></g>
+      <g class="n alt" transform="translate(110,200)"><rect width="140" height="52" rx="10"/><use href="#i-db" x="12" y="14" width="24" height="24"/><text x="44" y="31">DB chung</text></g>
+      <path class="e" d="M170 96 H190" marker-end="url(#ah)"/>
+      <path class="e" d="M100 122 L150 200" marker-end="url(#ah)"/>
+      <path class="e" d="M260 122 L210 200" marker-end="url(#ah)"/>
+      <g class="n" transform="translate(390,70)"><rect width="130" height="52" rx="10"/><use href="#i-service" x="12" y="14" width="24" height="24"/><text x="44" y="31">Orders</text></g>
+      <g class="n hl" transform="translate(540,70)"><rect width="160" height="52" rx="10"/><use href="#i-service" x="12" y="14" width="24" height="24"/><text x="44" y="27">Payment</text><text class="sub" x="44" y="42">ACL, idempotency</text></g>
+      <g class="n alt" transform="translate(390,200)"><rect width="130" height="52" rx="10"/><use href="#i-db" x="12" y="14" width="24" height="24"/><text x="44" y="31">DB cũ</text></g>
+      <g class="n alt" transform="translate(540,200)"><rect width="160" height="52" rx="10"/><use href="#i-db" x="12" y="14" width="24" height="24"/><text x="44" y="31">DB thanh toán</text></g>
+      <path class="e hl" d="M520 90 H540" marker-end="url(#ah-hl)"/>
+      <path class="e dash" d="M540 108 H520" marker-end="url(#ah)"/>
+      <path class="e" d="M455 122 V200" marker-end="url(#ah)"/>
+      <path class="e" d="M620 122 V200" marker-end="url(#ah)"/>
+      <text class="el" x="466" y="168">đọc đơn</text>
+      <text class="el" x="630" y="168">cô lập</text>
+    </svg>
+    </div>
+    <figcaption>Sau khi tách, Orders chỉ nói chuyện với Payment qua API và sự kiện; DB thanh toán nằm riêng và có kiểm toán truy cập riêng, đáp ứng yêu cầu của đối tác.</figcaption>
+  </figure>
+
+  <h4>Kế hoạch migration có giai đoạn</h4>
+  <p>Chia 26 tuần thành bốn giai đoạn (xem <a href="#t-2-5">2.5</a>): (1) chứng minh khả thi (tuần 1 đến 4): chuyển một luồng nhỏ, hoàn tiền, lên staging; (2) khách nội bộ đầu tiên (tuần 5 đến 10): luồng thanh toán của team Đơn hàng dùng service mới với 1% rồi 10% lưu lượng; (3) làm hàng loạt (tuần 11 đến 22): chuyển các luồng còn lại theo nhóm, mỗi nhóm có flag và rollback; (4) dọn dẹp (tuần 23 đến 26): tắt phần cũ, xóa dữ liệu thanh toán khỏi DB chung sau khi xác nhận. <mark>Đo tiến độ bằng số đơn vị đã chuyển, không bằng cảm giác</mark>: lập danh sách 60 đơn vị (endpoint, job, báo cáo) cần chuyển, trong đó 41 đơn vị là bắt buộc để đáp ứng yêu cầu của đối tác.</p>
+  <p>Tốc độ kế hoạch: 60 đơn vị / 26 tuần = khoảng 2,3 đơn vị mỗi tuần. Năng lực dành cho dự án: 8 người × 40% = 3,2 người, nên 2,3 / 3,2 = khoảng 0,72 đơn vị cho mỗi người mỗi tuần. Đây là con số bạn dùng để cân đối với việc khác.</p>
+
+  <h4>Phối hợp ba team và pre-mortem</h4>
+  <ul>
+    <li><b>Đơn hàng:</b> khách hàng nội bộ đầu tiên; cần một người đầu mối, sprint review chung mỗi hai tuần, API có tài liệu và môi trường thử.</li>
+    <li><b>Mobile:</b> thay đổi endpoint webhook và SDK; cần mốc rõ và thời gian để họ đưa vào bản phát hành (có chu kỳ app store).</li>
+    <li><b>Dữ liệu:</b> bảng thanh toán đọc trực tiếp từ DB chung nay chuyển sang sự kiện; cần hợp đồng schema sự kiện (<a href="../data-engineering/index.html#t-7-2">Data Engineering 7.2</a>).</li>
+  </ul>
+  <p>Pre-mortem (xem <a href="#t-4-3">4.3 Quản lý rủi ro và phụ thuộc giữa các team</a>): tưởng tượng dự án đã thất bại và tìm lý do. Điểm mỗi rủi ro = xác suất × tác động (thang 1 đến 5):</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Rủi ro</th><th>Xác suất</th><th>Tác động</th><th>Điểm</th><th>Hành động</th></tr></thead>
+    <tbody>
+      <tr><td>Hai đường (cũ và mới) cùng xử lý một webhook, ghi trùng</td><td>3</td><td>5</td><td>15</td><td>Idempotency key theo mã giao dịch, chỉ một đường xử lý mỗi luồng (flag)</td></tr>
+      <tr><td>Tiến độ trễ vì team vẫn phải giao tính năng</td><td>4</td><td>4</td><td>16</td><td>Khóa 40% năng lực, đo burn-up hằng tuần, mốc kiểm tra tuần 17</td></tr>
+      <tr><td>Team Mobile không kịp phát hành SDK mới</td><td>3</td><td>4</td><td>12</td><td>Mốc sớm, giữ endpoint cũ tương thích đến tuần 22</td></tr>
+      <tr><td>Số liệu đối soát lệch khi chạy song song</td><td>3</td><td>4</td><td>12</td><td>Job đối soát hằng đêm so cả hai đường với cổng thanh toán</td></tr>
+      <tr><td>Một người chủ chốt nghỉ giữa dự án</td><td>2</td><td>5</td><td>10</td><td>Pair, tài liệu thiết kế, hai người hiểu mỗi luồng</td></tr>
+    </tbody>
+  </table></div>
+  <p>RAID log gom Rủi ro, Giả định, Vấn đề, Phụ thuộc trong một bảng, mỗi dòng có người theo dõi và ngày xem lại; xem mẫu ở phần thực hành. <mark>Việc làm trước là phần rủi ro nhất (hoàn tiền và webhook), không phải phần dễ nhất</mark>, để biết sớm nếu cách tiếp cận sai.</p>
+
+  <h4>Sự cố giữa chừng (tuần 16)</h4>
+  <p>Trong giai đoạn chạy song song, webhook của cổng thanh toán được gửi tới cả đường cũ và đường mới vì cấu hình cổng chưa phân tách theo luồng. 31 giao dịch bị ghi hai lần vào sổ cái nội bộ (không trừ tiền khách hai lần, nhưng làm sổ lệch). Job đối soát hằng đêm phát hiện lúc 02:00. Xử lý: tắt đường cũ cho webhook (flag) trong 20 phút, thêm ràng buộc duy nhất theo mã giao dịch của cổng, chạy script hủy bản ghi trùng sau khi hai người review, thông báo cho kế toán, viết postmortem không đổ lỗi (<a href="#t-8-4">8.4 Case: Sự cố mất dữ liệu và postmortem</a>). Chi phí: khoảng một tuần năng lực của dự án. Bài học: <mark>ràng buộc dữ liệu là lưới an toàn rẻ nhất cho giai đoạn chạy song song</mark>, và đối soát tự động đã biến một sự cố lớn thành một sự cố nhỏ.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán mở rộng: tháng thứ 4, tiến độ 45%</h4>
+    <p class="ask">Ở tuần 17 (cuối tháng thứ 4), đã chuyển 27 trên 60 đơn vị (45%), trong đó đều là đơn vị bắt buộc: 27 trên 41. Kế hoạch ban đầu là 17 × 2,3 = khoảng 39 đơn vị (65%). Còn 9 tuần tới hạn của đối tác. Quyết định: tiếp tục, thu hẹp hay dừng?</p>
+    <ol class="steps">
+      <li><b>Tốc độ thực tế:</b> 27 / 17 = 1,59 đơn vị mỗi tuần (so với kế hoạch 2,3). Một phần do sự cố tuần 16 và phần phối hợp tốn hơn dự kiến.</li>
+      <li><b>Phương án A, tiếp tục nguyên phạm vi:</b> còn 33 đơn vị, 33 / 1,59 = khoảng 20,8 tuần, xong ở tuần 17 + 20,8 = 37,8, trễ khoảng 11,8 tuần so với tuần 26. Không đáp ứng hạn của đối tác.</li>
+      <li><b>Phương án B, thu hẹp về phần bắt buộc:</b> còn 41 − 27 = 14 đơn vị bắt buộc, 14 / 1,59 = khoảng 8,8 tuần, xong ở tuần 25,8: vừa chạm hạn, không có đệm. Hoãn 19 đơn vị còn lại sang giai đoạn hai sau hạn.</li>
+      <li><b>B cộng tăng năng lực:</b> nâng từ 40% lên 50% (3,2 lên 4,0 người, tăng 25%) bằng cách hoãn hai tính năng nhỏ đã thống nhất với PM. Tốc độ 1,59 × 1,25 = khoảng 1,99; 14 / 1,99 = khoảng 7,0 tuần, xong ở tuần 24: có 2 tuần đệm.</li>
+      <li><b>Phương án C, dừng:</b> giữ monolith và xây phương án dự phòng "cô lập trong monolith" (mã hóa riêng, nhật ký truy cập, schema tách) khoảng 6 tuần với 3 người, tức 18 người-tuần; chỉ đáp ứng được một phần yêu cầu của đối tác và mất khả năng mở rộng độc lập. Phương án này làm nền cho kịch bản dự phòng chứ không phải lựa chọn chính.</li>
+      <li><b>Quyết định:</b> chọn B cộng tăng năng lực, kèm mốc kiểm tra ở tuần 21: kỳ vọng đã chuyển 27 + 4 × 1,99 = khoảng 35 trên 41. Nếu tại tuần 21 dưới 32 đơn vị (khoảng 78%) thì chuyển sang phương án C làm dự phòng song song.</li>
+      <li><b>Truyền đạt:</b> sếp: mô hình ba phương án với số, khuyến nghị B, cần quyết định về 10% năng lực thêm và hoãn hai tính năng. Đối tác ngân hàng: cam kết hạn đã đi kèm phạm vi bắt buộc, cập nhật mỗi hai tuần. Team: lý do thu hẹp, việc hoãn không bỏ.</li>
+    </ol>
+    <p class="result"><b>Kết luận mong đợi:</b> B cộng tăng năng lực kết thúc ở tuần 24 với 2 tuần đệm, trong khi tiếp tục nguyên phạm vi sẽ trễ khoảng 12 tuần; mốc tuần 21 là điều kiện chuyển sang phương án dự phòng.</p>
+  </div>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 300" role="img" aria-label="Biểu đồ burn-up của migration trong 26 tuần: kế hoạch lên 60 đơn vị, thực tế 27 ở tuần 17, dự báo giữ nguyên tốc độ không kịp hạn tuần 26, dự báo thu hẹp phạm vi lõi 41 đơn vị cộng tăng năng lực xong ở tuần 24">
+      <line class="axis" x1="60" y1="240" x2="700" y2="240"/>
+      <line class="axis" x1="60" y1="40" x2="60" y2="240"/>
+      <polyline class="line" points="60,240 684,48"/>
+      <polyline class="line hl" points="60,240 156,227 252,205 348,182 468,154"/>
+      <polyline class="line" points="468,154 700,104"/>
+      <polyline class="line hl" points="468,154 636,109"/>
+      <path class="e dash" d="M60 109 H684"/>
+      <path class="e bad" d="M684 40 V240"/>
+      <text class="tick" x="52" y="244" text-anchor="end">0</text>
+      <text class="tick" x="52" y="113" text-anchor="end">41</text>
+      <text class="tick" x="52" y="52" text-anchor="end">60</text>
+      <text class="tick" x="60" y="258" text-anchor="middle">T0</text>
+      <text class="tick" x="252" y="258" text-anchor="middle">T8</text>
+      <text class="tick" x="468" y="258" text-anchor="middle">T17</text>
+      <text class="tick" x="684" y="258" text-anchor="middle">T26</text>
+      <text class="sub" x="80" y="100">phạm vi lõi 41 (nét đứt)</text>
+      <text class="sub" x="520" y="34">hạn đối tác (tuần 26)</text>
+      <text class="sub" x="330" y="148" text-anchor="end">kế hoạch ban đầu</text>
+      <text class="sub" x="60" y="276">Đường vàng: thực tế đến T17, rồi dự báo thu hẹp + tăng nhân lực (xong T24, còn 2 tuần đệm).</text>
+      <text class="sub" x="60" y="292">Đường xám: kế hoạch ban đầu và dự báo giữ nguyên phạm vi (không kịp hạn, trễ khoảng 12 tuần).</text>
+    </svg>
+    </div>
+    <figcaption>Hai dự báo từ cùng một điểm hiện tại: giữ nguyên phạm vi thì không bao giờ kịp hạn; thu hẹp về 41 đơn vị cộng thêm năng lực thì kịp với đệm 2 tuần.</figcaption>
+  </figure>
+
+  <h4>Tổng kết (minh họa)</h4>
+  <p>Giả sử dự án kết thúc ở tuần 25 với 41 đơn vị bắt buộc xong, hạn của đối tác đạt, 19 đơn vị còn lại chuyển vào quý sau. Điều đáng nhớ: (1) chốt phạm vi bắt buộc từ đầu cho phép thu hẹp mà không đổi mục tiêu; (2) burn-up thấy sớm hơn cảm giác; (3) đối soát tự động và ràng buộc dữ liệu biến sự cố giữa chừng thành chuyện nhỏ; (4) mốc kiểm tra và phương án dự phòng đặt trước giúp bạn quyết định bình tĩnh.</p>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Thực hành</p>
+    <p>Cần: 90 phút và một thay đổi kiến trúc đang hoặc sắp có ở team bạn (tách module, đổi database, chuyển hạ tầng).</p>
+    <ol>
+      <li>Liệt kê đơn vị công việc cần chuyển (endpoint, job, báo cáo), đánh dấu đơn vị bắt buộc để đạt mục tiêu chính. Ghi số đơn vị và tốc độ kế hoạch (đơn vị mỗi tuần).</li>
+      <li>Chạy pre-mortem 30 phút với 3 đến 5 người: "dự án đã thất bại; viết lý do". Gom thành tối đa 8 rủi ro, tính điểm xác suất nhân tác động, chọn 3 rủi ro cao nhất và hành động cho từng cái.</li>
+      <li>Lập RAID log theo mẫu và gán người theo dõi:
+<pre><code>| ID  | Loại      | Mô tả                                  | Xác suất | Tác động | Người theo dõi | Hành động / ngày xem lại |
+| R-1 | Rủi ro    | Hai đường xử lý trùng một webhook       | 3        | 5        | (tên)          | idempotency key, 15/01   |
+| A-1 | Giả định  | Cổng cho phép đổi URL webhook theo luồng | -        | -        | (tên)          | xác nhận với cổng, 10/01 |
+| I-1 | Vấn đề    | Team Mobile chưa có mốc phát hành SDK   | -        | -        | (tên)          | họp với trưởng Mobile    |
+| D-1 | Phụ thuộc | Đối tác ngân hàng duyệt thiết kế cô lập | -        | -        | (tên)          | gửi tài liệu trước 20/01 |</code></pre></li>
+      <li>Vẽ burn-up kế hoạch cho cả dự án (đường kế hoạch, mốc kiểm tra mỗi 4 tuần) và quy định điều kiện thu hẹp hoặc dừng từ bây giờ (ví dụ: tại mốc 50% thời gian nếu dưới 55% công việc bắt buộc thì kích hoạt kế hoạch dự phòng).</li>
+      <li><b>Kết quả mong đợi:</b> danh sách đơn vị có đánh dấu bắt buộc, bảng pre-mortem có điểm và ba hành động, RAID log có người theo dõi, và một trang kế hoạch có mốc kiểm tra cùng điều kiện thu hẹp.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Bắt đầu bằng phần dễ nhất để "có tiến độ": phần rủi ro nhất lộ ra muộn khi đã tốn nhiều công.</li>
+      <li>Chạy song song vô hạn: hai hệ thống cùng sống, chi phí gấp đôi và dữ liệu lệch; đặt hạn tắt hệ cũ từ đầu.</li>
+      <li>Không phân loại đơn vị bắt buộc: khi trễ, không biết cắt gì mà vẫn đạt mục tiêu.</li>
+      <li>Báo tiến độ theo cảm giác ("gần xong rồi"): burn-up đo đơn vị đã chuyển và đã rollback được.</li>
+      <li>Quên team khác: đổi API hoặc webhook mà team Mobile biết sau cùng.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Khi không có yêu cầu cô lập thật (dữ liệu, tuân thủ, mở rộng độc lập): modular monolith đủ và rẻ hơn nhiều.</li>
+      <li>Team nhỏ và không có người trực cho thêm một service: chi phí vận hành thêm một service là có thật.</li>
+      <li>Hệ thống đang thay đổi nhanh và ranh giới chưa ổn định: tách sớm là tách sai.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Sách "Monolith to Microservices" của Sam Newman (strangler fig, các mẫu migration); bài của Martin Fowler về "StranglerFigApplication"; sách "Building Evolutionary Architectures" của Neal Ford, Rebecca Parsons và Patrick Kua.</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>So các phương án trong RFC, chọn strangler khi cần cô lập thật và rollback từng phần.</li>
+      <li>Phân loại đơn vị bắt buộc từ đầu; đo tiến độ bằng burn-up, so với kế hoạch.</li>
+      <li>Pre-mortem và RAID log đưa rủi ro lên sớm; làm phần rủi ro nhất trước.</li>
+      <li>Khi chậm: so ba phương án bằng số (tiếp tục, thu hẹp, dừng), đặt mốc kiểm tra và phương án dự phòng.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Còn 24 đơn vị, tốc độ thực tế 2,4 mỗi tuần, còn 12 tuần. Có kịp không? Nếu chỉ 18 đơn vị là bắt buộc?</p><details class="ans"><summary>Xem đáp án</summary><p>24 / 2,4 = 10 tuần, kịp với 2 tuần đệm. Với 18 đơn vị: 18 / 2,4 = 7,5 tuần, đệm 4,5 tuần.</p></details></li>
+      <li><p>Tăng năng lực dự án từ 3 lên 4 người. Tốc độ thay đổi thế nào, nếu tốc độ hiện tại 1,5 đơn vị mỗi tuần?</p><details class="ans"><summary>Xem đáp án</summary><p>Tăng 4/3 = 33%, tốc độ khoảng 1,5 × 1,33 = 2,0 đơn vị mỗi tuần (giả định hiệu quả tuyến tính; thực tế thường thấp hơn vì chi phí phối hợp).</p></details></li>
+      <li><p>Phỏng vấn: dự án migration của bạn trễ 40% ở nửa thời gian. Bạn làm gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Đo tốc độ thực tế (burn-up), dự báo hoàn thành theo tốc độ đó, phân loại phạm vi bắt buộc, so ba phương án (tiếp tục, thu hẹp, dừng hoặc dự phòng) bằng số, đề xuất khuyến nghị kèm điều kiện và mốc kiểm tra, truyền đạt cho sếp, đối tác và team, và giảm các việc khác để bảo vệ năng lực.</p></details></li>
+      <li><p>Vì sao cần ràng buộc duy nhất theo mã giao dịch khi hai đường cùng xử lý webhook?</p><details class="ans"><summary>Xem đáp án</summary><p>Webhook có thể đến hai lần (do hai đường, do retry của cổng); ràng buộc duy nhất làm lần thứ hai thất bại thay vì ghi trùng, nên sự cố nhỏ và dữ liệu luôn đúng; đó là lớp bảo vệ ở dữ liệu thay vì dựa vào code của từng đường.</p></details></li>
+    </ol>
+  </details>
+</section>

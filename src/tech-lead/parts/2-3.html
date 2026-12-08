@@ -1,0 +1,197 @@
+<section class="topic" id="t-2-3">
+  <header class="t-head">
+    <p class="t-num">2.3</p>
+    <h3>Chiến lược và tầm nhìn kỹ thuật</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: phân biệt chiến lược với kế hoạch, viết được chiến lược kỹ thuật 1 trang theo khung của Rumelt, dựng tech radar và nguyên tắc kỹ thuật cho team.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Không có chiến lược, team làm theo việc ồn nhất: sự cố mới nhất, yêu cầu của người nói to nhất, công nghệ mới nhất. Cuối năm bạn bận cả năm mà không có thay đổi nào có thể gọi là đã đạt được. Chiến lược kỹ thuật là cách nói rõ "chúng ta chọn làm gì, và cố ý không làm gì".</p>
+
+  <h4>Chiến lược không phải kế hoạch hay danh sách mong muốn</h4>
+  <p>Ba thứ thường bị nhầm là chiến lược:</p>
+  <ul>
+    <li><b>Danh sách mong muốn:</b> "chuyển sang microservices, nâng test coverage lên 80%, dùng Kubernetes, giảm nợ kỹ thuật". Không có lựa chọn, không có thứ tự, không có cái bị bỏ.</li>
+    <li><b>Mục tiêu:</b> "uptime 99,95%". Đó là kết quả muốn có, chưa nói cách đạt.</li>
+    <li><b>Kế hoạch:</b> danh sách việc theo thời gian. Kế hoạch tốt thì cần chiến lược trước, nếu không nó chỉ là một lịch làm việc.</li>
+  </ul>
+  <p>Richard Rumelt, trong sách <i>Good Strategy/Bad Strategy</i>, mô tả "nhân" (kernel) của một chiến lược tốt gồm ba phần:</p>
+  <dl class="terms">
+    <dt>Chẩn đoán (diagnosis)</dt><dd>Đơn giản hóa tình huống phức tạp thành một vài câu nêu rõ <mark>vấn đề cốt lõi cần vượt qua</mark>. Không liệt kê 14 vấn đề; chỉ ra 1 đến 2 nút thắt chi phối các vấn đề khác.</dd>
+    <dt>Chính sách định hướng (guiding policy)</dt><dd>Cách tiếp cận tổng quát để đối phó với nút thắt, kèm <mark>những gì ta chọn không làm</mark>. Chính sách thu hẹp lựa chọn chứ không mở rộng.</dd>
+    <dt>Hành động nhất quán (coherent actions)</dt><dd>Một nhóm bước cụ thể, phối hợp với nhau, thực hiện chính sách. Các hành động hỗ trợ lẫn nhau chứ không phải mỗi cái một hướng.</dd>
+  </dl>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 280" role="img" aria-label="Ba phần của chiến lược theo Rumelt: chẩn đoán dẫn tới chính sách định hướng rồi tới hành động nhất quán, mỗi phần có ví dụ của team Đơn hàng và thanh toán">
+      <g class="n" transform="translate(20,20)"><rect width="200" height="52" rx="10"/><use href="#i-eye" x="12" y="14" width="24" height="24"/><text x="44" y="31">Chẩn đoán</text></g>
+      <g class="n hl" transform="translate(260,20)"><rect width="200" height="52" rx="10"/><use href="#i-compass" x="12" y="14" width="24" height="24"/><text x="44" y="27">Chính sách</text><text class="sub" x="44" y="42">định hướng</text></g>
+      <g class="n" transform="translate(500,20)"><rect width="200" height="52" rx="10"/><use href="#i-pipeline" x="12" y="14" width="24" height="24"/><text x="44" y="27">Hành động</text><text class="sub" x="44" y="42">nhất quán</text></g>
+      <path class="e hl" d="M220 46 H260" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M460 46 H500" marker-end="url(#ah-hl)"/>
+      <rect class="zone" x="20" y="96" width="200" height="164" rx="10"/>
+      <text x="32" y="122">Mọi thay đổi trên</text>
+      <text x="32" y="142">luồng thanh toán đều</text>
+      <text x="32" y="162">đi qua tay, thiếu rào</text>
+      <text x="32" y="182">chắn; 24 trong 30 sự</text>
+      <text x="32" y="202">cố mỗi quý từ đó.</text>
+      <rect class="zone" x="260" y="96" width="200" height="164" rx="10"/>
+      <text x="272" y="122">Làm luồng tiền an</text>
+      <text x="272" y="142">toàn và tự động trước.</text>
+      <text x="272" y="170">Không làm: viết lại</text>
+      <text x="272" y="190">toàn bộ, chuyển công</text>
+      <text x="272" y="210">nghệ mới trong năm.</text>
+      <rect class="zone" x="500" y="96" width="200" height="164" rx="10"/>
+      <text x="512" y="122">1. Pipeline và cấu hình</text>
+      <text x="512" y="142">2. Test tích hợp</text>
+      <text x="512" y="162">3. Module thanh toán</text>
+      <text x="512" y="182">4. Tự động đối soát</text>
+    </svg>
+    </div>
+    <figcaption>Ba phần của chiến lược: chẩn đoán chọn vấn đề cốt lõi, chính sách chọn hướng và cái bỏ, hành động là các bước hỗ trợ nhau.</figcaption>
+  </figure>
+
+  <h4>Tầm nhìn kỹ thuật 1 đến 2 năm</h4>
+  <p>Tầm nhìn không phải khẩu hiệu mà là <b>mô tả trạng thái tương lai</b>, viết như thể nó đã xảy ra, đủ cụ thể để kiểm tra được. Mẫu viết:</p>
+<pre><code>Tháng 12 năm sau, một dev mới có thể gửi PR đầu tiên sau 2 ngày.
+Mọi thay đổi vào luồng thanh toán được kiểm tra tự động và triển khai
+dần từng nhóm cửa hàng; deploy thanh toán không cần ai thức đêm.
+Đối soát với ngân hàng chạy tự động; kế toán chỉ xử lý các ca ngoại lệ.
+Số sự cố mức cao còn dưới 1 ca mỗi quý (hiện tại 6 ca/quý).</code></pre>
+  <p>Cách viết: chọn 3 đến 5 câu về thứ người ta sẽ thấy và đo được (thời gian, số sự cố, số bước thủ công), tránh tên công nghệ trừ khi nó là phần bắt buộc.</p>
+
+  <h4>Tech radar và nguyên tắc kỹ thuật</h4>
+  <p>Tech radar (do ThoughtWorks phổ biến) là danh sách công nghệ, kỹ thuật, công cụ chia theo bốn vòng: <b>Áp dụng</b> (dùng mặc định), <b>Thử</b> (dùng ở dự án nhỏ để học), <b>Đánh giá</b> (đang tìm hiểu, chưa dùng thật), <b>Ngừng</b> (không dùng cho việc mới, dần gỡ). Giá trị của nó là <mark>cho cả team ngôn ngữ chung và ranh giới "đừng tự thêm công nghệ mới vào luồng thanh toán"</mark>; xem thêm ngân sách đổi mới ở <a href="#t-2-6">2.6</a>.</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 250" role="img" aria-label="Tech radar bốn vòng của team: Áp dụng, Thử, Đánh giá, Ngừng, mỗi vòng có hai ví dụ công nghệ hoặc kỹ thuật">
+      <rect class="zone" x="10" y="14" width="165" height="222" rx="12"/>
+      <text class="zl" x="22" y="38">Áp dụng</text>
+      <rect class="zone" x="185" y="14" width="165" height="222" rx="12"/>
+      <text class="zl" x="197" y="38">Thử</text>
+      <rect class="zone" x="360" y="14" width="165" height="222" rx="12"/>
+      <text class="zl" x="372" y="38">Đánh giá</text>
+      <rect class="zone" x="535" y="14" width="175" height="222" rx="12"/>
+      <text class="zl" x="547" y="38">Ngừng</text>
+      <g class="n hl" transform="translate(22,60)"><rect width="141" height="44" rx="8"/><text x="70" y="27" text-anchor="middle">PostgreSQL</text></g>
+      <g class="n hl" transform="translate(22,116)"><rect width="141" height="44" rx="8"/><text x="70" y="27" text-anchor="middle">Outbox pattern</text></g>
+      <g class="n" transform="translate(197,60)"><rect width="141" height="44" rx="8"/><text x="70" y="27" text-anchor="middle">Contract test</text></g>
+      <g class="n" transform="translate(197,116)"><rect width="141" height="44" rx="8"/><text x="70" y="27" text-anchor="middle">OpenTelemetry</text></g>
+      <g class="n alt" transform="translate(372,60)"><rect width="141" height="44" rx="8"/><text x="70" y="27" text-anchor="middle">GraphQL</text></g>
+      <g class="n alt" transform="translate(372,116)"><rect width="141" height="44" rx="8"/><text x="70" y="27" text-anchor="middle">Event sourcing</text></g>
+      <g class="n bad" transform="translate(547,60)"><rect width="151" height="44" rx="8"/><text x="75" y="27" text-anchor="middle">Deploy thủ công</text></g>
+      <g class="n bad" transform="translate(547,116)"><rect width="151" height="44" rx="8"/><text x="75" y="27" text-anchor="middle">Cron trên 1 server</text></g>
+      <text class="tick" x="22" y="196">dùng mặc định</text>
+      <text class="tick" x="197" y="196">thử ở việc nhỏ</text>
+      <text class="tick" x="372" y="196">đang tìm hiểu</text>
+      <text class="tick" x="547" y="196">không dùng cho việc mới</text>
+    </svg>
+    </div>
+    <figcaption>Bốn vòng của tech radar; công nghệ ở vòng Ngừng không bị gỡ ngay nhưng không được dùng cho việc mới.</figcaption>
+  </figure>
+  <p>Nguyên tắc kỹ thuật của team là 4 đến 6 câu giúp quyết định nhanh khi không có ai hỏi được. Ví dụ: "Dữ liệu tiền chỉ có một nơi ghi", "Mọi thay đổi vào luồng tiền phải có đường rollback", "Ưu tiên công nghệ nhàm chán trừ khi có lý do đo được", "Tự động hóa việc thứ ba lặp lại". Mỗi nguyên tắc nên kèm câu "khi nào ta phá nguyên tắc này".</p>
+
+  <h4>Liên kết với mục tiêu kinh doanh và thu thập ý kiến</h4>
+  <p>Chiến lược kỹ thuật phải nối được với mục tiêu quý của công ty (xem <a href="#t-1-4">1.4</a>). Mẫu nối: "Mục tiêu quý: giảm churn 3% xuống 2,5%. Chẩn đoán: lỗi thanh toán là nguyên nhân hàng đầu khiến cửa hàng rời đi. Vì vậy chính sách của team: ..." Trước khi viết, dành 1 đến 2 tuần nói chuyện: 1-1 với từng người trong team, PM, team Hạ tầng và Dữ liệu, hai đến ba khách nội bộ (hỗ trợ khách hàng). Hỏi: "Điều gì làm bạn mất nhiều thời gian nhất? Nếu chỉ sửa được một thứ, bạn chọn gì?" Sau khi viết, gửi bản nháp cho từng người và hỏi "chỗ nào bạn không đồng ý?". <mark>Bản chiến lược không ai phản đối ở lần đầu thường là bản quá mơ hồ.</mark></p>
+  <p><mark>Chiến lược tốt nói "không" với điều gì đó nghe có lý.</mark> Hỏi: "Có người thông minh nào sẽ chọn điều ngược lại không?". Nếu không, đó chỉ là một khẩu hiệu.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Team ghi nhận 14 vấn đề kỹ thuật trong quý vừa rồi, kèm số sự cố và giờ công mất. Bạn phải gom nhóm, viết chẩn đoán 3 câu, chọn chính sách định hướng, đề ra 4 hành động cho năm và tính phần trăm giờ công mất được giải quyết.</p>
+    <div class="scroll"><table>
+      <thead><tr><th>#</th><th>Vấn đề</th><th>Sự cố/quý</th><th>Giờ công mất/quý</th><th>Nhóm</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>Thiếu test tích hợp</td><td>5</td><td>60</td><td>A</td></tr>
+        <tr><td>2</td><td>Deploy thanh toán thủ công</td><td>3</td><td>40</td><td>A</td></tr>
+        <tr><td>3</td><td>Cấu hình sai giữa các môi trường</td><td>4</td><td>55</td><td>A</td></tr>
+        <tr><td>4</td><td>Staging khác production</td><td>2</td><td>40</td><td>A</td></tr>
+        <tr><td>5</td><td>Module thanh toán rối</td><td>6</td><td>120</td><td>B</td></tr>
+        <tr><td>6</td><td>Webhook mất tin</td><td>3</td><td>45</td><td>B</td></tr>
+        <tr><td>7</td><td>Thư viện framework cũ</td><td>1</td><td>25</td><td>B</td></tr>
+        <tr><td>8</td><td>Đối soát thủ công</td><td>0</td><td>80</td><td>C</td></tr>
+        <tr><td>9</td><td>Cảnh báo nhiễu</td><td>0</td><td>70</td><td>C</td></tr>
+        <tr><td>10</td><td>Thiếu runbook</td><td>2</td><td>30</td><td>C</td></tr>
+        <tr><td>11</td><td>Thiếu log có cấu trúc</td><td>0</td><td>35</td><td>C</td></tr>
+        <tr><td>12</td><td>CI chậm (25 phút)</td><td>0</td><td>90</td><td>D</td></tr>
+        <tr><td>13</td><td>Query báo cáo chậm</td><td>4</td><td>50</td><td>D</td></tr>
+        <tr><td>14</td><td>Tài liệu onboarding cũ</td><td>0</td><td>45</td><td>D</td></tr>
+      </tbody>
+    </table></div>
+    <ol class="steps">
+      <li><b>Tính tổng:</b> sự cố: 5 + 3 + 4 + 2 + 6 + 3 + 1 + 2 + 4 = 30. Giờ công: 60 + 40 + 55 + 40 + 120 + 45 + 25 + 80 + 70 + 30 + 35 + 90 + 50 + 45 = <b>785 giờ/quý</b>.</li>
+      <li><b>Gom nhóm theo giờ:</b> A (thay đổi lên production thiếu rào chắn) = 60 + 40 + 55 + 40 = 195. B (lõi thanh toán rối) = 120 + 45 + 25 = 190. C (vận hành thủ công) = 80 + 70 + 30 + 35 = 215. D (tốc độ phát triển) = 90 + 50 + 45 = 185. Tổng 195 + 190 + 215 + 185 = 785.</li>
+      <li><b>Số sự cố theo nhóm:</b> nhóm A = 5 + 3 + 4 + 2 = 14; nhóm B = 6 + 3 + 1 = 10; hai nhóm này chiếm 24 trên 30 sự cố, tức 80%. Nhóm C và D chỉ gây 6 sự cố nhưng tốn 400 giờ (215 + 185) vì là việc thủ công và chậm.</li>
+      <li><b>Chẩn đoán (3 câu):</b> "Luồng thanh toán đem lại doanh thu, nhưng mọi thay đổi vào đó đi qua tay và thiếu rào chắn tự động. Cách làm này gây 24 trên 30 sự cố mỗi quý và 385 trên 785 giờ công mất. Phần còn lại là việc thủ công làm team chậm, chưa làm mất tiền."</li>
+      <li><b>Chính sách định hướng:</b> "Làm luồng thanh toán an toàn và tự động trước. Không viết lại toàn bộ hệ thống, không đổi công nghệ nền trong năm, không làm tối ưu báo cáo."</li>
+      <li><b>Bốn hành động và phần giải quyết ước tính:</b> (1) Pipeline và kiểm tra cấu hình tự động cho luồng thanh toán: giải quyết khoảng 90% của mục 2 (36 giờ) và 80% của mục 3 (44 giờ) = 80 giờ. (2) Test tích hợp và staging giống production: 80% của mục 1 (48) và 60% của mục 4 (24) = 72 giờ. (3) Tách ranh giới module thanh toán và làm webhook an toàn khi xử lý lặp: 50% của mục 5 (60) và 80% của mục 6 (36) = 96 giờ. (4) Tự động đối soát và dọn cảnh báo nhiễu: 75% của mục 8 (60) và 70% của mục 9 (49) = 109 giờ.</li>
+      <li><b>Tổng:</b> 80 + 72 + 96 + 109 = <b>357 giờ</b>, tức 357 ÷ 785 ≈ 45,5% giờ công mất mỗi quý.</li>
+      <li><b>Nói không:</b> CI chậm, query báo cáo, tài liệu onboarding, runbook, log, thư viện cũ để năm sau hoặc làm khi rảnh. Ghi rõ vào chiến lược để người khác không hỏi "sao không làm cái này".</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> 4 hành động giải quyết khoảng 45% giờ công mất (357 trên 785 giờ mỗi quý), tập trung vào nhóm gây 24 trên 30 sự cố. Con số 45% là ước lượng theo tỉ lệ giả định, dùng để so các lựa chọn, không phải cam kết; đo lại sau 2 quý bằng giờ công thực.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Thực hành</p>
+    <p>Cần: danh sách vấn đề kỹ thuật của team (sự cố 1 quý, kết quả retro), 2 giờ viết, và 30 phút trình bày cho team.</p>
+    <ol>
+      <li>Liệt kê 10 đến 15 vấn đề, mỗi vấn đề có số sự cố hoặc giờ công mất (ước lượng cũng được, ghi rõ là ước lượng). Gom thành 3 đến 4 nhóm và tính tổng giờ mỗi nhóm.</li>
+      <li>Viết bản chiến lược 1 trang theo mẫu:
+<pre><code>CHIẾN LƯỢC KỸ THUẬT: &lt;tên team&gt;, &lt;năm&gt;
+1. Chẩn đoán (3 câu): vấn đề cốt lõi, kèm 2 con số.
+2. Chính sách định hướng (2-3 câu): hướng đi và cái ta KHÔNG làm.
+3. Hành động nhất quán (4 hành động): người phụ trách, mốc quý, chỉ số.
+4. Liên kết mục tiêu kinh doanh: &lt;mục tiêu quý&gt; được hỗ trợ thế nào.
+5. Nguyên tắc kỹ thuật (4-6 câu), mỗi câu kèm "khi nào ta phá nguyên tắc".
+6. Tầm nhìn 12 tháng (3-5 câu mô tả trạng thái tương lai, đo được).</code></pre></li>
+      <li>Dựng tech radar 12 mục (3 mục mỗi vòng) từ công nghệ team đang dùng và đang cân nhắc.</li>
+      <li>Trình bày 10 phút với team, 10 phút thảo luận. Ghi lại mọi phản đối nguyên văn, không trả lời ngay.</li>
+      <li><b>Kết quả mong đợi:</b> bản 1 trang, radar 12 mục, và danh sách phản đối kèm quyết định bạn sửa hay giữ cho từng cái.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Chiến lược là danh sách mọi thứ nên làm; nếu không có thứ bị bỏ, đó không phải chiến lược.</li>
+      <li>Chẩn đoán tránh né vấn đề khó (con người, cơ cấu) mà chỉ nói về công nghệ.</li>
+      <li>Viết một mình rồi công bố; team không thấy nó là của mình nên không làm theo.</li>
+      <li>Tech radar thành bảng sở thích: mỗi mục phải có lý do và người đề xuất.</li>
+      <li>Tính phần trăm giải quyết với độ chính xác giả; ghi rõ giả định và đo lại.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Team vài người, 1 sản phẩm, 1 mục tiêu rõ: một đoạn mô tả ưu tiên quý là đủ, chưa cần tech radar.</li>
+      <li>Đang trong khủng hoảng: xử lý khủng hoảng trước, chiến lược sau (xem <a href="#t-7-3">7.3</a>).</li>
+      <li>Không cố viết chiến lược 3 đến 5 năm khi sản phẩm còn thay đổi hằng quý; 12 đến 18 tháng là hợp lý.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Richard Rumelt, <i>Good Strategy/Bad Strategy</i> (chẩn đoán, chính sách định hướng, hành động nhất quán). Will Larson, <i>Staff Engineer</i> và bài viết về engineering strategy của ông (cách viết chiến lược kỹ thuật). ThoughtWorks, Technology Radar (nguồn của cách chia bốn vòng). Tiếp theo: <a href="#t-2-4">2.4 Nợ kỹ thuật</a>.</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Chiến lược khác kế hoạch và danh sách mong muốn: nó chọn và bỏ.</li>
+      <li>Rumelt: chẩn đoán, chính sách định hướng, hành động nhất quán.</li>
+      <li>Tầm nhìn là mô tả trạng thái tương lai đo được, không phải khẩu hiệu.</li>
+      <li>Tech radar bốn vòng (Áp dụng, Thử, Đánh giá, Ngừng) và 4 đến 6 nguyên tắc giúp team quyết nhanh.</li>
+      <li>Nghe trước khi viết, và chiến lược tốt nói "không" với điều gì đó.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao "tăng test coverage lên 80%, dùng Kubernetes, giảm nợ kỹ thuật" không phải chiến lược?</p><details class="ans"><summary>Xem đáp án</summary><p>Đó là danh sách mong muốn: không có chẩn đoán, không có lựa chọn và thứ tự, không nêu điều bị bỏ. Chiến lược phải chọn nút thắt và hướng đi.</p></details></li>
+      <li><p>Ba phần của "nhân" chiến lược theo Rumelt là gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Chẩn đoán, chính sách định hướng, hành động nhất quán.</p></details></li>
+      <li><p>Trong bài toán, nhóm A (14 sự cố) và nhóm B (10 sự cố) chiếm bao nhiêu phần trăm số sự cố?</p><details class="ans"><summary>Xem đáp án</summary><p>(14 + 10) ÷ 30 = 80%.</p></details></li>
+      <li><p>Phỏng vấn: "Anh/chị xây dựng chiến lược kỹ thuật cho team thế nào?"</p><details class="ans"><summary>Xem đáp án</summary><p>Nghe trước (1-1, PM, team khác), gom vấn đề theo số liệu, chẩn đoán nút thắt, chọn chính sách và nêu rõ cái bỏ, đề ra 3 đến 5 hành động hỗ trợ nhau, nối với mục tiêu kinh doanh, trình bày cho team và ghi phản đối, đo lại sau 2 quý.</p></details></li>
+    </ol>
+  </details>
+</section>

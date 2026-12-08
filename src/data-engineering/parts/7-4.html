@@ -1,0 +1,227 @@
+<section class="topic" id="t-7-4">
+  <header class="t-head">
+    <p class="t-num">7.4</p>
+    <h3>Quản trị dữ liệu, bảo mật và dữ liệu cá nhân</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: phân loại dữ liệu, thiết kế quyền theo vai trò và theo cột, che dữ liệu cá nhân đúng cách, và xử lý yêu cầu xóa dữ liệu trên một lakehouse có time travel.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill adv">Nâng cao</span></p>
+  </header>
+
+  <p class="why">Nền tảng dữ liệu gom mọi thứ về một chỗ, nên nó cũng gom mọi rủi ro về một chỗ: một tài khoản analyst bị lộ có thể đọc cả số điện thoại và địa chỉ của hàng triệu khách. Quản trị tốt là cho đúng người thấy đúng dữ liệu, biết dữ liệu nằm ở đâu, và xóa được khi phải xóa.</p>
+
+  <h4>Catalog, chủ sở hữu và phân loại</h4>
+  <p>Data catalog là danh bạ dữ liệu: bảng nào tồn tại, nghĩa từng cột, ai là chủ sở hữu, độ nhạy cảm, chất lượng, lineage (xem <a href="#t-7-3">7.3 Observability, lineage và sự cố dữ liệu</a>). Điểm mấu chốt không phải công cụ mà là <mark>mỗi bộ dữ liệu có một chủ sở hữu có tên</mark>: người trả lời "ai được dùng cái này" và "định nghĩa này có đúng không".</p>
+  <p>Phân loại là bước nền cho mọi quyết định quyền. Một thang bốn mức đủ dùng:</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Mức</th><th>Ví dụ</th><th>Ai được xem mặc định</th></tr></thead>
+    <tbody>
+      <tr><td>Công khai</td><td>Tên danh mục, giá niêm yết</td><td>Mọi người</td></tr>
+      <tr><td>Nội bộ</td><td>Doanh thu theo ngày, số đơn theo tỉnh</td><td>Nhân viên công ty</td></tr>
+      <tr><td>Nhạy cảm</td><td>Doanh thu theo người bán, chi phí marketing</td><td>Nhóm có lý do nghiệp vụ</td></tr>
+      <tr><td>Dữ liệu cá nhân</td><td>Họ tên, số điện thoại, email, địa chỉ, ngày sinh</td><td>Rất ít người, ghi log mọi truy cập</td></tr>
+    </tbody>
+  </table></div>
+  <p>Dán nhãn ở mức cột (<code>phone</code> là dữ liệu cá nhân) để quyền và việc che dữ liệu tự động hóa được.</p>
+
+  <h4>Phân quyền: theo vai trò, theo cột, theo dòng</h4>
+  <ul>
+    <li><b>Theo vai trò (RBAC):</b> cấp quyền cho nhóm (analyst, cskh, data_engineer), thêm người vào nhóm thay vì cấp riêng từng người. Khi người chuyển bộ phận, bạn đổi nhóm, không dò từng quyền.</li>
+    <li><b>Theo cột:</b> cho đọc một số cột của bảng. PostgreSQL có <code>GRANT SELECT (cot1, cot2) ON bang TO vai_tro</code>; warehouse cloud có chính sách che cột (masking policy, policy tag) tùy sản phẩm.</li>
+    <li><b>Theo dòng (row-level security):</b> mỗi vai trò thấy một tập dòng, ví dụ CSKH vùng Nam chỉ thấy khách vùng Nam. PostgreSQL dùng <code>CREATE POLICY ... USING (điều kiện)</code> sau khi bật <code>ALTER TABLE ... ENABLE ROW LEVEL SECURITY</code>.</li>
+  </ul>
+  <p>Mẫu thực dụng nhất: <mark>không cấp quyền trực tiếp trên bảng chứa dữ liệu cá nhân; cấp quyền trên view đã che</mark>. Trong PostgreSQL, view chạy với quyền của chủ view, nên analyst đọc được view mà không cần quyền gì trên bảng gốc. Ở lakehouse, quyền nên đặt ở catalog (xem <a href="#t-5-3">5.3 Catalog, query engine và bảo trì lakehouse</a>) để mọi engine cùng tuân thủ.</p>
+
+  <h4>Che dữ liệu: masking, hash, token</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Kỹ thuật</th><th>Cách làm</th><th>Join được không</th><th>Lưu ý</th></tr></thead>
+    <tbody>
+      <tr><td>Masking</td><td>Che một phần: <code>*******789</code></td><td>Không</td><td>Đủ cho hiển thị; không dùng để nối bảng</td></tr>
+      <tr><td>Hash có khóa (HMAC)</td><td>Băm giá trị cùng một khóa bí mật</td><td>Có, cùng giá trị ra cùng mã</td><td>Khóa phải được giữ ngoài tầm analyst</td></tr>
+      <tr><td>Tokenization</td><td>Thay giá trị bằng mã ngẫu nhiên, bảng ánh xạ ở nơi riêng</td><td>Có, nếu dùng cùng token</td><td>An toàn nhất, cần dịch vụ token</td></tr>
+      <tr><td>Khái quát hóa</td><td>Ngày sinh thành nhóm tuổi, địa chỉ thành tỉnh</td><td>Theo nhóm</td><td>Vẫn có thể nhận diện nếu nhóm quá nhỏ</td></tr>
+      <tr><td>Mã hóa</td><td>Mã hóa cột, giải mã khi có quyền</td><td>Không (trừ mã hóa tất định)</td><td>Quản lý khóa là phần khó</td></tr>
+    </tbody>
+  </table></div>
+  <p>Một bẫy hay gặp: băm số điện thoại bằng SHA-256 với salt công khai và coi là ẩn danh. Số điện thoại di động Việt Nam gồm 10 chữ số, tức chỉ khoảng 10<sup>9</sup> giá trị khả dĩ. <mark>Dữ liệu ít entropy thì băm thuần có thể bị vét cạn trong vài giây</mark> bằng GPU hiện đại (khả năng băm cỡ hàng tỉ lần mỗi giây; bạn có thể tự tra benchmark của hashcat). Salt chỉ chống bảng tra dựng sẵn, không chống vét cạn. Cách đúng là HMAC với khóa bí mật (hay gọi là pepper) lưu ở nơi analyst không đọc được, hoặc tokenization. Khi cần một mã thống nhất để nối bảng mà không lộ giá trị, đó là lúc dùng HMAC.</p>
+
+  <h4>Tầng dữ liệu cá nhân tách riêng</h4>
+  <p>Gom dữ liệu định danh vào vài bảng ở schema riêng (<code>pii.customers</code>) với quyền chặt và audit log; các bảng phân tích chỉ giữ <code>customer_id</code> hoặc token. Dữ liệu cá nhân ở ít chỗ thì dễ bảo vệ, dễ xóa và dễ trả lời "khách này nằm ở đâu".</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 310" role="img" aria-label="Ba vai trò truy cập cùng dữ liệu khách hàng: nhà phân tích qua view đã che, CSKH qua view đầy đủ theo vùng, pipeline ETL ghi trực tiếp; bảng gốc nằm trong schema pii cô lập">
+      <rect class="zone" x="250" y="14" width="236" height="284" rx="14"/>
+      <text class="zl" x="266" y="38">Schema analytics</text>
+      <rect class="zone" x="506" y="14" width="204" height="284" rx="14"/>
+      <text class="zl" x="522" y="38">Schema pii (cô lập)</text>
+
+      <g class="n" transform="translate(20,50)"><rect width="200" height="52" rx="10"/><use href="#i-users" x="12" y="14" width="24" height="24"/><text x="44" y="27">Nhà phân tích</text><text class="sub" x="44" y="42">25 người</text></g>
+      <g class="n" transform="translate(20,140)"><rect width="200" height="52" rx="10"/><use href="#i-users" x="12" y="14" width="24" height="24"/><text x="44" y="27">Đội CSKH</text><text class="sub" x="44" y="42">cần thông tin đầy đủ</text></g>
+      <g class="n" transform="translate(20,230)"><rect width="200" height="52" rx="10"/><use href="#i-worker" x="12" y="14" width="24" height="24"/><text x="44" y="27">Pipeline ETL</text><text class="sub" x="44" y="42">ghi, không có quyền đọc</text></g>
+
+      <g class="n hl" transform="translate(262,50)"><rect width="212" height="52" rx="10"/><use href="#i-shield" x="12" y="14" width="24" height="24"/><text x="44" y="27">customers_masked</text><text class="sub" x="44" y="42">phone ***, email HMAC</text></g>
+      <g class="n" transform="translate(262,140)"><rect width="212" height="52" rx="10"/><use href="#i-lock" x="12" y="14" width="24" height="24"/><text x="44" y="27">customers_full</text><text class="sub" x="44" y="42">đủ cột, lọc theo vùng</text></g>
+
+      <g class="n alt" transform="translate(526,140)"><rect width="164" height="52" rx="10"/><use href="#i-table" x="12" y="14" width="24" height="24"/><text x="44" y="27">pii.customers</text><text class="sub" x="44" y="42">bảng gốc</text></g>
+
+      <path class="e hl" d="M220 76 H262" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M220 166 H262" marker-end="url(#ah)"/>
+      <path class="e" d="M474 76 L540 140" marker-end="url(#ah)"/>
+      <path class="e" d="M474 166 H526" marker-end="url(#ah)"/>
+      <path class="e dash" d="M220 256 H608 V192" marker-end="url(#ah)"/>
+      <text class="el" x="320" y="248">ghi trực tiếp</text>
+    </svg>
+    </div>
+    <figcaption>Ba vai trò, một bảng gốc: analyst chỉ thấy bản đã che, CSKH thấy đủ nhưng bị lọc theo vùng, pipeline chỉ ghi.</figcaption>
+  </figure>
+
+  <h4>Lưu giữ và xóa dữ liệu</h4>
+  <p>Mỗi loại dữ liệu cá nhân cần một thời hạn lưu giữ gắn với mục đích. Quá hạn thì xóa hoặc ẩn danh hóa. Yêu cầu xóa của chủ thể dữ liệu (quyền yêu cầu xóa) là phần khó trên lakehouse, vì dữ liệu bất biến và có nhiều bản. Một khách có thể nằm trong: bảng PostgreSQL, vùng raw và staging và curated của lake, các snapshot cũ của bảng Iceberg, topic Kafka, backup, cache của BI, file xuất ra ngoài. Quy trình xóa vật lý trên bảng Iceberg:</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 280" role="img" aria-label="Đường xóa dữ liệu cá nhân trên lakehouse: yêu cầu, DELETE, compaction, expire snapshot, hết hạn backup, kèm thanh thời gian còn dữ liệu trong lakehouse đến D+8 và trong backup đến D+43">
+      <g class="n" transform="translate(10,20)"><rect width="120" height="52" rx="10"/><text x="60" y="31" text-anchor="middle">Yêu cầu xóa</text></g>
+      <g class="n" transform="translate(155,20)"><rect width="120" height="52" rx="10"/><text x="60" y="31" text-anchor="middle">DELETE bảng</text></g>
+      <g class="n" transform="translate(300,20)"><rect width="120" height="52" rx="10"/><text x="60" y="31" text-anchor="middle">Compaction</text></g>
+      <g class="n hl" transform="translate(445,20)"><rect width="120" height="52" rx="10"/><text x="60" y="31" text-anchor="middle">Expire snapshot</text></g>
+      <g class="n alt" transform="translate(590,20)"><rect width="120" height="52" rx="10"/><text x="60" y="31" text-anchor="middle">Hết hạn backup</text></g>
+      <path class="e" d="M130 46 H155" marker-end="url(#ah)"/>
+      <path class="e" d="M275 46 H300" marker-end="url(#ah)"/>
+      <path class="e" d="M420 46 H445" marker-end="url(#ah)"/>
+      <path class="e" d="M565 46 H590" marker-end="url(#ah)"/>
+      <text class="sub" x="70" y="92" text-anchor="middle">D+0</text>
+      <text class="sub" x="215" y="92" text-anchor="middle">D+1</text>
+      <text class="sub" x="360" y="92" text-anchor="middle">D+2</text>
+      <text class="sub" x="505" y="92" text-anchor="middle">D+8 (giữ 7 ngày)</text>
+      <text class="sub" x="650" y="92" text-anchor="middle">D+35 (giữ 35 ngày)</text>
+
+      <text x="60" y="130">Còn dữ liệu trong lakehouse (kể cả time travel)</text>
+      <rect class="bar hl" x="60" y="138" width="112" height="18" rx="3"/>
+      <text x="60" y="180">Còn dữ liệu trong backup</text>
+      <rect class="bar" x="60" y="188" width="490" height="18" rx="3"/>
+      <line class="axis" x1="60" y1="226" x2="700" y2="226"/>
+      <text class="tick" x="60" y="244" text-anchor="middle">D+0</text>
+      <text class="tick" x="200" y="244" text-anchor="middle">D+10</text>
+      <text class="tick" x="340" y="244" text-anchor="middle">D+20</text>
+      <text class="tick" x="480" y="244" text-anchor="middle">D+30</text>
+      <text class="tick" x="620" y="244" text-anchor="middle">D+40</text>
+      <text class="sub" x="60" y="268">Mỗi ngày bằng 14 đơn vị chiều rộng trên trục.</text>
+    </svg>
+    </div>
+    <figcaption>DELETE chưa xóa vật lý: dữ liệu còn trong snapshot cũ cho đến khi expire, và còn trong backup cho đến khi bản backup cũ nhất chứa nó hết hạn.</figcaption>
+  </figure>
+  <ol>
+    <li>DELETE các dòng theo khóa (customer_id) ở mọi bảng có chứa khách đó, gồm cả vùng raw.</li>
+    <li>Với merge-on-read, chạy compaction để áp delete file vào data file (hoặc dùng copy-on-write cho bảng loại này).</li>
+    <li>Expire snapshot cũ hơn mốc xóa, và dọn file mồ côi; <mark>chỉ sau đó dữ liệu cá nhân mới thực sự biến khỏi object storage</mark>. Trước đó time travel vẫn đọc ra được.</li>
+    <li>Backup tự hết hạn theo chính sách; ghi lại yêu cầu xóa vào một sổ đăng ký để nếu khôi phục từ backup thì áp lại việc xóa.</li>
+  </ol>
+  <p>Do mỗi yêu cầu có thể phải viết lại nhiều file, hãy gom yêu cầu theo lô (ví dụ hằng tuần). Còn thời hạn phải hoàn thành là do quy định, bộ phận pháp lý quyết định.</p>
+
+  <h4>Quy định bảo vệ dữ liệu cá nhân ở Việt Nam: nguyên tắc</h4>
+  <p>Nội dung văn bản thay đổi theo thời gian; hãy tự tra bản hiện hành (hiện có Nghị định 13/2023/NĐ-CP về bảo vệ dữ liệu cá nhân và các văn bản cấp cao hơn, mới hơn) và hỏi bộ phận pháp lý. Ở mức nguyên tắc, nhà làm dữ liệu cần nhớ: chủ thể dữ liệu phải được thông báo và <b>đồng ý</b> cho mục đích cụ thể; dữ liệu chỉ dùng đúng <b>mục đích</b> đã nêu; thu thập <b>tối thiểu</b> cần thiết; có thời hạn lưu giữ; chủ thể có quyền xem, sửa, xóa, rút lại đồng ý; việc <b>chuyển dữ liệu ra nước ngoài</b> chịu yêu cầu riêng (đánh giá tác động, hồ sơ); dữ liệu nhạy cảm chịu yêu cầu chặt hơn; phải có biện pháp bảo vệ kỹ thuật và ghi nhận. Ý nghĩa với kiến trúc: thiết kế sao cho biết dữ liệu cá nhân ở đâu, tách được, xóa được và chứng minh được ai đã truy cập.</p>
+  <p>Audit log ghi ai truy vấn bảng chứa dữ liệu cá nhân, lúc nào, bao nhiêu dòng (PostgreSQL có extension pgaudit, Trino có event listener). Xem thêm <a href="../system-design/index.html#t-6-4">System Design 6.4 Dữ liệu cá nhân, tuân thủ và audit</a>, <a href="../security/index.html#t-4-4">Security 4.4 Quản lý secret và mã hóa dữ liệu</a> và <a href="../ai-engineering/index.html#t-8-4">AI Engineering 8.4 Guardrail, an toàn nội dung và dữ liệu cá nhân</a> (khi dữ liệu cá nhân đi vào prompt và dữ liệu huấn luyện).</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">25 nhà phân tích cần phân tích hành vi mua nhưng không được thấy số điện thoại và địa chỉ; đội CSKH 12 người cần thấy đủ. Thiết kế phân loại, view che, nhóm quyền; xử lý yêu cầu xóa dữ liệu của một khách trên lakehouse có time travel.</p>
+    <ol class="steps">
+      <li><b>Phân loại cột</b> của <code>customers</code> (giả sử 8 cột): <code>customer_id</code> và <code>province</code> là nội bộ; <code>full_name</code>, <code>phone</code>, <code>email</code>, <code>address</code>, <code>birth_date</code> là dữ liệu cá nhân; <code>created_at</code> là nội bộ. Vậy 5 trên 8 cột thuộc tầng cá nhân, 3 cột còn lại cho phép analyst thấy.</li>
+      <li><b>View cho analyst:</b> giữ <code>customer_id</code>, <code>province</code>, <code>created_at</code>; <code>phone</code> che còn 3 số cuối; <code>email</code> thành HMAC để nối bảng và đếm khách phân biệt; <code>birth_date</code> thành nhóm tuổi; bỏ <code>full_name</code> và <code>address</code>. Phân tích hành vi mua chỉ cần <code>customer_id</code> và hành vi, nên mất mát phân tích gần như không có.</li>
+      <li><b>Nhóm quyền:</b> hai vai trò <code>analyst</code> (25 người) và <code>cskh</code> (12 người); không ai nằm trong cả hai. <code>analyst</code>: SELECT trên view đã che và các bảng fact; không có quyền gì trên schema <code>pii</code>. <code>cskh</code>: SELECT trên view đầy đủ, có thể lọc theo vùng phụ trách; mọi truy vấn vào <code>pii</code> ghi audit log.</li>
+      <li><b>Yêu cầu xóa một khách:</b> tra sổ "dữ liệu cá nhân nằm ở đâu" (catalog): PostgreSQL, ba bảng Iceberg có <code>customer_id</code>, vùng raw, backup, cache BI. Theo lịch ở sơ đồ: D+0 ghi nhận và xóa ở PostgreSQL; D+1 DELETE trên các bảng lake; D+2 compaction; D+8 expire snapshot (giữ 7 ngày); backup tạo ngay trước khi xóa hết hạn ở D+35 (giữ 35 ngày).</li>
+      <li><b>Chi phí viết lại:</b> nếu khách có sự kiện trong 300 ngày khác nhau, mỗi ngày một file khoảng 128 MB chứa dòng của khách, copy-on-write phải viết lại ít nhất 300 × 128 MB = 38.400 MB, khoảng 38 GB cho một yêu cầu. Gom 200 yêu cầu mỗi tuần vào một lần chạy thay vì 200 lần chạy riêng, vì phần lớn file bị chạm giống nhau.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> 5 trong 8 cột là dữ liệu cá nhân, ẩn khỏi 25 analyst qua view che mà không mất khả năng phân tích; xóa vật lý trên lakehouse hoàn tất sau khoảng 8 ngày (hết snapshot), còn backup theo chính sách riêng đến D+35.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker, khoảng 30 phút. Dùng PostgreSQL 16 (có sẵn extension <code>pgcrypto</code> trong image chính thức). Làm trên máy của mình.</p>
+    <ol>
+      <li>Chạy PostgreSQL và mở psql:
+<pre><code>docker run --name pg74 -e POSTGRES_PASSWORD=dev -p 5432:5432 -d postgres:16
+docker exec -it pg74 psql -U postgres</code></pre></li>
+      <li>Tạo schema, bảng khách hàng với 1.000 khách giả, và bảng khóa bí mật cho HMAC (khóa đặt trong schema <code>pii</code>, analyst không có quyền):
+<pre><code>CREATE EXTENSION IF NOT EXISTS pgcrypto;
+CREATE SCHEMA pii; CREATE SCHEMA analytics;
+CREATE TABLE pii.secrets (name text PRIMARY KEY, value text NOT NULL);
+INSERT INTO pii.secrets VALUES ('email_key', 'khoa-bi-mat-chi-de-hoc');
+CREATE TABLE pii.customers (customer_id bigint PRIMARY KEY, full_name text,
+  phone text, email text, address text, province text);
+INSERT INTO pii.customers
+SELECT g, 'Khách ' || g, '09' || lpad((random() * 99999999)::int::text, 8, '0'),
+       'user' || g || '@example.vn', g || ' Đường A, Quận ' || (g % 12 + 1),
+       (ARRAY['HCM','HN','DN','CT'])[g % 4 + 1]
+FROM generate_series(1, 1000) g;
+CREATE TABLE analytics.orders AS
+SELECT g AS order_id, (g % 1000) + 1 AS customer_id, 100000 + (g % 50) * 10000 AS total_vnd
+FROM generate_series(1, 5000) g;</code></pre></li>
+      <li>Tạo view che (phone còn 3 số cuối, email thành HMAC-SHA256 với khóa bí mật):
+<pre><code>CREATE VIEW analytics.customers_masked AS
+SELECT customer_id, province,
+       '*******' || right(phone, 3) AS phone_masked,
+       encode(hmac(lower(email), (SELECT value FROM pii.secrets WHERE name = 'email_key'),
+                   'sha256'), 'hex') AS email_hmac
+FROM pii.customers;
+CREATE VIEW analytics.customers_full AS SELECT * FROM pii.customers;</code></pre></li>
+      <li>Tạo vai trò và cấp quyền: analyst chỉ thấy view che và bảng đơn; CSKH thấy view đầy đủ:
+<pre><code>CREATE ROLE analyst NOLOGIN;  CREATE ROLE cskh NOLOGIN;
+CREATE ROLE an_user LOGIN IN ROLE analyst;
+CREATE ROLE cs_user LOGIN IN ROLE cskh;
+GRANT USAGE ON SCHEMA analytics TO analyst, cskh;
+GRANT SELECT ON analytics.orders, analytics.customers_masked TO analyst;
+GRANT SELECT ON analytics.orders, analytics.customers_full TO cskh;</code></pre></li>
+      <li>Kiểm tra từng vai trò (thoát psql trước, chạy từ shell). Trong image chính thức, kết nối cục bộ bằng socket không đòi mật khẩu:
+<pre><code>docker exec pg74 psql -U an_user -d postgres -c "SELECT * FROM analytics.customers_masked LIMIT 3"
+docker exec pg74 psql -U an_user -d postgres -c "SELECT * FROM pii.customers LIMIT 1"
+docker exec pg74 psql -U an_user -d postgres -c "SELECT * FROM analytics.customers_full LIMIT 1"
+docker exec pg74 psql -U cs_user -d postgres -c "SELECT customer_id, full_name, phone FROM analytics.customers_full LIMIT 3"
+docker exec pg74 psql -U an_user -d postgres -c "SELECT m.province, count(DISTINCT m.customer_id), sum(o.total_vnd) FROM analytics.orders o JOIN analytics.customers_masked m USING (customer_id) GROUP BY 1"</code></pre></li>
+      <li><b>Kết quả mong đợi:</b> lệnh 1 trả 3 dòng với <code>phone_masked</code> dạng <code>*******123</code> và <code>email_hmac</code> là chuỗi hex 64 ký tự, không có tên hay địa chỉ; lệnh 2 báo <code>permission denied for schema pii</code>; lệnh 3 báo <code>permission denied for view customers_full</code>; lệnh 4 (CSKH) thấy họ tên và số điện thoại đầy đủ; lệnh 5 chạy được và trả 4 dòng theo tỉnh (HCM, HN, DN, CT), chứng tỏ analyst vẫn phân tích được theo tỉnh mà không thấy dữ liệu cá nhân. Chạy <code>SELECT count(DISTINCT email_hmac) FROM analytics.customers_masked</code> với tư cách analyst cho 1.000. Dọn dẹp: <code>docker rm -f pg74</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Coi hash thuần hoặc hash với salt công khai là ẩn danh cho dữ liệu ít entropy (số điện thoại, ngày sinh): bị vét cạn. Dùng HMAC với khóa bí mật hoặc token.</li>
+      <li>Dữ liệu cá nhân lọt qua bản sao: bảng tạm, file CSV xuất, bản copy production cho môi trường dev.</li>
+      <li>DELETE trên Iceberg rồi báo "đã xóa": dữ liệu còn trong snapshot cũ và file cũ cho tới khi expire và dọn.</li>
+            <li>Che cột nhưng để lộ qua kết hợp: tỉnh, nhóm tuổi và ngày mua đủ để nhận diện khi nhóm chỉ có vài người. Kiểm tra kích thước nhóm nhỏ nhất.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không cần giữ dữ liệu cá nhân cho phân tích thì đừng nạp vào kho: cách tốt nhất để bảo vệ là không thu thập.</li>
+      <li>Row-level security phức tạp cho đội nhỏ chỉ có hai nhóm người dùng: view riêng cho mỗi nhóm đơn giản hơn và dễ kiểm tra hơn.</li>
+      <li>Tokenization qua dịch vụ riêng khi chưa có yêu cầu pháp lý hay hợp đồng: HMAC cộng tách schema thường đủ cho giai đoạn đầu.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Sách "Data Governance: The Definitive Guide" của Evren Eryurek và cộng sự; tài liệu PostgreSQL về Row Security Policies và GRANT theo cột; văn bản pháp luật hiện hành về bảo vệ dữ liệu cá nhân tại Việt Nam (tự tra bản mới nhất).</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Mỗi bộ dữ liệu có chủ sở hữu; phân loại ở mức cột là nền cho quyền và che dữ liệu.</li>
+      <li>Quyền theo vai trò, không theo cá nhân; cho analyst đọc view đã che thay vì bảng gốc.</li>
+      <li>Dữ liệu ít entropy cần HMAC với khóa bí mật hoặc token, không phải hash thuần.</li>
+      <li>Gom dữ liệu cá nhân vào tầng riêng để bảo vệ, xóa và kiểm toán được.</li>
+      <li>DELETE trên lakehouse chưa xóa vật lý: cần compaction, expire snapshot và chờ backup hết hạn.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao <code>sha256(phone)</code> không phải là cách ẩn danh số điện thoại?</p><details class="ans"><summary>Xem đáp án</summary><p>Số điện thoại có khoảng 10<sup>9</sup> giá trị khả dĩ, nên kẻ tấn công băm thử mọi số rồi so sánh, mất vài giây đến vài phút bằng GPU. Salt công khai không ngăn được việc này. Dùng HMAC với khóa bí mật hoặc token hóa.</p></details></li>
+      <li><p>Một khách có sự kiện trong 120 ngày, mỗi ngày một file 128 MB. Copy-on-write viết lại tối thiểu bao nhiêu để xóa khách này?</p><details class="ans"><summary>Xem đáp án</summary><p>120 × 128 MB = 15.360 MB, khoảng 15 GB. Vì vậy nên gom nhiều yêu cầu xóa vào một lần chạy.</p></details></li>
+      <li><p>Phỏng vấn: bạn xử lý yêu cầu xóa dữ liệu cá nhân của một khách trên data lake Iceberg thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Tìm mọi nơi chứa khách (catalog, lineage), DELETE theo khóa ở mọi bảng gồm vùng raw, compaction để áp delete, expire snapshot cũ và dọn file mồ côi để dữ liệu biến khỏi storage, xử lý Kafka và cache BI, ghi nhận vào sổ đăng ký để áp lại nếu khôi phục backup, gom lô theo tuần và báo thời hạn hoàn tất thực tế theo chính sách snapshot và backup.</p></details></li>
+      <li><p>Vì sao analyst đọc được view nhưng không đọc được bảng gốc trong PostgreSQL?</p><details class="ans"><summary>Xem đáp án</summary><p>View mặc định chạy với quyền của chủ view, nên chỉ cần quyền SELECT trên view; quyền trên bảng gốc và schema chứa nó kiểm tra theo chủ view chứ không theo người gọi. Nhờ vậy ta phơi ra đúng các cột đã che.</p></details></li>
+    </ol>
+  </details>
+</section>

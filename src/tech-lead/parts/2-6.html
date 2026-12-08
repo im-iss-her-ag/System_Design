@@ -1,0 +1,181 @@
+<section class="topic" id="t-2-6">
+  <header class="t-head">
+    <p class="t-num">2.6</p>
+    <h3>Build hay buy, chọn công nghệ và quản lý phụ thuộc</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: tính tổng chi phí sở hữu 3 năm cho tự xây và mua, chọn công nghệ theo tiêu chí, làm proof of concept có tiêu chí và quản lý phụ thuộc mã nguồn mở.</p>
+    <p class="t-meta"><span class="pill">75 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Developer thích tự xây vì xây thú vị, và vì giá của dịch vụ nhìn thấy ngay còn giá của việc vận hành ba năm thì không. TL phải là người đặt chi phí ẩn lên bàn: ai trực khi nó chết lúc 2 giờ sáng, ai nâng cấp, ai tuyển người biết nó. Ngược lại, mua cũng có bẫy: lệ thuộc và hóa đơn tăng theo lượng dùng.</p>
+
+  <h4>Tổng chi phí sở hữu (TCO)</h4>
+  <p>TCO (total cost of ownership) là toàn bộ chi phí trong một khoảng thời gian, thường 3 năm. <mark>Chi phí xây chỉ là phần nổi; vận hành và bảo trì thường lớn hơn trong dài hạn</mark>. Cho mỗi phương án, tính các dòng sau:</p>
+  <ul>
+    <li><b>Xây:</b> giờ công xây một lần (thiết kế, code, test, triển khai).</li>
+    <li><b>Vận hành:</b> hạ tầng, giám sát, on-call, xử lý sự cố, nâng cấp phụ thuộc, vá bảo mật. Quy ước thô một số team dùng để ước lượng ban đầu: bảo trì hằng năm khoảng 15 đến 25% công xây, tùy hệ thống; hãy thay bằng số đo thật của bạn.</li>
+    <li><b>Mua:</b> phí dịch vụ (cố định và theo lượng dùng), giờ công tích hợp, giờ công duy trì tích hợp.</li>
+    <li><b>Con người:</b> chi phí tuyển và đào tạo người biết công nghệ; rủi ro khi người xây rời đi.</li>
+    <li><b>Cơ hội:</b> các việc không làm vì team bận xây (đây là chi phí thật nhưng khó tính).</li>
+  </ul>
+  <p>Để đổi giờ công ra tiền, hỏi tài chính hoặc sếp "chi phí quy đổi một giờ kỹ sư của công ty". Trong bài toán dưới dùng giả định 300.000 đ/giờ chỉ để minh họa; hãy thay bằng số của công ty bạn.</p>
+
+  <h4>Khi nào tự xây, khi nào mua</h4>
+  <p>Câu hỏi đầu tiên: <mark>thứ này có làm công ty khác biệt với đối thủ không?</mark> Nếu không (gửi email và SMS, đăng nhập, lưu file, giám sát), mặc định nghiêng về mua hoặc dùng mã nguồn mở. Nếu có (quy tắc tính giá riêng, luồng đặt đơn đặc thù), nghiêng về tự xây. Xem ma trận tương tự ở <a href="../system-design/index.html#t-7-4">System Design 7.4</a>.</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 330" role="img" aria-label="Ma trận 2x2: trục dọc là mức khác biệt chiến lược, trục ngang là độ phức tạp; khác biệt cao nên tự xây, khác biệt thấp nên mua dù phức tạp hay đơn giản">
+      <rect class="zone" x="70" y="14" width="300" height="130" rx="10"/>
+      <rect class="zone" x="380" y="14" width="300" height="130" rx="10"/>
+      <rect class="zone" x="70" y="154" width="300" height="130" rx="10"/>
+      <rect class="zone" x="380" y="154" width="300" height="130" rx="10"/>
+      <text class="zl" x="84" y="38">Khác biệt cao, đơn giản: tự xây</text>
+      <text class="zl" x="394" y="38">Khác biệt cao, phức tạp: tự xây có đầu tư</text>
+      <text class="zl" x="84" y="178">Khác biệt thấp, đơn giản: dùng thư viện</text>
+      <text class="zl" x="394" y="178">Khác biệt thấp, phức tạp: mua</text>
+      <g class="n hl" transform="translate(90,56)"><rect width="260" height="44" rx="8"/><text x="130" y="27" text-anchor="middle">Quy tắc khuyến mãi riêng</text></g>
+      <g class="n hl" transform="translate(400,56)"><rect width="260" height="44" rx="8"/><text x="130" y="27" text-anchor="middle">Luồng đặt đơn và thanh toán</text></g>
+      <g class="n" transform="translate(90,196)"><rect width="260" height="44" rx="8"/><text x="130" y="27" text-anchor="middle">Định dạng ngày, CSV, PDF</text></g>
+      <g class="n alt" transform="translate(400,196)"><rect width="260" height="44" rx="8"/><text x="130" y="27" text-anchor="middle">Gửi thông báo đa kênh</text></g>
+      <line class="axis" x1="70" y1="298" x2="680" y2="298"/>
+      <text class="tick" x="70" y="316">đơn giản</text>
+      <text class="tick" x="680" y="316" text-anchor="end">phức tạp</text>
+    </svg>
+    </div>
+    <figcaption>Trục dọc là mức khác biệt so với đối thủ: trên là lõi cần tự xây, dưới là phần nên mua hoặc dùng sẵn.</figcaption>
+  </figure>
+
+  <h4>Tiêu chí chọn công nghệ</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Tiêu chí</th><th>Câu hỏi cụ thể</th></tr></thead>
+    <tbody>
+      <tr><td>Độ chín</td><td>Đã chạy production ở nơi có tải giống mình bao lâu? Bản phát hành ổn định có đều không?</td></tr>
+      <tr><td>Cộng đồng, tài liệu</td><td>Gặp lỗi lúc 2 giờ sáng có tìm ra đáp án không? Còn người duy trì không?</td></tr>
+      <tr><td>Kỹ năng team</td><td>Bao nhiêu người trong team dùng được ngay? Mất bao lâu để thêm người?</td></tr>
+      <tr><td>Khả năng tuyển ở Việt Nam</td><td>Tìm 2 người biết nó trong 3 tháng có thực tế không?</td></tr>
+      <tr><td>Giấy phép</td><td>Giấy phép nào (MIT, Apache 2.0, GPL, AGPL...)? Pháp chế có đồng ý khi dùng trong sản phẩm bán ra?</td></tr>
+      <tr><td>Bảo mật</td><td>Lịch sử lỗ hổng, thời gian vá, cách báo lỗi, hỗ trợ mã hóa và kiểm soát truy cập</td></tr>
+      <tr><td>Lối thoát</td><td>Dữ liệu xuất được dạng chuẩn không? Chuyển sang cái khác tốn bao nhiêu?</td></tr>
+    </tbody>
+  </table></div>
+  <p>Dan McKinley, trong bài "Choose Boring Technology", đưa ra khái niệm <b>innovation token (ngân sách đổi mới)</b>: mỗi công ty chỉ có vài lần "đánh cược" vào công nghệ mới, nên hãy dùng chúng cho thứ tạo khác biệt. Với team của bạn, quy ước đơn giản: <mark>tối đa một công nghệ mới trên luồng quan trọng tại một thời điểm</mark>, còn lại dùng thứ team đã biết.</p>
+
+  <h4>Proof of concept có tiêu chí</h4>
+  <p>PoC (làm thử nhỏ để trả lời một câu hỏi) hay thất bại vì không ai viết trước "thế nào là đạt". Viết ra trước khi bắt đầu:</p>
+<pre><code>POC: &lt;tên&gt;      Người làm: ...   Thời hạn: 5 ngày làm việc (cứng)
+Câu hỏi cần trả lời: có xử lý được 50 tin/giây với độ trễ p95 dưới 2 giây không?
+Đạt nếu: (1) tải thử 50 tin/giây trong 10 phút không mất tin;
+         (2) tích hợp vào service hiện tại trong 2 ngày;
+         (3) chi phí ước tính ở 10 lần tải hiện tại dưới X triệu/tháng.
+Không đạt nếu: cần đổi hợp đồng API của team khác, hoặc có lỗi mất dữ liệu.
+Kết quả: ngày 5, một trang: đạt hay không, số đo, rủi ro chưa biết.</code></pre>
+  <p>Đánh giá nhà cung cấp dịch vụ: hỏi thêm SLA (có hợp đồng không, bồi thường thế nào), vị trí lưu dữ liệu và tuân thủ (dữ liệu khách hàng có rời Việt Nam không?), giá ở 10 lần tải hiện tại, lịch sử sự cố công khai, chính sách thông báo khi thay đổi API hoặc giá, và cách xuất dữ liệu.</p>
+
+  <h4>Quản lý phụ thuộc mã nguồn mở</h4>
+  <p>Mỗi thư viện bạn thêm vào là một phụ thuộc bạn phải nâng cấp, vá và theo dõi giấy phép. Bốn thói quen tối thiểu: (1) <b>cập nhật đều đặn</b>, bằng công cụ tự động mở PR cập nhật mỗi tuần, thay vì nâng 3 phiên bản lớn một lần sau hai năm; (2) <b>kiểm tra giấy phép</b> trước khi thêm, đặc biệt giấy phép copyleft như GPL và AGPL; (3) <b>theo dõi lỗ hổng</b> bằng quét phụ thuộc trong CI; (4) <b>giảm số phụ thuộc</b>: thư viện chỉ dùng một hàm nhỏ thì tự viết hàm đó. Rủi ro chuỗi cung ứng (gói bị chiếm quyền, gói giả tên) xem tại <a href="../security/index.html#t-3-3">Security 3.3</a>.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">So tự xây hệ thống gửi thông báo (email, SMS, push) với dùng dịch vụ bên ngoài trong 3 năm. Dữ liệu (giả định minh họa): khối lượng 1, 2, 4 triệu tin/tháng ở năm 1, 2, 3. <b>Tự xây:</b> 1.000 giờ công xây; vận hành và bảo trì 6 giờ/tuần; hạ tầng và kết nối trực tiếp nhà mạng 72 triệu đ/năm. <b>Mua:</b> 120 giờ công tích hợp; duy trì 1,5 giờ/tuần; dịch vụ tính thêm 12 đ cho mỗi tin so với chi phí nhà mạng (phần chi phí nhà mạng cả hai phương án đều trả nên không đưa vào). Quy đổi 300.000 đ/giờ công.</p>
+    <ol class="steps">
+      <li><b>Làm rõ:</b> thông báo có phải lõi khác biệt không? Không: nó hỗ trợ thanh toán và đơn hàng. Vậy mặc định nghiêng về mua, và phép tính kiểm tra xem khối lượng tăng có đổi kết luận không.</li>
+      <li><b>Tự xây, chi phí một lần:</b> 1.000 × 300.000 = 300 triệu. <b>Chi phí hằng năm:</b> vận hành 6 × 52 = 312 giờ × 300.000 = 93,6 triệu; cộng hạ tầng 72 triệu = 165,6 triệu/năm.</li>
+      <li><b>Tổng 3 năm tự xây:</b> 300 + 3 × 165,6 = <b>796,8 triệu</b>.</li>
+      <li><b>Mua, chi phí một lần:</b> 120 × 300.000 = 36 triệu. <b>Duy trì tích hợp mỗi năm:</b> 1,5 × 52 = 78 giờ × 300.000 = 23,4 triệu.</li>
+      <li><b>Phí dịch vụ theo lượng:</b> năm 1: 12 triệu tin × 12 đ = 144 triệu; năm 2: 24 triệu tin × 12 = 288 triệu; năm 3: 48 triệu tin × 12 = 576 triệu.</li>
+      <li><b>Tổng 3 năm mua:</b> 36 + 3 × 23,4 + (144 + 288 + 576) = 36 + 70,2 + 1.008 = <b>1.114,2 triệu</b>.</li>
+      <li><b>Tích lũy theo năm:</b> tự xây: 300; 465,6; 631,2; 796,8. Mua: 36; 203,4; 514,8; 1.114,2. Cuối năm 2 mua rẻ hơn 631,2 − 514,8 = 116,4 triệu; cuối năm 3 tự xây rẻ hơn 1.114,2 − 796,8 = 317,4 triệu.</li>
+      <li><b>Điểm hòa vốn:</b> nội suy tuyến tính trong năm 3: 2 + 116,4 ÷ (116,4 + 317,4) ≈ 2 + 0,27 = <b>2,27 năm</b>, khoảng tháng 27.</li>
+      <li><b>Độ nhạy:</b> nếu khối lượng chỉ tăng gấp 1,5 lần mỗi năm thay vì gấp 2, phí dịch vụ năm 2 và 3 nhỏ hơn nhiều và điểm hòa vốn dời ra sau 3 năm. <mark>Kết quả phụ thuộc mạnh vào dự báo khối lượng, nên ghi rõ giả định.</mark></li>
+      <li><b>Quyết định:</b> mua, bọc sau interface <code>send(channel, to, content)</code>, đặt điều kiện xem lại: khi khối lượng vượt 3 triệu tin/tháng liên tục 3 tháng hoặc nhà cung cấp tăng giá. Chênh lệch 3 năm (khoảng 317 triệu) chưa gồm rủi ro vận hành và việc team được giải phóng để làm thứ khác khoảng 1.000 giờ ở năm đầu.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> tự xây rẻ hơn khoảng 317 triệu sau 3 năm và hòa vốn ở khoảng tháng 27, nhưng đổi lại 1.000 giờ công ở thời điểm team cần giao tính năng, và gánh vận hành 312 giờ mỗi năm. <mark>Với một thành phần không phải lõi, mua trước, bọc lại để có lối thoát và đặt ngưỡng khối lượng để xem lại là quyết định hợp lý.</mark></p>
+  </div>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 250" role="img" aria-label="Biểu đồ đường tổng chi phí tích lũy trong 3 năm: tự xây bắt đầu cao 300 triệu rồi tăng chậm tới 797 triệu, mua bắt đầu thấp 36 triệu rồi tăng nhanh tới 1.114 triệu; hai đường cắt nhau khoảng năm 2,27">
+      <line class="axis" x1="70" y1="210" x2="670" y2="210"/>
+      <line class="axis" x1="70" y1="20" x2="70" y2="210"/>
+      <text class="tick" x="62" y="214" text-anchor="end">0</text>
+      <text class="tick" x="62" y="135" text-anchor="end">500</text>
+      <text class="tick" x="62" y="60" text-anchor="end">1.000</text>
+      <text class="tick" x="70" y="228" text-anchor="middle">0</text>
+      <text class="tick" x="270" y="228" text-anchor="middle">năm 1</text>
+      <text class="tick" x="470" y="228" text-anchor="middle">năm 2</text>
+      <text class="tick" x="670" y="228" text-anchor="middle">năm 3</text>
+      <polyline class="line hl" points="70,165 270,140 470,115 670,91"/>
+      <polyline class="line" points="70,205 270,180 470,133 670,43"/>
+      <path class="e dash" d="M524 109 V210"/>
+      <text class="tick" x="528" y="198">hòa vốn ≈ tháng 27</text>
+      <text x="680" y="95">Tự xây</text>
+      <text x="680" y="47">Mua</text>
+      <text class="tick" x="76" y="246">Tổng chi phí tích lũy (triệu đ)</text>
+    </svg>
+    </div>
+    <figcaption>Tự xây bắt đầu từ mức cao nhưng tăng chậm, mua bắt đầu thấp nhưng tăng theo lượng dùng; hai đường cắt nhau ở khoảng năm 2,27.</figcaption>
+  </figure>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Thực hành</p>
+    <p>Cần: một thành phần trong hệ thống của bạn đang tự xây hoặc đang cân nhắc (thông báo, lưu file, tìm kiếm, đăng nhập, báo cáo), 60 đến 75 phút, và số liệu giờ công, hạ tầng, khối lượng.</p>
+    <ol>
+      <li>Trả lời: thành phần này có làm công ty khác biệt không? Đặt vào ma trận 2×2.</li>
+      <li>Dựng bảng chi phí 3 năm cho hai phương án (tự xây, mua), mỗi dòng ghi nguồn con số hoặc ghi "giả định":
+<pre><code>Dòng chi phí           | Năm 0 | Năm 1 | Năm 2 | Năm 3 | Tổng
+Giờ công xây/tích hợp  |       |       |       |       |
+Vận hành, bảo trì      |       |       |       |       |
+Hạ tầng / phí dịch vụ  |       |       |       |       |
+Tuyển, đào tạo         |       |       |       |       |
+Tích lũy               |       |       |       |       |</code></pre></li>
+      <li>Tính điểm hòa vốn và thử 2 kịch bản khối lượng (thấp và cao).</li>
+      <li>Viết tiêu chí thoát: điều kiện nào khiến bạn đổi phương án (ngưỡng khối lượng, giá, sự cố), và chi phí chuyển đổi ước lượng.</li>
+      <li>Viết đánh giá 1 trang gồm kết luận trước, bảng, giả định, rủi ro, tiêu chí thoát; gửi cho 1 người ở team Hạ tầng và 1 người bên tài chính hoặc PM đọc.</li>
+      <li><b>Kết quả mong đợi:</b> một đánh giá build hay buy 1 trang có bảng chi phí 3 năm, điểm hòa vốn, 2 kịch bản, và tiêu chí thoát; có phản hồi của ít nhất một người ngoài team.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>So giá dịch vụ hằng tháng với giờ công xây mà quên vận hành, nâng cấp và on-call của phương án tự xây.</li>
+      <li>"Sẽ tự xây tốt hơn": ước lượng công xây thường thấp hơn thực tế; thêm đệm và đối chiếu với các dự án tương tự trước đây.</li>
+      <li>Mua nhưng không có lối thoát: dữ liệu và API gắn chặt vào nhà cung cấp, đổi nhà tốn gấp nhiều lần dự kiến.</li>
+      <li>Chọn công nghệ mới cho luồng tiền vì thú vị; hãy dùng ngân sách đổi mới cho chỗ khác.</li>
+      <li>Thêm thư viện cho 10 dòng code và không bao giờ cập nhật nó.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không cần bảng TCO 3 năm cho quyết định dưới vài chục giờ công hoặc dễ đảo ngược; thử rồi đổi.</li>
+      <li>Không mua nếu dữ liệu bắt buộc ở lại trong nước hoặc quy định pháp lý không cho phép nhà cung cấp đó; xem <a href="../security/index.html#t-3-3">Security 3.3</a> và kiểm tra với pháp chế.</li>
+      <li>Không tự xây thứ đã có sản phẩm tốt chỉ vì "mình làm được".</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Dan McKinley, bài "Choose Boring Technology". Simon Wardley, bản đồ Wardley (vị trí tiến hóa của một thành phần và quyết định build hay buy). Thêm về ma trận quyết định: <a href="#t-2-2">2.2 Ra quyết định kỹ thuật</a>.</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Tính TCO 3 năm: xây, vận hành, mua, tuyển, và cả chi phí cơ hội.</li>
+      <li>Tự xây lõi tạo khác biệt; phần còn lại cân nhắc mua hoặc dùng sẵn.</li>
+      <li>Tiêu chí chọn công nghệ gồm độ chín, cộng đồng, kỹ năng, khả năng tuyển ở Việt Nam, giấy phép, bảo mật, lối thoát.</li>
+      <li>PoC phải có câu hỏi, tiêu chí đạt và hạn cứng, viết trước khi bắt đầu.</li>
+      <li>Phụ thuộc mã nguồn mở cần cập nhật đều, kiểm tra giấy phép và quét lỗ hổng.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao chỉ so chi phí xây với phí dịch vụ là chưa đủ?</p><details class="ans"><summary>Xem đáp án</summary><p>Thiếu vận hành, bảo trì, on-call, hạ tầng, tuyển và đào tạo của phương án tự xây, và giờ công tích hợp, duy trì của phương án mua. Cần TCO cả 3 năm.</p></details></li>
+      <li><p>Trong bài toán, nếu phí dịch vụ giảm còn 6 đ mỗi tin, tổng chi phí mua 3 năm là bao nhiêu?</p><details class="ans"><summary>Xem đáp án</summary><p>Tổng tin 12 + 24 + 48 = 84 triệu tin; 84 triệu × 6 đ = 504 triệu đ. Cộng 36 + 70,2 = 106,2; tổng 610,2 triệu, rẻ hơn tự xây (796,8 triệu). Khi đó mua thắng suốt 3 năm.</p></details></li>
+      <li><p>Innovation token là gì và áp dụng ra sao trong team?</p><details class="ans"><summary>Xem đáp án</summary><p>Ý của Dan McKinley: mỗi công ty chỉ nên "đánh cược" vào vài công nghệ mới. Trong team: tối đa một công nghệ mới trên luồng quan trọng tại một thời điểm, dùng cho chỗ tạo khác biệt.</p></details></li>
+      <li><p>Phỏng vấn: "Team muốn tự xây thứ có sản phẩm sẵn. Anh/chị xử lý thế nào?"</p><details class="ans"><summary>Xem đáp án</summary><p>Hỏi nó có phải lõi khác biệt không; cùng team tính TCO 3 năm cả hai phương án với giả định ghi rõ; chạy PoC có tiêu chí nếu cần; chọn phương án có lối thoát; đặt ngưỡng xem lại. Tôn trọng mong muốn của team bằng cách để họ làm các phần tạo khác biệt.</p></details></li>
+    </ol>
+  </details>
+</section>

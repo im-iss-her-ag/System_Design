@@ -1,0 +1,162 @@
+<section class="topic" id="t-7-1">
+  <header class="t-head">
+    <p class="t-num">7.1</p>
+    <h3>Thiết kế team và định luật Conway</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: dùng định luật Conway để đọc và chỉnh ranh giới team, chọn loại team và kiểu tương tác theo Team Topologies, và đề xuất cách chia một team đang lớn bằng dữ liệu thay đổi chung của các service.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Cấu trúc team quyết định kiến trúc nhiều hơn bất kỳ bản vẽ nào. Khi team của bạn tăng từ 7 lên 13 người, "ai sở hữu cái gì" là quyết định kiến trúc quan trọng nhất của năm, và người đủ hiểu cả code lẫn con người để đề xuất nó chính là tech lead.</p>
+
+  <h4>Định luật Conway</h4>
+  <p>Melvin Conway viết năm 1968: các tổ chức thiết kế hệ thống sẽ cho ra thiết kế sao chép cấu trúc giao tiếp của chính họ. Nói thực tế: <mark>nếu có ba team làm một trình biên dịch thì bạn sẽ có trình biên dịch ba pha</mark>. Hai team phải họp mỗi khi đổi một giao diện thì giao diện đó sẽ khó đổi; hai nhóm không nói chuyện với nhau thì giữa chúng sẽ có một ranh giới cứng, dù về kỹ thuật không cần.</p>
+  <p>Hệ quả cho tech lead có hai chiều. Chiều đọc: khi kiến trúc "kỳ lạ" (một service tồn tại chỉ để hai team không phải thương lượng, một database dùng chung vì không ai dám chia), hãy tìm ranh giới tổ chức đằng sau nó. Chiều viết, gọi là Conway đảo ngược (inverse Conway maneuver): <mark>muốn kiến trúc nào thì sắp xếp team theo kiến trúc đó trước</mark>. Muốn payments tách khỏi orders thì cần một team sở hữu payments, nếu không code sẽ trôi về cấu trúc cũ. Phần kiến trúc phía kỹ thuật xem <a href="../system-design/index.html#t-4-1">System Design 4.1 Monolith, Modular Monolith, Microservices</a> và <a href="../system-design/index.html#t-4-4">4.4 Domain-Driven Design</a>.</p>
+
+  <h4>Team Topologies</h4>
+  <p>Matthew Skelton và Manuel Pais (sách "Team Topologies") đề xuất một từ vựng gọn cho thiết kế team: bốn loại team và ba kiểu tương tác.</p>
+  <dl class="terms">
+    <dt>Stream-aligned team</dt><dd>Team gắn với một luồng giá trị (một sản phẩm, một nhóm người dùng, một nghiệp vụ), làm trọn từ ý tưởng tới vận hành. Phần lớn team nên thuộc loại này. Team "Đơn hàng và thanh toán" của bạn là stream-aligned.</dd>
+    <dt>Platform team</dt><dd>Xây năng lực tự phục vụ (CI, hạ tầng, quan sát) để các team stream-aligned đỡ phải tự làm; sản phẩm của họ là nền tảng dễ dùng.</dd>
+    <dt>Enabling team</dt><dd>Chuyên gia giúp các team khác học một kỹ năng mới (bảo mật, kiểm thử hiệu năng) trong một thời gian rồi rút ra, không làm thay.</dd>
+    <dt>Complicated-subsystem team</dt><dd>Sở hữu một phần cần chuyên môn sâu mà các team khác không nên gánh (công cụ tính giá phức tạp, mô-đun mã hóa).</dd>
+  </dl>
+  <p>Ba kiểu tương tác: <b>collaboration</b> (hai team làm cùng nhau trong một thời gian để khám phá, tốn chi phí giao tiếp cao nên phải có thời hạn), <b>X-as-a-Service</b> (một team dùng sản phẩm của team kia qua API và tài liệu, ít họp), <b>facilitating</b> (một team giúp team kia nâng năng lực). Mục tiêu thiết kế: <mark>đa số tương tác nên là X-as-a-Service; collaboration chỉ là trạng thái tạm</mark>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 300" role="img" aria-label="Bốn loại team và ba kiểu tương tác: enabling facilitating cho stream-aligned, platform và complicated-subsystem cung cấp X-as-a-Service, hai team stream-aligned collaboration có thời hạn">
+      <g class="n" transform="translate(255,16)"><rect width="210" height="52" rx="10"/><use href="#i-users" x="12" y="14" width="24" height="24"/><text x="44" y="27">Enabling</text><text class="sub" x="44" y="42">giúp team học kỹ năng</text></g>
+      <g class="n hl" transform="translate(255,116)"><rect width="210" height="52" rx="10"/><use href="#i-users" x="12" y="14" width="24" height="24"/><text x="44" y="27">Stream-aligned</text><text class="sub" x="44" y="42">team của bạn</text></g>
+      <g class="n" transform="translate(20,116)"><rect width="200" height="52" rx="10"/><use href="#i-users" x="12" y="14" width="24" height="24"/><text x="44" y="27">Stream-aligned</text><text class="sub" x="44" y="42">team khác</text></g>
+      <g class="n alt" transform="translate(255,232)"><rect width="210" height="52" rx="10"/><use href="#i-layers" x="12" y="14" width="24" height="24"/><text x="44" y="27">Platform</text><text class="sub" x="44" y="42">CI, hạ tầng tự phục vụ</text></g>
+      <g class="n alt" transform="translate(480,232)"><rect width="230" height="52" rx="10"/><use href="#i-service" x="12" y="14" width="24" height="24"/><text x="44" y="27">Complicated-subsystem</text><text class="sub" x="44" y="42">phần cần chuyên gia</text></g>
+      <path class="e" d="M360 68 V116" marker-end="url(#ah)"/>
+      <text class="el" x="372" y="98">facilitating</text>
+      <path class="e hl" d="M360 232 V168" marker-end="url(#ah-hl)"/>
+      <text class="el" x="372" y="206">X-as-a-Service</text>
+      <path class="e hl" d="M580 232 L465 160" marker-end="url(#ah-hl)"/>
+      <text class="el" x="540" y="190">X-as-a-Service</text>
+      <path class="e dash" d="M220 142 H255" marker-end="url(#ah)" marker-start="url(#ah-s)"/>
+      <text class="sub" x="20" y="190">collaboration: có thời hạn</text>
+    </svg>
+    </div>
+    <figcaption>Team của bạn nhận hỗ trợ từ bên ngoài chủ yếu qua dịch vụ có API rõ ràng; hai kiểu còn lại (facilitating, collaboration) là tạm thời.</figcaption>
+  </figure>
+
+  <h4>Tải nhận thức và cỡ team</h4>
+  <p>Một team chỉ giữ được trong đầu một lượng việc nhất định. Team Topologies gọi đó là tải nhận thức (cognitive load): phần phải hiểu để làm việc (domain, công nghệ, quy trình, vận hành). Khi một team sở hữu quá nhiều service hoặc quá nhiều domain, chất lượng giảm, on-call tệ đi, người mới mất nhiều tháng mới đóng góp được. Quy tắc ngón tay cái: <mark>một team khoảng 5 đến 9 người sở hữu một số domain nhất định, và khi vượt khoảng 9 người thì cân nhắc chia</mark>. Lý do toán học đơn giản: số kênh giao tiếp giữa n người là n(n-1)/2, tăng theo bình phương: 7 người có 21 kênh, 13 người có 78 kênh.</p>
+  <p>Chia team theo <b>luồng giá trị</b> (đặt hàng, thanh toán), không theo tầng kỹ thuật (team frontend, team backend, team database): chia theo tầng khiến mỗi tính năng cần bốn team phối hợp, và mỗi team không sở hữu kết quả. Quyền sở hữu cũng phải <b>rõ ràng cho service và dữ liệu</b>: một service, một team sở hữu; một bảng dữ liệu, một team được ghi. Sở hữu chung là không ai sở hữu.</p>
+
+  <h4>Tech lead đóng góp gì vào thiết kế tổ chức</h4>
+  <p>Tech lead thường không quyết định cơ cấu (đó là việc của EM và lãnh đạo) nhưng là người có dữ liệu và hiểu coupling thật của hệ thống. Ba đóng góp cụ thể: (1) đo coupling bằng dữ liệu (service nào hay thay đổi cùng nhau), (2) đề xuất ranh giới dựa trên dữ liệu đó, (3) đề xuất kiểu tương tác và hợp đồng giữa các team mới (API, SLA nội bộ, kênh hỗ trợ). Dùng ngôn ngữ ở trên khi trao đổi với EM và sếp giúp cuộc nói chuyện đi nhanh hơn: "em đề xuất hai team stream-aligned, tương tác X-as-a-Service giữa checkout và payments".</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Team Đơn hàng và thanh toán tăng từ 7 lên 13 người, sở hữu 11 service: orders, cart, checkout, pricing, inventory, catalog-sync, notifications, payments, refunds, invoices, reports. Dữ liệu 6 tháng: số PR chạm đồng thời hai service (thay đổi chung): orders-cart 14, orders-checkout 18, cart-checkout 12, checkout-pricing 9, orders-inventory 11, cart-pricing 7, catalog-sync với inventory 8 và với pricing 5, orders-notifications 9, payments-refunds 16, payments-invoices 10, refunds-invoices 8, invoices-reports 6, payments-reports 5, checkout-payments 13, orders-invoices 4, orders-refunds 3, payments-notifications 6. Đề xuất chia thành 2 team, gán service, tính số thay đổi chéo team và chọn kiểu tương tác.</p>
+    <ol class="steps">
+      <li><b>Tổng thay đổi chung:</b> cộng các số trên được 164.</li>
+      <li><b>Cụm tự nhiên:</b> cụm "đặt hàng" (orders, cart, checkout, pricing, inventory, catalog-sync) liên kết dày với nhau; cụm "tiền" (payments, refunds, invoices, reports) cũng dày. Hai cụm nối nhau chủ yếu qua checkout-payments (13). Notifications nối cả hai: 9 với orders, 6 với payments.</li>
+      <li><b>Phương án A:</b> Team 1 (7 người) gồm 7 service: orders, cart, checkout, pricing, inventory, catalog-sync, notifications. Team 2 (6 người) gồm payments, refunds, invoices, reports. Thay đổi chéo team: checkout-payments 13 + orders-invoices 4 + orders-refunds 3 + payments-notifications 6 = 26, tức 26 / 164 = 15,9%.</li>
+      <li><b>Phương án B (so sánh):</b> chuyển checkout sang team 2 vì "gần payments". Thay đổi chéo: orders-checkout 18 + cart-checkout 12 + checkout-pricing 9 + orders-invoices 4 + orders-refunds 3 + payments-notifications 6 = 52, tức 52 / 164 = 31,7%. Gấp đôi phương án A.</li>
+      <li><b>Chi phí phối hợp:</b> giả định mỗi thay đổi chéo team tốn thêm khoảng 1,5 ngày công (đồng bộ, review ở hai nơi, chờ). Phương án A: 26 × 1,5 = 39 ngày công mỗi 6 tháng, tức 39 / (13 người × 125 ngày) = 2,4% năng lực. Phương án B: 78 ngày, 4,8%.</li>
+      <li><b>Lợi ích giao tiếp:</b> một team 13 người có 13 × 12 / 2 = 78 kênh; hai team 7 và 6 có 21 + 15 = 36 kênh, cộng một giao diện giữa hai team.</li>
+      <li><b>Kiểu tương tác:</b> ranh giới checkout-payments có 13 thay đổi chung, nên hai quý đầu dùng collaboration có thời hạn để tách API; sau đó chuyển sang X-as-a-Service: payments công bố API và tài liệu, Team 1 là khách hàng nội bộ. Notifications đặt ở Team 1 (nhiều thay đổi chung hơn), và payments tích hợp qua sự kiện.</li>
+      <li><b>Đánh đổi:</b> Team 2 chỉ có 4 service nhưng domain tiền có yêu cầu tuân thủ và vận hành nặng, nên tải nhận thức không thấp hơn Team 1 có 7 service. Xem lại sau 2 quý bằng đúng chỉ số này (thay đổi chéo team, số lần chờ nhau).</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> chia theo cụm thay đổi chung cho 26 thay đổi chéo team (15,9%), một nửa phương án chia tùy tiện (52, 31,7%); số kênh giao tiếp giảm từ 78 xuống 36.</p>
+  </div>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 300" role="img" aria-label="Hai biểu đồ cột: số kênh giao tiếp giảm từ 78 khi một team 13 người xuống 36 khi chia 7 và 6; thay đổi chéo team 26 với cách chia theo cụm so với 52 với cách chia tùy tiện">
+      <line class="axis" x1="40" y1="230" x2="700" y2="230"/>
+      <rect class="bar" x="90" y="74" width="70" height="156" rx="3"/><text class="tick" x="125" y="66" text-anchor="middle">78</text>
+      <rect class="bar hl" x="180" y="158" width="70" height="72" rx="3"/><text class="tick" x="215" y="150" text-anchor="middle">36</text>
+      <rect class="bar" x="420" y="126" width="70" height="104" rx="3"/><text class="tick" x="455" y="118" text-anchor="middle">52</text>
+      <rect class="bar hl" x="510" y="178" width="70" height="52" rx="3"/><text class="tick" x="545" y="170" text-anchor="middle">26</text>
+      <text class="tick" x="125" y="248" text-anchor="middle">1 team 13</text>
+      <text class="tick" x="215" y="248" text-anchor="middle">2 team 7+6</text>
+      <text class="tick" x="455" y="248" text-anchor="middle">Chia tùy tiện</text>
+      <text class="tick" x="545" y="248" text-anchor="middle">Chia theo cụm</text>
+      <text x="90" y="282">Kênh giao tiếp, n(n-1)/2</text>
+      <text x="420" y="282">Thay đổi chéo team trong 6 tháng</text>
+    </svg>
+    </div>
+    <figcaption>Hai con số hỗ trợ đề xuất: chia nhỏ giảm kênh giao tiếp, và chia đúng cụm giảm một nửa số thay đổi phải phối hợp.</figcaption>
+  </figure>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Thực hành</p>
+    <p>Cần: 90 phút, quyền đọc lịch sử Git hoặc danh sách PR 6 tháng của team, và danh sách service. Làm trên repo của team (chỉ đọc).</p>
+    <ol>
+      <li>Lập bảng service: tên, chủ sở hữu hiện tại (người hoặc team), tần suất thay đổi (số PR 6 tháng), ai on-call, database nào. Đánh dấu chỗ "không ai chắc" hoặc "ai cũng sửa".</li>
+      <li>Đếm thay đổi chung theo cặp thư mục cấp một (giả định mỗi service là một thư mục gốc trong monorepo; nếu nhiều repo thì đếm theo PR cùng một ticket). Lưu <code>cochange.py</code>, chạy trong repo (đoạn lệnh <code>git log</code> chỉ đọc):
+<pre><code>import collections, itertools, subprocess
+
+log = subprocess.run(
+    ["git", "log", "--since=6 months ago", "--name-only", "--pretty=format:@@%H"],
+    capture_output=True, text=True, check=True).stdout
+single, pairs = collections.Counter(), collections.Counter()
+for commit in log.split("@@")[1:]:
+    files = [l for l in commit.splitlines()[1:] if l.strip()]
+    svcs = {f.split("/")[0] for f in files if "/" in f}
+    single.update(svcs)
+    pairs.update(itertools.combinations(sorted(svcs), 2))
+for (a, b), n in pairs.most_common(15):
+    print(f"{a:20} {b:20} {n}")</code></pre></li>
+      <li>Vẽ các cụm: những cặp có số lớn nối nhau thành cụm. Thử hai cách chia và tính tỉ lệ thay đổi chéo team (như bài toán). Nếu chưa muốn chia, vẫn ghi lại để dùng khi team lớn lên.</li>
+      <li>Đánh dấu ba chỗ sở hữu mơ hồ và đề xuất chủ sở hữu rõ ràng cho mỗi chỗ kèm lý do; nếu cần chia, viết đề xuất một trang theo mẫu:
+<pre><code>Đề xuất: chia team thành 2 team stream-aligned
+Dữ liệu: 164 thay đổi chung trong 6 tháng; chia theo cụm cho 26 thay đổi chéo team (15,9%).
+Team 1: (service, người). Team 2: (service, người).
+Kiểu tương tác: collaboration 2 quý cho ranh giới A-B, sau đó X-as-a-Service.
+Rủi ro: tải nhận thức của Team 2 (tuân thủ). Cách đo: thay đổi chéo team, số lần chờ nhau.
+Cần quyết định từ: EM/sếp, trước ngày ...</code></pre></li>
+      <li><b>Kết quả mong đợi:</b> bảng service có chủ sở hữu rõ ràng cho mọi dòng, bảng 15 cặp thay đổi chung hàng đầu, ít nhất một phương án chia kèm tỉ lệ thay đổi chéo team, và đề xuất một trang đã gửi cho EM hoặc sếp.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Chia team theo tầng kỹ thuật: mọi tính năng phải qua nhiều team, chờ nhau, không ai chịu trách nhiệm kết quả.</li>
+      <li>Chia theo cấu trúc báo cáo hiện có hoặc theo người thay vì theo luồng giá trị: ranh giới code theo sơ đồ tổ chức, không theo coupling thật.</li>
+      <li>Để collaboration kéo dài vô hạn: hai team vẫn họp mỗi ngày dù đã tách tên.</li>
+      <li>Dùng database chung cho hai team: khóa chặt hai team vào nhau, mỗi lần đổi schema là một cuộc họp.</li>
+      <li>Chỉ chia code mà không chia on-call và quyền sở hữu: team mới vẫn bị gọi dậy vì service của team kia.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Team dưới khoảng 8 người và tải nhận thức vẫn ổn: chưa cần chia, chỉ cần ghi rõ sở hữu.</li>
+      <li>Hệ thống nhỏ, đang thay đổi rất nhanh và ranh giới chưa ổn định: chia sớm sẽ chia sai; chờ dữ liệu thay đổi chung ổn định vài quý.</li>
+      <li>Công ty nhỏ không có platform team: đừng bắt chước mô hình đầy đủ của công ty lớn, chỉ lấy từ vựng và nguyên tắc.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Sách "Team Topologies" của Matthew Skelton và Manuel Pais; bài báo "How Do Committees Invent?" của Melvin Conway (1968); sách "Accelerate" của Nicole Forsgren, Jez Humble và Gene Kim (liên hệ giữa cấu trúc team và hiệu quả giao hàng).</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Kiến trúc sao chép cấu trúc giao tiếp của tổ chức; muốn kiến trúc nào thì sắp xếp team theo đó (Conway đảo ngược).</li>
+      <li>Bốn loại team (stream-aligned, platform, enabling, complicated-subsystem) và ba kiểu tương tác; ưu tiên X-as-a-Service, collaboration chỉ tạm thời.</li>
+      <li>Cỡ team khoảng 5 đến 9 người; số kênh giao tiếp tăng theo n(n-1)/2.</li>
+      <li>Chia theo luồng giá trị và theo dữ liệu thay đổi chung, không theo tầng kỹ thuật; mỗi service và bảng dữ liệu có một chủ sở hữu.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Một team 9 người chia thành 2 team 5 và 4 người. Số kênh giao tiếp nội bộ trước và sau?</p><details class="ans"><summary>Xem đáp án</summary><p>Trước: 9 × 8 / 2 = 36. Sau: 5 × 4 / 2 + 4 × 3 / 2 = 10 + 6 = 16, cộng giao diện giữa hai team.</p></details></li>
+      <li><p>Có 120 thay đổi chung; một cách chia để lại 30 thay đổi chéo team. Tỉ lệ chéo team?</p><details class="ans"><summary>Xem đáp án</summary><p>30 / 120 = 25%. So sánh với phương án khác để chọn; mục tiêu là càng thấp càng tốt trong giới hạn tải nhận thức.</p></details></li>
+      <li><p>Phỏng vấn: làm sao bạn quyết định chia team khi nó lớn dần?</p><details class="ans"><summary>Xem đáp án</summary><p>Dùng dữ liệu: thay đổi chung giữa các service, khối lượng việc chờ nhau, tải nhận thức (số domain, on-call), cỡ team. Chia theo luồng giá trị chứ không theo tầng, gán sở hữu service và dữ liệu rõ ràng, chọn kiểu tương tác (ưu tiên X-as-a-Service), đặt thời hạn cho collaboration, và đo lại sau vài quý.</p></details></li>
+      <li><p>Vì sao chia team theo tầng frontend, backend, database thường làm giao hàng chậm?</p><details class="ans"><summary>Xem đáp án</summary><p>Mỗi tính năng cắt qua mọi tầng nên phải điều phối nhiều team và chờ từng bên; không team nào sở hữu kết quả kinh doanh. Chia theo luồng giá trị cho một team đủ kỹ năng làm trọn tính năng.</p></details></li>
+    </ol>
+  </details>
+</section>

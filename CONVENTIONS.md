@@ -1,6 +1,6 @@
 # Developer Roadmaps: quy ước viết nội dung
 
-Bộ trang học tiếng Việt gồm 5 roadmap: System Design, Backend, DevOps, Security, Embedded. Chất lượng đủ để public cho developer Việt Nam.
+Bộ trang học tiếng Việt gồm 8 roadmap: System Design, Backend, DevOps, Security, Embedded, Data Engineering, AI Engineering, Tech Lead. Chất lượng đủ để public cho developer Việt Nam.
 Mỗi mục là một file HTML fragment `src/<slug>/parts/<id>.html` (ví dụ `src/backend/parts/2-3.html`). `src/build.py` ghép thành `<slug>/index.html`.
 
 Trước khi viết, đọc theo thứ tự:
@@ -95,16 +95,18 @@ Bạn CHỈ ghi vào các file mục được giao. Không sửa file khác (k�
 
 Quy tắc:
 - `id` của section là `t-` + id file, dấu chấm đổi thành gạch: file `3-2.html` có `id="t-3-2"`, số hiển thị `3.2`.
-- Pill thời lượng: "NN phút" (thời gian đọc và làm lab; lý thuyết thường 45–70, case 75–100). Pill loại: `<span class="pill core">Cốt lõi</span>`, `<span class="pill adv">Nâng cao</span>`, hoặc `<span class="pill case">Thực chiến</span>` (cho case study).
+- Pill thời lượng: "NN phút" (thời gian đọc và làm lab; lý thuyết thường 45–70, case 75–100). Nếu brief.md có dòng "Thời lượng" cho mục thì dùng đúng số đó. Pill loại: `<span class="pill core">Cốt lõi</span>`, `<span class="pill adv">Nâng cao</span>`, hoặc `<span class="pill case">Thực chiến</span>` (cho case study).
 - Callout có 4 loại: `warn` (cạm bẫy), `tip` (mẹo, khi nào không dùng), `note` (ghi chú, dùng icon `i-book`), `lab` (thực hành). Phải có ít nhất một `warn` và một `tip`.
-- Khối `callout lab` "Thực hành" BẮT BUỘC ở mọi roadmap trừ System Design. Đặt sau khối `problem`. Icon `i-terminal` (Embedded dùng `i-chip`). Gồm: dòng "Cần: ..." (công cụ, phiên bản, linh kiện, thời gian), 3–7 bước đánh số chạy được thật trên laptop hoặc board, và bước cuối là kết quả mong đợi. Lệnh dài đặt trong `<pre><code>` ngay trong `li`. Nếu bước có thể gây hại (xóa dữ liệu, tấn công) thì ghi rõ chỉ làm trên máy hoặc lab của mình.
+- Khối `callout lab` "Thực hành" BẮT BUỘC ở mọi roadmap trừ System Design. Đặt sau khối `problem`. Icon `i-terminal` (Embedded dùng `i-chip`, Tech Lead dùng `i-target`). Gồm: dòng "Cần: ..." (công cụ, phiên bản, linh kiện, thời gian), 3–7 bước đánh số chạy được thật trên laptop hoặc board, và bước cuối là kết quả mong đợi. Lệnh dài đặt trong `<pre><code>` ngay trong `li`. Nếu bước có thể gây hại (xóa dữ liệu, tấn công) thì ghi rõ chỉ làm trên máy hoặc lab của mình.
 - Quiz có 3–5 câu, trong đó ít nhất 1 câu dạng phỏng vấn ("Phỏng vấn: ...").
 - Bảng luôn bọc trong `<div class="scroll">`. Tối đa khoảng 5 cột.
 - Code bọc trong `<pre><code>`. PHẢI escape `<` `>` `&` thành `&lt;` `&gt;` `&amp;` (kể cả `#include &lt;stdint.h&gt;`, `1 &lt;&lt; 5`, `a &amp;&amp; b`, `2&gt;&amp;1`). Code ngắn, tối đa khoảng 25 dòng. Ngôn ngữ theo brief.md của roadmap. Code phải chạy được hoặc đúng cú pháp; không bịa tên hàm, flag hay API không tồn tại.
-- Liên kết trong cùng roadmap: `<a href="#t-2-5">2.5 Transaction</a>`. Liên kết sang roadmap khác: `<a href="../system-design/index.html#t-3-2">System Design 3.2 Caching</a>`. Slug hợp lệ: `system-design`, `backend`, `devops`, `security`, `embedded`. Chỉ dùng id có trong `src/<slug>/brief.md`. KHÔNG link ra ngoài Internet: tên tài liệu, trang web, sách ghi dạng chữ (ví dụ "PortSwigger Web Security Academy", "RM0390").
+- Liên kết trong cùng roadmap: `<a href="#t-2-5">2.5 Transaction</a>`. Liên kết sang roadmap khác: `<a href="../system-design/index.html#t-3-2">System Design 3.2 Caching</a>`. Slug hợp lệ: `system-design`, `backend`, `devops`, `security`, `embedded`, `data-engineering`, `ai-engineering`, `tech-lead`. Chỉ dùng id có trong `src/<slug>/brief.md`. KHÔNG link ra ngoài Internet: tên tài liệu, trang web, sách ghi dạng chữ (ví dụ "PortSwigger Web Security Academy", "RM0390").
 - Icon trong chữ: `<svg class="ic" aria-hidden="true"><use href="#i-db"/></svg>`. Chỉ dùng icon trong danh sách ở mục 3.
 - KHÔNG dùng: thuộc tính `style=`, thẻ `<script>`, `<style>`, `<img>`, màu tự đặt (`fill="#..."`, `stroke="red"`...), emoji, h1/h2 (trang dùng h1/h2; mục dùng h3/h4/h5).
 - Độ dài: mục lý thuyết khoảng 1.000–1.800 từ, 1–2 sơ đồ. Case study / dự án (pill `case`) khoảng 1.800–2.800 từ, 2–3 sơ đồ. Đừng độn chữ để đủ số: thà ngắn mà chính xác.
+- Riêng ba roadmap Data Engineering, AI Engineering, Tech Lead (người đọc đã có nghề, mục dài hơn): mục lý thuyết khoảng 1.500–2.500 từ và đúng 2 sơ đồ; dự án và case khoảng 2.400–3.600 từ và 2–3 sơ đồ. Mục 90 phút trở lên nên có thêm một khối `callout note` "Đi sâu hơn" (icon `i-book`) nêu 2–3 tài liệu gốc để đọc tiếp (ghi tên bằng chữ, không link).
+- Đánh dấu ý chính bằng `<mark>`: mỗi mục bọc 4–8 cụm hoặc câu quan trọng nhất (định nghĩa cốt lõi, quy tắc ngón tay cái, con số cần nhớ, điều hay bị hiểu sai) trong `<mark>...</mark>`. Chỉ đặt trong `p`, `li`, `dd`, `td`; không đặt trong tiêu đề, `pre`, SVG, khối `keys` hay quiz. Mỗi mark ngắn, tối đa khoảng 25 từ. Người đọc thấy chúng như chỗ tác giả đã tô sẵn.
 
 ## 3. Bộ icon (DUY NHẤT được dùng, đã có sẵn trong trang)
 Nét đơn, 24x24, cùng một phong cách. Dùng bằng `<use href="#i-TÊN"/>`.
@@ -173,6 +175,12 @@ Nét đơn, 24x24, cùng một phong cách. Dùng bằng `<use href="#i-TÊN"/>`
 | i-bus | Bus truyền thông |
 | i-power | Nguồn điện |
 | i-car | Ô tô, ECU |
+| i-model | Model AI, LLM |
+| i-vector | Embedding, vector |
+| i-table | Bảng dữ liệu |
+| i-warehouse | Kho dữ liệu, lakehouse |
+| i-chat | Hội thoại, trao đổi |
+| i-compass | Định hướng, chiến lược |
 
 ## 4. Sơ đồ (inline SVG, phong cách thống nhất)
 
@@ -250,5 +258,5 @@ Script kiểm tra thẻ đóng mở, SVG hợp lệ (role, aria-label, viewBox),
 Sau khi check OK, tự đọc lại một lượt: số liệu trong bài toán tính lại có khớp không, lệnh trong lab có đúng cú pháp không, sơ đồ có nhãn đè nhau hay mũi tên xuyên qua node không.
 
 ## 6. Danh sách mục
-Danh sách mục, người viết (A/B/C) và đề cương chi tiết nằm trong `src/<slug>/brief.md`, dòng dạng `### 2-3 Tiêu đề (B)`. Mục nằm ở tầng cuối có ghi pill `case` là case study / dự án: đi theo cấu trúc brief mô tả, khối `problem` là phần mở rộng để người đọc tự làm.
+Danh sách mục, người viết (A/B/C/D) và đề cương chi tiết nằm trong `src/<slug>/brief.md`, dòng dạng `### 2-3 Tiêu đề (B)`. Mục nằm ở tầng cuối có ghi pill `case` là case study / dự án: đi theo cấu trúc brief mô tả, khối `problem` là phần mở rộng để người đọc tự làm.
 Muốn link sang roadmap khác thì tra id trong brief.md của roadmap đó (System Design: `src/system-design/brief.md`).

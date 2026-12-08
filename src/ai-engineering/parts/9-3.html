@@ -1,0 +1,477 @@
+<section class="topic" id="t-9-3">
+  <header class="t-head">
+    <p class="t-num">9.3</p>
+    <h3>Dự án: Trích xuất hóa đơn VAT thành dữ liệu</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: dựng được pipeline đọc hóa đơn PDF và ảnh thành dữ liệu có cấu trúc, tự kiểm tra bằng code, đẩy ca nghi ngờ vào hàng chờ người, và đo độ chính xác từng trường thay vì một con số chung.</p>
+    <p class="t-meta"><span class="pill">180 phút</span><span class="pill case">Thực chiến</span></p>
+  </header>
+
+  <p class="why">Nhập hóa đơn nhà cung cấp bằng tay vừa chậm vừa sai; giao hết cho model thì một chữ số đọc nhầm sẽ đi thẳng vào sổ kế toán. Dự án này dạy cách ở giữa: <mark>model đề xuất, code kiểm tra, người quyết định những ca code không chắc</mark>. Cách nghĩ này dùng được cho mọi bài trích xuất dữ liệu, không riêng hóa đơn.</p>
+
+  <h4>Đề bài</h4>
+  <p>Mỗi tháng chuỗi điện máy nhận khoảng 8.000 hóa đơn VAT từ nhà cung cấp: 60% là PDF có lớp văn bản, 40% là ảnh chụp hoặc PDF quét. Kế toán cần một bảng dữ liệu gồm mã số thuế người bán, số hóa đơn, ngày, các dòng hàng, thuế suất và tổng tiền. Bạn xây pipeline cho bộ 100 hóa đơn mẫu tự tạo (60 PDF, 40 ảnh) để làm quen, và đo xem khi nhân lên 8.000 thì có bao nhiêu hóa đơn cần người xem. Phần chọn đường xử lý theo loại tài liệu đã nói ở <a href="#t-3-4">3.4 Đa phương thức</a>, phần schema và sửa lỗi JSON ở <a href="#t-3-3">3.3 Structured output</a>.</p>
+
+  <div class="scroll"><table>
+    <thead><tr><th>Trường</th><th>Kiểu</th><th>Kiểm tra bằng code</th></tr></thead>
+    <tbody>
+      <tr><td><code>ma_so_thue</code></td><td>chuỗi</td><td>Đúng định dạng 10 chữ số hoặc 10 chữ số, dấu gạch, 3 chữ số; khớp danh mục nhà cung cấp nếu có</td></tr>
+      <tr><td><code>so_hoa_don</code>, <code>ngay</code></td><td>chuỗi, ngày</td><td>Ngày hợp lệ và không ở tương lai; số hóa đơn khó kiểm tra nhất</td></tr>
+      <tr><td><code>dong_hang[]</code></td><td>tên, số lượng, đơn giá, thành tiền, thuế suất</td><td>Số lượng x đơn giá bằng thành tiền; thuế suất thuộc tập cho phép</td></tr>
+      <tr><td><code>tong_chua_thue</code>, <code>tien_thue</code>, <code>tong_tien</code></td><td>số nguyên đồng</td><td><mark>Tổng thành tiền các dòng bằng tổng chưa thuế; chưa thuế cộng thuế bằng tổng tiền</mark>; thuế khớp theo từng dòng, lệch tối đa 1 đồng mỗi dòng do làm tròn</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Kiến trúc: router, đọc, kiểm tra, hàng chờ</h4>
+  <p>Router mở PDF, trích văn bản; nếu có từ khoảng 50 ký tự trở lên thì đi đường văn bản: đưa chữ thẳng cho model, rẻ và nhanh. Nếu không (PDF quét hoặc ảnh) thì đi đường ảnh: model có khả năng đọc ảnh nhận ảnh và trả JSON. Kết quả đi qua Pydantic để bảo đảm đúng schema (sai thì gửi lại lỗi cho model, tối đa 2 lần), rồi qua bộ kiểm tra chéo. Đạt thì vào dữ liệu sạch; không đạt thì vào hàng chờ kèm lý do để kế toán xử lý.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 360" role="img" aria-label="Pipeline trích xuất hóa đơn: router chia PDF có text sang model văn bản và ảnh sang model thị giác, kết quả qua Pydantic và kiểm tra chéo, đạt thì vào dữ liệu sạch, không đạt thì vào hàng chờ người">
+      <g class="n" transform="translate(20,114)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Hóa đơn</text>
+        <text class="sub" x="44" y="42">PDF hoặc ảnh</text>
+      </g>
+      <g class="n" transform="translate(170,114)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-gateway" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Router</text>
+        <text class="sub" x="44" y="42">PDF có text?</text>
+      </g>
+      <g class="n" transform="translate(330,50)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-model" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Model văn bản</text>
+        <text class="sub" x="44" y="42">đọc text PDF</text>
+      </g>
+      <g class="n" transform="translate(330,178)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-model" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Model thị giác</text>
+        <text class="sub" x="44" y="42">đọc ảnh, PDF quét</text>
+      </g>
+      <g class="n" transform="translate(530,114)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-code" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Pydantic</text>
+        <text class="sub" x="44" y="42">validate, sửa 2 lần</text>
+      </g>
+      <g class="n hl" transform="translate(530,210)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-test" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Kiểm tra chéo</text>
+        <text class="sub" x="44" y="42">MST, tổng, thuế</text>
+      </g>
+      <g class="n" transform="translate(350,292)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Dữ liệu sạch</text>
+        <text class="sub" x="44" y="42">vào kho dữ liệu</text>
+      </g>
+      <g class="n" transform="translate(540,292)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-users" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Hàng chờ người</text>
+        <text class="sub" x="44" y="42">kèm lý do lỗi</text>
+      </g>
+      <path class="e" d="M140 140 H170" marker-end="url(#ah)"/>
+      <path class="e hl" d="M290 128 L330 76" marker-end="url(#ah-hl)"/>
+      <text class="el" x="256" y="96">text</text>
+      <path class="e hl" d="M290 152 L330 204" marker-end="url(#ah-hl)"/>
+      <text class="el" x="260" y="190">ảnh</text>
+      <path class="e" d="M500 76 L560 114" marker-end="url(#ah)"/>
+      <path class="e" d="M500 204 L560 166" marker-end="url(#ah)"/>
+      <path class="e" d="M615 166 V210" marker-end="url(#ah)"/>
+      <path class="e hl" d="M560 262 L470 292" marker-end="url(#ah-hl)"/>
+      <text class="el" x="436" y="276">đạt</text>
+      <path class="e bad" d="M640 262 V292" marker-end="url(#ah-bad)"/>
+      <text class="el" x="650" y="282">lỗi</text>
+    </svg>
+    </div>
+    <figcaption>Hai đường đọc theo loại tài liệu hội tụ về cùng một schema và cùng một bộ kiểm tra; ca không đạt không bao giờ tự vào sổ.</figcaption>
+  </figure>
+
+  <h4>Kiểm tra chéo bắt được gì và không bắt được gì</h4>
+  <p>Số học là người bạn của bài toán này: <mark>hóa đơn là dữ liệu tự ràng buộc</mark>. Nếu model đọc sai một chữ số ở thành tiền, tổng các dòng sẽ không khớp tổng chưa thuế. Kiểm tra này bắt được phần lớn lỗi số tiền với chi phí gần bằng 0. Mã số thuế sai định dạng (thiếu hoặc thừa chữ số) cũng bị bắt ngay, và nếu có danh mục nhà cung cấp thì MST không khớp tên người bán là tín hiệu rất mạnh.</p>
+  <p>Điểm mù cũng rõ: <mark>lỗi nhất quán thì code không thấy</mark>. Số hóa đơn đọc nhầm một chữ số vẫn là một chuỗi hợp lệ; ngày 12/03 đọc thành 13/03 vẫn là ngày hợp lệ. Muốn bắt được loại này cần thông tin ngoài hóa đơn (kiểm tra trùng số hóa đơn trong cùng nhà cung cấp, đối chiếu với đơn mua hàng) hoặc đọc hai lần bằng hai đường khác nhau rồi so. Chất lượng dữ liệu và hợp đồng dữ liệu nói kỹ ở <a href="../data-engineering/index.html#t-7-2">Data Engineering 7.2</a>.</p>
+
+  <h4>Đo từng trường, không đo "độ chính xác chung"</h4>
+  <p>Một con số "đúng 92%" che đi chỗ quan trọng: sai ở tên sản phẩm và sai ở tổng tiền có hậu quả khác nhau. Script đo, theo tinh thần <a href="#t-6-1">6.1 Eval là nền móng</a>, ba nhóm số theo từng đường đọc: độ chính xác từng trường so với đáp án; số hóa đơn vào hàng chờ; và <mark>số hóa đơn "lọt sai": tự duyệt nhưng có ít nhất một trường sai</mark>. Số thứ ba là số kế toán quan tâm nhất, vì mọi lỗi trong hàng chờ rồi sẽ được người sửa, còn lỗi lọt thì không ai thấy.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 290" role="img" aria-label="Biểu đồ cột minh họa tỉ lệ hóa đơn vào hàng chờ và lọt sai với bốn cách làm: nhập tay hoàn toàn, tự duyệt hết, kiểm tra chéo, kiểm tra chéo cộng đọc hai lần">
+      <line class="axis" x1="60" y1="240" x2="680" y2="240"/>
+      <line class="axis" x1="60" y1="40" x2="60" y2="240"/>
+      <text class="tick" x="52" y="244" text-anchor="end">0</text>
+      <text class="tick" x="52" y="144" text-anchor="end">50%</text>
+      <text class="tick" x="52" y="44" text-anchor="end">100%</text>
+      <rect class="bar hl" x="87" y="40" width="44" height="200"/>
+      <text class="tick" x="109" y="34" text-anchor="middle">100%</text>
+      <text class="tick" x="161" y="234" text-anchor="middle">0%</text>
+      <text class="tick" x="259" y="234" text-anchor="middle">0%</text>
+      <rect class="bar" x="289" y="190" width="44" height="50"/>
+      <text class="tick" x="311" y="184" text-anchor="middle">24,9%</text>
+      <rect class="bar hl" x="387" y="201" width="44" height="39"/>
+      <text class="tick" x="409" y="195" text-anchor="middle">19,3%</text>
+      <rect class="bar" x="439" y="229" width="44" height="11"/>
+      <text class="tick" x="461" y="223" text-anchor="middle">5,6%</text>
+      <rect class="bar hl" x="537" y="196" width="44" height="44"/>
+      <text class="tick" x="559" y="190" text-anchor="middle">22,0%</text>
+      <rect class="bar" x="589" y="234" width="44" height="6"/>
+      <text class="tick" x="611" y="228" text-anchor="middle">2,9%</text>
+      <rect class="bar hl" x="500" y="48" width="12" height="12"/>
+      <text class="el" x="520" y="59">vào hàng chờ người</text>
+      <rect class="bar" x="500" y="68" width="12" height="12"/>
+      <text class="el" x="520" y="79">lọt sai vào sổ</text>
+      <text class="tick" x="135" y="262" text-anchor="middle">Nhập tay hết</text>
+      <text class="tick" x="285" y="262" text-anchor="middle">Tự duyệt hết</text>
+      <text class="tick" x="435" y="262" text-anchor="middle">Kiểm tra chéo</text>
+      <text class="tick" x="585" y="262" text-anchor="middle">+ đọc 2 lần</text>
+    </svg>
+    </div>
+    <figcaption>Kiểm tra chéo kéo hàng chờ từ 100% xuống khoảng 19% với số lọt sai khoảng 5,6%; đọc hai lần đổi thêm vài điểm hàng chờ để giảm tiếp số lọt (số tính ở bài toán bên dưới, giả định độc lập).</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán: bao nhiêu hóa đơn phải chuyển người?</h4>
+    <p class="ask">Với 8.000 hóa đơn mỗi tháng, giả sử độ chính xác từng trường như bảng dưới và các trường sai độc lập với nhau. Kiểm tra chéo phát hiện lỗi từng trường với xác suất cho ở cột cuối. Tính tỉ lệ hóa đơn đúng hết, tỉ lệ vào hàng chờ và tỉ lệ lọt sai; rồi tính khi thêm bước đọc hai lần.</p>
+    <div class="scroll"><table>
+      <thead><tr><th>Trường</th><th>Đúng</th><th>Phát hiện nếu sai (kiểm tra chéo)</th><th>Sau khi thêm đọc 2 lần</th></tr></thead>
+      <tbody>
+        <tr><td>MST</td><td>0,98</td><td>0,95 (khớp danh mục)</td><td>0,95</td></tr>
+        <tr><td>Số hóa đơn</td><td>0,97</td><td>0</td><td>0,70</td></tr>
+        <tr><td>Ngày</td><td>0,98</td><td>0,10 (chỉ ngày tương lai)</td><td>0,73</td></tr>
+        <tr><td>Ba số tiền tổng</td><td>0,95 mỗi số</td><td>0,90</td><td>0,90</td></tr>
+        <tr><td>Dòng hàng (gộp)</td><td>0,94</td><td>0,90</td><td>0,90</td></tr>
+      </tbody>
+    </table></div>
+    <ol class="steps">
+      <li><b>Đúng hết:</b> 0,98 x 0,97 x 0,98 x 0,95 x 0,95 x 0,95 x 0,94 khoảng 0,751. Vậy 24,9% hóa đơn có ít nhất một lỗi, tức khoảng 1.994 hóa đơn mỗi tháng. Nếu tự duyệt hết, ngần ấy lỗi vào sổ.</li>
+      <li><b>Không bị phát hiện lỗi nào:</b> với mỗi trường, xác suất "sai và bị bắt" là (1 - đúng) x phát hiện. Nhân (1 - xác suất đó) qua các trường được khoảng 0,807. Vậy vào hàng chờ là 1 - 0,807 = 19,3%, khoảng 1.547 hóa đơn.</li>
+      <li><b>Lọt sai:</b> hóa đơn không bị bắt nhưng có lỗi bằng 0,807 - 0,751 = 5,6%, khoảng 447 hóa đơn mỗi tháng (mọi hóa đơn đúng hết đều không bị bắt, nên phải trừ đi).</li>
+      <li><b>Thêm đọc hai lần (cột cuối):</b> làm cùng phép tính với xác suất phát hiện mới của số hóa đơn và ngày, được hàng chờ khoảng 22,0% (1.762 hóa đơn) và lọt sai khoảng 2,9% (232 hóa đơn).</li>
+      <li><b>So với nhập tay:</b> 8.000 hóa đơn giảm còn 1.547, tức giảm 80,7% công việc, với lọt sai 5,6% so với "người nhập không sai" (giả định lý tưởng, thực tế người cũng nhập sai). Chọn mức bằng cách quy đổi lỗi lọt sang chi phí thật.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> kiểm tra chéo cắt khoảng 80% khối lượng xem lại và giảm số lỗi lọt từ khoảng 1.994 xuống khoảng 447 hóa đơn mỗi tháng; đọc hai lần thêm khoảng 215 hóa đơn vào hàng chờ và bớt khoảng 215 hóa đơn lọt sai. Số thật của bạn sẽ khác: đo ở bước 5 và 6 của bài thực hành.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Python 3.12 với <code>uv</code>, Ollama (một model chat và một model đọc được ảnh, chọn bản mới nhất vừa 16 GB, ví dụ họ Qwen có thị giác hoặc Gemma) hoặc một API key, <code>llm.py</code> từ <a href="#t-3-1">3.1</a>, một font TrueType có tiếng Việt (DejaVu Sans, Noto Sans). Giả định <code>llm.chat(messages, model=None, **options)</code> chuyển nguyên <code>messages</code> (kể cả phần ảnh) và <code>options</code> tới API và trả đối tượng <code>Result</code> như ở 3.1, đọc chữ qua <code>.content</code>. Khoảng 120 phút làm, 60 phút đọc và báo cáo. Đọc ảnh bằng model local trên CPU rất chậm (có thể hàng chục giây tới vài phút mỗi ảnh): chạy thử 20 PDF và 10 ảnh trước, dùng API nếu muốn chạy đủ 100.</p>
+    <ol>
+      <li><b>Môi trường.</b>
+<pre><code>uv init hoadon &amp;&amp; cd hoadon
+uv add openai pydantic pymupdf fpdf2 pillow
+cp ../llm.py .
+ollama pull TEN_MODEL_CHAT
+ollama pull TEN_MODEL_THI_GIAC
+export LLM_MODEL=TEN_MODEL_CHAT LLM_VISION_MODEL=TEN_MODEL_THI_GIAC
+export FONT=/duong/dan/den/font.ttf   # bỏ qua nếu dùng DejaVu Sans ở thư mục mặc định của Linux</code></pre></li>
+      <li><b>Sinh 100 hóa đơn mẫu.</b> Lưu <code>gen_invoices.py</code>: phần đầu cố định hạt giống ngẫu nhiên và tạo dữ liệu thật (đáp án) cho từng hóa đơn; các số được chọn để thuế tính ra số nguyên.
+<pre><code>import json
+import os
+import pathlib
+import random
+from datetime import date, timedelta
+
+import pymupdf
+from fpdf import FPDF
+from PIL import Image, ImageFilter
+
+FONT = os.environ.get("FONT", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")  # font có tiếng Việt
+SELLERS = {"Công ty TNHH Điện Lạnh Sao Việt": "0312345678", "Công ty CP Thiết Bị Gia Dụng An Phát": "0101234567",
+           "Công ty TNHH Phân Phối Minh Long": "0309876543", "Công ty CP Điện Tử Hòa Bình": "0401122334"}
+ITEMS = ["Tủ lạnh 350 lít", "Máy giặt 9 kg", "Điều hòa 12000 BTU", "Tivi 55 inch", "Laptop văn phòng",
+         "Quạt đứng", "Nồi chiên không dầu", "Máy hút bụi"]
+random.seed(7)
+out = pathlib.Path("invoices")
+out.mkdir(exist_ok=True)
+
+
+def vnd(n):
+    return f"{n:,}".replace(",", ".")
+
+</code></pre>
+<pre><code>def make(i):
+    lines = []
+    for _ in range(random.randint(1, 5)):
+        q, p = random.randint(1, 20), random.randint(2, 400) * 10_000
+        lines.append(dict(ten=random.choice(ITEMS), so_luong=q, don_gia=p, thanh_tien=q * p,
+                          thue_suat=random.choice([8, 10])))
+    sub = sum(x["thanh_tien"] for x in lines)
+    tax = sum(x["thanh_tien"] * x["thue_suat"] // 100 for x in lines)
+    name = random.choice(list(SELLERS))
+    return dict(id=f"hd{i:03d}", ten_nguoi_ban=name, ma_so_thue=SELLERS[name], so_hoa_don=f"{random.randint(1, 99999):07d}",
+                ngay=str(date(2025, 1, 1) + timedelta(days=random.randint(0, 300))), dong_hang=lines,
+                tong_chua_thue=sub, tien_thue=tax, tong_tien=sub + tax)
+</code></pre>
+      Phần vẽ PDF bằng <code>fpdf2</code>, giả lập ảnh chụp bằng cách chụp PDF thành ảnh, xoay nhẹ, làm mờ nhẹ và nén JPEG mạnh:
+<pre><code>def render(h, path):
+    pdf = FPDF()
+    pdf.add_page()
+    pdf.add_font("f", fname=FONT)
+    pdf.set_font("f", size=11)
+    d = "/".join(reversed(h["ngay"].split("-")))
+    for t in ("HÓA ĐƠN GIÁ TRỊ GIA TĂNG", f"Số: {h['so_hoa_don']}    Ngày: {d}", h["ten_nguoi_ban"],
+              f"Mã số thuế: {h['ma_so_thue']}"):
+        pdf.cell(0, 8, t, new_x="LMARGIN", new_y="NEXT")
+    rows = [("Tên hàng", "SL", "Đơn giá", "Thành tiền", "Thuế")] + [
+        (x["ten"], x["so_luong"], vnd(x["don_gia"]), vnd(x["thanh_tien"]), f"{x['thue_suat']}%") for x in h["dong_hang"]]
+    for r in rows:
+        for w, c in zip((60, 15, 35, 45, 20), r):
+            pdf.cell(w, 8, str(c), border=1)
+        pdf.ln(8)
+    for t in (f"Cộng tiền hàng: {vnd(h['tong_chua_thue'])}", f"Tiền thuế GTGT: {vnd(h['tien_thue'])}",
+              f"Tổng thanh toán: {vnd(h['tong_tien'])}"):
+        pdf.cell(0, 8, t, new_x="LMARGIN", new_y="NEXT")
+    pdf.output(str(path))
+</code></pre>
+<pre><code>def photo(pdf_path, jpg_path):          # giả lập ảnh chụp: xoay nhẹ, mờ nhẹ, JPEG nén mạnh
+    pix = pymupdf.open(pdf_path)[0].get_pixmap(dpi=110)
+    pix.save(str(jpg_path.with_suffix(".png")))
+    im = Image.open(jpg_path.with_suffix(".png")).convert("RGB")
+    im = im.rotate(random.uniform(-2, 2), expand=True, fillcolor="white").filter(ImageFilter.GaussianBlur(0.7))
+    im = im.crop((0, 0, im.width, im.height // 2))   # bỏ nửa dưới trống của trang A4
+    im.save(jpg_path, quality=50)
+    jpg_path.with_suffix(".png").unlink()
+
+
+truth = [make(i) for i in range(100)]
+for h in truth:
+    if int(h["id"][2:]) &lt; 60:
+        render(h, out / f"{h['id']}.pdf")            # 60 PDF có lớp text
+    else:
+        render(h, out / "tmp.pdf")
+        photo(out / "tmp.pdf", out / f"{h['id']}.jpg")   # 40 ảnh chụp
+(out / "tmp.pdf").unlink()
+(out / "truth.jsonl").write_text("\n".join(json.dumps(h, ensure_ascii=False) for h in truth), encoding="utf-8")
+(out / "suppliers.json").write_text(json.dumps(SELLERS, ensure_ascii=False), encoding="utf-8")
+print(len(list(out.glob("*.pdf"))), "PDF,", len(list(out.glob("*.jpg"))), "ảnh")</code></pre>
+      Chạy <code>uv run python gen_invoices.py</code>. <b>Kết quả mong đợi:</b> in <code>60 PDF, 40 ảnh</code>; thư mục <code>invoices/</code> có thêm <code>truth.jsonl</code> (đáp án) và <code>suppliers.json</code> (danh mục MST). Mở <code>invoices/hd070.jpg</code>: ảnh hơi nghiêng, chữ có dấu còn đọc được.</li>
+      <li><b>Schema và kiểm tra chéo.</b> Lưu <code>schema.py</code>, <code>checks.py</code> và <code>test_checks.py</code>. Bộ test khẳng định cả hai chiều: 100 hóa đơn thật đều qua, các bản bị sửa đều bị bắt.
+<pre><code>from datetime import date
+
+from pydantic import BaseModel
+
+
+class DongHang(BaseModel):
+    ten: str
+    so_luong: int
+    don_gia: int
+    thanh_tien: int
+    thue_suat: int          # phần trăm
+
+
+class HoaDon(BaseModel):
+    ten_nguoi_ban: str
+    ma_so_thue: str
+    so_hoa_don: str
+    ngay: date
+    dong_hang: list[DongHang]
+    tong_chua_thue: int
+    tien_thue: int
+    tong_tien: int</code></pre>
+<pre><code>import re
+from datetime import date
+
+THUE_SUAT = (0, 5, 8, 10)      # tập thuế suất cho phép; đặt theo quy định hiện hành
+
+
+def check(h, suppliers):
+    errs = []
+    if not re.fullmatch(r"\d{10}(-\d{3})?", h.ma_so_thue):
+        errs.append("mst_sai_dinh_dang")
+    elif h.ten_nguoi_ban in suppliers and suppliers[h.ten_nguoi_ban] != h.ma_so_thue:
+        errs.append("mst_khong_khop_danh_muc")
+    if not h.dong_hang:
+        errs.append("khong_co_dong_hang")
+    for i, x in enumerate(h.dong_hang):
+        if x.so_luong * x.don_gia != x.thanh_tien:
+            errs.append(f"dong{i}_sl_nhan_gia")
+        if x.thue_suat not in THUE_SUAT:
+            errs.append(f"dong{i}_thue_suat")
+    sub = sum(x.thanh_tien for x in h.dong_hang)
+    tax = sum(x.thanh_tien * x.thue_suat // 100 for x in h.dong_hang)
+    if sub != h.tong_chua_thue:
+        errs.append("tong_dong_khac_tong_chua_thue")
+    if abs(tax - h.tien_thue) &gt; len(h.dong_hang):          # cho lệch làm tròn 1 đồng mỗi dòng
+        errs.append("tien_thue_lech")
+    if h.tong_chua_thue + h.tien_thue != h.tong_tien:
+        errs.append("tong_tien_lech")
+    if h.ngay &gt; date.today():
+        errs.append("ngay_tuong_lai")
+    return errs</code></pre>
+<pre><code>import json
+
+from checks import check
+from schema import HoaDon
+
+sup = json.load(open("invoices/suppliers.json", encoding="utf-8"))
+truth = [HoaDon(**json.loads(line)) for line in open("invoices/truth.jsonl", encoding="utf-8")]
+assert all(check(h, sup) == [] for h in truth), "dữ liệu thật phải qua mọi kiểm tra"
+bad = truth[0].model_copy(update={"tong_tien": truth[0].tong_tien + 10_000})
+assert "tong_tien_lech" in check(bad, sup)
+bad = truth[0].model_copy(update={"ma_so_thue": "031234567"})
+assert "mst_sai_dinh_dang" in check(bad, sup)
+bad = truth[0].model_copy(update={"ma_so_thue": "0312345679"})
+assert "mst_khong_khop_danh_muc" in check(bad, sup)
+print("OK:", len(truth), "hóa đơn thật qua kiểm tra, 3 bản sai bị bắt")</code></pre>
+      Chạy <code>uv run python test_checks.py</code>. <b>Kết quả mong đợi:</b> <code>OK: 100 hóa đơn thật qua kiểm tra, 3 bản sai bị bắt</code>.</li>
+      <li><b>Router và trích xuất.</b> Lưu <code>extract.py</code>: router theo lớp text, hai đường gọi model qua <code>llm.chat</code>, validate bằng Pydantic và sửa tối đa 2 lần.
+<pre><code>import base64
+import json
+import os
+import pathlib
+
+import pymupdf
+from pydantic import ValidationError
+
+import llm
+from schema import HoaDon
+
+TEXT_MODEL = os.environ["LLM_MODEL"]
+VISION_MODEL = os.environ["LLM_VISION_MODEL"]
+PROMPT = """Trích xuất hóa đơn giá trị gia tăng thành JSON đúng schema bên dưới.
+Số tiền là số nguyên đồng, bỏ dấu chấm phân cách. Ngày dạng YYYY-MM-DD. thue_suat là số phần trăm.
+Trường không đọc được thì để chuỗi rỗng hoặc 0, không đoán. Chỉ trả về JSON.
+Schema: {schema}"""
+
+
+def route(path):
+    p = pathlib.Path(path)
+    if p.suffix == ".pdf":
+        doc = pymupdf.open(p)
+        text = "\n".join(page.get_text() for page in doc)
+        if len(text.strip()) &gt;= 50:                                  # PDF có lớp text: đường rẻ
+            return "text", text
+        return "image", ("image/png", doc[0].get_pixmap(dpi=110).tobytes("png"))   # PDF quét
+    return "image", ("image/jpeg", p.read_bytes())
+</code></pre>
+<pre><code>def build(kind, payload):
+    head = PROMPT.format(schema=json.dumps(HoaDon.model_json_schema(), ensure_ascii=False))
+    if kind == "text":
+        return [{"role": "user", "content": f"{head}\n\nVăn bản hóa đơn:\n{payload}"}], TEXT_MODEL
+    mime, data = payload
+    url = f"data:{mime};base64,{base64.b64encode(data).decode()}"
+    return [{"role": "user", "content": [{"type": "text", "text": head},
+                                         {"type": "image_url", "image_url": {"url": url}}]}], VISION_MODEL
+
+
+def extract(path):
+    kind, payload = route(path)
+    msgs, model = build(kind, payload)
+    for _ in range(3):                                               # 1 lần đầu + tối đa 2 lần sửa
+        raw = llm.chat(msgs, model=model, temperature=0, response_format={"type": "json_object"}).content
+        try:
+            return kind, HoaDon.model_validate_json(raw), None
+        except ValidationError as e:
+            msgs += [{"role": "assistant", "content": raw},
+                     {"role": "user", "content": "JSON chưa đúng schema: " + str(e.errors(include_url=False))[:300]}]
+    return kind, None, "schema"</code></pre>
+      Thử: <code>uv run python -c "from extract import extract; print(extract('invoices/hd000.pdf')); print(extract('invoices/hd070.jpg'))"</code>. <b>Kết quả mong đợi:</b> hai bộ ba <code>(loại, HoaDon, lỗi)</code>: loại <code>text</code> rồi <code>image</code>, một đối tượng <code>HoaDon</code> và <code>None</code> ở vị trí lỗi. Nếu model trả sai schema quá 3 lần thì <code>HoaDon</code> là <code>None</code> và lỗi là <code>"schema"</code>.</li>
+      <li><b>Chạy và đo.</b> Lưu <code>run_eval.py</code>: chạy pipeline, kiểm tra chéo, ghi hàng chờ vào <code>review_queue.jsonl</code> và các ca lọt sai vào <code>silent.jsonl</code>, in độ chính xác từng trường theo từng đường đọc.
+<pre><code>import collections
+import json
+import pathlib
+import sys
+
+from checks import check
+from extract import extract
+
+n_pdf, n_img = (int(a) for a in sys.argv[1:3]) if len(sys.argv) &gt; 2 else (60, 40)
+truth = {t["id"]: t for t in map(json.loads, open("invoices/truth.jsonl", encoding="utf-8"))}
+sup = json.load(open("invoices/suppliers.json", encoding="utf-8"))
+FIELDS = ["ten_nguoi_ban", "ma_so_thue", "so_hoa_don", "ngay", "tong_chua_thue", "tien_thue", "tong_tien"]
+files = sorted(pathlib.Path("invoices").glob("*.pdf"))[:n_pdf] + sorted(pathlib.Path("invoices").glob("*.jpg"))[:n_img]
+S = collections.defaultdict(lambda: collections.Counter())
+queue = open("review_queue.jsonl", "w", encoding="utf-8")
+silent = open("silent.jsonl", "w", encoding="utf-8")
+for p in files:
+    t = truth[p.stem]
+    kind, h, err = extract(p)
+    d = h.model_dump(mode="json") if h else {}
+    ok = {f: d.get(f) == t[f] for f in FIELDS}
+    ok["dong_hang"] = [(x["so_luong"], x["don_gia"], x["thanh_tien"], x["thue_suat"]) for x in d.get("dong_hang", [])] == \
+                      [(x["so_luong"], x["don_gia"], x["thanh_tien"], x["thue_suat"]) for x in t["dong_hang"]]
+    errs = check(h, sup) if h else ["schema"]
+    s = S[kind]
+    s["n"] += 1
+    s["queue"] += bool(errs)
+    s["dung_het"] += all(ok.values())
+    s["lot_sai"] += (not errs) and not all(ok.values())          # tự duyệt nhưng thật ra sai
+    for f, v in ok.items():
+        s[f] += v
+    if errs:
+        queue.write(json.dumps({"id": p.stem, "errs": errs}, ensure_ascii=False) + "\n")
+    elif not all(ok.values()):
+        silent.write(json.dumps({"id": p.stem, "sai": [f for f, v in ok.items() if not v]}, ensure_ascii=False) + "\n")
+for kind, s in S.items():
+    print(f"== route {kind}: n={s['n']}, vào hàng chờ={s['queue']}, đúng hết={s['dung_het']}, lọt sai={s['lot_sai']}")
+    print("   " + ", ".join(f"{f}={s[f] / s['n']:.2f}" for f in FIELDS + ["dong_hang"]))</code></pre>
+      Chạy <code>uv run python run_eval.py 20 10</code> (20 PDF, 10 ảnh). <b>Kết quả mong đợi:</b> hai khối <code>== route text</code> và <code>== route image</code> với số hóa đơn, số vào hàng chờ, số lọt sai và độ chính xác từng trường. Thường đường văn bản chính xác hơn đường ảnh; ghi lại trường nào hay sai nhất (thường là số hóa đơn, ngày, chữ số trong tiền).</li>
+      <li><b>Đọc hàng chờ, giảm lọt sai.</b> Mở <code>review_queue.jsonl</code> xem lý do lỗi và <code>silent.jsonl</code> xem trường nào sai mà code không thấy. Thêm bước đọc hai lần cho PDF có text: đọc lại bằng đường ảnh và so ba trường mà kiểm tra số học không bắt được. Trong <code>extract.py</code> thay phần đầu hàm:
+<pre><code>def extract(path, force_image=False):
+    kind, payload = route(path)
+    if force_image and kind == "text":
+        kind, payload = "image", ("image/png", pymupdf.open(path)[0].get_pixmap(dpi=110).tobytes("png"))
+    msgs, model = build(kind, payload)</code></pre>
+      Trong <code>run_eval.py</code>, ngay sau dòng <code>errs = ...</code>:
+<pre><code>    if h and p.suffix == ".pdf":
+        h2 = extract(p, force_image=True)[1]
+        if h2 is None or (h2.so_hoa_don, h2.ngay, h2.ma_so_thue) != (h.so_hoa_don, h.ngay, h.ma_so_thue):
+            errs.append("hai_lan_doc_khac_nhau")</code></pre>
+      Chạy lại. <b>Kết quả mong đợi:</b> số hóa đơn vào hàng chờ tăng, số lọt sai giảm hoặc giữ nguyên, và bạn giải thích được vì sao (đọc hai lần chỉ giúp khi hai đường mắc lỗi khác nhau).</li>
+      <li><b>Báo cáo.</b> Viết <code>README.md</code>: bảng độ chính xác từng trường theo đường đọc, tỉ lệ hàng chờ và lọt sai trước và sau bước 6, so sánh với con số ở bài toán, đề xuất ngưỡng chuyển người. <b>Kết quả mong đợi:</b> một bảng số thật của bạn, kèm ít nhất ba ví dụ lỗi cụ thể được phân loại (đọc nhầm chữ số, nhầm dòng, nhầm định dạng ngày).</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Để model tự tính tổng rồi tin: model cộng sai, hoặc "sửa" cho khớp. Số tổng đọc từ hóa đơn, còn phép cộng do code làm để so.</li>
+      <li>Dùng số thực cho tiền. Tiền đồng là số nguyên; định dạng "1.980.000" chứa dấu chấm phân cách nên phải dặn rõ trong prompt và kiểm tra kiểu.</li>
+      <li>Chấm eval bằng một độ chính xác chung. Phải báo từng trường và số lọt sai.</li>
+      <li>Ảnh quá lớn hoặc quá nhỏ: ảnh lớn tốn token và chậm, ảnh quá nhỏ làm chữ số nhòe. Thử vài độ phân giải trên mẫu của bạn.</li>
+      <li>Đưa hóa đơn thật cho nhà cung cấp model bên ngoài mà chưa kiểm tra điều khoản dữ liệu; lab này dùng dữ liệu tự tạo (xem <a href="#t-8-4">8.4</a>).</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Nhà cung cấp gửi hóa đơn điện tử kèm file dữ liệu có cấu trúc (thường là XML): đọc file đó bằng parser, không cần model và không có lỗi đọc nhầm.</li>
+      <li>Biểu mẫu cố định, chất lượng ảnh tốt, khối lượng lớn: OCR cộng quy tắc theo vị trí có thể rẻ và đủ chính xác hơn; so bằng chính bộ eval của bạn (<a href="#t-3-4">3.4</a>).</li>
+      <li>Chứng từ có hậu quả pháp lý mà chưa có người kiểm: để người nhập, dùng model làm bước điền sẵn.</li>
+    </ul>
+  </div>
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <ul>
+      <li>Tài liệu Pydantic: JSON Schema, validator và <code>model_validate_json</code>.</li>
+      <li>Quy định hiện hành của Việt Nam về hóa đơn điện tử (nghị định và thông tư hướng dẫn về hóa đơn, chứng từ): các trường bắt buộc và định dạng dữ liệu; tự tra bản mới nhất.</li>
+      <li>Tài liệu tính năng đầu vào ảnh của nhà cung cấp model bạn dùng, và tài liệu của <code>PyMuPDF</code> về trích văn bản và render trang.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Model đề xuất, code kiểm tra, người quyết định ca nghi ngờ.</li>
+      <li>Dữ liệu tự ràng buộc (tổng, thuế, định dạng) là bộ kiểm tra rẻ nhất và mạnh nhất.</li>
+      <li>Lỗi nhất quán không lọt qua kiểm tra số học: cần đối chiếu nguồn ngoài hoặc đọc hai đường.</li>
+      <li>Đo từng trường, tỉ lệ vào hàng chờ và tỉ lệ lọt sai; lọt sai là con số quan trọng nhất.</li>
+      <li>PDF có text đi đường văn bản rẻ; chỉ ảnh và PDF quét mới cần model thị giác.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao nên cho model đọc tổng tiền từ hóa đơn thay vì tự tính tổng?</p><details class="ans"><summary>Xem đáp án</summary><p>Phép cộng đã có code làm chính xác. Nếu model tự tính thì không còn gì để đối chiếu; còn khi model đọc giá trị in trên hóa đơn, ta có hai nguồn độc lập (số in và tổng các dòng), khác nhau là tín hiệu lỗi.</p></details></li>
+      <li><p>Độ chính xác từng trường lần lượt là 0,98; 0,97; 0,98; 0,95; 0,95; 0,95; 0,94. Khoảng bao nhiêu hóa đơn trong 8.000 có ít nhất một lỗi?</p><details class="ans"><summary>Xem đáp án</summary><p>Tích bằng khoảng 0,751 nên 24,9% có lỗi, tức khoảng 1.994 hóa đơn. Lưu ý giả định các trường sai độc lập; dữ liệu thật thường có tương quan (ảnh xấu làm sai nhiều trường cùng lúc).</p></details></li>
+      <li><p>Phỏng vấn: kiểm tra tổng bằng nhau đạt thì có yên tâm tự duyệt không?</p><details class="ans"><summary>Xem đáp án</summary><p>Không. Kiểm tra này chỉ bắt lỗi làm số liệu mâu thuẫn nhau. Số hóa đơn, ngày, MST đọc nhầm nhưng đúng định dạng vẫn lọt. Cần đo "lọt sai" trên bộ eval, thêm kiểm tra ngoài hóa đơn (danh mục nhà cung cấp, trùng số), và có lấy mẫu kiểm tra ngẫu nhiên các ca tự duyệt.</p></details></li>
+      <li><p>Vì sao PDF có lớp text không nên gửi qua model thị giác?</p><details class="ans"><summary>Xem đáp án</summary><p>Văn bản trích trực tiếp chính xác hơn việc đọc lại từ pixel, rẻ hơn (ít token hơn ảnh) và nhanh hơn. Model thị giác dành cho ảnh chụp và PDF quét, nơi không có lớp text.</p></details></li>
+    </ol>
+  </details>
+</section>

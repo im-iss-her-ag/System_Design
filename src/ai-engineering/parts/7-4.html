@@ -1,0 +1,215 @@
+<section class="topic" id="t-7-4">
+  <header class="t-head">
+    <p class="t-num">7.4</p>
+    <h3>Tự chạy model mở: serving, lượng tử hóa và GPU</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: chọn công cụ chạy model mở theo quy mô, tính bộ nhớ GPU gồm trọng số và KV cache, hiểu continuous batching, và quyết định có nên tự chạy hay gọi API.</p>
+    <p class="t-meta"><span class="pill">100 phút</span><span class="pill adv">Nâng cao</span></p>
+  </header>
+
+  <p class="why">Tự chạy model cho bạn quyền kiểm soát dữ liệu và chi phí cố định, nhưng đổi lại là bạn phải tính bộ nhớ, tốc độ và vận hành. Phần lớn sai lầm đến từ việc quên rằng KV cache lớn không kém trọng số khi nhiều người dùng cùng lúc.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <p>Sinh văn bản có hai giai đoạn (xem <a href="#t-2-4">2.4 Sinh văn bản</a>): prefill xử lý toàn bộ prompt song song, decode sinh từng token. Ở decode, mỗi token mới phải đọc toàn bộ trọng số từ bộ nhớ GPU, nên <mark>tốc độ sinh của một request bị giới hạn bởi băng thông bộ nhớ, không phải sức tính toán</mark>. Ví dụ giả định: GPU có băng thông 1.000 GB/s, model 16 GB: trần khoảng 1.000 / 16 = 62 token/s cho một request. Với bản 4-bit 4 GB, trần khoảng 250 token/s. Con số GPU thật xem datasheet.</p>
+  <p>Hệ quả: đọc trọng số một lần có thể phục vụ nhiều request cùng lúc. Gom nhiều request vào một bước (batching) tăng throughput tổng gần như miễn phí, cho đến khi bộ nhớ hoặc tính toán chạm trần.</p>
+
+  <h4>Chọn công cụ chạy</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Công cụ</th><th>Hợp với</th><th>Đặc điểm</th><th>Hạn chế</th></tr></thead>
+    <tbody>
+      <tr><td>Ollama</td><td>Laptop, thử nghiệm, nội bộ nhỏ</td><td>Cài và chạy một lệnh, API tương thích OpenAI, nhiều model đóng gói sẵn</td><td>Không tối ưu cho nhiều người dùng đồng thời</td></tr>
+      <tr><td>llama.cpp</td><td>CPU, máy yếu, nhúng</td><td>Chạy trên CPU và nhiều loại phần cứng, định dạng GGUF</td><td>Tự cấu hình nhiều hơn</td></tr>
+      <tr><td>vLLM</td><td>Production có tải đồng thời</td><td>Continuous batching, PagedAttention, API tương thích OpenAI</td><td>Cần GPU; cấu hình và vận hành</td></tr>
+      <tr><td>Inference server khác</td><td>Hạ tầng đã có chuẩn riêng</td><td>Nhiều lựa chọn, mỗi cái mạnh một mảng</td><td>Cần đọc tài liệu và so sánh trên tải của bạn</td></tr>
+    </tbody>
+  </table></div>
+  <p>Quy tắc chọn: <mark>một người hoặc vài người dùng, dùng Ollama; nhiều người dùng đồng thời trên GPU, dùng vLLM hoặc server tương đương</mark>. Vì cả hai đều có API tương thích OpenAI, <code>llm.py</code> (<a href="#t-3-1">3.1 Gọi LLM trong production</a>) chỉ cần đổi <code>base_url</code>.</p>
+
+  <h4>Continuous batching và PagedAttention</h4>
+  <p><b>Static batching (gom tĩnh):</b> gom N request thành một batch, chạy cho tới khi request dài nhất xong, rồi mới nhận batch kế tiếp. Request ngắn xong sớm nhưng chỗ của nó nằm trống: GPU lãng phí và request mới phải chờ. <b>Continuous batching (gom liên tục):</b> quyết định ở mỗi bước decode. Request nào xong thì bị gỡ ra ngay, request mới trong hàng đợi chen vào chỗ trống. <mark>Continuous batching là lý do chính vLLM đạt throughput cao hơn nhiều so với chạy tuần tự.</mark></p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 250" role="img" aria-label="So sánh gom tĩnh và gom liên tục: gom tĩnh để chỗ trống khi request ngắn xong, gom liên tục nhận request mới vào ngay chỗ đó">
+      <rect class="zone" x="10" y="14" width="340" height="190" rx="14"/>
+      <text class="zl" x="26" y="38">Gom tĩnh</text>
+      <rect class="zone" x="370" y="14" width="340" height="190" rx="14"/>
+      <text class="zl" x="386" y="38">Gom liên tục</text>
+
+      <g class="n" transform="translate(30,60)"><rect width="80" height="36" rx="8"/><text x="40" y="23" text-anchor="middle">A</text></g>
+      <rect class="zone" x="110" y="60" width="160" height="36" rx="8"/>
+      <text class="tick" x="190" y="83" text-anchor="middle">trống</text>
+      <g class="n" transform="translate(30,106)"><rect width="160" height="36" rx="8"/><text x="80" y="23" text-anchor="middle">B</text></g>
+      <rect class="zone" x="190" y="106" width="80" height="36" rx="8"/>
+      <text class="tick" x="230" y="129" text-anchor="middle">trống</text>
+      <g class="n" transform="translate(30,152)"><rect width="240" height="36" rx="8"/><text x="120" y="23" text-anchor="middle">C</text></g>
+      <path class="e dash" d="M270 78 V170"/>
+      <text class="el" x="276" y="124">batch sau</text>
+
+      <g class="n" transform="translate(390,60)"><rect width="80" height="36" rx="8"/><text x="40" y="23" text-anchor="middle">A</text></g>
+      <g class="n hl" transform="translate(470,60)"><rect width="160" height="36" rx="8"/><text x="80" y="23" text-anchor="middle">D</text></g>
+      <g class="n" transform="translate(390,106)"><rect width="160" height="36" rx="8"/><text x="80" y="23" text-anchor="middle">B</text></g>
+      <g class="n hl" transform="translate(550,106)"><rect width="100" height="36" rx="8"/><text x="50" y="23" text-anchor="middle">E</text></g>
+      <g class="n" transform="translate(390,152)"><rect width="240" height="36" rx="8"/><text x="120" y="23" text-anchor="middle">C</text></g>
+      <g class="n hl" transform="translate(630,152)"><rect width="60" height="36" rx="8"/><text x="30" y="23" text-anchor="middle">F</text></g>
+
+      <line class="axis" x1="30" y1="226" x2="690" y2="226"/>
+      <text class="tick" x="30" y="244">thời gian, từ trái sang phải (mỗi đơn vị là một số bước decode)</text>
+    </svg>
+    </div>
+    <figcaption>Gom tĩnh để lại chỗ trống khi request ngắn kết thúc; gom liên tục lấp ngay bằng request mới (D, E, F) nên GPU luôn bận.</figcaption>
+  </figure>
+
+  <p><b>PagedAttention</b> giải quyết bài toán bộ nhớ của KV cache. Nếu cấp sẵn cho mỗi request một khối liền mạch đủ chỗ cho độ dài tối đa, phần lớn bị bỏ phí vì hầu hết câu ngắn hơn nhiều. PagedAttention chia KV cache thành các trang nhỏ cấp theo nhu cầu, giống bộ nhớ ảo của hệ điều hành, nên chứa được nhiều request đồng thời hơn trên cùng GPU.</p>
+
+  <h4>Lượng tử hóa</h4>
+  <p>Lượng tử hóa lưu trọng số bằng ít bit hơn (8-bit, 4-bit) để giảm bộ nhớ và tăng tốc (vì decode bị giới hạn bởi băng thông). Các định dạng hay gặp: <b>GGUF</b> (llama.cpp, Ollama), <b>AWQ</b> và <b>GPTQ</b> (cho GPU, dùng với các server như vLLM). Mức độ hỗ trợ khác nhau theo công cụ và phiên bản, xem tài liệu chính thức. Về chất lượng: 8-bit thường gần như không khác biệt; 4-bit thường giảm ít nhưng có thể giảm rõ ở tác vụ khó, tiếng Việt, hoặc model nhỏ. Không có con số chung: <mark>chỉ eval trên dữ liệu của bạn mới trả lời được lượng tử hóa có chấp nhận được hay không</mark>.</p>
+
+  <h4>Tính bộ nhớ GPU</h4>
+  <p>Bộ nhớ gồm: trọng số, KV cache, và phần phụ (activation, buffer, CUDA context, thường vài GB). Trọng số: <code>số tham số x byte mỗi tham số</code>. KV cache mỗi token: <code>2 x số lớp x số head KV x kích thước head x byte</code> (số 2 cho K và V). KV cache cả hệ thống: nhân với độ dài và số request đồng thời. Model dùng GQA (grouped-query attention) có số head KV nhỏ hơn số head truy vấn nên KV cache nhỏ hơn nhiều; hãy đọc cấu hình của model để lấy số thật (<code>num_hidden_layers</code>, <code>num_key_value_heads</code>, <code>head_dim</code> hoặc <code>hidden_size / num_attention_heads</code>).</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 250" role="img" aria-label="Biểu đồ bộ nhớ GPU của ba cấu hình: bf16 với 32 người dùng 8K, 4-bit với 32 người dùng 8K, 4-bit với 32 người dùng trung bình 2K, so với mốc 24 GB và 80 GB">
+      <text x="20" y="63">bf16, 32 x 8K</text>
+      <rect class="bar" x="140" y="44" width="96" height="28"/>
+      <rect class="bar hl" x="236" y="44" width="206" height="28"/>
+      <text class="tick" x="450" y="63">50,4 GB</text>
+      <text x="20" y="113">4-bit, 32 x 8K</text>
+      <rect class="bar" x="140" y="94" width="24" height="28"/>
+      <rect class="bar hl" x="164" y="94" width="206" height="28"/>
+      <text class="tick" x="378" y="113">38,4 GB</text>
+      <text x="20" y="163">4-bit, 32 x 2K</text>
+      <rect class="bar" x="140" y="144" width="24" height="28"/>
+      <rect class="bar hl" x="164" y="144" width="52" height="28"/>
+      <text class="tick" x="224" y="163">12,6 GB</text>
+
+      <path class="e dash" d="M284 30 V190"/>
+      <path class="e dash" d="M620 30 V190"/>
+      <line class="axis" x1="140" y1="190" x2="620" y2="190"/>
+      <text class="tick" x="140" y="208" text-anchor="middle">0</text>
+      <text class="tick" x="284" y="208" text-anchor="middle">24 GB</text>
+      <text class="tick" x="620" y="208" text-anchor="middle">80 GB</text>
+      <rect class="bar" x="140" y="224" width="14" height="10"/>
+      <text class="tick" x="160" y="233">trọng số</text>
+      <rect class="bar hl" x="240" y="224" width="14" height="10"/>
+      <text class="tick" x="260" y="233">KV cache</text>
+    </svg>
+    </div>
+    <figcaption>Với nhiều người dùng, KV cache có thể lớn hơn trọng số; lượng tử hóa chỉ thu nhỏ phần trọng số, còn độ dài thực tế quyết định phần KV cache.</figcaption>
+  </figure>
+
+  <h4>Tự chạy hay gọi API</h4>
+  <ul>
+    <li><b>Chi phí cố định so với theo token.</b> GPU tính theo giờ dù có request hay không: chi phí tháng khoảng <code>giá giờ x 24 x 30</code>. API tính theo token. Tự chạy rẻ hơn khi lưu lượng đủ cao và đều để GPU bận phần lớn thời gian; lưu lượng thấp hoặc nhiều giờ chết thì API rẻ hơn.</li>
+    <li><b>Đội vận hành.</b> Cập nhật driver, theo dõi OOM (hết bộ nhớ), nâng phiên bản server, giám sát, dự phòng khi GPU hỏng. Đây là chi phí người, thường lớn hơn chi phí GPU với đội nhỏ.</li>
+    <li><b>Dữ liệu.</b> Tự chạy là điểm mạnh khi dữ liệu không được rời công ty. Nếu đó là lý do chính, so sánh với phương án nhà cung cấp có cam kết vùng lưu trữ.</li>
+    <li><b>Chất lượng.</b> Model mở cỡ nhỏ có thể thua model lớn qua API ở tác vụ khó; đo bằng eval (<a href="#t-2-5">2.5 Chọn model</a>).</li>
+  </ul>
+  <p>Trên Kubernetes, server GPU được lập lịch qua tài nguyên GPU mà device plugin của hãng cung cấp (ví dụ tài nguyên <code>nvidia.com/gpu</code>); phần probe, tài nguyên, co giãn xem <a href="../devops/index.html#t-4-2">DevOps 4.2 Workload, probe và tài nguyên</a>. Khởi động model nạp vài chục giây tới vài phút, nên readiness probe và co giãn cần tính điều đó; xem thêm <a href="../system-design/index.html#t-5-6">System Design 5.6 Hiệu năng và mở rộng</a>.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Model 8 tỉ tham số ở bf16, context 8K (8.192 token), 32 người dùng đồng thời. Giả định kiến trúc mẫu: 32 lớp, 8 head KV, head dim 128, KV cache ở 2 byte mỗi giá trị. Chọn GPU 24 GB hay 80 GB, và tính tác động khi lượng tử hóa 4-bit.</p>
+    <ol class="steps">
+      <li><b>Trọng số bf16:</b> 8 x 10^9 x 2 byte = 16 GB.</li>
+      <li><b>KV cache mỗi token:</b> 2 x 32 x 8 x 128 x 2 byte = 131.072 byte, tức 128 KiB.</li>
+      <li><b>KV cache mỗi request 8K:</b> 131.072 x 8.192 = 1.073.741.824 byte, khoảng 1,07 GB. Với 32 request: khoảng 34,4 GB.</li>
+      <li><b>Tổng bf16:</b> 16 + 34,4 = 50,4 GB, chưa tính phần phụ vài GB. Không vừa GPU 24 GB; vừa GPU 80 GB với dư địa còn khoảng 25 GB.</li>
+      <li><b>Lượng tử hóa 4-bit chỉ cho trọng số:</b> 8 x 10^9 x 0,5 byte = 4 GB. Tổng 4 + 34,4 = 38,4 GB: vẫn không vừa 24 GB, vì KV cache không đổi (trừ khi bạn cũng lượng tử hóa KV cache, tùy server hỗ trợ).</li>
+      <li><b>Nhưng không phải ai cũng dùng đủ 8K:</b> nếu độ dài trung bình thực tế là 2K, KV mỗi request khoảng 0,27 GB, 32 request khoảng 8,6 GB. Khi đó 4-bit tổng 4 + 8,6 = 12,6 GB, vừa 24 GB thoải mái; bf16 tổng 24,6 GB, vượt một chút. PagedAttention cho phép tận dụng đúng điều này vì chỉ cấp trang khi cần.</li>
+      <li><b>Giới hạn số request:</b> trên GPU 24 GB với 4-bit và phần phụ 3 GB, còn khoảng 24 - 4 - 3 = 17 GB cho KV; mỗi request đầy 8K là 1,07 GB nên giữ được khoảng 15 request đầy cùng lúc.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> nếu thật sự có 32 người dùng với context đầy 8K thì cần GPU 80 GB (hoặc 2 GPU), kể cả khi lượng tử hóa. Nếu độ dài trung bình ngắn hơn nhiều, GPU 24 GB với 4-bit là đủ. Bài học: đo phân phối độ dài thật trước khi mua GPU.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Ollama trên laptop (phần 1), Google Colab với GPU (phần 2; nếu không có GPU, chỉ làm phần 1). Khoảng 80 phút.</p>
+    <ol>
+      <li>Phần 1: tải cùng một model mở cỡ 7 đến 8 tỉ ở hai mức lượng tử hóa khác nhau (ví dụ một bản 4-bit và một bản 8-bit; tên tag tùy từng model, xem trang model trong thư viện của Ollama). Nếu RAM không đủ, dùng model cỡ 1 đến 3 tỉ.</li>
+      <li>Đo token/s bằng trường trong phản hồi của API:
+<pre><code>import requests
+
+def tps(model, prompt):
+    r = requests.post("http://localhost:11434/api/generate",
+                      json={"model": model, "prompt": prompt, "stream": False}).json()
+    return r["eval_count"] / r["eval_duration"] * 1e9
+
+for m in ["TAG_4BIT", "TAG_8BIT"]:
+    print(m, round(tps(m, "Giải thích ngắn về bảo hành máy lạnh."), 1), "token/s")</code></pre>
+      Thay <code>TAG_4BIT</code> và <code>TAG_8BIT</code> bằng tên model bạn đã tải. Chạy mỗi cái 3 lần, bỏ lần đầu (đang nạp model).</li>
+      <li>Chấm 20 câu: dùng 20 câu hỏi từ golden set (<a href="#t-6-1">6.1</a>) qua <code>llm.chat</code> cho cả hai bản, chấm đúng sai bằng tay hoặc bằng kiểm tra bằng code. Lập bảng: token/s, số câu đúng, RAM dùng (xem <code>ollama ps</code>).</li>
+      <li>Phần 2, trên Colab GPU: <code>!pip install -q vllm</code>, rồi khởi động server nền: <code>!nohup vllm serve Qwen/Qwen2.5-1.5B-Instruct --dtype half --max-model-len 4096 --gpu-memory-utilization 0.85 &gt; vllm.log 2&gt;&amp;1 &amp;</code> (tên model chỉ là ví dụ, chọn model nhỏ vừa GPU; GPU loại cũ có thể cần <code>--dtype half</code>). Chờ log có dòng báo server đã sẵn sàng, kiểm tra bằng <code>!curl localhost:8000/v1/models</code>. Cú pháp lệnh và cờ có thể đổi theo phiên bản, xem tài liệu vLLM.</li>
+      <li>Tải <code>llm.py</code> lên Colab, đặt <code>base_url</code> thành <code>http://localhost:8000/v1</code> và thử một câu. Rồi lưu <code>bench.py</code> và chạy bằng <code>!python bench.py</code>:
+<pre><code>import asyncio, time
+from openai import AsyncOpenAI
+
+client = AsyncOpenAI(base_url="http://localhost:8000/v1", api_key="none")
+MODEL = "Qwen/Qwen2.5-1.5B-Instruct"  # đúng tên đã serve
+
+async def one(i):
+    r = await client.chat.completions.create(
+        model=MODEL, max_tokens=128, temperature=0,
+        messages=[{"role": "user", "content": f"Viết 100 từ về máy lạnh inverter, bản {i}."}])
+    return r.usage.completion_tokens
+
+async def run(n):
+    t = time.perf_counter()
+    toks = sum(await asyncio.gather(*(one(i) for i in range(n))))
+    dt = time.perf_counter() - t
+    print(f"{n} request: {toks} token, {dt:.1f}s, {toks / dt:.0f} token/s")
+
+async def main():
+    await run(1)
+    await run(8)
+
+asyncio.run(main())</code></pre></li>
+      <li><b>Kết quả mong đợi:</b> phần 1: bản 4-bit nhanh hơn bản 8-bit (thường khoảng 1,3 đến 2 lần tùy phần cứng) và dùng ít RAM hơn; số câu đúng gần nhau, bạn tự đánh giá chênh lệch có chấp nhận được không. Phần 2: throughput tổng của 8 request đồng thời lớn hơn nhiều so với 1 request (thường gấp vài lần), trong khi thời gian hoàn thành mỗi request tăng ít. Không có GPU thì chỉ có kết quả phần 1.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Tính bộ nhớ chỉ theo trọng số rồi bị OOM khi có nhiều người dùng vì quên KV cache.</li>
+      <li>Đo token/s với một request rồi suy ra khả năng phục vụ cho 50 người; phải đo ở mức đồng thời thật.</li>
+      <li>Dùng bản lượng tử hóa mà không chạy eval; chất lượng giảm lặng lẽ ở đúng các câu khó.</li>
+      <li>Đặt context tối đa lớn hơn nhu cầu: server phải dự trữ bộ nhớ cho độ dài đó.</li>
+      <li>Mở cổng server model ra Internet không xác thực: ai cũng dùng GPU của bạn.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Lưu lượng thấp hoặc thất thường: GPU nhàn rỗi vẫn tốn tiền; API tính theo token rẻ hơn.</li>
+      <li>Không có người vận hành và không có yêu cầu dữ liệu ở lại công ty.</li>
+      <li>Tác vụ cần chất lượng của model lớn nhất và eval cho thấy model mở chưa đạt.</li>
+      <li>Thử nghiệm một lần: dùng Colab hoặc GPU thuê theo giờ thay vì mua.</li>
+    </ul>
+  </div>
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Bài báo "Efficient Memory Management for Large Language Model Serving with PagedAttention" (Kwon và cộng sự, giới thiệu vLLM); bài báo "AWQ: Activation-aware Weight Quantization" (Lin và cộng sự); tài liệu chính thức của vLLM và của llama.cpp.</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Decode bị giới hạn bởi băng thông bộ nhớ; batching chia sẻ chi phí đọc trọng số.</li>
+      <li>Bộ nhớ GPU = trọng số + KV cache x số request x độ dài + phần phụ.</li>
+      <li>Lượng tử hóa thu nhỏ trọng số, không thu nhỏ KV cache; luôn eval sau khi lượng tử hóa.</li>
+      <li>Continuous batching và PagedAttention là lý do server như vLLM vượt trội khi có nhiều người dùng.</li>
+      <li>Tự chạy đáng khi lưu lượng đều và cao hoặc dữ liệu phải ở lại; còn lại API thường rẻ hơn.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Tính KV cache mỗi token với 40 lớp, 8 head KV, head dim 128, 2 byte.</p><details class="ans"><summary>Xem đáp án</summary><p>2 x 40 x 8 x 128 x 2 = 163.840 byte, tức 160 KiB mỗi token.</p></details></li>
+      <li><p>Vì sao lượng tử hóa trọng số xuống 4-bit không giải quyết được việc hết bộ nhớ với 32 người dùng ở context dài?</p><details class="ans"><summary>Xem đáp án</summary><p>KV cache là phần chiếm chủ yếu và nó không đổi theo độ chính xác trọng số. Cần giảm độ dài context, số request đồng thời, hoặc lượng tử hóa KV cache nếu server hỗ trợ.</p></details></li>
+      <li><p>Continuous batching khác static batching thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Static chờ request dài nhất xong mới nhận batch mới nên để chỗ trống. Continuous gỡ request xong ngay và chen request mới vào mỗi bước decode, giữ GPU bận.</p></details></li>
+      <li><p>Phỏng vấn: công ty muốn thay API bằng model mở tự chạy để tiết kiệm. Bạn hỏi gì trước?</p><details class="ans"><summary>Xem đáp án</summary><p>Lưu lượng và độ đều (để ước tính độ bận của GPU), phân phối độ dài, chất lượng model mở trên eval của mình, ai vận hành, yêu cầu dữ liệu, và so tổng chi phí cố định cộng nhân sự với chi phí API theo token.</p></details></li>
+    </ol>
+  </details>
+</section>

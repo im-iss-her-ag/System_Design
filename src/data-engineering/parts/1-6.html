@@ -1,0 +1,224 @@
+<section class="topic" id="t-1-6">
+  <header class="t-head">
+    <p class="t-num">1.6</p>
+    <h3>Hệ phân tán cho người làm dữ liệu</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: giải thích partition, shuffle, skew và vì sao shuffle đắt; phân biệt at-most-once, at-least-once, exactly-once; và biết vì sao idempotency là công cụ thực tế nhất để xử lý lỗi một phần.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Spark, Kafka, Trino, Iceberg đều là hệ phân tán, và mọi vấn đề hiệu năng hay lỗi lạ của chúng quy về vài ý nền tảng: dữ liệu bị chia nhỏ, phải chuyển qua mạng, máy có thể chết giữa chừng. Hiểu các ý này một lần thì đọc Spark UI hay debug job Kafka sẽ dễ hơn nhiều. Mục này nói ở mức đủ dùng cho data engineer; phần lý thuyết sâu hơn nằm ở System Design.</p>
+
+  <h4>Vì sao cần nhiều máy</h4>
+  <p>Có hai lý do. Một là <b>dữ liệu</b> không vừa một máy hoặc một đĩa (hàng chục TB). Hai là <b>tính toán</b> trên một máy quá chậm: quét 2 TB với tốc độ đọc đĩa vài trăm MB mỗi giây mất hàng giờ, trong khi 100 máy đọc song song mỗi máy một phần thì mất vài phút. Cái giá phải trả: mạng, phối hợp và lỗi. Trước khi phân tán, hãy chắc chắn một máy mạnh không đủ (xem <a href="#t-4-5">4.5 DuckDB và xử lý trên một máy</a>).</p>
+
+  <h4>Partition, hash và data locality</h4>
+  <p><b>Partition</b> là một phần của dữ liệu được xử lý độc lập bởi một task. Cách chia phổ biến là <b>hash partitioning</b>: tính <code>hash(khóa) % số_partition</code> để quyết định dòng đi vào partition nào; mọi dòng cùng khóa luôn vào cùng một partition. Cách khác là chia theo khoảng (range) hoặc theo ngày. <b>Data locality</b> là nguyên tắc đưa tính toán tới nơi có dữ liệu thay vì kéo dữ liệu về: mạng chậm hơn đĩa cục bộ, nên đọc block nằm trên chính máy đang chạy task là rẻ nhất. Với object storage tách rời tính toán, locality yếu hơn và người ta bù bằng cache và đọc song song.</p>
+  <p>Các chi tiết về chia dữ liệu và sharding xem ở <a href="../system-design/index.html#t-2-1">System Design 2.1 Partitioning và sharding</a>.</p>
+
+  <h4>MapReduce và shuffle</h4>
+  <p>MapReduce là mô hình tính toán phân tán mà mọi engine hiện đại thừa hưởng. Ý tưởng: <b>map</b> xử lý độc lập từng partition của đầu vào (lọc, biến đổi, gán khóa); <b>shuffle</b> gom mọi dòng cùng khóa về cùng một nơi; <b>reduce</b> tổng hợp từng nhóm khóa. Đếm đơn theo người bán là ví dụ kinh điển: map phát ra <code>(seller_id, 1)</code>, shuffle gom theo <code>seller_id</code>, reduce cộng.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 300" role="img" aria-label="Map shuffle reduce: ba task map đọc ba partition đầu vào, mỗi task gửi dữ liệu tới cả hai task reduce qua mạng, mỗi task reduce nhận mọi dòng của các khóa thuộc về nó">
+      <text class="tick" x="100" y="26" text-anchor="middle">Map (song song)</text>
+      <text class="tick" x="610" y="70" text-anchor="middle">Reduce (theo khóa)</text>
+      <text class="el" x="350" y="26" text-anchor="middle">shuffle: dữ liệu đi qua mạng</text>
+      <g class="n" transform="translate(30,40)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Task map 1</text>
+      </g>
+      <g class="n" transform="translate(30,130)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Task map 2</text>
+      </g>
+      <g class="n" transform="translate(30,220)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Task map 3</text>
+      </g>
+      <g class="n hl" transform="translate(530,85)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Task reduce 1</text>
+      </g>
+      <g class="n hl" transform="translate(530,175)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Task reduce 2</text>
+      </g>
+      <path class="e" d="M170 66 L530 98" marker-end="url(#ah)"/>
+      <path class="e" d="M170 66 L530 188" marker-end="url(#ah)"/>
+      <path class="e" d="M170 156 L530 111" marker-end="url(#ah)"/>
+      <path class="e" d="M170 156 L530 201" marker-end="url(#ah)"/>
+      <path class="e" d="M170 246 L530 124" marker-end="url(#ah)"/>
+      <path class="e" d="M170 246 L530 214" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Mỗi task map có thể có dòng cho mọi task reduce, nên shuffle là phép trao đổi "mọi task tới mọi task" qua mạng.</figcaption>
+  </figure>
+
+  <p><mark>Shuffle đắt vì nó ghi dữ liệu trung gian ra đĩa, chuyển qua mạng và sắp xếp hoặc gom theo khóa</mark>; hầu hết thời gian chạy của một job lớn nằm ở đó. Vì vậy các tối ưu thường nhắm vào việc giảm lượng dữ liệu bị shuffle: lọc và chọn cột sớm, gộp cục bộ ở phía map trước khi gửi (combine), dùng broadcast join cho bảng nhỏ (xem <a href="#t-4-4">4.4 Tối ưu Spark</a>).</p>
+
+  <h4>Skew: khi một partition gánh hết</h4>
+  <p>Hash partitioning chia đều nếu các khóa đều đặn. Thực tế dữ liệu hay lệch: một người bán lớn có hàng triệu đơn, một sản phẩm hot có hàng triệu lượt xem. Mọi dòng của khóa đó rơi vào cùng một partition, <mark>một task phải xử lý nhiều dữ liệu gấp nhiều lần các task khác, và cả stage chờ task chậm nhất</mark>. Cách xử lý: gộp cục bộ trước khi shuffle (nếu phép tính cộng gộp được như đếm, tổng), hoặc <b>salting</b>: thêm một số ngẫu nhiên vào khóa nóng để chia nó thành nhiều khóa con, tổng hợp hai bước.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 260" role="img" aria-label="Biểu đồ cột sáu trong một trăm partition sau shuffle: năm partition có 1,84 triệu dòng, partition thứ tư chứa người bán lớn có 17,84 triệu dòng, gấp khoảng chín lần">
+      <line class="axis" x1="40" y1="230" x2="520" y2="230"/>
+      <rect class="bar" x="60" y="212" width="45" height="18" rx="3"/>
+      <rect class="bar" x="135" y="212" width="45" height="18" rx="3"/>
+      <rect class="bar" x="210" y="212" width="45" height="18" rx="3"/>
+      <rect class="bar hl" x="285" y="55" width="45" height="175" rx="3"/>
+      <rect class="bar" x="360" y="212" width="45" height="18" rx="3"/>
+      <rect class="bar" x="435" y="212" width="45" height="18" rx="3"/>
+      <text class="tick" x="82" y="206" text-anchor="middle">1,84M</text>
+      <text class="tick" x="157" y="206" text-anchor="middle">1,84M</text>
+      <text class="tick" x="232" y="206" text-anchor="middle">1,84M</text>
+      <text class="tick" x="307" y="48" text-anchor="middle">17,84M</text>
+      <text class="tick" x="382" y="206" text-anchor="middle">1,84M</text>
+      <text class="tick" x="457" y="206" text-anchor="middle">1,84M</text>
+      <text class="tick" x="82" y="248" text-anchor="middle">P1</text>
+      <text class="tick" x="157" y="248" text-anchor="middle">P2</text>
+      <text class="tick" x="232" y="248" text-anchor="middle">P3</text>
+      <text class="tick" x="307" y="248" text-anchor="middle">P4</text>
+      <text class="tick" x="382" y="248" text-anchor="middle">P5</text>
+      <text class="tick" x="457" y="248" text-anchor="middle">P6</text>
+      <text x="545" y="90">Stage chỉ xong khi</text>
+      <text x="545" y="108">task chậm nhất xong:</text>
+      <text x="545" y="126">178 s so với 18 s.</text>
+    </svg>
+    </div>
+    <figcaption>Sáu trong 100 partition sau khi shuffle theo seller_id: partition chứa người bán chiếm 8% đơn nặng gấp khoảng chín lần các partition còn lại.</figcaption>
+  </figure>
+
+  <h4>Lỗi một phần và ngữ nghĩa giao nhận</h4>
+  <p>Trong hệ phân tán, một máy có thể chết giữa chừng trong khi các máy khác vẫn chạy: đây là <b>lỗi một phần (partial failure)</b>. Engine xử lý bằng cách chạy lại task bị mất trên máy khác (retry). Điều này kéo theo câu hỏi: nếu task đã ghi một nửa kết quả rồi mới chết, chạy lại sẽ ra sao? Ba mức bảo đảm:</p>
+  <dl class="terms">
+    <dt>At-most-once</dt><dd>Mỗi bản ghi được xử lý tối đa một lần. Không retry nên không trùng, nhưng có thể mất dữ liệu khi lỗi.</dd>
+    <dt>At-least-once</dt><dd>Mỗi bản ghi được xử lý ít nhất một lần. Có retry nên không mất, nhưng có thể xử lý trùng. Đây là mặc định thực tế của đa số hệ thống.</dd>
+    <dt>Exactly-once</dt><dd>Hiệu ứng lên kết quả cuối giống như mỗi bản ghi được xử lý đúng một lần. <mark>Trong thực tế exactly-once đạt được bằng at-least-once cộng xử lý idempotent hoặc giao dịch nguyên tử</mark>, không phải vì mạng thôi trùng lặp.</dd>
+  </dl>
+  <p>Vì thế idempotency (chạy lại cho cùng kết quả, xem <a href="#t-1-3">1.3 Python cho data engineer</a>) là chìa khóa: ghi đè partition, dùng khóa tự nhiên với upsert, khử trùng theo <code>event_id</code>. Chi tiết về exactly-once trong streaming ở <a href="#t-6-3">6.3 Exactly-once, dữ liệu trễ và streaming vào lakehouse</a>.</p>
+
+  <h4>Đồng hồ và thứ tự sự kiện</h4>
+  <p>Đồng hồ các máy không đồng bộ tuyệt đối; điện thoại của người dùng còn lệch nhiều hơn. Hệ quả: sắp xếp sự kiện theo timestamp của các máy khác nhau có thể sai thứ tự. Nguyên tắc: phân biệt <b>event time</b> (lúc sự kiện thực sự xảy ra, theo thiết bị) và <b>processing time</b> (lúc hệ thống nhận được), và dựa vào thứ tự trong một partition (offset) hay số version thay vì timestamp khi cần thứ tự chính xác. Xem <a href="../system-design/index.html#t-2-4">System Design 2.4 Thời gian, thứ tự và idempotency</a> và <a href="../system-design/index.html#t-3-3">System Design 3.3 Message queue và event streaming</a>.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Đếm đơn theo người bán trên 200 triệu dòng chia 100 partition. Một người bán lớn chiếm 8% đơn. Tính dữ liệu mỗi partition sau shuffle theo <code>seller_id</code>, chỉ ra skew và cách giải.</p>
+    <ol class="steps">
+      <li><b>Cân bằng lý tưởng:</b> 200.000.000 / 100 = 2.000.000 dòng mỗi partition.</li>
+      <li><b>Partition của người bán lớn:</b> 8% x 200.000.000 = 16.000.000 dòng của người bán đó, tất cả vào một partition. 184.000.000 dòng còn lại chia đều cho 100 partition, mỗi nơi 1.840.000 dòng. Partition nóng có 16.000.000 + 1.840.000 = 17.840.000 dòng, gấp khoảng 17,84 / 1,84 = 9,7 lần partition thường.</li>
+      <li><b>Thời gian:</b> giả định xử lý 1 triệu dòng mất 10 giây. Partition thường mất 1,84 x 10 = 18,4 giây; partition nóng mất 17,84 x 10 = 178,4 giây. Stage chạy 178 giây trong khi 99 task khác xong sau 18 giây rồi ngồi chờ; nếu chia đều hoàn hảo, stage chỉ mất 2 x 10 = 20 giây, nhanh hơn khoảng 9 lần.</li>
+      <li><b>Giải pháp 1, gộp hai bước (combine):</b> mỗi task map đếm cục bộ theo <code>seller_id</code> trước khi shuffle. Với 40.000 người bán, mỗi map task chỉ gửi tối đa 40.000 dòng (khóa và số đếm), tổng shuffle tối đa 100 x 40.000 = 4.000.000 dòng thay cho 200.000.000, giảm 50 lần; người bán lớn chỉ còn 100 dòng đếm cục bộ.</li>
+      <li><b>Giải pháp 2, salting (khi phép tính không gộp cục bộ được):</b> thêm số ngẫu nhiên từ 0 đến 15 vào khóa nóng, tạo 16 khóa con, mỗi khóa con khoảng 16.000.000 / 16 = 1.000.000 dòng. Sau đó tổng hợp lần hai theo <code>seller_id</code> (chỉ 16 dòng). Partition nặng nhất còn khoảng 1.000.000 + 1.840.000 = 2.840.000 dòng, tức khoảng 28 giây, nhanh hơn 178 giây khoảng 6 lần.</li>
+      <li><b>Đánh đổi:</b> combine cần phép tính cộng gộp được (đếm, tổng, min, max; không áp cho trung vị); salting thêm một bước tổng hợp và làm code phức tạp hơn.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> skew biến một stage song song thành "chờ một task"; với phép đếm, gộp cục bộ trước shuffle giải quyết gọn, và salting là phương án dự phòng. <mark>Đọc thời gian task lớn nhất và trung vị trong Spark UI là cách nhanh nhất để phát hiện skew</mark>.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Python 3.12 (chỉ thư viện chuẩn), máy từ 4 lõi, khoảng 1 GB RAM trống. Khoảng 30 phút. Script tạo 4 triệu khóa, shuffle theo <code>k % 4</code>, rồi chạy task reduce song song bằng 4 tiến trình.</p>
+    <ol>
+      <li>Tạo <code>shuffle.py</code>:
+<pre><code>import random
+import time
+from collections import Counter
+from multiprocessing import Pool
+
+P, N = 4, 4_000_000
+
+def make(skew):
+    rnd = random.Random(1)
+    return [7 if skew and rnd.random() &lt; 0.3 else rnd.randrange(40_000) for _ in range(N)]
+
+def reduce_task(rows):
+    counts, work = {}, 0
+    for k in rows:
+        counts[k] = counts.get(k, 0) + 1
+        for j in range(1, 9):              # giả lập chi phí xử lý mỗi dòng
+            work += int((k + j) ** 0.5) % 3
+    return len(counts)
+
+def run(rows):
+    buckets = [[] for _ in range(P)]
+    for k in rows:                         # shuffle: dòng đi tới partition k % P
+        buckets[k % P].append(k)
+    t = time.perf_counter()
+    with Pool(P) as pool:
+        pool.map(reduce_task, buckets, chunksize=1)
+    return [len(b) for b in buckets], time.perf_counter() - t
+
+if __name__ == "__main__":
+    for name, skew in [("đều", False), ("lệch", True)]:
+        sizes, secs = run(make(skew))
+        print(f"{name:5s} partition {sizes}  reduce {secs:.2f} s")</code></pre></li>
+      <li>Chạy <code>python3 shuffle.py</code>. Ở kịch bản "lệch", 30% dòng cùng một khóa (số 7), nên partition số 3 (vì 7 % 4 = 3) phình to.</li>
+      <li>Thêm hàm gộp cục bộ ở phía map và so kích thước partition:
+<pre><code>def combined_sizes(rows):
+    size, sizes = len(rows) // P, [0] * P
+    for i in range(P):                     # mỗi map task gộp cục bộ
+        for k in Counter(rows[i * size:(i + 1) * size]):
+            sizes[k % P] += 1              # mỗi khóa chỉ đi qua mạng một lần
+    return sizes
+
+print("sau combine", combined_sizes(make(True)))</code></pre></li>
+      <li>Thử đổi tỉ lệ khóa nóng từ 0,3 sang 0,08 (như bài toán) và nhận xét thời gian. Thử tăng <code>P</code> lên 8 nếu máy có đủ lõi.</li>
+      <li><b>Kết quả mong đợi:</b> kịch bản đều cho bốn partition khoảng 1 triệu dòng; kịch bản lệch cho một partition khoảng 1,9 triệu và ba partition khoảng 0,7 triệu, thời gian reduce cao hơn rõ rệt (khoảng 1,3 lần trên máy thử nghiệm; số thực tế phụ thuộc máy). Sau combine, mỗi partition chỉ còn 40.000 dòng. Với 4 partition skew khá nhẹ; với 100 partition như bài toán, độ lệch là khoảng 9 lần.</li>
+    </ol>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <ul>
+      <li>Bài báo "MapReduce: Simplified Data Processing on Large Clusters" của Dean và Ghemawat (2004).</li>
+      <li>Sách "Designing Data-Intensive Applications" của Martin Kleppmann: các chương về partitioning, về những vấn đề của hệ phân tán, và về xử lý theo lô.</li>
+      <li>Tài liệu Spark: phần hướng dẫn tuning và phần giải thích shuffle.</li>
+    </ul>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Giả định dữ liệu phân bố đều: khóa như <code>seller_id</code>, <code>country</code>, <code>NULL</code> thường lệch nặng. Giá trị NULL của khóa join cũng dồn vào một partition.</li>
+      <li>Tin vào "exactly-once" của một hệ mà không kiểm tra điểm ghi cuối: sink không idempotent thì vẫn có thể trùng.</li>
+      <li>So sánh timestamp từ nhiều thiết bị để suy ra thứ tự chính xác.</li>
+      <li>Thêm máy khi nút cổ chai là skew: thêm máy không giúp một task nặng chạy nhanh hơn.</li>
+      <li>Retry vô hạn cho task lỗi do dữ liệu hỏng: lỗi xác định sẽ lặp lại mãi, hãy giới hạn số lần retry và đưa bản ghi lỗi vào hàng chờ xử lý.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Phân tán khi dữ liệu làm việc vài chục GB: một máy với DuckDB hoặc Polars thường nhanh hơn và đơn giản hơn nhiều.</li>
+      <li>Salting khi gộp cục bộ đủ dùng: salting làm code khó đọc hơn.</li>
+      <li>Muốn exactly-once cho mọi thứ: phần lớn pipeline chỉ cần at-least-once cộng idempotent, rẻ hơn nhiều.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Partition chia dữ liệu theo hash hoặc khoảng; cùng khóa luôn vào cùng partition.</li>
+      <li>Shuffle chuyển dữ liệu qua mạng và đắt; giảm lượng bị shuffle là tối ưu số một.</li>
+      <li>Skew làm cả stage chờ một task; gộp cục bộ hoặc salting để chia nhỏ khóa nóng.</li>
+      <li>Retry khi lỗi tạo at-least-once; idempotent biến nó thành kết quả đúng một lần.</li>
+      <li>Thứ tự dựa vào offset hoặc version, không dựa vào timestamp của nhiều máy.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao shuffle đắt hơn map?</p><details class="ans"><summary>Xem đáp án</summary><p>Map xử lý dữ liệu tại chỗ, độc lập. Shuffle phải ghi dữ liệu trung gian, chuyển qua mạng từ mọi task tới mọi task, rồi gom theo khóa, nên bị giới hạn bởi đĩa và băng thông mạng.</p></details></li>
+      <li><p>Một partition có 12 triệu dòng, 99 partition còn lại mỗi nơi 2 triệu dòng, mỗi triệu dòng xử lý 5 giây. Thời gian stage và thời gian nếu chia đều là bao nhiêu?</p><details class="ans"><summary>Xem đáp án</summary><p>Stage chạy theo task chậm nhất: 12 x 5 = 60 giây. Tổng dòng: 12 + 99 x 2 = 210 triệu, chia đều mỗi nơi 2,1 triệu, mất 2,1 x 5 = 10,5 giây. Skew làm chậm khoảng 5,7 lần.</p></details></li>
+      <li><p>Vì sao "exactly-once" thực chất là at-least-once cộng idempotency?</p><details class="ans"><summary>Xem đáp án</summary><p>Không thể biết chắc một lần gửi thất bại hay chỉ bị mất phản hồi, nên hệ thống retry (at-least-once). Để kết quả cuối như đúng một lần, bước ghi phải idempotent hoặc nguyên tử, ví dụ upsert theo khóa hoặc ghi đè partition.</p></details></li>
+      <li><p>Phỏng vấn: Job Spark có một task chạy 50 phút trong khi các task khác 2 phút. Bạn chẩn đoán và xử lý thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Đây là dấu hiệu skew. Mở Spark UI, xem phân bố kích thước và thời gian task trong stage để xác nhận, tìm khóa nóng (đếm theo khóa). Xử lý: gộp cục bộ nếu phép tính cho phép, broadcast join nếu một bên bảng nhỏ, salting khóa nóng, hoặc bật tính năng xử lý skew của engine (xem 4.4).</p></details></li>
+    </ol>
+  </details>
+</section>

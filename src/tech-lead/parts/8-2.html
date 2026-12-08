@@ -1,0 +1,169 @@
+<section class="topic" id="t-8-2">
+  <header class="t-head">
+    <p class="t-num">8.2</p>
+    <h3>Case: Thuyết phục đầu tư một quý trả nợ kỹ thuật</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: thu thập bằng chứng về một món nợ kỹ thuật, dựng business case có hoàn vốn, chọn phương án làm dần hay làm một lần, vận động PM và lãnh đạo bằng đúng ngôn ngữ của từng người, và lập lại kế hoạch khi chỉ được cấp 30% năng lực.</p>
+    <p class="t-meta"><span class="pill">120 phút</span><span class="pill case">Thực chiến</span></p>
+  </header>
+
+  <p class="why">"Chúng ta cần trả nợ kỹ thuật" thường bị từ chối vì nó là yêu cầu cảm tính. Case này đi từ một module cụ thể với số liệu, qua các cuộc nói chuyện, tới kế hoạch khi ngân sách thực tế nhỏ hơn đề xuất; kỹ năng cần có là đổi một cảm giác thành một quyết định đầu tư. Tình huống và số liệu là minh họa, không phải của một công ty cụ thể.</p>
+
+  <h4>Tình huống</h4>
+  <p>Team "Đơn hàng và thanh toán" (7 người) sở hữu module tồn kho viết 6 năm trước. Cả team biết nó tệ: tính năng chạm vào module mất gần gấp đôi thời gian, và quý vừa rồi 8 trên 20 sự cố của team (40%) bắt nguồn từ đó, đặc biệt là bán vượt tồn kho khi nhiều đơn đặt cùng lúc. Lãnh đạo chỉ muốn tính năng mới; PM có danh sách dài. Bạn, tech lead, muốn đề xuất một quý trả nợ.</p>
+
+  <h4>Bước 1: thu thập bằng chứng</h4>
+  <p><mark>Bằng chứng tốt đến từ dữ liệu có sẵn, không cần khảo sát.</mark> Ba nguồn (kỹ thuật ở <a href="#t-2-4">2.4 Nợ kỹ thuật: đo, ưu tiên và thuyết phục</a>):</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Bằng chứng</th><th>Nguồn</th><th>Cách đo</th></tr></thead>
+    <tbody>
+      <tr><td>Sự cố do module</td><td>Hồ sơ sự cố, postmortem</td><td>Đếm sự cố quý vừa rồi có nguyên nhân từ module; nhân giờ xử lý (phát hiện, sửa, báo cáo, họp)</td></tr>
+      <tr><td>Tính năng bị chậm</td><td>Jira, PR</td><td>Lấy 5 đến 10 tính năng gần nhất chạm module, so thời gian với tính năng cỡ tương đương không chạm</td></tr>
+      <tr><td>Ảnh hưởng khách</td><td>Hỗ trợ, tài chính</td><td>Số đơn bị hủy do bán vượt tồn kho, chi phí hoàn tiền và hỗ trợ</td></tr>
+      <tr><td>Trải nghiệm người mới</td><td>Phỏng vấn nhanh</td><td>Phần nào mất bao lâu để hiểu</td></tr>
+    </tbody>
+  </table></div>
+  <p>Dữ liệu thu được cho quý vừa rồi: 20 sự cố, trong đó 8 từ module tồn kho, trung bình 12 giờ công mỗi sự cố; 6 tính năng chạm module, mỗi cái khoảng 60 giờ nếu code sạch và gấp đôi nếu chạm module (tức thêm khoảng 60 giờ mỗi tính năng). Chia nhỏ theo phần trong module: <mark>chia nhỏ theo phần giúp thấy chỗ nào đáng sửa trước thay vì "viết lại cả module"</mark>.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Phần</th><th>Sự cố</th><th>Giờ do sự cố</th><th>Giờ tính năng thừa</th><th>Lãi (giờ/quý)</th><th>Chi phí trả (người-tuần)</th><th>Giờ lãi mỗi người-tuần</th></tr></thead>
+    <tbody>
+      <tr><td>Giữ chỗ tồn kho</td><td>6</td><td>72</td><td>150</td><td>222</td><td>14</td><td>15,9</td></tr>
+      <tr><td>Đồng bộ với kho</td><td>2</td><td>24</td><td>90</td><td>114</td><td>9</td><td>12,7</td></tr>
+      <tr><td>Truy vấn báo cáo</td><td>0</td><td>0</td><td>120</td><td>120</td><td>12</td><td>10,0</td></tr>
+      <tr><td><b>Tổng</b></td><td>8</td><td>96</td><td>360</td><td>456</td><td>35</td><td>13,0</td></tr>
+    </tbody>
+  </table></div>
+  <p>Tổng lãi 456 giờ mỗi quý, khoảng 456 / 40 = 11,4 người-tuần. Tác động doanh thu: mỗi sự cố bán vượt làm khoảng 25 đơn bị hủy; 6 sự cố là 150 đơn mỗi quý, và nếu mỗi đơn hỏng tốn khoảng 150.000 đồng (hoàn tiền, hỗ trợ, voucher xin lỗi) thì khoảng 22,5 triệu đồng mỗi quý, chưa kể niềm tin của khách.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 300" role="img" aria-label="Biểu đồ cột chồng giờ công mất mỗi quý theo từng phần của module tồn kho: giữ chỗ 222 giờ gồm 72 do sự cố và 150 do tính năng chậm; đồng bộ 114; truy vấn báo cáo 120">
+      <line class="axis" x1="60" y1="230" x2="700" y2="230"/>
+      <rect class="bar" x="120" y="110" width="90" height="120" rx="3"/><rect class="bar hl" x="120" y="52" width="90" height="58" rx="3"/><text class="tick" x="165" y="44" text-anchor="middle">222 giờ</text>
+      <rect class="bar" x="320" y="158" width="90" height="72" rx="3"/><rect class="bar hl" x="320" y="139" width="90" height="19" rx="3"/><text class="tick" x="365" y="131" text-anchor="middle">114 giờ</text>
+      <rect class="bar" x="520" y="134" width="90" height="96" rx="3"/><text class="tick" x="565" y="126" text-anchor="middle">120 giờ</text>
+      <text class="tick" x="165" y="248" text-anchor="middle">Giữ chỗ tồn kho</text>
+      <text class="tick" x="365" y="248" text-anchor="middle">Đồng bộ với kho</text>
+      <text class="tick" x="565" y="248" text-anchor="middle">Truy vấn báo cáo</text>
+      <text class="sub" x="60" y="270">Cột xám: giờ công thừa của tính năng; cột vàng: giờ xử lý sự cố. Chi phí trả: 14, 9, 12 người-tuần.</text>
+      <text class="sub" x="60" y="288">Giờ lãi mỗi người-tuần: 15,9; 12,7; 10,0. Chọn theo hiệu quả, không theo kích thước.</text>
+    </svg>
+    </div>
+    <figcaption>Hai phần đầu chiếm 336 trên 456 giờ lãi nhưng chỉ tốn 23 trên 35 người-tuần chi phí trả, nên là ứng viên rõ ràng khi ngân sách bị giới hạn.</figcaption>
+  </figure>
+
+  <h4>Bước 2: dựng business case và chọn phương án</h4>
+  <p>Đề xuất ban đầu của bạn: dùng cả team (7 người) trong một quý (13 tuần), 91 người-tuần, viết lại toàn bộ module. Tính hoàn vốn (xem <a href="#t-7-2">7.2 Ngân sách, chi phí và business case</a>): giả định giảm 90% lãi, tiết kiệm 456 × 0,9 = 410 giờ = 10,3 người-tuần mỗi quý; hoàn vốn 91 / 10,3 = khoảng 8,9 quý, gần 2,2 năm. Không thuyết phục, và đúng: viết lại toàn bộ một module là phương án đắt nhất khi phần lớn lãi nằm ở hai chỗ. Khi bạn mang đề xuất này tới lãnh đạo, họ hỏi đúng câu "bao lâu hoàn vốn" rồi trả lời: chỉ đồng ý 30% năng lực và không được làm chậm tính năng đã hứa. Bài toán mở rộng bên dưới là việc lập lại kế hoạch trong ràng buộc đó; các mẫu vận động ở bước 3 dùng số của kế hoạch đã chỉnh.</p>
+  <p>Hai cách tiếp cận để trả nợ: <b>làm một lần</b> (dự án riêng, cả team, đóng băng tính năng) gọn nhưng chặn giao hàng và rủi ro lớn; <b>làm dần</b> (một phần năng lực cố định mỗi quý, hoặc kèm tính năng gần đó, từng phần nhỏ có thể phát hành) chậm hơn nhưng không dừng sản phẩm và rủi ro nhỏ. Với module đang tạo sự cố, nên bắt đầu từ phần có "lãi trên chi phí" cao nhất (giữ chỗ tồn kho), dùng strangler: viết phần mới cạnh phần cũ, chuyển từng luồng, gỡ phần cũ khi không còn ai gọi (xem <a href="#t-2-5">2.5 Thay đổi lớn: migration và kiến trúc tiến hóa</a>).</p>
+
+  <h4>Bước 3: vận động từng người bằng ngôn ngữ của họ</h4>
+  <p>Mỗi người nghe khác nhau, <mark>cùng một đề xuất phải được kể bằng ba ngôn ngữ</mark> (các mẫu dưới đây dùng kế hoạch đã chỉnh): với PM là "thêm bao nhiêu tính năng", với lãnh đạo là "rủi ro và tiền", với team là "bớt đau".</p>
+<pre><code>Với PM: Chị ơi, mỗi quý em đang mất khoảng 240 giờ cho tính năng chạm module tồn kho, vì nó chậm gấp đôi.
+Nếu sửa hai phần chính (giữ chỗ tồn kho và đồng bộ kho), em dự đoán lấy lại khoảng 180 giờ mỗi quý,
+đủ làm thêm khoảng 3 tính năng cỡ 60 giờ. Em xin 30% năng lực trong một quý (khoảng 23 người-tuần); các tính năng
+của chị em vẫn giao đúng lịch, em sẽ chia việc để không chặn.
+
+Với lãnh đạo: Quý vừa rồi 8 trên 20 sự cố đến từ module này, trong đó 6 vụ bán vượt tồn kho, khoảng 150 đơn
+bị hủy, ước tính 22,5 triệu đồng và niềm tin của khách. Em đề xuất 23 người-tuần cho hai phần gây 74% giờ lãi,
+hoàn vốn khoảng 3,7 quý. Nếu không làm, em dự báo số sự cố tiếp tục như cũ.</code></pre>
+  <p>Chuẩn bị sẵn câu trả lời cho ba câu hỏi: "nếu không làm thì sao" (lãi tiếp diễn, con số), "sao không làm dần cùng tính năng" (đã tính ở trên, nhưng vẫn cần một phần năng lực chuyên trách), "sao tin là hiệu quả" (giả định 75%, làm thử một luồng nhỏ trước, có chỉ số theo dõi). Bàn bạc riêng với PM trước, rồi với lãnh đạo; không để cuộc họp chung là lần đầu họ nghe (xem <a href="#t-6-2">6.2 Trình bày và thuyết phục</a>).</p>
+
+  <h4>Kế hoạch thực hiện và chỉ số</h4>
+  <p>Chỉ số trước khi bắt đầu: số sự cố mỗi quý từ module (8), số đơn bị hủy do bán vượt (khoảng 150), thời gian trung bình tính năng chạm module (gấp 2 lần cơ sở), và một chỉ số cảm nhận của team ("mức đau" trên thang 1 đến 5 mỗi tháng). Báo cáo hai tuần một lần cho PM và lãnh đạo, một trang, đo đúng các chỉ số này. <mark>Kế hoạch trả nợ cần chỉ số trước và sau, nếu không lần sau không ai tin con số của bạn</mark>.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán mở rộng: lãnh đạo chỉ đồng ý 30% năng lực</h4>
+    <p class="ask">Lãnh đạo duyệt 30% năng lực của team trong quý (91 × 0,3 = khoảng 27 người-tuần) thay cho 100%, kèm điều kiện "không được làm chậm tính năng đã hứa". Hãy lập lại kế hoạch.</p>
+    <ol class="steps">
+      <li><b>Ngân sách:</b> 0,3 × 91 = 27,3 người-tuần. Giữ khoảng 15% đệm cho việc phát sinh (4 người-tuần) nên dùng được khoảng 23 người-tuần.</li>
+      <li><b>Chọn phần:</b> xếp theo giờ lãi trên mỗi người-tuần: giữ chỗ tồn kho 15,9; đồng bộ 12,7; truy vấn báo cáo 10,0. <mark>Chọn hai phần đầu: 14 + 9 = 23 người-tuần, vừa đúng ngân sách đã trừ đệm.</mark> Phần báo cáo (12 người-tuần) để lại và đưa vào kế hoạch quý sau.</li>
+      <li><b>Lãi được giải quyết:</b> 222 + 114 = 336 giờ trên 456, tức 74% lãi. Giả định giảm 75% phần này: tiết kiệm 336 × 0,75 = 252 giờ mỗi quý = 6,3 người-tuần.</li>
+      <li><b>Hoàn vốn:</b> 23 / 6,3 = khoảng 3,65 quý, tức khoảng 11 tháng. Tốt hơn nhiều so với 8,9 quý của phương án viết lại toàn bộ; ràng buộc 30% buộc bạn chọn đúng thứ đáng sửa.</li>
+      <li><b>Lịch 13 tuần với 30% năng lực:</b> tuần 1 đến 2 thiết kế và spike (kết quả: bản thiết kế chia nhỏ để phát hành từng luồng); tuần 3 đến 8 giữ chỗ tồn kho; tuần 9 đến 12 đồng bộ với kho; tuần 13 đo và đệm. Chia việc để mỗi lần phát hành đều nhỏ và có flag, bảo đảm tính năng đã hứa không bị chặn.</li>
+      <li><b>Điều kiện dừng và xem lại:</b> sau tuần 6, nếu số sự cố giữ chỗ không giảm (vẫn 3 hoặc hơn trong 6 tuần) thì xem lại thiết kế; nếu tiến độ dưới 60% kế hoạch ở tuần 8, thu hẹp phần đồng bộ.</li>
+      <li><b>Mục tiêu đo được cuối quý:</b> sự cố từ module từ 8 xuống 3 hoặc ít hơn; thời gian tính năng chạm module từ gấp 2,0 lần xuống dưới gấp 1,5 lần; đơn bị hủy do bán vượt giảm trên 60%.</li>
+    </ol>
+    <p class="result"><b>Kết luận mong đợi:</b> 23 người-tuần cho hai phần đầu, giải quyết 74% lãi, hoàn vốn khoảng 11 tháng; ràng buộc 30% nên được dùng để chọn đúng phần có hiệu quả cao nhất chứ không phải để làm mọi thứ chậm hơn.</p>
+  </div>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 280" role="img" aria-label="Kế hoạch 13 tuần: thiết kế tuần 1 đến 2, giữ chỗ tồn kho tuần 3 đến 8, đồng bộ với kho tuần 9 đến 12, đo và đệm tuần 13">
+      <line class="axis" x1="40" y1="236" x2="700" y2="236"/>
+      <text class="tick" x="40" y="254" text-anchor="middle">T1</text>
+      <text class="tick" x="243" y="254" text-anchor="middle">T5</text>
+      <text class="tick" x="446" y="254" text-anchor="middle">T9</text>
+      <text class="tick" x="700" y="254" text-anchor="middle">T14</text>
+      <text x="40" y="38">Thiết kế và spike (T1-T2)</text>
+      <rect class="bar" x="40" y="46" width="101" height="22" rx="3"/>
+      <text x="141" y="88">Giữ chỗ tồn kho: viết phần mới, chuyển từng luồng (T3-T8)</text>
+      <rect class="bar hl" x="141" y="96" width="305" height="22" rx="3"/>
+      <text x="344" y="138">Đồng bộ với kho (T9-T12)</text>
+      <rect class="bar hl" x="446" y="146" width="204" height="22" rx="3"/>
+      <text x="446" y="188">Đo và đệm (T13)</text>
+      <rect class="bar" x="650" y="196" width="50" height="22" rx="3"/>
+      <text class="sub" x="40" y="276">30% năng lực (khoảng 2 người); các tính năng đã hứa vẫn giao theo lịch.</text>
+    </svg>
+    </div>
+    <figcaption>Kế hoạch làm dần: mỗi khối phát hành được độc lập nhờ strangler và feature flag, nên việc trả nợ không chặn tính năng đã hứa.</figcaption>
+  </figure>
+
+  <h4>Kết quả và bài học (minh họa)</h4>
+  <p>Giả sử sau quý đó: sự cố từ module từ 8 xuống 2; đơn bị hủy do bán vượt từ 150 xuống 30; tiết kiệm thực khoảng 230 giờ (91% mức dự báo 252 giờ). Bài học thường gặp: (1) chia nhỏ theo phần quan trọng hơn quy mô dự án; (2) đo trước và sau là thứ mua được niềm tin cho đề xuất lần sau; (3) cắt ngân sách có thể làm kế hoạch tốt hơn nếu bạn dùng nó để ưu tiên; (4) báo lại kết quả cho cả người đã duyệt.</p>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Thực hành</p>
+    <p>Cần: sổ nợ kỹ thuật 10 mục từ 2.4, lịch sử sự cố và Jira 3 tháng, 120 phút, và một người đọc phản biện.</p>
+    <ol>
+      <li>Lấy món nợ có lãi lớn nhất trong sổ (2.4). Chia nó thành 2 đến 4 phần nhỏ theo nơi gây đau.</li>
+      <li>Với mỗi phần, đo lãi trong 3 tháng (số sự cố nhân giờ xử lý; số tính năng chạm phần đó nhân giờ thừa) và ước chi phí trả (người-tuần cùng team). Dựng bảng như bảng trên, tính giờ lãi trên mỗi người-tuần.</li>
+      <li>Viết business case một trang theo mẫu ở 7.2: vấn đề, giải pháp (làm dần hay một lần, lý do), chi phí, lợi ích (giả định giảm lãi 75%), hoàn vốn, kịch bản xấu (giảm 50%), rủi ro.</li>
+      <li>Viết hai đoạn vận động: một cho PM (bằng số tính năng) và một cho lãnh đạo (bằng rủi ro và tiền), mỗi đoạn dưới 120 từ.</li>
+      <li>Lập lại kế hoạch khi chỉ được cấp 30% ngân sách bạn xin: chọn phần có giờ lãi trên người-tuần cao nhất cho vừa ngân sách, chừa 15% đệm, lịch 13 tuần và hai chỉ số đo trước và sau.</li>
+      <li><b>Kết quả mong đợi:</b> business case một trang cho món nợ lớn nhất, hai đoạn vận động đã được người phản biện đọc, và kế hoạch 30% có chọn phần, lịch, điều kiện dừng và chỉ số.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Đề xuất "viết lại" cả module: mơ hồ, đắt, rủi ro; hầu hết lãi nằm ở vài chỗ.</li>
+      <li>Dùng từ "refactor" với PM và lãnh đạo: họ nghe "không có gì mới"; dùng số tính năng, giờ và tiền.</li>
+      <li>Hứa lợi ích 100% hoặc không nêu kịch bản xấu: một lần không đạt là mất uy tín.</li>
+      <li>Không đo trước khi làm: sau quý không chứng minh được giá trị.</li>
+      <li>Đóng băng tính năng để trả nợ khi lãnh đạo không đồng ý: làm dần để cả hai đều có.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Module đang chạy ổn, ít thay đổi, ít sự cố: "xấu" không đồng nghĩa với "đắt"; để yên.</li>
+      <li>Khi công ty sắp bỏ hoặc thay thế module đó trong 6 tháng: đừng đầu tư, chỉ giảm thiểu rủi ro tạm thời.</li>
+      <li>Làm một lần khi chưa có test bao phủ vùng đó: viết test trước, hoặc làm dần có kiểm chứng.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Sách "Software Design X-Rays" của Adam Tornhill (đo vùng nóng trong code từ lịch sử Git); bài của Martin Fowler về "Technical Debt Quadrant"; "Working Effectively with Legacy Code" của Michael Feathers.</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Chia nợ thành các phần, đo lãi từng phần (giờ sự cố cộng giờ tính năng thừa), xếp theo giờ lãi trên người-tuần.</li>
+      <li>Viết lại toàn bộ hiếm khi hoàn vốn tốt; sửa vài phần có lãi cao nhất thường tốt hơn nhiều.</li>
+      <li>Cùng một đề xuất kể ba ngôn ngữ: tính năng cho PM, rủi ro và tiền cho lãnh đạo, bớt đau cho team.</li>
+      <li>Ngân sách nhỏ hơn mong muốn là cơ hội ưu tiên; luôn đo trước và sau và báo lại.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Một phần có 4 sự cố mỗi quý (10 giờ mỗi sự cố) và 100 giờ tính năng thừa, chi phí trả 10 người-tuần. Lãi và giờ lãi trên mỗi người-tuần?</p><details class="ans"><summary>Xem đáp án</summary><p>Lãi = 4 × 10 + 100 = 140 giờ mỗi quý; 140 / 10 = 14 giờ lãi mỗi người-tuần.</p></details></li>
+      <li><p>Lãi 300 giờ mỗi quý, giả định giảm 70%, chi phí trả 20 người-tuần. Hoàn vốn?</p><details class="ans"><summary>Xem đáp án</summary><p>Tiết kiệm 300 × 0,7 = 210 giờ = 5,25 người-tuần mỗi quý; 20 / 5,25 = khoảng 3,8 quý.</p></details></li>
+      <li><p>Phỏng vấn: lãnh đạo từ chối dành thời gian trả nợ kỹ thuật. Bạn làm gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Đo lãi bằng giờ, sự cố và tiền; chia nợ thành các phần và chọn phần hiệu quả nhất; đề xuất phương án làm dần với phần năng lực nhỏ để không chặn tính năng; nói bằng ngôn ngữ của từng người (tính năng cho PM, rủi ro cho lãnh đạo); có kịch bản xấu, chỉ số trước và sau, và báo lại kết quả.</p></details></li>
+      <li><p>Vì sao ràng buộc 30% có thể cho kế hoạch tốt hơn đề xuất 100%?</p><details class="ans"><summary>Xem đáp án</summary><p>Vì nó buộc chọn phần có hiệu quả cao nhất: 23 người-tuần giải quyết 74% lãi và hoàn vốn khoảng 3,7 quý, trong khi 91 người-tuần cho viết lại toàn bộ hoàn vốn khoảng 8,9 quý.</p></details></li>
+    </ol>
+  </details>
+</section>

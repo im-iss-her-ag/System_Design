@@ -1,0 +1,235 @@
+<section class="topic" id="t-7-3">
+  <header class="t-head">
+    <p class="t-num">7.3</p>
+    <h3>Distillation, dữ liệu tổng hợp và học theo ưu tiên</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: dùng model lớn để tạo dữ liệu dạy model nhỏ, lọc và trộn dữ liệu tổng hợp đúng cách, hiểu DPO ở mức đủ dùng và biết cách kiểm tra rằng model không chỉ học văn phong của dữ liệu giả.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill adv">Nâng cao</span></p>
+  </header>
+
+  <p class="why">Dữ liệu có nhãn là nút thắt của mọi dự án fine-tune, nhất là với nhóm hiếm. Dữ liệu tổng hợp giúp lấp chỗ trống, nhưng làm sai thì bạn được một model đạt điểm cao trên dữ liệu giả và tệ ngoài đời. Mục này nói cách làm đúng và cách tự kiểm tra.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <p><b>Distillation (chưng cất)</b> là dùng một model mạnh (teacher, thầy) tạo nhãn hoặc câu trả lời để dạy một model nhỏ hơn (student, trò). Trong thực tế LLM, đó thường là: cho teacher gán nhãn cho hàng chục nghìn ticket chưa gán, kiểm một mẫu, rồi fine-tune student bằng các nhãn đó (xem <a href="#t-7-2">7.2 Fine-tune bằng LoRA và QLoRA</a>). Student rẻ và nhanh hơn, và với tác vụ hẹp thường tiệm cận teacher.</p>
+  <p><b>Dữ liệu tổng hợp (synthetic data)</b> là dữ liệu do model sinh ra thay vì thu từ người dùng. Hai kiểu hay gặp: sinh nhãn cho đầu vào thật có sẵn, và sinh cả đầu vào lẫn nhãn (ví dụ viết thêm ticket giả cho nhóm hiếm). Kiểu thứ hai rủi ro hơn vì đầu vào không còn là dữ liệu thật.</p>
+  <dl class="terms">
+    <dt>Giới hạn của student</dt><dd><mark>Student hiếm khi giỏi hơn teacher ở chính tác vụ đó</mark>; nó thừa hưởng cả lỗi của teacher. Vì thế phải đo nhãn của teacher trên một mẫu có người kiểm trước khi dạy.</dd>
+    <dt>Model collapse (suy thoái do tự học)</dt><dd>Nếu huấn luyện lặp đi lặp lại trên đầu ra của chính model, phân phối bị thu hẹp: câu ngày càng giống nhau, mất các trường hợp hiếm. Cách tránh: teacher mạnh hơn student, lọc đa dạng, và luôn trộn dữ liệu thật.</dd>
+    <dt>Điều khoản sử dụng</dt><dd><mark>Phải đọc điều khoản của nhà cung cấp về việc dùng đầu ra để huấn luyện model khác</mark>. Một số nhà cung cấp hạn chế hoặc cấm dùng đầu ra để phát triển model cạnh tranh; model mở cũng có giấy phép riêng. Điều khoản đổi theo thời gian, không đoán từ trí nhớ: xem tài liệu chính thức và hỏi pháp chế.</dd>
+  </dl>
+
+  <h4>Sinh dữ liệu đa dạng</h4>
+  <p>Nếu bảo teacher "viết 1.000 ticket lừa đảo", bạn nhận 1.000 câu na ná nhau: cùng cấu trúc, cùng từ mở đầu. Cách chữa là <mark>ép đa dạng bằng bảng thuộc tính</mark>: chọn ngẫu nhiên từng tổ hợp (kênh liên lạc, kiểu lừa đảo, giọng văn, mức viết tắt hoặc không dấu, sản phẩm) rồi đưa tổ hợp đó vào prompt. Thêm vài mẫu thật làm ví dụ, đổi ví dụ ở mỗi lần gọi, và đặt temperature cao vừa phải. Với tiếng Việt, đặt một thuộc tính riêng cho "không dấu, viết tắt, lẫn tiếng Anh" vì teacher mặc định sẽ viết câu chuẩn mực.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 210" role="img" aria-label="Pipeline distillation: mẫu thật và bảng thuộc tính làm mồi, teacher sinh dữ liệu, lọc, trộn với dữ liệu thật chỉ trong tập train, student học, đánh giá trên dữ liệu thật">
+      <g class="n" transform="translate(10,30)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Mồi đa dạng</text>
+        <text class="sub" x="44" y="42">mẫu thật, bảng thuộc tính</text>
+      </g>
+      <g class="n hl" transform="translate(265,30)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-model" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Teacher</text>
+        <text class="sub" x="44" y="42">model lớn sinh mẫu</text>
+      </g>
+      <g class="n" transform="translate(520,30)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-search" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Lọc</text>
+        <text class="sub" x="44" y="42">trùng, sai nhãn, giống</text>
+      </g>
+      <g class="n" transform="translate(10,130)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-layers" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Trộn tỉ lệ</text>
+        <text class="sub" x="44" y="42">chỉ vào tập train</text>
+      </g>
+      <g class="n" transform="translate(265,130)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-model" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Student</text>
+        <text class="sub" x="44" y="42">model nhỏ học</text>
+      </g>
+      <g class="n" transform="translate(520,130)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-test" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Eval dữ liệu thật</text>
+      </g>
+      <path class="e" d="M200 56 H265" marker-end="url(#ah)"/>
+      <path class="e" d="M455 56 H520" marker-end="url(#ah)"/>
+      <path class="e" d="M615 82 V106 H105 V130" marker-end="url(#ah)"/>
+      <path class="e hl" d="M200 156 H265" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M455 156 H520" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Teacher sinh dữ liệu từ mồi đa dạng; sau lọc và trộn, student học và chỉ được chấm trên dữ liệu thật.</figcaption>
+  </figure>
+
+  <h4>Lọc dữ liệu tổng hợp</h4>
+  <ul>
+    <li><b>Loại trùng và gần trùng.</b> Nhúng mọi mẫu bằng embedding model đa ngôn ngữ (xem <a href="#t-4-1">4.1 Embedding và vector search</a>), chuẩn hóa vector, giữ một mẫu rồi bỏ các mẫu có cosine với nó lớn hơn ngưỡng, ví dụ 0,92. Ngưỡng tùy model và dữ liệu: hãy đọc các cặp quanh ngưỡng để chỉnh.</li>
+    <li><b>Kiểm nhãn.</b> Cho một model khác (hoặc cùng model, prompt khác) phân loại lại mẫu; bỏ mẫu mà nhãn không khớp nhãn dự định. Đây là cách rẻ để loại mẫu mơ hồ. Kiểm tay một mẫu ngẫu nhiên để biết tỉ lệ sai còn lại.</li>
+    <li><b>Quá giống dữ liệu thật.</b> Mẫu tổng hợp gần như sao chép mẫu thật (cosine rất cao) là vô ích và nguy cơ rò rỉ. Quan trọng hơn: mẫu tổng hợp không được gần các mẫu trong tập test thật.</li>
+    <li><b>Lọc hình thức.</b> Độ dài bất thường, câu bị cắt, câu có nhắc "là một mô hình ngôn ngữ", câu lặp.</li>
+  </ul>
+
+  <h4>Trộn và kiểm tra không học vẹt văn phong</h4>
+  <p>Dữ liệu tổng hợp chỉ nên đi vào tập train, sau khi đã chia tập thật (xem <a href="#t-7-1">7.1</a>). Thử nhiều tỉ lệ trộn và chọn bằng điểm trên validation thật. Ba kiểm tra chống "đẹp trên eval, tệ ngoài đời":</p>
+  <ol>
+    <li><b>Eval chỉ trên dữ liệu thật.</b> Điểm trên dữ liệu tổng hợp vô nghĩa.</li>
+    <li><b>Ablation:</b> huấn luyện với 0, 1, 2, 4 lần dữ liệu tổng hợp trên mỗi mẫu thật và vẽ recall thật. Nếu điểm không tăng hoặc giảm khi thêm, dữ liệu tổng hợp đang dạy sai.</li>
+    <li><b>Máy phân biệt thật và giả.</b> Huấn luyện một bộ phân loại đơn giản (TF-IDF cộng logistic regression) phân biệt mẫu thật và mẫu tổng hợp. <mark>Nếu nó phân biệt gần như hoàn hảo, dữ liệu giả khác thật rõ rệt và model có thể chỉ học dấu hiệu văn phong</mark>; điểm gần ngẫu nhiên (khoảng 50%) là dấu hiệu tốt.</li>
+  </ol>
+
+  <h4>Học theo ưu tiên với DPO</h4>
+  <p>SFT dạy model bắt chước một câu trả lời. Đôi khi bạn muốn dạy "câu này tốt hơn câu kia" (ngắn gọn hơn, lịch sự hơn, không bịa). <b>DPO (Direct Preference Optimization)</b> dùng dữ liệu cặp: một prompt, một câu <code>chosen</code> (được chọn) và một câu <code>rejected</code> (bị bỏ). Không cần mô hình phần thưởng riêng như RLHF cổ điển.</p>
+  <p>Trực giác công thức: loss = <code>-log σ( β · [ (log π(chosen) - log π_ref(chosen)) - (log π(rejected) - log π_ref(rejected)) ] )</code>, trong đó <code>π</code> là model đang học, <code>π_ref</code> là bản đóng băng trước DPO (thường là model sau SFT), <code>β</code> kiểm soát độ lệch cho phép. Ví dụ số: <code>β = 0,1</code>, log-ratio của chosen là +2, của rejected là -1. Hiệu là 3, nhân β được 0,3; σ(0,3) khoảng 0,574; loss bằng -ln 0,574 khoảng 0,55. Khi model chưa phân biệt (hiệu bằng 0) loss là ln 2 khoảng 0,693. Train làm hiệu tăng, loss giảm: model tăng xác suất chosen và giảm rejected so với bản tham chiếu.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Dữ liệu ưu tiên cho DPO: một prompt có câu được chọn và câu bị bỏ, cùng model tham chiếu đóng băng đi vào bước DPO">
+      <g class="n" transform="translate(20,94)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-chat" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Prompt</text>
+      </g>
+      <g class="n" transform="translate(250,40)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-check" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Chosen</text>
+        <text class="sub" x="44" y="42">đúng, ngắn, lịch sự</text>
+      </g>
+      <g class="n bad" transform="translate(250,150)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-x" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Rejected</text>
+        <text class="sub" x="44" y="42">lan man hoặc bịa</text>
+      </g>
+      <g class="n hl" transform="translate(520,94)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-model" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">DPO</text>
+        <text class="sub" x="44" y="42">chosen lên, rejected xuống</text>
+      </g>
+      <g class="n alt" transform="translate(520,196)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-lock" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Model tham chiếu</text>
+        <text class="sub" x="44" y="42">đóng băng</text>
+      </g>
+      <path class="e" d="M170 108 L250 70" marker-end="url(#ah)"/>
+      <path class="e" d="M170 132 L250 176" marker-end="url(#ah)"/>
+      <path class="e hl" d="M440 66 L520 108" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M440 176 L520 132" marker-end="url(#ah)"/>
+      <path class="e dash" d="M610 196 V146" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Một mẫu preference gồm một prompt và hai câu trả lời có thứ hạng; DPO so model đang học với bản tham chiếu đóng băng.</figcaption>
+  </figure>
+  <p>Cặp dữ liệu lấy từ đâu: phản hồi thật của người dùng và nhân viên (câu bị sửa là rejected, câu sau sửa là chosen), hoặc cho model sinh hai câu rồi để người hay model chấm (xem <a href="#t-6-2">6.2 LLM-as-judge</a>). Khi nào đáng làm: khi SFT đã xong và eval chỉ ra lỗi kiểu "đúng nhưng không đúng ý" hoặc "hay bịa". Đa số tác vụ phân loại và trích xuất không cần DPO.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Chỉ có 300 ticket thật cho nhóm hiếm "lừa đảo, giả mạo" (khách báo nhận cuộc gọi, tin nhắn, trang web giả danh cửa hàng). Thiết kế việc sinh 2.000 mẫu tổng hợp, quy trình lọc, tỉ lệ trộn, và cách kiểm tra model không chỉ học văn phong dữ liệu giả.</p>
+    <ol class="steps">
+      <li><b>Chia dữ liệu thật trước:</b> 300 mẫu chia 80/10/10 được 240 train, 30 validation, 30 test. Tổng hợp chỉ dùng mồi từ 240 mẫu train.</li>
+      <li><b>Sinh:</b> bảng thuộc tính 4 kênh x 5 kiểu lừa đảo x 4 giọng văn = 80 tổ hợp. Sinh 25 mẫu mỗi tổ hợp được 2.000 mẫu thô.</li>
+      <li><b>Lọc (số giả định, hãy đo thật):</b> loại trùng cosine lớn hơn 0,92 bỏ khoảng 25%, còn 1.500. Kiểm nhãn bằng lần phân loại thứ hai bỏ khoảng 10%, còn 1.350. Bỏ mẫu quá gần mẫu test thật, còn khoảng 1.300.</li>
+      <li><b>Trộn:</b> lấy 480 mẫu tổng hợp để tỉ lệ 2:1 so với 240 mẫu thật, nhóm này có 720 mẫu trong train. Giữ phần còn lại cho thử tỉ lệ 1:1 (240) và 4:1 (960).</li>
+      <li><b>Kiểm tra:</b> ablation với 0, 1:1, 2:1, 4:1; đo recall nhóm này chỉ trên 30 mẫu validation thật (nhớ rằng 30 mẫu rất ít: một mẫu là 3,3 điểm); chạy bộ phân biệt thật và giả; đọc 30 mẫu ngẫu nhiên bằng mắt.</li>
+      <li><b>Cảnh báo cân bằng:</b> nếu nhóm hiếm thành 720 mẫu trong 2.400 + 480 thì tỉ lệ nhãn trong train lệch khỏi thực tế (4% thành khoảng 25%); chỉnh ngưỡng hoặc trọng số lớp để model không đoán quá nhiều nhãn này.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> tổng hợp khoảng 2:1 so với dữ liệu thật, chỉ trong train, chấm trên dữ liệu thật, chọn tỉ lệ theo ablation, và chỉ tin khi bộ phân biệt không tách được thật khỏi giả.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Ollama với một model mở cỡ 7 đến 8 tỉ (hoặc nhỏ hơn nếu RAM hạn chế), module <code>llm.py</code> từ <a href="#t-3-1">3.1 Gọi LLM trong production</a>, <code>uv add sentence-transformers</code>. Khoảng 45 phút, chạy trên CPU. Giả định <code>llm.chat(messages, **options)</code> trả về đối tượng có thuộc tính <code>content</code>; chỉnh theo module của bạn.</p>
+    <ol>
+      <li>Sinh 200 mẫu với bảng thuộc tính:
+<pre><code>import itertools, json, random
+import llm
+
+KENH = ["tin nhắn Zalo", "email", "cuộc gọi", "tin nhắn SMS"]
+KIEU = ["người tự xưng nhân viên bảo hành đòi chuyển khoản",
+        "link khuyến mãi giả mạo", "trang web giả cửa hàng",
+        "người bán giả thương hiệu trên sàn"]
+GIONG = ["không dấu, viết tắt", "lịch sự, đủ dấu", "bực bội", "lẫn tiếng Anh"]
+
+random.seed(7)
+combos = random.sample(list(itertools.product(KENH, KIEU, GIONG)), 64)
+out = []
+for k, t, g in (combos * 4)[:200]:
+    p = (f"Viết một tin nhắn ngắn của khách hàng gửi chăm sóc khách hàng một chuỗi điện máy, "
+         f"báo: {t}, qua kênh {k}, giọng văn: {g}. Chỉ trả về nội dung tin nhắn.")
+    text = llm.chat([{"role": "user", "content": p}], temperature=1.0).content.strip()
+    out.append({"text": text, "label": "lừa đảo/giả mạo"})
+json.dump(out, open("syn.json", "w", encoding="utf-8"), ensure_ascii=False)</code></pre></li>
+      <li>Lọc trùng bằng embedding:
+<pre><code>import json
+from sentence_transformers import SentenceTransformer
+
+rows = json.load(open("syn.json", encoding="utf-8"))
+enc = SentenceTransformer("paraphrase-multilingual-MiniLM-L12-v2")
+vec = enc.encode([r["text"] for r in rows], normalize_embeddings=True)
+keep = []
+for i, v in enumerate(vec):
+    if all(float(v @ vec[j]) &lt;= 0.92 for j in keep):
+        keep.append(i)
+print("giữ", len(keep), "trên", len(rows))
+json.dump([rows[i] for i in keep], open("syn_clean.json", "w", encoding="utf-8"), ensure_ascii=False)</code></pre></li>
+      <li>In 30 mẫu ngẫu nhiên từ <code>syn_clean.json</code> (<code>random.sample</code>) và chấm tay bằng ba nhãn: "giống ticket thật", "hơi gượng", "sai nhãn hoặc vô nghĩa". Ghi số lượng mỗi loại.</li>
+      <li>Thử ngưỡng 0,85 và 0,95, ghi số mẫu còn lại. Đọc 5 cặp có cosine sát ngưỡng để quyết định ngưỡng hợp lý.</li>
+      <li>Tùy chọn: dùng 40 ticket thật (hoặc câu bạn tự viết) và 40 mẫu tổng hợp để huấn luyện TF-IDF cộng logistic regression phân biệt thật và giả; xem độ chính xác với 5-fold cross-validation.</li>
+      <li><b>Kết quả mong đợi:</b> bước lọc bỏ một phần đáng kể mẫu (thường hàng chục phần trăm vì temperature cao vẫn lặp mẫu câu); trong 30 mẫu chấm tay có một số "hơi gượng" và vài mẫu sai; ngưỡng thấp hơn giữ ít mẫu hơn rõ rệt; bộ phân biệt thật và giả thường đạt điểm cao hơn ngẫu nhiên nhiều, nhắc bạn rằng không nên coi mẫu giả ngang mẫu thật.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Chấm model trên dữ liệu tổng hợp: model học đúng "giọng" của teacher nên điểm cao giả tạo.</li>
+      <li>Sinh dữ liệu từ cả mẫu test rồi trộn vào train: rò rỉ.</li>
+      <li>Không đọc dữ liệu: teacher thường sinh câu quá lịch sự, quá sạch, thiếu lỗi chính tả mà ticket thật có.</li>
+      <li>Bỏ qua điều khoản sử dụng đầu ra của nhà cung cấp.</li>
+      <li>Dùng chính nhãn của teacher làm "sự thật" mà không kiểm một mẫu có người.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Khi có đủ dữ liệu thật có nhãn: thêm dữ liệu giả chỉ thêm rủi ro.</li>
+      <li>Khi nhãn mơ hồ và chưa có định nghĩa rõ: teacher sẽ sinh ra sự mơ hồ nhân lên.</li>
+      <li>DPO khi chưa có SFT tốt và eval rõ: bạn không biết cặp ưu tiên nên dạy điều gì.</li>
+      <li>Khi điều khoản không cho phép dùng đầu ra để huấn luyện.</li>
+    </ul>
+  </div>
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Bài báo "Direct Preference Optimization: Your Language Model Is Secretly a Reward Model" (Rafailov và cộng sự); bài báo "Distilling the Knowledge in a Neural Network" (Hinton và cộng sự); bài báo "Self-Instruct: Aligning Language Models with Self-Generated Instructions" (Wang và cộng sự).</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Distillation dạy student bằng đầu ra của teacher; student thừa hưởng lỗi của teacher.</li>
+      <li>Ép đa dạng bằng bảng thuộc tính, lọc trùng bằng embedding, kiểm nhãn bằng lần phân loại thứ hai.</li>
+      <li>Tổng hợp chỉ vào train, chấm chỉ trên dữ liệu thật, chọn tỉ lệ trộn bằng ablation.</li>
+      <li>DPO dùng cặp chosen và rejected; chỉ làm sau khi SFT và eval đã ổn.</li>
+      <li>Đọc điều khoản về việc dùng đầu ra để huấn luyện trước khi làm.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao không nên đánh giá model trên chính dữ liệu tổng hợp?</p><details class="ans"><summary>Xem đáp án</summary><p>Dữ liệu tổng hợp mang văn phong của teacher; model học dấu hiệu văn phong đó sẽ đạt điểm cao mà không giải được ticket thật. Chỉ dữ liệu thật mới phản ánh production.</p></details></li>
+      <li><p>Tính loss DPO khi beta = 0,1, log-ratio chosen = 2, log-ratio rejected = 0.</p><details class="ans"><summary>Xem đáp án</summary><p>Hiệu = 2, nhân beta = 0,2; sigma(0,2) khoảng 0,550; loss = -ln 0,550 khoảng 0,60. Thấp hơn ln 2 khoảng 0,693 vì model đã nghiêng về chosen.</p></details></li>
+      <li><p>Bộ phân biệt thật và giả đạt 98% chính xác. Nghĩa là gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Mẫu giả khác mẫu thật rõ rệt về văn phong. Model huấn luyện trên chúng có nguy cơ học dấu hiệu đó. Cần đa dạng hóa prompt, thêm lỗi thực tế, hạ tỉ lệ trộn và kiểm tra bằng ablation.</p></details></li>
+      <li><p>Phỏng vấn: bạn có 300 mẫu thật và muốn thêm dữ liệu tổng hợp. Quy trình ra sao?</p><details class="ans"><summary>Xem đáp án</summary><p>Chia tập thật trước; sinh có kiểm soát đa dạng từ mồi của train; lọc trùng, kiểm nhãn, loại mẫu gần test; trộn ở vài tỉ lệ vào train; so recall trên validation thật qua ablation; chạy bộ phân biệt thật và giả; đọc mẫu bằng mắt; đọc điều khoản nhà cung cấp.</p></details></li>
+    </ol>
+  </details>
+</section>

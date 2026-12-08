@@ -1,0 +1,238 @@
+<section class="topic" id="t-2-1">
+  <header class="t-head">
+    <p class="t-num">2.1</p>
+    <h3>Transformer và attention</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: tính tay được một bước self-attention có causal mask, đọc được sơ đồ một khối transformer, và giải thích vì sao chi phí attention tăng theo bình phương độ dài chuỗi.</p>
+    <p class="t-meta"><span class="pill">120 phút</span><span class="pill adv">Nâng cao</span></p>
+  </header>
+
+  <p class="why">Mọi LLM bạn dùng đều là transformer. Hiểu attention giải thích vì sao context dài đắt, vì sao model nhìn được cả đoạn văn mà vẫn "lạc ở giữa", và vì sao embedding model và LLM khác nhau về kiến trúc. Bạn không cần tự cài transformer để làm sản phẩm, nhưng cần đủ hiểu để đọc tài liệu và gỡ lỗi.</p>
+
+  <h4>Bài toán gốc: dự đoán token tiếp theo</h4>
+  <p>LLM giải một bài toán duy nhất: cho chuỗi token đã có, dự đoán phân phối xác suất của token kế tiếp (<a href="#t-2-4">2.4</a> nói về cách chọn từ phân phối đó). Để làm được, model phải biến mỗi token thành một vector rồi cho các token "trao đổi thông tin" với nhau, vì nghĩa của "nó" trong "cái máy giặt không chạy vì nó hỏng" phụ thuộc vào các token xung quanh. Cơ chế trao đổi đó là attention.</p>
+
+  <h4>Embedding token và vị trí</h4>
+  <p>Mỗi token id tra một bảng embedding (xem <a href="#t-1-5">1.5</a>) ra vector d_model chiều. Nhưng attention tự nó không biết thứ tự: đảo thứ tự các token thì kết quả chỉ đảo theo. Cần bơm thông tin vị trí. Cách đời đầu cộng một vector vị trí vào embedding (positional encoding). Nhiều model hiện nay dùng <b>RoPE (rotary position embedding)</b>: ý tưởng là xoay vector query và key một góc phụ thuộc vị trí, sao cho tích vô hướng giữa hai token chỉ phụ thuộc <i>khoảng cách tương đối</i> của chúng. Bạn chỉ cần nhớ ý tưởng đó; chi tiết xem bài báo gốc.</p>
+
+  <h4>Self-attention: query, key, value</h4>
+  <p>Mỗi token tạo ba vector bằng ba phép nhân ma trận học được: <b>query (Q)</b> "tôi đang tìm gì", <b>key (K)</b> "tôi có gì để người khác tìm", <b>value (V)</b> "thông tin tôi sẽ đưa nếu được chọn". Các bước, cho một token đang xét:</p>
+  <ol>
+    <li>Điểm = Q của token này nhân vô hướng với K của từng token (kể cả chính nó). Điểm cao nghĩa là K hợp với điều Q tìm.</li>
+    <li>Chia điểm cho √d (d là số chiều của K). Lý do: nếu d lớn, tích vô hướng có độ lớn tăng theo d, softmax bị đẩy vào vùng bão hòa (một ô gần 1, còn lại gần 0) và gradient biến mất.</li>
+    <li>Softmax qua các điểm thành trọng số cộng bằng 1 (xem <a href="#t-1-3">1.3 Toán cần thiết</a>).</li>
+    <li>Đầu ra = tổng có trọng số của các V.</li>
+  </ol>
+  <p>Gói gọn: <code>Attention(Q, K, V) = softmax(Q Kᵀ / √d) V</code>. <mark>Attention là một phép trung bình có trọng số các vector V, trọng số do độ tương hợp giữa Q và K quyết định</mark>. Trọng số được tính lại cho từng đầu vào, khác với trọng số cố định của lớp Linear.</p>
+
+  <h4>Multi-head và causal mask</h4>
+  <p><b>Multi-head attention</b> chạy nhiều attention song song, mỗi "đầu" có ma trận Q, K, V riêng và số chiều nhỏ hơn (ví dụ d_model = 512 chia 8 đầu, mỗi đầu 64 chiều), rồi nối kết quả lại và nhân thêm một ma trận. Mỗi đầu có thể học nhìn một kiểu quan hệ khác (từ liền kề, đại từ tới danh từ, ...).</p>
+  <p>Ở decoder (model sinh văn bản), token ở vị trí i <b>không được nhìn các token sau nó</b>, vì khi sinh thật, các token sau chưa tồn tại. <b>Causal mask</b> thực hiện điều này: trước softmax, đặt điểm của mọi cặp (i, j) với j > i bằng -∞, nên sau softmax trọng số bằng 0. <mark>Causal mask cho phép huấn luyện song song mọi vị trí trong một lần chạy mà vẫn không "gian lận" nhìn tương lai</mark>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 760 220" role="img" aria-label="Luồng một khối transformer: embedding vào khối gồm attention đa đầu rồi MLP, mỗi bước có đường residual cộng lại, sau N khối ra logits">
+      <g class="n" transform="translate(10,90)">
+        <rect width="100" height="52" rx="10"/>
+        <use href="#i-tag" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Token</text>
+      </g>
+      <g class="n" transform="translate(130,90)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-vector" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Embedding</text>
+        <text class="sub" x="44" y="42">token + vị trí</text>
+      </g>
+      <rect class="zone" x="290" y="30" width="350" height="140" rx="14"/>
+      <text class="zl" x="306" y="50">Khối transformer × N</text>
+      <g class="n hl" transform="translate(305,90)">
+        <rect width="145" height="52" rx="10"/>
+        <use href="#i-search" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Attention</text>
+        <text class="sub" x="44" y="42">đa đầu, causal</text>
+      </g>
+      <g class="n" transform="translate(490,90)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-layers" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">MLP</text>
+        <text class="sub" x="44" y="42">2 lớp Linear</text>
+      </g>
+      <g class="badge" transform="translate(465,116)"><circle r="11"/><text y="4">+</text></g>
+      <g class="badge" transform="translate(623,116)"><circle r="11"/><text y="4">+</text></g>
+      <g class="n alt" transform="translate(660,90)">
+        <rect width="90" height="52" rx="10"/>
+        <use href="#i-chart" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Logits</text>
+      </g>
+      <path class="e" d="M110 116 H130" marker-end="url(#ah)"/>
+      <path class="e" d="M270 116 H305" marker-end="url(#ah)"/>
+      <path class="e hl" d="M450 116 H454" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M476 116 H490" marker-end="url(#ah)"/>
+      <path class="e" d="M610 116 H612" marker-end="url(#ah)"/>
+      <path class="e" d="M634 116 H660" marker-end="url(#ah)"/>
+      <path class="e dash" d="M285 116 V72 H465 V105" marker-end="url(#ah)"/>
+      <path class="e dash" d="M482 116 V62 H623 V105" marker-end="url(#ah)"/>
+      <text class="el" x="340" y="86">residual</text>
+      <text x="10" y="196">Trước mỗi khối con thường có LayerNorm. Sau N khối: Linear ra điểm cho mọi token trong từ vựng, softmax chọn token tiếp theo.</text>
+    </svg>
+    </div>
+    <figcaption>Một khối transformer: attention trộn thông tin giữa các token, MLP xử lý từng token, đường residual cộng đầu vào vào đầu ra để gradient chảy dễ; xếp N khối rồi ra logits.</figcaption>
+  </figure>
+
+  <h4>Khối transformer và xếp chồng</h4>
+  <p>Một <b>khối</b> gồm hai nửa: attention (trộn thông tin <i>giữa</i> các token) và MLP (hai lớp Linear với kích hoạt phi tuyến, xử lý <i>từng</i> token riêng). Mỗi nửa có hai chi tiết ổn định huấn luyện: <b>residual connection</b> (đầu ra = đầu vào + f(đầu vào), tạo đường tắt cho gradient) và <b>layer norm</b> (chuẩn hóa vector của từng token về trung bình 0, độ lệch 1). <mark>Xếp hàng chục khối: các khối dưới học đặc trưng bề mặt, khối trên học quan hệ trừu tượng hơn.</mark> Cuối cùng một lớp Linear chiếu vector của token cuối ra điểm số cho toàn từ vựng; tham số của model nằm chủ yếu ở các ma trận Q, K, V, đầu ra của attention và MLP, lặp N lần.</p>
+
+  <h4>Vì sao attention tốn O(n²)</h4>
+  <p>Điểm attention là ma trận n × n: mỗi token chấm điểm với mọi token. Tính toán và (nếu lưu cả ma trận) bộ nhớ đều tăng theo n². Phần MLP chỉ tăng tuyến tính theo n. <mark>Tăng gấp đôi độ dài chuỗi thì chi phí attention tăng gấp bốn</mark>. Các kỹ thuật như FlashAttention tránh phải lưu cả ma trận (tiết kiệm bộ nhớ) và tối ưu truy cập bộ nhớ GPU, nhưng số phép tính vẫn theo n². Nó là một lý do giá và độ trễ tăng khi context dài, xem <a href="#t-2-2">2.2 Token, context window và chi phí</a>.</p>
+
+  <h4>Decoder-only, encoder-only, encoder-decoder</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Loại</th><th>Attention</th><th>Dùng để</th><th>Ví dụ họ model</th></tr></thead>
+    <tbody>
+      <tr><td>Decoder-only</td><td>Causal: chỉ nhìn trái</td><td>Sinh văn bản, chat, agent</td><td>Hầu hết LLM hiện nay</td></tr>
+      <tr><td>Encoder-only</td><td>Hai chiều: nhìn cả hai phía</td><td>Hiểu văn bản: embedding, rerank, phân loại</td><td>BERT và các biến thể</td></tr>
+      <tr><td>Encoder-decoder</td><td>Encoder hai chiều, decoder causal nhìn encoder</td><td>Biến đổi chuỗi sang chuỗi: dịch, tóm tắt</td><td>T5 và các biến thể</td></tr>
+    </tbody>
+  </table></div>
+  <p>Với bạn: embedding model (<a href="#t-4-1">4.1</a>) và reranker (<a href="#t-4-4">4.4</a>) thường là encoder-only, nhỏ và nhanh; LLM để chat là decoder-only.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Một câu 4 token, d = 2. Cho Q = [(1,0), (0,1), (1,1), (2,0)], K = [(1,0), (0,1), (1,1), (1,0)], V = [(1,0), (0,2), (2,2), (1,3)] (mỗi dòng là một token). Tính ma trận điểm, áp causal mask, softmax và đầu ra của token cuối. Sau đó tính tỉ lệ chi phí attention khi tăng context từ 8K lên 128K token.</p>
+    <ol class="steps">
+      <li><b>Điểm Q Kᵀ:</b> dòng i, cột j là Qi·Kj. Dòng 4 (Q4 = (2,0)): với K1 = 2; K2 = 0; K3 = 2; K4 = 2. Cả ma trận: (1,0,1,1), (0,1,1,0), (1,1,2,1), (2,0,2,2).</li>
+      <li><b>Chia √d:</b> √2 = 1,414 nên nhân với 0,707. Dòng 4 thành (1,414; 0; 1,414; 1,414).</li>
+      <li><b>Mask:</b> cho token cuối không có ô nào bị che (nó nhìn được cả 4). Với token 3, ô cột 4 bị đặt -∞. Dòng 3 chia √2 là (0,707; 0,707; 1,414; -∞).</li>
+      <li><b>Softmax dòng 4:</b> e^1,414 = 4,113; e^0 = 1; tổng = 4,113 + 1 + 4,113 + 4,113 = 13,339. Trọng số = (0,308; 0,075; 0,308; 0,308). Với dòng 3: (e^0,707 = 2,028; 2,028; 4,113), tổng 8,169, trọng số (0,248; 0,248; 0,503; 0). Dòng 2: (0,33; 0,67; 0; 0). Dòng 1: (1; 0; 0; 0).</li>
+      <li><b>Đầu ra token 4:</b> 0,308 × (1,0) + 0,075 × (0,2) + 0,308 × (2,2) + 0,308 × (1,3) = (0,308 + 0,616 + 0,308; 0,15 + 0,616 + 0,924) = (1,233; 1,692).</li>
+      <li><b>Chi phí context:</b> 8K = 8.192 token, 128K = 131.072 token: dài gấp 16 lần. Số cặp token tăng 16² = 256 lần: 8.192² ≈ 67 triệu so với 131.072² ≈ 17,2 tỉ. Nếu lưu cả ma trận điểm ở fp16 (2 byte) cho một đầu một lớp: 134 MB so với khoảng 34 GB, vì vậy các hệ thống thật không lưu cả ma trận.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> đầu ra của token cuối là (1,233; 1,692), trộn từ mọi V theo trọng số; context dài gấp 16 lần làm phần attention tốn gấp khoảng 256 lần, trong khi phần MLP chỉ tăng 16 lần.</p>
+  </div>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Ma trận trọng số attention 4 token sau softmax với causal mask: các ô phía trên đường chéo bằng 0, hàng token cuối có trọng số 0,31; 0,08; 0,31; 0,31">
+      <text x="172" y="52" text-anchor="middle">key t1</text>
+      <text x="262" y="52" text-anchor="middle">key t2</text>
+      <text x="352" y="52" text-anchor="middle">key t3</text>
+      <text x="442" y="52" text-anchor="middle">key t4</text>
+      <text x="120" y="92" text-anchor="end">query t1</text>
+      <g class="n" transform="translate(130,66)"><rect width="84" height="40" rx="8"/><text x="42" y="25" text-anchor="middle">1,00</text></g>
+      <g class="n alt" transform="translate(220,66)"><rect width="84" height="40" rx="8"/><text x="42" y="25" text-anchor="middle">0</text></g>
+      <g class="n alt" transform="translate(310,66)"><rect width="84" height="40" rx="8"/><text x="42" y="25" text-anchor="middle">0</text></g>
+      <g class="n alt" transform="translate(400,66)"><rect width="84" height="40" rx="8"/><text x="42" y="25" text-anchor="middle">0</text></g>
+      <text x="120" y="138" text-anchor="end">query t2</text>
+      <g class="n" transform="translate(130,112)"><rect width="84" height="40" rx="8"/><text x="42" y="25" text-anchor="middle">0,33</text></g>
+      <g class="n" transform="translate(220,112)"><rect width="84" height="40" rx="8"/><text x="42" y="25" text-anchor="middle">0,67</text></g>
+      <g class="n alt" transform="translate(310,112)"><rect width="84" height="40" rx="8"/><text x="42" y="25" text-anchor="middle">0</text></g>
+      <g class="n alt" transform="translate(400,112)"><rect width="84" height="40" rx="8"/><text x="42" y="25" text-anchor="middle">0</text></g>
+      <text x="120" y="184" text-anchor="end">query t3</text>
+      <g class="n" transform="translate(130,158)"><rect width="84" height="40" rx="8"/><text x="42" y="25" text-anchor="middle">0,25</text></g>
+      <g class="n" transform="translate(220,158)"><rect width="84" height="40" rx="8"/><text x="42" y="25" text-anchor="middle">0,25</text></g>
+      <g class="n" transform="translate(310,158)"><rect width="84" height="40" rx="8"/><text x="42" y="25" text-anchor="middle">0,50</text></g>
+      <g class="n alt" transform="translate(400,158)"><rect width="84" height="40" rx="8"/><text x="42" y="25" text-anchor="middle">0</text></g>
+      <text x="120" y="230" text-anchor="end">query t4</text>
+      <g class="n hl" transform="translate(130,204)"><rect width="84" height="40" rx="8"/><text x="42" y="25" text-anchor="middle">0,31</text></g>
+      <g class="n" transform="translate(220,204)"><rect width="84" height="40" rx="8"/><text x="42" y="25" text-anchor="middle">0,08</text></g>
+      <g class="n hl" transform="translate(310,204)"><rect width="84" height="40" rx="8"/><text x="42" y="25" text-anchor="middle">0,31</text></g>
+      <g class="n" transform="translate(400,204)"><rect width="84" height="40" rx="8"/><text x="42" y="25" text-anchor="middle">0,31</text></g>
+      <text x="510" y="92">Hàng: token đang hỏi (query)</text>
+      <text x="510" y="118">Cột: token được nhìn (key)</text>
+      <text x="510" y="144">Ô xám: bị che, tương lai</text>
+      <text x="510" y="170">Mỗi hàng cộng bằng 1</text>
+      <text class="sub" x="510" y="196">Hàng cuối ứng với bài toán ở trên</text>
+    </svg>
+    </div>
+    <figcaption>Ma trận trọng số attention sau softmax với causal mask: tam giác trên bằng 0, mỗi token chỉ nhìn chính nó và các token trước nó.</figcaption>
+  </figure>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: <code>uv add torch transformers</code> (bản CPU của PyTorch là đủ). Khoảng 45 phút. Phần 3 tải một model nhỏ từ Hugging Face; chọn bản nhỏ nhất của họ Qwen hoặc Gemma bạn tìm được.</p>
+    <ol>
+      <li>Cài self-attention một đầu trong <code>attn.py</code>:
+<pre><code>import math, torch
+
+def attention(Q, K, V, causal=True):
+    scores = Q @ K.transpose(-2, -1) / math.sqrt(K.shape[-1])
+    if causal:
+        n = scores.shape[-1]
+        mask = torch.triu(torch.ones(n, n, dtype=torch.bool), diagonal=1)
+        scores = scores.masked_fill(mask, float("-inf"))
+    A = torch.softmax(scores, dim=-1)
+    return A @ V, A
+
+class SelfAttention(torch.nn.Module):
+    def __init__(self, d_model, d_head):
+        super().__init__()
+        self.q = torch.nn.Linear(d_model, d_head, bias=False)
+        self.k = torch.nn.Linear(d_model, d_head, bias=False)
+        self.v = torch.nn.Linear(d_model, d_head, bias=False)
+    def forward(self, x):                       # x: (batch, seq, d_model)
+        return attention(self.q(x), self.k(x), self.v(x))</code></pre></li>
+      <li>Kiểm tra với ví dụ tính tay:
+<pre><code>Q = torch.tensor([[1., 0], [0, 1], [1, 1], [2, 0]])
+K = torch.tensor([[1., 0], [0, 1], [1, 1], [1, 0]])
+V = torch.tensor([[1., 0], [0, 2], [2, 2], [1, 3]])
+out, A = attention(Q, K, V)
+print(A.round(decimals=2)); print(out[-1])        # kỳ vọng ~ [1.233, 1.692]
+assert torch.allclose(out[-1], torch.tensor([1.233, 1.692]), atol=1e-3)
+x = torch.randn(2, 5, 16); print(SelfAttention(16, 8)(x)[0].shape)  # (2, 5, 8)</code></pre></li>
+      <li>In ma trận attention của model thật trên câu tiếng Việt:
+<pre><code>from transformers import AutoTokenizer, AutoModelForCausalLM
+name = "Qwen/Qwen2.5-0.5B"      # hoặc bản nhỏ mới hơn của họ Qwen/Gemma
+tok = AutoTokenizer.from_pretrained(name)
+model = AutoModelForCausalLM.from_pretrained(name, attn_implementation="eager")
+inp = tok("Máy lạnh không mát, tôi cần bảo hành", return_tensors="pt")
+out = model(**inp, output_attentions=True)
+att = out.attentions[-1][0, 0]          # lớp cuối, đầu 0: (seq, seq)
+print(tok.convert_ids_to_tokens(inp.input_ids[0]))
+print(att.detach().round(decimals=2))</code></pre></li>
+      <li><b>Kết quả mong đợi:</b> bước 2 in ra ma trận trùng bảng trọng số ở trên và <code>[1.233, 1.692]</code>; bước 3 in ma trận trong đó mọi ô phía trên đường chéo bằng 0 (causal mask), mỗi hàng cộng bằng 1, và bạn thấy các token tiếng Việt bị tách thành nhiều mảnh subword. Mẫu attention của từng đầu rất khác nhau, đừng cố "đọc nghĩa" từ một đầu.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Coi attention như "giải thích" của model: trọng số attention không phải lời giải thích đáng tin cho lý do model trả lời.</li>
+      <li>Quên chia √d hoặc quên mask khi tự cài: kết quả "chạy được" nhưng huấn luyện kém hoặc rò rỉ tương lai.</li>
+      <li>Hiểu nhầm "context 128K nghĩa là dùng tốt 128K": chất lượng khi dùng hết context có thể giảm, xem <a href="#t-2-2">2.2</a>.</li>
+      <li>Dùng <code>output_attentions=True</code> với cài đặt attention tối ưu (không phải eager) thì không trả về ma trận.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không tự cài transformer cho sản phẩm: dùng thư viện đã tối ưu (PyTorch, Hugging Face). Cài tay chỉ để hiểu.</li>
+      <li>Không dùng LLM decoder-only lớn để tạo embedding hay rerank khi có encoder nhỏ chuyên dụng: chậm và đắt hơn.</li>
+      <li>Không nhét thêm context "cho chắc" vì attention tốn bình phương: chi phí và nhiễu đều tăng.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Attention = softmax(Q Kᵀ / √d) V: trung bình có trọng số các V.</li>
+      <li>Causal mask che tương lai để huấn luyện song song mà không gian lận.</li>
+      <li>Khối transformer gồm attention, MLP, residual và layer norm, xếp N lần.</li>
+      <li>Chi phí attention tăng theo n²: context dài gấp 16 lần thì tốn gấp khoảng 256 lần.</li>
+      <li>Decoder-only để sinh; encoder-only để embedding, rerank.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Bài báo "Attention Is All You Need" (Vaswani và cộng sự, 2017); bài "The Illustrated Transformer" của Jay Alammar; video "Let's build GPT: from scratch, in code" của Andrej Karpathy; bài báo RoPE "RoFormer" (Su và cộng sự).</p>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao phải chia điểm attention cho √d?</p><details class="ans"><summary>Xem đáp án</summary><p>Khi d lớn, tích vô hướng có độ lớn tăng theo d, làm softmax bão hòa (gần one-hot) và gradient rất nhỏ. Chia √d giữ độ lớn điểm ổn định.</p></details></li>
+      <li><p>Causal mask làm gì và vì sao cần?</p><details class="ans"><summary>Xem đáp án</summary><p>Đặt điểm của các token tương lai bằng -∞ trước softmax nên trọng số bằng 0. Cần để khi huấn luyện song song, token i không nhìn thấy token sau nó, khớp với lúc sinh thật.</p></details></li>
+      <li><p>Context tăng từ 4K lên 32K. Phần attention tốn gấp bao nhiêu lần?</p><details class="ans"><summary>Xem đáp án</summary><p>Gấp 8 lần độ dài nên khoảng 8² = 64 lần.</p></details></li>
+      <li><p>Phỏng vấn: "Vì sao dùng encoder như BERT cho embedding mà không dùng LLM decoder?"</p><details class="ans"><summary>Xem đáp án</summary><p>Encoder nhìn hai chiều nên biểu diễn mỗi token dùng được cả ngữ cảnh trước và sau; nhỏ, nhanh, rẻ; được huấn luyện có mục tiêu làm vector câu gần nhau. Decoder lớn chậm hơn và không tối ưu cho việc đó, dù vẫn có những model embedding xây từ decoder.</p></details></li>
+    </ol>
+  </details>
+</section>

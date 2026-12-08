@@ -1,0 +1,278 @@
+<section class="topic" id="t-1-3">
+  <header class="t-head">
+    <p class="t-num">1.3</p>
+    <h3>Python cho data engineer</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: chọn đúng giữa pandas, Polars và DuckDB, xử lý file lớn hơn RAM, viết hàm biến đổi thuần có test, và viết job idempotent (chạy lại không làm trùng dữ liệu).</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Python là keo dán của nền tảng dữ liệu: gọi API, làm sạch file, viết task cho Airflow, test logic biến đổi. Bạn đã biết Python cơ bản. Điều khác ở data engineer là phải nghĩ về bộ nhớ, về dữ liệu bẩn, và về chuyện job sẽ bị chạy lại nhiều lần.</p>
+
+  <h4>pandas, Polars và khi nào dùng cái nào</h4>
+  <p>pandas là thư viện quen thuộc nhất, hệ sinh thái rộng, hợp cho dữ liệu vừa trong RAM và khám phá nhanh. Polars viết bằng Rust, dùng nhiều lõi CPU, có hai chế độ: eager (chạy ngay) và <mark>lazy (hoãn): bạn mô tả cả chuỗi thao tác, Polars tối ưu rồi mới chạy khi gọi <code>collect()</code></mark>. Nhờ vậy nó đẩy bộ lọc và việc chọn cột xuống tận bước đọc file (predicate pushdown, projection pushdown): file có 25 cột mà truy vấn cần 3 thì chỉ 3 cột được giữ trong bộ nhớ.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Công cụ</th><th>Mô hình chạy</th><th>Mạnh ở</th><th>Dùng khi</th></tr></thead>
+    <tbody>
+      <tr><td>pandas</td><td>Eager, chủ yếu một luồng, toàn bộ trong RAM</td><td>Hệ sinh thái, thư viện đi kèm, notebook</td><td>Dữ liệu nhỏ hơn RAM nhiều lần, khám phá nhanh</td></tr>
+      <tr><td>Polars</td><td>Eager hoặc lazy, đa luồng, cột Arrow</td><td>Tốc độ, tiết kiệm bộ nhớ, kiểu dữ liệu chặt</td><td>Pipeline Python xử lý vài GB đến vài chục GB trên một máy</td></tr>
+      <tr><td>DuckDB</td><td>Engine SQL cột nhúng, đọc thẳng file</td><td>SQL, đọc CSV hoặc Parquet không cần nạp</td><td>Người thích SQL, tổng hợp lớn, file lớn hơn RAM</td></tr>
+    </tbody>
+  </table></div>
+  <p>Không có "tốt nhất": nhiều pipeline dùng cả ba. Quy tắc thực dụng: <mark>nếu việc làm là tổng hợp, lọc, nối trên file lớn thì để engine cột (DuckDB hoặc Polars lazy) làm, đừng tự viết vòng lặp trên pandas</mark>.</p>
+
+  <h4>File lớn: đọc từng phần, generator và kiểu dữ liệu</h4>
+  <p>Có ba cách xử lý dữ liệu lớn hơn RAM. Một là <b>đọc theo chunk</b> (<code>pd.read_csv(..., chunksize=1_000_000)</code> trả về iterator), xử lý từng khối rồi ghi ra. Hai là <b>lazy và streaming</b> của Polars, ba là <b>engine ngoài bộ nhớ</b> như DuckDB. Cùng một ý tưởng nằm dưới: không bao giờ giữ cả file, chỉ giữ một khối hoặc kết quả đã tổng hợp.</p>
+  <p>Generator (<code>yield</code>) là nền tảng của kiểu xử lý này: hàm trả từng phần tử khi được hỏi, nên bộ nhớ không phụ thuộc kích thước đầu vào. Kiểu dữ liệu cũng quyết định bộ nhớ: cột chuỗi lặp lại ít giá trị (<code>status</code>, <code>platform</code>) nên đổi sang <code>category</code> (pandas) hoặc <code>Categorical</code> (Polars); số nguyên nhỏ không cần 64 bit; tiền lưu số nguyên theo đồng, không dùng số thực để tránh sai số.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 280" role="img" aria-label="So sánh đọc cả file CSV 3 GB vào RAM cần khoảng 7,4 GB và tràn bộ nhớ máy 8 GB, với đọc theo chunk 1 triệu dòng mỗi lần dùng khoảng 370 MB rồi ghi ra Parquet">
+      <rect class="zone" x="20" y="20" width="330" height="250" rx="14"/>
+      <text class="zl" x="36" y="44">Đọc cả file vào RAM</text>
+      <g class="n" transform="translate(40,60)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">CSV 3 GB</text>
+        <text class="sub" x="44" y="42">20 triệu dòng</text>
+      </g>
+      <g class="n bad" transform="translate(40,140)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-memory" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">pandas.read_csv</text>
+        <text class="sub" x="44" y="42">cần khoảng 7,4 GB</text>
+      </g>
+      <path class="e bad" d="M140 112 V138" marker-end="url(#ah-bad)"/>
+      <text class="el" x="152" y="130">nạp hết</text>
+      <text x="40" y="226">Máy 8 GB RAM: tràn bộ nhớ (OOM).</text>
+
+      <rect class="zone" x="370" y="20" width="330" height="250" rx="14"/>
+      <text class="zl" x="386" y="44">Đọc theo chunk</text>
+      <g class="n" transform="translate(390,60)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">CSV 3 GB</text>
+        <text class="sub" x="44" y="42">đọc dần</text>
+      </g>
+      <g class="n hl" transform="translate(390,130)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-memory" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Chunk 1 triệu dòng</text>
+        <text class="sub" x="44" y="42">khoảng 370 MB RAM</text>
+      </g>
+      <g class="n" transform="translate(390,200)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-storage" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Parquet đã làm sạch</text>
+      </g>
+      <path class="e hl" d="M490 112 V128" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M490 182 V198" marker-end="url(#ah-hl)"/>
+      <path class="e dash" d="M590 156 H630 V86 H592" marker-end="url(#ah)"/>
+      <text class="el" x="636" y="124">chunk kế</text>
+    </svg>
+    </div>
+    <figcaption>Đọc cả file thì bộ nhớ tăng theo kích thước file; đọc theo chunk thì bộ nhớ chỉ phụ thuộc kích thước chunk.</figcaption>
+  </figure>
+
+  <h4>Hàm thuần, pytest và code idempotent</h4>
+  <p>Logic biến đổi nên là <b>hàm thuần</b>: nhận dữ liệu vào, trả dữ liệu ra, không đọc file hay gọi mạng bên trong. Hàm như vậy test được bằng vài dòng với <code>pytest</code>: tạo DataFrame nhỏ có đúng các trường hợp bẩn, chạy hàm, so kết quả. Phần đọc, ghi nằm ở lớp ngoài mỏng hơn.</p>
+  <p><mark>Idempotent nghĩa là chạy một lần hay mười lần cho cùng một kết quả cuối</mark>. Đây là tính chất quan trọng nhất của job dữ liệu, vì job bị chạy lại là chuyện thường xuyên (lỗi giữa chừng, bấm chạy lại, scheduler retry). Cách làm: ghi đè theo partition thay vì append, hoặc dùng khóa tự nhiên với <code>MERGE</code> hay <code>INSERT ... ON CONFLICT</code>; ghi ra file tạm rồi đổi tên.</p>
+<pre><code>from pathlib import Path
+import polars as pl
+
+def write_partition(df: pl.DataFrame, root: str, day: str) -> None:
+    d = Path(root) / f"dt={day}"
+    d.mkdir(parents=True, exist_ok=True)
+    tmp = d / "part.parquet.tmp"
+    df.write_parquet(tmp)
+    tmp.replace(d / "part.parquet")   # đổi tên nguyên tử trên cùng filesystem</code></pre>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 260" role="img" aria-label="So sánh job append tạo dòng trùng khi chạy hai lần với job ghi đè partition cho cùng kết quả khi chạy hai lần">
+      <rect class="zone" x="20" y="20" width="330" height="230" rx="14"/>
+      <text class="zl" x="36" y="44">Append: không idempotent</text>
+      <g class="n" transform="translate(40,60)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Lần 1</text>
+      </g>
+      <g class="n" transform="translate(40,140)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Lần 2</text>
+      </g>
+      <g class="n bad" transform="translate(200,100)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-table" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">200 dòng</text>
+        <text class="sub" x="44" y="42">100 dòng trùng</text>
+      </g>
+      <path class="e" d="M160 86 L200 112" marker-end="url(#ah)"/>
+      <path class="e bad" d="M160 166 L200 140" marker-end="url(#ah-bad)"/>
+      <text x="40" y="226">Mỗi lần chạy thêm dòng mới.</text>
+
+      <rect class="zone" x="370" y="20" width="330" height="230" rx="14"/>
+      <text class="zl" x="386" y="44">Ghi đè partition: idempotent</text>
+      <g class="n" transform="translate(390,60)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Lần 1</text>
+      </g>
+      <g class="n" transform="translate(390,140)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Lần 2</text>
+      </g>
+      <g class="n hl" transform="translate(545,100)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-table" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">dt=2025-03-01</text>
+        <text class="sub" x="44" y="42">100 dòng</text>
+      </g>
+      <path class="e hl" d="M510 86 L545 112" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M510 166 L545 140" marker-end="url(#ah-hl)"/>
+      <text x="390" y="226">Mỗi lần chạy thay cả partition.</text>
+    </svg>
+    </div>
+    <figcaption>Chạy hai lần: append nhân đôi dữ liệu, ghi đè partition giữ nguyên kết quả.</figcaption>
+  </figure>
+
+  <h4>Gọi API, cấu hình, log</h4>
+  <p>Gọi API nguồn có ba việc luôn phải làm: phân trang (cursor hoặc offset), retry với backoff khi gặp 429 hoặc 5xx, và dùng generator để không giữ hết các trang trong bộ nhớ. Phần chi tiết ở <a href="#t-3-3">3.3 Lấy dữ liệu từ API và SaaS</a>; ở đây chỉ cần thấy hình dạng:</p>
+<pre><code>import time
+import httpx
+
+def fetch_all(url: str, token: str, page_size: int = 100):
+    cursor = None
+    with httpx.Client(headers={"Authorization": f"Bearer {token}"}, timeout=30) as client:
+        while True:
+            params = {"limit": page_size}
+            if cursor:
+                params["cursor"] = cursor
+            for attempt in range(5):
+                r = client.get(url, params=params)
+                if r.status_code in (429, 500, 502, 503):
+                    time.sleep(2 ** attempt)
+                    continue
+                r.raise_for_status()
+                break
+            else:
+                raise RuntimeError("API vẫn lỗi sau 5 lần thử")
+            body = r.json()
+            yield from body["items"]
+            cursor = body.get("next_cursor")
+            if not cursor:
+                return</code></pre>
+  <p>Tên tham số và trường trả về (<code>limit</code>, <code>cursor</code>, <code>next_cursor</code>) là giả định, mỗi API một kiểu; hãy đọc tài liệu API đối tác. Đóng gói dự án bằng <code>uv</code> (<code>pyproject.toml</code> và file khóa phiên bản). Cấu hình và secret lấy từ biến môi trường, không commit vào Git. Log theo cấu trúc (mỗi dòng log là một JSON có <code>event</code>, <code>rows</code>, <code>duration_ms</code>) để về sau tìm kiếm và vẽ biểu đồ được; xem thêm <a href="../backend/index.html#t-6-1">Backend 6.1 Chiến lược kiểm thử cho backend</a> và <a href="../ai-engineering/index.html#t-1-2">AI Engineering 1.2 Python cho AI engineer</a>.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Kế toán xuất file CSV giao dịch 3 GB. Máy bạn có 8 GB RAM, <code>pd.read_csv</code> bị tràn bộ nhớ. Cần tổng tiền theo người bán. Chọn cách nào?</p>
+    <ol class="steps">
+      <li><b>Làm rõ yêu cầu:</b> chỉ cần tổng theo <code>seller_id</code>, không cần giữ từng dòng; chạy một lần mỗi tháng; kết quả đủ nhỏ để nằm trong RAM.</li>
+      <li><b>Ước lượng bộ nhớ:</b> giả định mỗi dòng CSV khoảng 150 byte nên 3 GB tương ứng khoảng 3.000.000.000 / 150 = 20 triệu dòng. Giả sử 8 cột: 3 cột số (3 x 8 = 24 byte) và 5 cột chuỗi. Trong pandas mỗi chuỗi kiểu <code>object</code> tốn khoảng 49 byte đối tượng cộng độ dài (giả định 12 ký tự) cộng 8 byte con trỏ, khoảng 69 byte. Mỗi dòng: 24 + 5 x 69 = 369 byte. Cả file: 20.000.000 x 369 khoảng 7,4 GB, chưa kể bộ nhớ tạm khi phân tích file. Vượt xa 8 GB (hệ điều hành cũng cần RAM).</li>
+      <li><b>Cách 1, chunk:</b> 1 triệu dòng mỗi chunk khoảng 1.000.000 x 369 = 369 MB, vừa RAM. Tổng hợp từng chunk rồi cộng dồn vào một dict hoặc bảng nhỏ. Hoạt động chắc chắn nhưng phải tự viết logic cộng dồn và chạy chủ yếu một luồng.</li>
+      <li><b>Cách 2, Polars lazy:</b> <code>pl.scan_csv("giao_dich.csv").group_by("seller_id").agg(pl.col("amount").sum()).collect()</code>. Polars chỉ giữ hai cột cần thiết (seller_id và amount) trong bộ nhớ. Với dữ liệu lớn hơn nữa, xem tài liệu Polars về streaming engine để xử lý từng khối; tên tham số bật streaming đã thay đổi giữa các phiên bản.</li>
+      <li><b>Cách 3, DuckDB:</b> <code>SELECT seller_id, SUM(amount) FROM read_csv('giao_dich.csv') GROUP BY 1</code> chạy thẳng trên file, tự quản lý bộ nhớ và cho phép tràn ra đĩa khi cần.</li>
+      <li><b>Đánh đổi:</b> chunk cho kiểm soát tuyệt đối nhưng nhiều code; Polars gọn trong Python; DuckDB gọn nhất nếu việc làm diễn đạt được bằng SQL.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> chọn DuckDB hoặc Polars lazy cho bài tổng hợp này, dùng chunk khi cần logic từng khối mà SQL khó diễn đạt. <mark>Đừng nạp cả file vào pandas khi RAM không rộng hơn nhiều lần dung lượng file: bộ nhớ thực tế thường gấp vài lần kích thước CSV</mark>. Dù chọn cách nào, sau đó hãy chuyển file sang Parquet (xem <a href="#t-1-5">1.5 Định dạng file và lưu trữ cột</a>).</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Python 3.12 và <code>uv</code>. Khoảng 40 phút, không cần Docker.</p>
+    <ol>
+      <li>Tạo dự án: <code>uv init giao-dich && cd giao-dich && uv add polars pytest</code>.</li>
+      <li>Tạo <code>clean.py</code> với ba hàm biểu thức cho ba loại dữ liệu bẩn: số điện thoại, ngày giờ, tiền:
+<pre><code>import polars as pl
+
+def normalize_phone(col: str) -&gt; pl.Expr:
+    d = pl.col(col).str.replace_all(r"\D", "")
+    return (
+        pl.when(d.str.starts_with("84") &amp; (d.str.len_chars() == 11)).then(pl.lit("0") + d.str.slice(2))
+        .when(d.str.len_chars() == 9).then(pl.lit("0") + d)
+        .otherwise(d)
+        .alias(col)
+    )
+
+def parse_ts_utc(col: str) -&gt; pl.Expr:
+    return (pl.col(col).str.to_datetime("%d/%m/%Y %H:%M")
+            .dt.replace_time_zone("Asia/Ho_Chi_Minh").dt.convert_time_zone("UTC").alias(col))
+
+def parse_vnd(col: str) -&gt; pl.Expr:
+    return pl.col(col).str.replace_all(r"\D", "").cast(pl.Int64, strict=False).alias(col)
+
+def clean(lf: pl.LazyFrame) -&gt; pl.LazyFrame:
+    return lf.with_columns(normalize_phone("phone"), parse_ts_utc("ts"), parse_vnd("amount"))</code></pre></li>
+      <li>Tạo <code>test_clean.py</code> với 5 trường hợp bẩn:
+<pre><code>from datetime import datetime, timezone
+import polars as pl
+from clean import normalize_phone, parse_ts_utc, parse_vnd
+
+def test_phone_variants():
+    df = pl.DataFrame({"phone": ["0912 345 678", "+84912345678", "84.912.345.678", "912345678", "841234567"]})
+    assert df.select(normalize_phone("phone"))["phone"].to_list() == ["0912345678"] * 4 + ["0841234567"]
+
+def test_timestamp_to_utc():
+    got = pl.DataFrame({"ts": ["01/03/2025 20:15"]}).select(parse_ts_utc("ts"))["ts"][0]
+    assert got == datetime(2025, 3, 1, 13, 15, tzinfo=timezone.utc)
+
+def test_amount():
+    df = pl.DataFrame({"amount": ["1.250.000đ", "50000", ""]})
+    assert df.select(parse_vnd("amount"))["amount"].to_list() == [1250000, 50000, None]</code></pre></li>
+      <li>Chạy <code>uv run pytest -q</code>. Sau đó thêm một test thứ tư tự nghĩ ra, ví dụ số điện thoại có chữ lẫn vào, và sửa hàm nếu cần.</li>
+      <li>Tạo file CSV thử có cột <code>phone,ts,amount</code> (vài chục dòng bẩn bạn tự soạn), chạy <code>clean(pl.scan_csv("giao_dich.csv")).collect()</code> và ghi ra Parquet bằng hàm <code>write_partition</code> ở trên. Chạy hai lần và đếm dòng để xác nhận không trùng.</li>
+      <li><b>Kết quả mong đợi:</b> 3 test pass; ngày 01/03/2025 20:15 giờ Việt Nam thành 13:15 UTC; chạy ghi hai lần vẫn chỉ có đúng số dòng của một lần.</li>
+    </ol>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <ul>
+      <li>Tài liệu Polars: phần User guide về Lazy API và query optimization.</li>
+      <li>Tài liệu pandas: mục "Scaling to large datasets".</li>
+      <li>Sách "Python for Data Analysis" của Wes McKinney (tác giả pandas).</li>
+    </ul>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Dùng <code>float</code> cho tiền: cộng hàng triệu dòng sai số tích lũy. Lưu số nguyên theo đồng.</li>
+      <li>Bỏ qua múi giờ: ghi timestamp không kèm múi giờ rồi hai máy hiểu khác nhau. Chuẩn hóa về UTC khi lưu.</li>
+      <li>Hàm biến đổi đọc file hoặc gọi API bên trong nên không test được mà không có mạng.</li>
+      <li>Job append vào bảng đích: lần retry đầu tiên nhân đôi dữ liệu.</li>
+      <li><code>strict=False</code> trong cast nuốt lỗi thành NULL; hãy đếm số NULL mới phát sinh để biết bao nhiêu dòng không đọc được.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Dữ liệu vài trăm GB trở lên và cần song song hóa trên nhiều máy: Python thuần trên một máy không đủ, xem <a href="#t-4-3">4.3 Apache Spark</a>.</li>
+      <li>Việc làm thuần là SQL trên dữ liệu đã nằm trong warehouse: viết SQL (hoặc dbt), đừng kéo dữ liệu ra Python rồi đẩy lại.</li>
+      <li>Biến đổi đơn giản trên dữ liệu nhỏ: một pandas notebook là đủ, không cần dựng framework.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Ước lượng bộ nhớ từ số dòng và byte mỗi dòng trước khi đọc file; chuỗi pandas tốn nhiều hơn kích thước CSV.</li>
+      <li>Lazy và engine cột (Polars, DuckDB) chỉ đọc cột cần thiết; chunk giữ bộ nhớ ở mức cố định.</li>
+      <li>Viết hàm thuần cho biến đổi và test bằng vài trường hợp bẩn.</li>
+      <li>Idempotent: ghi đè partition hoặc dùng khóa, không append mù.</li>
+      <li>Tiền là số nguyên, thời gian lưu UTC, secret nằm trong biến môi trường.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao pandas thường cần RAM gấp nhiều lần kích thước file CSV?</p><details class="ans"><summary>Xem đáp án</summary><p>Mỗi chuỗi kiểu object là một đối tượng Python riêng, tốn chi phí cố định khoảng vài chục byte cộng con trỏ ngoài nội dung; ngoài ra quá trình phân tích file tạo bộ nhớ tạm. Số nguyên nhỏ bị lưu 64 bit nếu không chỉ định kiểu.</p></details></li>
+      <li><p>Lazy evaluation của Polars giúp gì khi đọc file 25 cột mà chỉ dùng 3 cột?</p><details class="ans"><summary>Xem đáp án</summary><p>Optimizer thấy cả kế hoạch nên đẩy việc chọn cột (projection pushdown) và bộ lọc (predicate pushdown) xuống bước đọc, chỉ 3 cột được giữ trong bộ nhớ thay vì cả 25.</p></details></li>
+      <li><p>File 6 GB, mỗi dòng 120 byte. Có bao nhiêu dòng, và với chunk 2 triệu dòng thì cần mấy chunk?</p><details class="ans"><summary>Xem đáp án</summary><p>6.000.000.000 / 120 = 50 triệu dòng; 50 / 2 = 25 chunk.</p></details></li>
+      <li><p>Phỏng vấn: Làm sao để job nạp dữ liệu hằng ngày an toàn khi bị chạy lại?</p><details class="ans"><summary>Xem đáp án</summary><p>Làm cho job idempotent: ghi đè đúng partition của ngày xử lý (ghi file tạm rồi đổi tên), hoặc dùng MERGE hay ON CONFLICT theo khóa tự nhiên thay vì append. Thêm kiểm tra số dòng nguồn so với đích.</p></details></li>
+    </ol>
+  </details>
+</section>

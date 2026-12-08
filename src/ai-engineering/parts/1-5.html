@@ -1,0 +1,232 @@
+<section class="topic" id="t-1-5">
+  <header class="t-head">
+    <p class="t-num">1.5</p>
+    <h3>Deep learning và mạng nơ-ron</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: đọc được kiến trúc một mạng nơ-ron, viết được vòng train chuẩn bằng PyTorch, và tính được bộ nhớ cần để chứa hoặc huấn luyện một model theo số tham số.</p>
+    <p class="t-meta"><span class="pill">120 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">LLM là mạng nơ-ron rất lớn. Bạn chưa cần hiểu từng lớp của chúng, nhưng cần biết vòng huấn luyện làm gì, vì sao GPU thiết yếu và vì sao một model 7 tỉ tham số không "tự nhiên" chạy được trên laptop. Mục này dựng nền cho fine-tune ở <a href="#t-7-2">7.2</a> và tự chạy model ở <a href="#t-7-4">7.4</a>.</p>
+
+  <h4>Neuron, lớp tuyến tính, phi tuyến</h4>
+  <p>Một <b>neuron</b> tính tổng có trọng số của đầu vào cộng một hằng số (bias): y = w₁x₁ + w₂x₂ + ... + b. Xếp nhiều neuron song song được một <b>lớp tuyến tính</b> (<code>nn.Linear</code>), chính là phép nhân ma trận ở <a href="#t-1-3">1.3 Toán cần thiết</a>. Lớp <code>Linear(in, out)</code> có <code>in × out + out</code> tham số: ví dụ <code>Linear(3, 4)</code> có 3×4 + 4 = 16 tham số.</p>
+  <p>Nếu chỉ xếp các lớp tuyến tính, cả mạng vẫn chỉ là một phép nhân ma trận duy nhất (tích hai ma trận là một ma trận), không biểu diễn được gì phức tạp hơn. Vì vậy giữa các lớp cần <b>hàm kích hoạt (activation)</b> phi tuyến:</p>
+  <ul>
+    <li><b>ReLU:</b> max(0, x). Đơn giản, nhanh, là mặc định cho mạng nhỏ.</li>
+    <li><b>GELU:</b> phiên bản mượt của ReLU, phổ biến trong transformer.</li>
+  </ul>
+  <p><mark>Không có hàm kích hoạt phi tuyến thì mạng nhiều lớp suy biến thành một lớp tuyến tính</mark>. Với mạng 2 lớp Linear(3, 4), ReLU, Linear(4, 2): tổng tham số = (3×4 + 4) + (4×2 + 2) = 16 + 10 = 26.</p>
+
+  <h4>Forward, loss và backpropagation</h4>
+  <p><b>Forward pass</b>: đưa dữ liệu qua từng lớp để ra dự đoán. <b>Loss</b> so dự đoán với nhãn (cho phân loại thường dùng cross-entropy, xem <a href="#t-1-3">1.3</a>). <b>Backpropagation</b> tính gradient của loss theo mọi tham số bằng <b>quy tắc dây chuyền (chain rule)</b> của đạo hàm: gradient của lớp trước được suy ra từ gradient của lớp sau, đi ngược từ loss về đầu vào. Bạn không phải tính tay; PyTorch có <b>autograd</b> ghi lại các phép tính ở forward rồi tự tính gradient khi bạn gọi <code>loss.backward()</code>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 230" role="img" aria-label="Mạng nơ-ron nhiều lớp: forward pass đi từ đầu vào qua hai lớp Linear và ReLU tới loss; backward pass đi ngược lại mang gradient về từng lớp">
+      <g class="n" transform="translate(20,40)">
+        <rect width="110" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Đầu vào</text>
+        <text class="sub" x="44" y="42">x, shape (B, 3)</text>
+      </g>
+      <g class="n hl" transform="translate(160,40)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-layers" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Linear + ReLU</text>
+        <text class="sub" x="44" y="42">W₁, b₁ (16)</text>
+      </g>
+      <g class="n hl" transform="translate(320,40)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-layers" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Linear</text>
+        <text class="sub" x="44" y="42">W₂, b₂ (10)</text>
+      </g>
+      <g class="n" transform="translate(480,40)">
+        <rect width="100" height="52" rx="10"/>
+        <use href="#i-chart" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Loss</text>
+      </g>
+      <g class="n alt" transform="translate(610,40)">
+        <rect width="90" height="52" rx="10"/>
+        <use href="#i-tag" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Nhãn</text>
+      </g>
+      <path class="e hl" d="M130 66 H160" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M290 66 H320" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M450 66 H480" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M610 66 H580" marker-end="url(#ah)"/>
+      <text class="el" x="200" y="30">forward</text>
+
+      <path class="e dash" d="M530 92 V150 H385 V92" marker-end="url(#ah)"/>
+      <path class="e dash" d="M385 150 H225 V92" marker-end="url(#ah)"/>
+      <text class="el" x="250" y="168">backward: gradient đi ngược</text>
+      <text x="20" y="190">Sau backward, optimizer dùng gradient để cập nhật W₁, b₁, W₂, b₂ rồi xóa gradient cũ.</text>
+    </svg>
+    </div>
+    <figcaption>Forward đi xuôi để ra loss; backward đi ngược, mỗi lớp nhận gradient từ lớp sau, rồi optimizer cập nhật tham số.</figcaption>
+  </figure>
+
+  <h4>Optimizer, learning rate, batch, epoch</h4>
+  <dl class="terms">
+    <dt>Optimizer</dt><dd>Quy tắc cập nhật tham số từ gradient. <b>SGD</b>: tham số -= lr × gradient. <b>Adam</b>: thêm đà (momentum) và tự điều chỉnh bước theo từng tham số; là lựa chọn mặc định dễ dùng, thường lr 1e-3 cho mạng nhỏ và 1e-5 đến 1e-4 khi fine-tune model lớn.</dd>
+    <dt>Learning rate</dt><dd>Độ lớn mỗi bước. <mark>Learning rate là siêu tham số quan trọng nhất: quá lớn thì loss dao động hoặc bùng nổ, quá nhỏ thì học rất chậm</mark>.</dd>
+    <dt>Batch</dt><dd>Số ví dụ dùng để tính một lần gradient. Batch nhỏ nhiễu hơn nhưng cập nhật thường xuyên; batch lớn ổn định nhưng tốn bộ nhớ.</dd>
+    <dt>Epoch</dt><dd>Một lượt qua toàn bộ dữ liệu huấn luyện. 1.600 ví dụ với batch 32 là 50 bước mỗi epoch.</dd>
+  </dl>
+
+  <h4>PyTorch: tensor, autograd, nn.Module</h4>
+  <p><b>Tensor</b> của PyTorch giống mảng NumPy nhưng chạy được trên GPU và hỗ trợ autograd. <code>nn.Module</code> là lớp cơ sở cho mô hình: bạn khai báo các lớp, PyTorch gom tham số của chúng. Vòng train chuẩn có năm bước, lặp cho mỗi batch:</p>
+  <ol>
+    <li><code>optimizer.zero_grad()</code>: xóa gradient cũ (PyTorch cộng dồn gradient, không tự xóa).</li>
+    <li>Forward: <code>logits = model(x)</code>.</li>
+    <li>Loss: <code>loss = loss_fn(logits, y)</code>.</li>
+    <li>Backward: <code>loss.backward()</code>.</li>
+    <li>Step: <code>optimizer.step()</code>.</li>
+  </ol>
+  <p><mark>Quên <code>zero_grad()</code> là lỗi kinh điển: gradient cộng dồn qua các batch và model học sai</mark>. Thứ tự "zero_grad ở đầu" hay "ở cuối sau step" đều đúng miễn là gradient được xóa trước mỗi lần backward.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 150" role="img" aria-label="Vòng train PyTorch gồm năm bước lặp lại cho mỗi batch: zero_grad, forward, loss, backward, step">
+      <g class="n" transform="translate(10,50)">
+        <rect width="124" height="52" rx="10"/>
+        <text x="62" y="31" text-anchor="middle">zero_grad</text>
+      </g>
+      <g class="n hl" transform="translate(154,50)">
+        <rect width="124" height="52" rx="10"/>
+        <text x="62" y="31" text-anchor="middle">forward</text>
+      </g>
+      <g class="n" transform="translate(298,50)">
+        <rect width="124" height="52" rx="10"/>
+        <text x="62" y="31" text-anchor="middle">loss</text>
+      </g>
+      <g class="n hl" transform="translate(442,50)">
+        <rect width="124" height="52" rx="10"/>
+        <text x="62" y="31" text-anchor="middle">backward</text>
+      </g>
+      <g class="n" transform="translate(586,50)">
+        <rect width="124" height="52" rx="10"/>
+        <text x="62" y="31" text-anchor="middle">step</text>
+      </g>
+      <path class="e" d="M134 76 H154" marker-end="url(#ah)"/>
+      <path class="e" d="M278 76 H298" marker-end="url(#ah)"/>
+      <path class="e" d="M422 76 H442" marker-end="url(#ah)"/>
+      <path class="e" d="M566 76 H586" marker-end="url(#ah)"/>
+      <path class="e dash" d="M648 102 V132 H72 V102" marker-end="url(#ah)"/>
+      <text class="el" x="290" y="126">batch tiếp theo</text>
+    </svg>
+    </div>
+    <figcaption>Một bước train gồm năm thao tác; lặp cho mọi batch trong mọi epoch.</figcaption>
+  </figure>
+
+  <h4>GPU, số tham số và bộ nhớ</h4>
+  <p>Mạng nơ-ron chủ yếu là các phép nhân ma trận khổng lồ, mỗi phần tử kết quả tính độc lập. CPU có vài chục lõi mạnh; GPU có hàng nghìn lõi đơn giản, hợp với việc tính song song hàng loạt phép nhân. Đó là lý do <mark>huấn luyện và chạy LLM cần GPU: cùng một phép nhân ma trận, GPU nhanh hơn CPU nhiều lần</mark> (hệ số thay đổi theo phần cứng, hãy đo thay vì tin con số cố định).</p>
+  <p>Bộ nhớ chỉ để chứa trọng số = số tham số × số byte mỗi tham số. Các kiểu số thường gặp:</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Kiểu</th><th>Byte/tham số</th><th>Ghi chú</th></tr></thead>
+    <tbody>
+      <tr><td>fp32</td><td>4</td><td>Độ chính xác đầy đủ, mặc định của PyTorch</td></tr>
+      <tr><td>fp16, bf16</td><td>2</td><td>Một nửa bộ nhớ; bf16 phổ biến hơn khi huấn luyện vì ít tràn số</td></tr>
+      <tr><td>int8</td><td>1</td><td>Lượng tử hóa (quantization): làm tròn trọng số về số nguyên nhỏ</td></tr>
+      <tr><td>int4</td><td>0,5</td><td>Lượng tử hóa mạnh, mất chút chất lượng, chạy được trên máy nhỏ</td></tr>
+    </tbody>
+  </table></div>
+  <p><b>Embedding layer</b> là một bảng tra: ma trận <code>(số_token_trong_từ_vựng, số_chiều)</code>, token có chỉ số i thì lấy dòng i. Ví dụ từ vựng 32.000 token và 4.096 chiều là 32.000 × 4.096 = 131 triệu tham số chỉ riêng bảng này.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Một model có 7 tỉ tham số. Tính bộ nhớ chỉ để chứa trọng số ở fp32, bf16, int8, int4. Ước lượng bộ nhớ khi fine-tune toàn bộ, và giải thích vì sao laptop 16 GB RAM chỉ chạy được bản lượng tử hóa.</p>
+    <ol class="steps">
+      <li><b>Chứa trọng số:</b> 7 × 10⁹ tham số nhân số byte: fp32 = 28 GB; bf16 = 14 GB; int8 = 7 GB; int4 = 3,5 GB (dùng 1 GB = 10⁹ byte).</li>
+      <li><b>Fine-tune toàn bộ với Adam, cách tính đơn giản:</b> mỗi tham số cần trọng số (4 byte, fp32), gradient (4 byte), và hai trạng thái của Adam (momentum và phương sai, mỗi cái 4 byte, tổng 8 byte): 4 + 4 + 8 = 16 byte. 7 × 10⁹ × 16 = 112 GB, gấp 4 lần so với 28 GB của riêng trọng số fp32. Chưa tính activation (kết quả trung gian của forward), vốn tăng theo batch và độ dài chuỗi. Cách làm hỗn hợp bf16 cũng cho cỡ tương tự vài chục đến trăm GB.</li>
+      <li><b>Laptop 16 GB:</b> bản bf16 14 GB đã sát RAM, chưa tính hệ điều hành và KV cache (bộ nhớ đệm khi sinh văn bản, xem <a href="#t-2-4">2.4</a>); bản fp32 không vừa. Bản int4 3,5 GB vừa dễ dàng, chừa chỗ cho hệ điều hành, ngữ cảnh và các ứng dụng khác.</li>
+      <li><b>Đánh đổi:</b> lượng tử hóa đổi một ít chất lượng lấy bộ nhớ nhỏ và tốc độ. Mức mất mát tùy model và tác vụ, nên cần đo trên bộ eval của mình.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> chỉ để chứa trọng số, 7B cần từ 3,5 GB (int4) đến 28 GB (fp32); fine-tune toàn bộ cần khoảng 112 GB, nên với phần cứng nhỏ người ta dùng lượng tử hóa để chạy và LoRA để fine-tune (<a href="#t-7-2">7.2</a>).</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: <code>uv</code>, <code>uv add torch scikit-learn pandas matplotlib</code> (trên máy không GPU nên cài bản CPU của PyTorch theo hướng dẫn trên trang PyTorch để tải nhẹ hơn), file <code>tickets_vi.jsonl</code> từ lab <a href="#t-1-4">1.4</a>. Chạy trên CPU, khoảng 40 phút.</p>
+    <ol>
+      <li>Viết <code>mlp.py</code>: TF-IDF làm đầu vào, MLP nhỏ phân loại:
+<pre><code>import pandas as pd, torch, torch.nn as nn
+import matplotlib.pyplot as plt
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.model_selection import train_test_split
+
+df = pd.read_json("tickets_vi.jsonl", lines=True)
+cls = sorted(df.label.unique())
+y = df.label.map({c: i for i, c in enumerate(cls)}).values
+tr, te, ytr, yte = train_test_split(df.text, y, test_size=0.2, stratify=y, random_state=0)
+vec = TfidfVectorizer(sublinear_tf=True)
+f = lambda m: torch.tensor(m.toarray(), dtype=torch.float32)
+Xtr, Xte = f(vec.fit_transform(tr)), f(vec.transform(te))
+ytr, yte = torch.tensor(ytr), torch.tensor(yte)
+
+model = nn.Sequential(nn.Linear(Xtr.shape[1], 64), nn.ReLU(), nn.Linear(64, len(cls)))
+opt = torch.optim.Adam(model.parameters(), lr=1e-2)
+loss_fn, losses = nn.CrossEntropyLoss(), []
+for epoch in range(20):
+    perm = torch.randperm(len(Xtr))
+    for i in range(0, len(Xtr), 32):
+        idx = perm[i:i + 32]
+        opt.zero_grad()
+        loss = loss_fn(model(Xtr[idx]), ytr[idx])
+        loss.backward()
+        opt.step()
+    losses.append(loss.item())
+print("acc", (model(Xte).argmax(1) == yte).float().mean().item())
+plt.plot(losses); plt.xlabel("epoch"); plt.ylabel("loss"); plt.savefig("loss.png")</code></pre></li>
+      <li>Chạy <code>uv run python mlp.py</code>, mở <code>loss.png</code>. Đếm tham số bằng <code>sum(p.numel() for p in model.parameters())</code> và đối chiếu công thức <code>in × out + out</code> cho từng lớp.</li>
+      <li>Đổi optimizer thành <code>torch.optim.SGD(model.parameters(), lr=1000.0)</code> và chạy lại: loss không giảm hoặc thành <code>nan</code>. Đổi về <code>lr=0.01</code> với Adam rồi <code>lr=1e-6</code> để thấy học quá chậm.</li>
+      <li>Bỏ dòng <code>opt.zero_grad()</code> và xem loss hoặc độ chính xác tệ đi.</li>
+      <li><b>Kết quả mong đợi:</b> với learning rate hợp lý, loss giảm nhanh trong vài epoch và độ chính xác trên tập test cao (dữ liệu mẫu dễ). Learning rate quá lớn làm loss dao động mạnh hoặc thành <code>nan</code>; quá nhỏ làm loss gần như đứng yên; thiếu <code>zero_grad</code> làm kết quả xấu đi. Số liệu chính xác khác nhau theo lần chạy do khởi tạo ngẫu nhiên.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Quên <code>model.eval()</code> và <code>torch.no_grad()</code> khi đánh giá hoặc chạy suy luận: tốn bộ nhớ và dropout vẫn bật.</li>
+      <li>Đưa tensor và model ở hai thiết bị khác nhau (một ở CPU, một ở GPU): báo lỗi device mismatch.</li>
+      <li>Báo cáo loss của batch cuối cùng như loss của epoch: nhiễu; nên lấy trung bình.</li>
+      <li>Tính bộ nhớ chỉ theo trọng số rồi chọn GPU vừa khít: activation, KV cache và gradient chiếm thêm đáng kể.</li>
+      <li>Đánh giá trên cùng dữ liệu đã train rồi tưởng model tốt (xem <a href="#t-1-4">1.4</a>).</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Dữ liệu dạng bảng nhỏ (vài nghìn dòng, feature có sẵn): cây quyết định tăng cường (gradient boosting) hoặc logistic regression thường tốt hơn và nhanh hơn mạng nơ-ron.</li>
+      <li>Không tự huấn luyện mạng từ đầu khi đã có model nền dùng được qua prompt hoặc fine-tune nhẹ.</li>
+      <li>Không dùng GPU cho model nhỏ và batch nhỏ: chi phí chuyển dữ liệu có thể làm chậm hơn CPU.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Lớp tuyến tính là phép nhân ma trận; cần hàm kích hoạt phi tuyến giữa các lớp.</li>
+      <li>Backprop là quy tắc dây chuyền; autograd làm hộ.</li>
+      <li>Vòng train: zero_grad, forward, loss, backward, step.</li>
+      <li>Learning rate là siêu tham số số một; đo bằng cách quan sát đường loss.</li>
+      <li>Bộ nhớ trọng số = số tham số × byte; fine-tune toàn bộ cần khoảng 4 lần fp32 vì gradient và trạng thái Adam.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Loạt "Neural Networks: Zero to Hero" của Andrej Karpathy; sách "Dive into Deep Learning" (Zhang và cộng sự); phần "Learn the Basics" trong tài liệu PyTorch Tutorials.</p>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Mạng Linear(10, 20), ReLU, Linear(20, 5) có bao nhiêu tham số?</p><details class="ans"><summary>Xem đáp án</summary><p>(10 × 20 + 20) + (20 × 5 + 5) = 220 + 105 = 325.</p></details></li>
+      <li><p>Vì sao cần hàm kích hoạt phi tuyến?</p><details class="ans"><summary>Xem đáp án</summary><p>Không có nó, nhiều lớp tuyến tính liên tiếp tương đương một lớp tuyến tính, nên mạng không học được quan hệ phức tạp.</p></details></li>
+      <li><p>Model 13 tỉ tham số ở int4 cần bao nhiêu GB cho trọng số?</p><details class="ans"><summary>Xem đáp án</summary><p>13 × 10⁹ × 0,5 byte = 6,5 GB (chưa tính KV cache và bộ nhớ khác).</p></details></li>
+      <li><p>Phỏng vấn: "Loss train giảm nhưng loss thành nan sau vài bước. Nghi ngờ gì trước?"</p><details class="ans"><summary>Xem đáp án</summary><p>Learning rate quá lớn (kiểm tra đầu tiên), sau đó dữ liệu có giá trị nan hoặc vô cực, chia cho 0 trong loss tự cài, thiếu chuẩn hóa đầu vào, và thiếu gradient clipping.</p></details></li>
+    </ol>
+  </details>
+</section>

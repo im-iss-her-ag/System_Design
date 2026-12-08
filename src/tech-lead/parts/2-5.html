@@ -1,0 +1,177 @@
+<section class="topic" id="t-2-5">
+  <header class="t-head">
+    <p class="t-num">2.5</p>
+    <h3>Thay đổi lớn: migration và kiến trúc tiến hóa</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: chia migration thành giai đoạn có tiêu chí, đo tiến độ bằng số phần đã chuyển, giữ team khác hợp tác và biết khi nào nên dừng.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Migration (chuyển từ hệ thống hoặc công nghệ cũ sang mới) là kiểu dự án dễ bắt đầu nhất và khó kết thúc nhất. Nhiều công ty sống nhiều năm với hai hệ thống chạy song song, vì ngày hạn không ai đặt, và vài "chuyển nốt phần còn lại" luôn thua tính năng mới. Phần khó không nằm ở kỹ thuật mà ở việc giữ cả team và team khác đi cùng đến cuối.</p>
+
+  <h4>Migration là dự án con người</h4>
+  <p>Phần kỹ thuật (viết lại, đổi framework, tách service) thường làm được. <mark>Thứ làm migration thất bại là: không ai sở hữu, không đo tiến độ</mark>, team khác không có thời gian đổi phía họ, và việc mới liên tục chen vào. Vì vậy hãy coi migration như một sản phẩm: có người phụ trách, có ngày xong, có chỉ số, có khách hàng nội bộ (các team phải đổi). Về kỹ thuật, tham khảo <a href="../system-design/index.html#t-7-3">System Design 7.3 Strangler Fig và Anti-corruption Layer</a> và <a href="../system-design/index.html#t-5-4">5.4 Triển khai an toàn</a>.</p>
+
+  <h4>Bốn giai đoạn</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Giai đoạn</th><th>Mục tiêu</th><th>Tiêu chí qua cổng</th></tr></thead>
+    <tbody>
+      <tr><td>1. Chứng minh khả thi</td><td>Chuyển 3 đến 5 phần đại diện (một dễ, một khó) để thấy vấn đề thật</td><td>Chạy được trên production hoặc shadow; ước lượng ngày công mỗi phần có căn cứ</td></tr>
+      <tr><td>2. Khách hàng nội bộ đầu tiên</td><td>Một team hoặc một nhóm phần làm trọn vòng, từ chuyển tới vận hành</td><td>Không tăng lỗi; tài liệu hướng dẫn và công cụ (script, template) dùng được; khách nội bộ hài lòng</td></tr>
+      <tr><td>3. Hàng loạt</td><td>Chuyển phần còn lại với công cụ và quy trình đã mài</td><td>Tốc độ đạt mức kế hoạch; theo dõi tiến độ hằng tuần</td></tr>
+      <tr><td>4. Dọn dẹp</td><td>Tắt phần cũ, xóa code cũ, tài liệu, hạ tầng</td><td><mark>Không còn traffic vào hệ thống cũ trong 2 tuần liên tiếp rồi mới tắt</mark></td></tr>
+    </tbody>
+  </table></div>
+  <p>Giai đoạn 4 hay bị bỏ qua và là nơi sinh ra "hai hệ thống sống mãi". Hãy đặt ngày tắt hệ thống cũ ngay từ lúc lập kế hoạch và ghi tên người chịu trách nhiệm tắt.</p>
+
+  <h4>Đo tiến độ bằng số phần đã chuyển</h4>
+  <p><mark>Tiến độ migration đo bằng số đơn vị đã chuyển và đã tắt phần cũ, không đo bằng cảm giác "gần xong rồi"</mark>. Chọn một đơn vị đếm được (endpoint, bảng, job, service, màn hình), đếm tổng ngay đầu và theo dõi hằng tuần. Các chỉ số nên có: số đơn vị còn lại; phần trăm traffic qua hệ thống mới; số lỗi lệch giữa hệ thống cũ và mới trong chế độ so sánh; số team còn phụ thuộc hệ thống cũ. Vẽ biểu đồ burn-down (còn lại theo thời gian) và so với kế hoạch.</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Biểu đồ burn-down migration 120 endpoint trong 26 tuần: đường kế hoạch giảm chậm ở hai giai đoạn đầu rồi nhanh ở giai đoạn hàng loạt, đường rủi ro cho thấy nếu năng lực giảm thì kéo qua tuần 28">
+      <rect class="zone" x="70" y="20" width="66" height="190" rx="4"/>
+      <rect class="zone" x="136" y="20" width="110" height="190" rx="4"/>
+      <rect class="zone" x="246" y="20" width="297" height="190" rx="4"/>
+      <rect class="zone" x="543" y="20" width="99" height="190" rx="4"/>
+      <text class="tick" x="103" y="36" text-anchor="middle">GĐ 1</text>
+      <text class="tick" x="191" y="36" text-anchor="middle">GĐ 2</text>
+      <text class="tick" x="394" y="36" text-anchor="middle">GĐ 3: hàng loạt</text>
+      <text class="tick" x="592" y="36" text-anchor="middle">GĐ 4</text>
+      <line class="axis" x1="70" y1="210" x2="690" y2="210"/>
+      <line class="axis" x1="70" y1="20" x2="70" y2="210"/>
+      <text class="tick" x="62" y="214" text-anchor="end">0</text>
+      <text class="tick" x="62" y="124" text-anchor="end">60</text>
+      <text class="tick" x="62" y="34" text-anchor="end">120</text>
+      <text class="tick" x="70" y="230" text-anchor="middle">0</text>
+      <text class="tick" x="246" y="230" text-anchor="middle">tuần 8</text>
+      <text class="tick" x="642" y="230" text-anchor="middle">tuần 26</text>
+      <polyline class="line hl" points="70,30 136,36 246,59 543,210 642,210"/>
+      <polyline class="line" points="246,59 690,210"/>
+      <text x="82" y="170">Đường vàng: kế hoạch, 120 → 0 sau tuần 21,5</text>
+      <text x="82" y="190">Đường xám: nếu năng lực còn 20%, xong tuần 28</text>
+      <text class="tick" x="70" y="252">Endpoint còn lại (đơn vị đếm); kế hoạch dùng 30% năng lực của 6 dev</text>
+    </svg>
+    </div>
+    <figcaption>Burn-down có hai độ dốc: chậm khi còn mò đường, nhanh khi công cụ đã sẵn. Đường xám là kịch bản năng lực giảm, nên cần điểm xem lại giữa chừng.</figcaption>
+  </figure>
+
+  <h4>Kỹ thuật giảm rủi ro</h4>
+  <ul>
+    <li><b>Strangler fig (cây đa bóp):</b> đặt một lớp định tuyến (gateway, proxy) phía trước, chuyển từng đường đi sang hệ thống mới, hệ thống cũ teo dần. Tên gọi do Martin Fowler dùng, mượn từ loài cây mọc quanh cây chủ.</li>
+    <li><b>Chạy song song và so sánh:</b> cho cả hai hệ thống xử lý cùng yêu cầu, chỉ trả kết quả của hệ thống cũ và ghi lệch của hệ thống mới. Dùng cho đường đi đọc hoặc tính toán thuần; với thao tác ghi cần thận trọng để không ghi hai lần.</li>
+    <li><b>Feature flag:</b> chuyển từng nhóm khách, rollback bằng cách tắt flag (xem <a href="../system-design/index.html#t-5-4">SD 5.4</a>).</li>
+  </ul>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 260" role="img" aria-label="Strangler fig: client gọi vào gateway, gateway chuyển endpoint chưa chuyển tới hệ thống cũ và endpoint đã chuyển tới service mới; cả hai kết quả được đưa vào bộ so sánh">
+      <g class="n" transform="translate(20,100)"><rect width="130" height="52" rx="10"/><use href="#i-client" x="12" y="14" width="24" height="24"/><text x="44" y="31">Client</text></g>
+      <g class="n hl" transform="translate(190,100)"><rect width="150" height="52" rx="10"/><use href="#i-gateway" x="12" y="14" width="24" height="24"/><text x="44" y="27">Gateway</text><text class="sub" x="44" y="42">định tuyến</text></g>
+      <g class="n alt" transform="translate(400,30)"><rect width="160" height="52" rx="10"/><use href="#i-server" x="12" y="14" width="24" height="24"/><text x="44" y="27">Hệ thống cũ</text><text class="sub" x="44" y="42">còn 60 endpoint</text></g>
+      <g class="n hl" transform="translate(400,170)"><rect width="160" height="52" rx="10"/><use href="#i-service" x="12" y="14" width="24" height="24"/><text x="44" y="27">Service mới</text><text class="sub" x="44" y="42">đã có 60 endpoint</text></g>
+      <g class="n" transform="translate(600,100)"><rect width="110" height="52" rx="10"/><use href="#i-test" x="12" y="14" width="24" height="24"/><text x="44" y="31">So sánh</text></g>
+      <path class="e" d="M150 126 H190" marker-end="url(#ah)"/>
+      <path class="e" d="M340 112 L400 56" marker-end="url(#ah)"/>
+      <path class="e hl" d="M340 140 L400 196" marker-end="url(#ah-hl)"/>
+      <path class="e dash" d="M560 56 L650 100" marker-end="url(#ah)"/>
+      <path class="e dash" d="M560 196 L650 152" marker-end="url(#ah)"/>
+      <text class="el" x="290" y="76" text-anchor="end">chưa chuyển</text>
+      <text class="el" x="290" y="196" text-anchor="end">đã chuyển</text>
+    </svg>
+    </div>
+    <figcaption>Gateway quyết định mỗi endpoint đi đường nào; chuyển thêm một endpoint chỉ là đổi một dòng cấu hình, và có thể quay lại.</figcaption>
+  </figure>
+
+  <h4>Giữ team khác hợp tác</h4>
+  <p>Nếu migration buộc team khác đổi thứ gì (client, cách gọi API), bạn đang xin họ làm việc mà họ không được lợi trực tiếp. Bốn việc giúp: làm cho họ dễ nhất có thể (viết script, codemod, template, PR sẵn); nêu lý do của ngày hạn ("hợp đồng licence hết hạn 30/9" thuyết phục hơn "chúng tôi muốn xong"); có đầu mối hỗ trợ giờ cố định; và cho thấy tiến độ công khai. Mẫu tin nhắn:</p>
+<pre><code>Chào team Mobile. Từ 1/6 team Đơn hàng sẽ tắt API đặt đơn cũ (v1), vì
+hạ tầng cũ hết hợp đồng cuối quý. Bên em đã làm sẵn bản v2 giống v1 ở 90%
+và một script chuyển tự động hầu hết chỗ gọi. Chị Mai bên em sẽ ngồi cùng
+bên Mobile 2 buổi chiều thứ Ba, thứ Năm tuần sau để xong trong 2 sprint.
+Bảng tiến độ dùng chung ở &lt;link&gt;. Nếu thời điểm này khó, mình cùng chọn
+mốc khác trước thứ Sáu để em báo lên.</code></pre>
+
+  <h4>Tránh migration bỏ dở, và khi nào dừng</h4>
+  <p>Migration bỏ dở là kết quả tệ nhất: bạn trả chi phí của cả hai hệ thống. Ba dấu hiệu sắp bỏ dở: tốc độ giảm ba tuần liên tiếp; "phần cuối" bị gạt ra khi có tính năng mới; không ai nhớ ngày hạn. Đặt <mark>điều kiện dừng và điểm xem lại bằng số ngay từ đầu</mark>: ví dụ nếu sau tuần 12 tốc độ dưới mức tối thiểu 3 tuần liền, họp quyết định ba lựa chọn: thêm năng lực, giảm phạm vi (để lại phần ít dùng), hoặc dừng và ghi rõ trạng thái hai hệ thống. Dừng có kế hoạch tốt hơn nhiều so với để trôi.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Chuyển 120 endpoint từ framework cũ sang framework mới; team 7 người (6 dev) vẫn phải giao tính năng. Có 2 quý (khoảng 26 tuần) và dành 30% năng lực cho migration. Lập kế hoạch 3 giai đoạn đầu, tính tốc độ cần (endpoint/tuần), chỉ số theo dõi và điều kiện dừng.</p>
+    <ol class="steps">
+      <li><b>Năng lực:</b> 30% × 6 dev × 5 ngày = <b>9 người-ngày/tuần</b>.</li>
+      <li><b>Ước lượng công mỗi endpoint:</b> giai đoạn 1 khoảng 6 ngày (còn mò, viết test, khám phá); giai đoạn 2 khoảng 3 ngày (có template); giai đoạn 3 khoảng 1,2 ngày (có codemod và pipeline). Đây là ước lượng ban đầu, cần cập nhật sau mỗi giai đoạn.</li>
+      <li><b>Giai đoạn 1 (3 tuần):</b> 3 × 9 = 27 ngày ÷ 6 = 4,5 → chuyển <b>4 endpoint</b> đại diện.</li>
+      <li><b>Giai đoạn 2 (5 tuần):</b> 5 × 9 = 45 ngày ÷ 3 = <b>15 endpoint</b> cho một team nội bộ đầu tiên (Checkout web). Tổng đã chuyển: 19.</li>
+      <li><b>Giai đoạn 3:</b> còn 120 − 19 = 101 endpoint. Tốc độ tối đa = 9 ÷ 1,2 = 7,5 endpoint/tuần. Số tuần = 101 ÷ 7,5 ≈ <b>13,5 tuần</b>. Tốc độ cần để xong đúng 14 tuần: 101 ÷ 14 ≈ 7,2 endpoint/tuần.</li>
+      <li><b>Tổng:</b> 3 + 5 + 13,5 = 21,5 tuần; còn 26 − 21,5 = 4,5 tuần cho giai đoạn 4 (tắt, dọn) và đệm, khoảng 17% tổng thời gian.</li>
+      <li><b>Rủi ro:</b> nếu năng lực tụt còn 20% (vì sự cố, người nghỉ): 6 người-ngày/tuần ÷ 1,2 = 5 endpoint/tuần, giai đoạn 3 kéo dài 101 ÷ 5 ≈ 20 tuần, xong ở tuần 28, trễ 2 tuần so với hạn.</li>
+      <li><b>Chỉ số theo dõi hằng tuần:</b> số endpoint còn lại (bắt đầu 120); phần trăm traffic qua hệ thống mới; số lệch trong chế độ so sánh (mục tiêu 0 ở các endpoint đã cắt); giờ công thực dùng trên migration so với 9 ngày.</li>
+      <li><b>Điều kiện dừng và xem lại:</b> ở tuần 12 (giữa giai đoạn 3), nếu tốc độ trung bình 3 tuần gần nhất dưới 5,5 endpoint/tuần thì họp quyết định thêm năng lực, giảm phạm vi (endpoint dưới khoảng 10 yêu cầu mỗi ngày giữ ở hệ thống cũ) hoặc dừng.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> cần khoảng 7,2 endpoint/tuần trong giai đoạn 3 với 9 người-ngày/tuần, còn đệm 4,5 tuần. Nếu năng lực chỉ còn 20%, dự án trễ 2 tuần, vì vậy có điểm xem lại ở tuần 12 và ngày tắt hệ thống cũ được ghi vào kế hoạch từ đầu.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Thực hành</p>
+    <p>Cần: một thay đổi lớn đang hoặc sắp có ở team (đổi framework, tách service, đổi database, nâng phiên bản lớn), 60 phút, số liệu về đơn vị cần chuyển.</p>
+    <ol>
+      <li>Chọn đơn vị đếm và đếm tổng (ví dụ số endpoint, số bảng, số job). Ghi nguồn số liệu.</li>
+      <li>Viết kế hoạch 1 trang theo mẫu:
+<pre><code>MIGRATION: &lt;từ gì&gt; sang &lt;gì&gt;
+Lý do (1-2 câu, có số) và ngày hạn thật (kèm lý do của ngày hạn).
+Người chịu trách nhiệm: ...   Khách hàng nội bộ đầu tiên: ...
+Đơn vị đếm: ...  Tổng: ...  Năng lực dành cho: ... người-ngày/tuần
+Giai đoạn 1 (tuần ..): chuyển ... đơn vị, qua cổng khi ...
+Giai đoạn 2 (tuần ..): ...
+Giai đoạn 3 (tuần ..): tốc độ cần ... đơn vị/tuần
+Giai đoạn 4 (tuần ..): tắt hệ thống cũ khi ...; ngày tắt: ...
+Chỉ số hằng tuần: ... (kèm dashboard hoặc bảng tính)
+Tiêu chí xong: ... Điều kiện dừng/xem lại: ...</code></pre></li>
+      <li>Tính tốc độ cần và kiểm tra bằng năng lực thực của team; thêm một dòng cho kịch bản năng lực còn 2/3.</li>
+      <li>Gửi cho 1 người ở team phụ thuộc và 1 người trong team, hỏi: "Chỗ nào bạn thấy sẽ bị bỏ dở nhất?".</li>
+      <li><b>Kết quả mong đợi:</b> bản kế hoạch 1 trang có đơn vị đếm, tốc độ cần, chỉ số hằng tuần, ngày tắt hệ thống cũ và điều kiện dừng, đã qua 2 người đọc.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Làm phần dễ trước, để lại phần khó nhất tới cuối; bắt đầu giai đoạn 1 bằng cả phần khó và phần dễ.</li>
+      <li>Không tắt hệ thống cũ vì "chắc còn ai đó dùng"; đặt giám sát traffic và ngày tắt có thông báo.</li>
+      <li>Ước lượng công cho cả dự án từ vài ví dụ đầu; cập nhật sau mỗi giai đoạn.</li>
+      <li>Gom tính năng mới vào migration ("tiện thể thêm luôn"); mỗi thay đổi thêm là một nguồn lỗi và trễ.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không migration nếu hệ thống cũ không tính lãi (xem <a href="#t-2-4">2.4</a>) và không có ngày hạn thật.</li>
+      <li>Không viết lại toàn bộ từ đầu ("big bang") khi có thể chuyển dần; chỉ cân nhắc nếu hệ thống cũ nhỏ và rất rõ ràng.</li>
+      <li>Không khởi động migration mới khi cái cũ chưa tắt xong.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Martin Fowler, bài "StranglerFigApplication". Neal Ford, Rebecca Parsons, Patrick Kua, <i>Building Evolutionary Architectures</i> (kiến trúc tiến hóa, fitness function). Sam Newman, <i>Monolith to Microservices</i>. Case áp dụng: <a href="#t-8-3">8.3 Tách module khỏi monolith với team 8 người</a>.</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Migration là dự án con người nhiều hơn kỹ thuật; cần người sở hữu, ngày hạn và chỉ số.</li>
+      <li>Bốn giai đoạn: chứng minh khả thi, khách hàng nội bộ đầu tiên, hàng loạt, dọn dẹp.</li>
+      <li>Tiến độ đo bằng số đơn vị đã chuyển và đã tắt cũ, không bằng cảm giác.</li>
+      <li>Strangler fig, chạy song song và feature flag giảm rủi ro và cho phép quay lại.</li>
+      <li>Đặt điều kiện dừng ngay từ đầu; tránh hai hệ thống sống mãi.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao giai đoạn 2 nên chọn một khách hàng nội bộ thay vì chuyển hàng loạt luôn?</p><details class="ans"><summary>Xem đáp án</summary><p>Để làm trọn vòng trên một nhóm nhỏ, tìm ra vấn đề thật và hoàn thiện công cụ, tài liệu trước khi mở rộng; lỗi ở quy mô nhỏ rẻ hơn nhiều.</p></details></li>
+      <li><p>Còn 80 endpoint, mỗi endpoint 1,5 ngày, năng lực 9 người-ngày/tuần. Mất bao lâu?</p><details class="ans"><summary>Xem đáp án</summary><p>80 × 1,5 = 120 ngày; 120 ÷ 9 ≈ 13,3 tuần.</p></details></li>
+      <li><p>Strangler fig khác big bang rewrite ở điểm nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Strangler chuyển dần từng phần qua lớp định tuyến, hệ thống cũ vẫn chạy và có thể quay lại; big bang thay toàn bộ cùng lúc, rủi ro tập trung vào một ngày.</p></details></li>
+      <li><p>Phỏng vấn: "Anh/chị đã từng dẫn một migration chưa? Làm sao biết nó đang đi đúng hướng?"</p><details class="ans"><summary>Xem đáp án</summary><p>Nêu đơn vị đếm và burn-down so với kế hoạch, chỉ số lệch giữa hai hệ thống, tốc độ hằng tuần, điểm xem lại và điều kiện dừng, ngày tắt hệ thống cũ, cách giữ team khác hợp tác. Kể một lần tốc độ tụt và bạn xử lý thế nào.</p></details></li>
+    </ol>
+  </details>
+</section>

@@ -1,0 +1,220 @@
+<section class="topic" id="t-4-2">
+  <header class="t-head">
+    <p class="t-num">4.2</p>
+    <h3>RAG cơ bản: từ tài liệu tới câu trả lời có trích dẫn</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: dựng được pipeline RAG đầy đủ (indexing và truy vấn) bằng code thuần, chọn cách cắt đoạn và metadata hợp lý, viết prompt RAG có trích dẫn, và phân loại được các kiểu lỗi.</p>
+    <p class="t-meta"><span class="pill">100 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">RAG (retrieval-augmented generation, sinh có truy hồi) là cách phổ biến nhất để cho LLM trả lời về dữ liệu riêng của công ty mà không cần huấn luyện lại. Nó rẻ, cập nhật được trong vài phút và cho phép trích dẫn nguồn. Nhưng "RAG chạy được" khác xa "RAG đáng tin": phần lớn công sức nằm ở dữ liệu, cách cắt đoạn và cách đo.</p>
+
+  <h4>Vì sao RAG</h4>
+  <p>Model không biết dữ liệu riêng và có knowledge cutoff (<a href="#t-2-3">2.3</a>); nhét cả kho tài liệu vào prompt thì tốn tiền và giảm chất lượng (<a href="#t-2-2">2.2</a>). RAG giải quyết bằng cách mỗi lần hỏi chỉ <b>tìm</b> vài đoạn liên quan nhất rồi đưa chúng vào prompt. Ba lợi ích: <mark>kiến thức riêng và cập nhật (đổi tài liệu là đổi câu trả lời), có trích dẫn để người dùng và bạn kiểm chứng, và rẻ hơn nhiều so với fine-tune</mark> khi kiến thức hay đổi.</p>
+
+  <h4>Hai pipeline</h4>
+  <p><b>Indexing (nạp dữ liệu, chạy trước hoặc khi tài liệu đổi):</b> nạp tài liệu, làm sạch, cắt thành đoạn (chunk), nhúng từng đoạn thành vector (<a href="#t-4-1">4.1</a>), lưu cùng metadata. <b>Truy vấn (chạy mỗi câu hỏi):</b> nhúng câu hỏi, tìm k đoạn gần nhất (có thể lọc theo metadata), ghép thành context, đưa model sinh câu trả lời, trả về kèm trích dẫn.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 230" role="img" aria-label="Hai pipeline RAG: indexing gồm nạp tài liệu, làm sạch, cắt đoạn, nhúng, lưu index; truy vấn gồm nhúng câu hỏi, tìm và lọc, ghép context, LLM, trả lời kèm trích dẫn">
+      <text class="zl" x="20" y="12">Indexing (chạy khi tài liệu đổi)</text>
+      <g class="n" transform="translate(20,20)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Nạp</text>
+      </g>
+      <g class="n" transform="translate(160,20)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-wrench" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Làm sạch</text>
+      </g>
+      <g class="n" transform="translate(300,20)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-layers" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Cắt đoạn</text>
+      </g>
+      <g class="n" transform="translate(440,20)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-vector" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Nhúng</text>
+      </g>
+      <g class="n hl" transform="translate(580,20)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Index</text>
+        <text class="sub" x="44" y="42">+ metadata</text>
+      </g>
+      <text class="zl" x="20" y="142">Truy vấn (mỗi câu hỏi)</text>
+      <g class="n" transform="translate(20,150)"><rect width="100" height="52" rx="10"/><text x="50" y="31" text-anchor="middle">Câu hỏi</text></g>
+      <g class="n" transform="translate(136,150)"><rect width="100" height="52" rx="10"/><text x="50" y="31" text-anchor="middle">Nhúng</text></g>
+      <g class="n" transform="translate(252,150)"><rect width="100" height="52" rx="10"/><text x="50" y="31" text-anchor="middle">Tìm + lọc</text></g>
+      <g class="n" transform="translate(368,150)"><rect width="100" height="52" rx="10"/><text x="50" y="31" text-anchor="middle">Ghép context</text></g>
+      <g class="n hl" transform="translate(484,150)"><rect width="100" height="52" rx="10"/><text x="50" y="31" text-anchor="middle">LLM</text></g>
+      <g class="n" transform="translate(600,150)"><rect width="100" height="52" rx="10"/><text x="50" y="27" text-anchor="middle">Trả lời</text><text class="sub" x="50" y="42" text-anchor="middle">+ trích dẫn</text></g>
+      <path class="e" d="M140 46 H160" marker-end="url(#ah)"/>
+      <path class="e" d="M280 46 H300" marker-end="url(#ah)"/>
+      <path class="e" d="M420 46 H440" marker-end="url(#ah)"/>
+      <path class="e hl" d="M560 46 H580" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M120 176 H136" marker-end="url(#ah)"/>
+      <path class="e" d="M236 176 H252" marker-end="url(#ah)"/>
+      <path class="e" d="M352 176 H368" marker-end="url(#ah)"/>
+      <path class="e" d="M468 176 H484" marker-end="url(#ah)"/>
+      <path class="e hl" d="M584 176 H600" marker-end="url(#ah-hl)"/>
+      <path class="e dash" d="M640 72 V112 H302 V150" marker-end="url(#ah)"/>
+      <text class="el" x="440" y="106">đọc từ index</text>
+    </svg>
+    </div>
+    <figcaption>Indexing biến tài liệu thành các đoạn có vector và metadata; truy vấn dùng cùng index để tìm đoạn liên quan cho từng câu hỏi.</figcaption>
+  </figure>
+
+  <h4>Chunking: cắt đoạn thế nào</h4>
+  <p>Embedding của một đoạn dài là một vector duy nhất, nên đoạn càng dài thì càng "pha loãng" nhiều ý; đoạn quá ngắn thì thiếu ngữ cảnh để hiểu. Các lựa chọn:</p>
+  <ul>
+    <li><b>Kích thước:</b> thường vài trăm token (khoảng 200 đến 500) cho tài liệu chính sách và hướng dẫn. Không có con số đúng cho mọi trường hợp; đo recall@k với vài cỡ khác nhau (<a href="#t-6-3">6.3</a>). Phải nằm trong giới hạn đầu vào của embedding model.</li>
+    <li><b>Chồng lấn (overlap):</b> các đoạn liền kề chia sẻ một phần nhỏ (ví dụ 10 đến 15%) để câu nằm sát ranh giới không bị cắt đứt khỏi ngữ cảnh.</li>
+    <li><b>Theo cấu trúc:</b> cắt theo tiêu đề, mục, điều khoản trước, rồi mới chia nhỏ theo độ dài. <mark>Cắt theo cấu trúc tài liệu giữ trọn một ý, tốt hơn cắt mù theo số ký tự</mark>. Xem thêm cách xử lý PDF, bảng ở <a href="#t-4-3">4.3</a>.</li>
+  </ul>
+  <p>Mỗi đoạn cần mang <b>metadata</b>: id tài liệu, tên và số mục, phiên bản, ngày hiệu lực và hết hiệu lực, nguồn (đường dẫn, trang), quyền truy cập. <mark>Metadata phục vụ ba việc: lọc (chỉ lấy phiên bản đang hiệu lực), trích dẫn (chỉ cho người dùng đoạn nào ở đâu), và gỡ lỗi.</mark></p>
+
+  <h4>Prompt RAG</h4>
+  <p>Khung prompt gồm: chỉ dẫn, các đoạn tài liệu được đánh số, câu hỏi. Ba yêu cầu trong chỉ dẫn quyết định chất lượng: <b>chỉ trả lời dựa trên tài liệu được cung cấp</b>; <b>nói rõ khi tài liệu không có thông tin</b> thay vì dùng kiến thức nền của model; và <b>trích dẫn</b> bằng id đoạn sau mỗi ý. Đánh id đơn giản ([doc-1], [doc-2]) rồi map ngược về nguồn thật bằng code, thay vì để model tự viết đường dẫn (nó có thể bịa). <mark>Kiểm tra bằng code rằng mọi id model trích dẫn có thật trong danh sách đã đưa.</mark></p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 300" role="img" aria-label="Khung prompt RAG: chỉ dẫn hệ thống, ba đoạn tài liệu đánh id doc-1 đến doc-3 kèm metadata, rồi câu hỏi của người dùng">
+      <rect class="zone" x="20" y="10" width="680" height="280" rx="14"/>
+      <text class="zl" x="36" y="32">Prompt gửi model</text>
+      <text x="40" y="58">Chỉ trả lời dựa trên tài liệu dưới đây. Trích dẫn bằng [doc-N] sau mỗi ý.</text>
+      <text x="40" y="78">Nếu tài liệu không có thông tin, trả lời: "Không có thông tin trong tài liệu."</text>
+      <g class="n hl" transform="translate(40,94)">
+        <rect width="640" height="34" rx="8"/>
+        <text x="12" y="22">[doc-1] Đổi trả v2, mục 3.1, hiệu lực 04/2024 đến 01/2025: ... (nội dung đoạn)</text>
+      </g>
+      <g class="n" transform="translate(40,136)">
+        <rect width="640" height="34" rx="8"/>
+        <text x="12" y="22">[doc-2] Đổi trả v2, mục 3.2, hiệu lực 04/2024 đến 01/2025: ... (nội dung đoạn)</text>
+      </g>
+      <g class="n" transform="translate(40,178)">
+        <rect width="640" height="34" rx="8"/>
+        <text x="12" y="22">[doc-3] Bảo hành v2, mục 1.4, hiệu lực 04/2024 đến 01/2025: ... (nội dung đoạn)</text>
+      </g>
+      <g class="n alt" transform="translate(40,226)">
+        <rect width="640" height="34" rx="8"/>
+        <text x="12" y="22">Câu hỏi: Máy lạnh mua tháng 4/2024 còn đổi trả được không?</text>
+      </g>
+      <text class="tick" x="40" y="280">Id đánh bằng số; code map [doc-N] về tài liệu, mục và trang thật khi hiển thị.</text>
+    </svg>
+    </div>
+    <figcaption>Khung prompt RAG: chỉ dẫn, các đoạn có id và metadata, rồi câu hỏi; id ngắn giúp trích dẫn đáng tin và kiểm tra được bằng code.</figcaption>
+  </figure>
+
+  <h4>Các kiểu lỗi của RAG</h4>
+  <ol>
+    <li><b>Tìm sai:</b> đoạn đúng không nằm trong top k (embedding yếu, cắt đoạn kém, từ hiếm, câu hỏi mơ hồ). Model có đầy đủ bằng chứng sai nên trả lời sai hoặc "không có thông tin". Sửa bằng hybrid search, rerank, viết lại truy vấn (<a href="#t-4-4">4.4</a>).</li>
+    <li><b>Tìm đúng nhưng trả lời sai:</b> đoạn đúng có trong context nhưng model bỏ qua, hiểu sai, hoặc trộn với kiến thức nền. Sửa bằng prompt chặt, trích dẫn, model mạnh hơn, giảm số đoạn nhiễu.</li>
+    <li><b>Tài liệu mâu thuẫn hoặc lỗi thời:</b> nhiều phiên bản cùng nằm trong index, model chọn nhầm. Sửa ở dữ liệu: metadata phiên bản, lọc theo ngày hiệu lực, xóa đoạn cũ khi cập nhật (<a href="#t-4-3">4.3</a>).</li>
+    <li><b>Câu hỏi ngoài phạm vi:</b> không có tài liệu nào trả lời, nhưng model vẫn cố trả lời. Sửa bằng prompt "nói không biết", ngưỡng độ gần tối thiểu, và eval có riêng nhóm câu này.</li>
+  </ol>
+  <p>Mỗi kiểu lỗi cần số đo riêng; đánh giá retrieval và generation tách nhau (<a href="#t-6-3">6.3 Đánh giá RAG và agent</a>). Dự án hoàn chỉnh xem <a href="#t-9-1">9.1 Dự án: Trợ lý hỏi đáp chính sách có trích dẫn</a>.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Chính sách bảo hành và đổi trả có 3 phiên bản trong 2 năm. Hôm nay là 15/6/2025, khách hỏi về máy mua cách đây 14 tháng. Quy tắc nghiệp vụ (giả định): áp dụng phiên bản chính sách có hiệu lực tại ngày mua. Thiết kế metadata và bộ lọc theo ngày hiệu lực, chọn kích thước đoạn, tính số token context khi lấy top 5.</p>
+    <ol class="steps">
+      <li><b>Xác định ngày mua:</b> 15/6/2025 trừ 14 tháng = 15/4/2024. Các phiên bản (giả định): v1 từ 01/01/2023 đến 31/03/2024; v2 từ 01/04/2024 đến 31/01/2025; v3 từ 01/02/2025, chưa hết hiệu lực. Ngày mua rơi vào v2.</li>
+      <li><b>Metadata mỗi đoạn:</b> <code>doc_id</code>, <code>version</code>, <code>section</code>, <code>effective_from</code>, <code>effective_to</code> (null nếu đang hiệu lực), <code>page</code>. Bộ lọc: <code>effective_from &lt;= ngày_mua AND (effective_to IS NULL OR effective_to &gt;= ngày_mua)</code>. Ngày mua lấy từ hệ thống đơn hàng (gắn với tra cứu đơn, <a href="#t-5-1">5.1</a>) hoặc hỏi lại khách, không đoán.</li>
+      <li><b>Kích thước đoạn:</b> chính sách chia theo điều khoản ngắn; chọn cắt theo mục, trần khoảng 400 token mỗi đoạn, chồng lấn khoảng 50 token (khoảng 12%) cho các mục dài. Bắt đầu từ đây rồi đo recall@5 với 300 và 600 token để xác nhận.</li>
+      <li><b>Token context top 5:</b> 5 đoạn × 400 token = 2.000; thêm tiêu đề metadata ngắn mỗi đoạn khoảng 20 token: 5 × 20 = 100; vậy phần tài liệu khoảng 2.100 token. Cộng chỉ dẫn khoảng 300 và câu hỏi khoảng 50: input khoảng 2.450 token. Với tiếng Việt thực tế số token có thể cao hơn; hãy đếm bằng tokenizer (<a href="#t-2-2">2.2</a>).</li>
+      <li><b>Đánh đổi:</b> lọc theo ngày làm giảm nhiễu từ v1 và v3 nhưng nếu metadata sai ngày thì câu trả lời sai mà không có cảnh báo; có bước kiểm tra dữ liệu khi nạp. Với câu hỏi không gắn ngày mua ("chính sách hiện nay"), dùng phiên bản đang hiệu lực. Nếu cần so sánh các phiên bản, truy hồi từng phiên bản riêng.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> lọc theo ngày hiệu lực biến "tìm đoạn gần nghĩa" thành "tìm đoạn gần nghĩa của đúng phiên bản"; context top 5 khoảng 2.100 token tài liệu, tổng input khoảng 2.450 token cho mỗi câu hỏi.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: PostgreSQL có pgvector và <code>sentence-transformers</code> từ lab <a href="#t-4-1">4.1</a> (container <code>pgv</code>), <code>llm.py</code> từ <a href="#t-3-1">3.1</a>. Khoảng 70 phút. Không dùng framework.</p>
+    <ol>
+      <li>Chuẩn bị khoảng 10 file Markdown ngắn trong thư mục <code>policy/</code> (tự viết, hoặc nhờ model sinh rồi sửa), mỗi file vài mục bắt đầu bằng <code>## </code>. Gồm hai phiên bản của chính sách đổi trả với con số khác nhau (ví dụ 15 ngày và 30 ngày) và tên file chứa ngày hiệu lực, ví dụ <code>doitra_v1_2023-01-01_2024-03-31.md</code>.</li>
+      <li>Viết bộ cắt đoạn theo mục có chồng lấn:
+<pre><code>import re
+def chunk(md, max_chars=1200, overlap=150):
+    out = []
+    for block in re.split(r"\n(?=## )", md):
+        text = block.strip()
+        title = text.splitlines()[0].lstrip("# ").strip() if text else ""
+        i = 0
+        while i &lt; len(text):
+            out.append({"section": title, "body": text[i:i + max_chars]})
+            if i + max_chars &gt;= len(text): break
+            i += max_chars - overlap
+    return out</code></pre></li>
+      <li>Tạo bảng và nạp (dùng lại kết nối và model nhúng của 4.1): bảng <code>pchunks(id serial, doc text, section text, eff_from date, eff_to date, body text, emb vector(dim))</code>, index HNSW cosine. Đọc <code>eff_from</code>, <code>eff_to</code> từ tên file, nhúng <code>body</code> kèm tiêu đề mục (<code>f"{section}\n{body}"</code>), lưu.</li>
+      <li>Viết hàm trả lời:
+<pre><code>import datetime, llm
+SYS = ("Bạn là trợ lý chính sách của chuỗi điện máy. Chỉ trả lời dựa trên các đoạn tài liệu được cung cấp. "
+       "Trích dẫn bằng [doc-N] sau mỗi ý. Nếu tài liệu không có thông tin, trả lời đúng câu: "
+       "Không có thông tin trong tài liệu.")
+SQL = """SELECT doc, section, body FROM pchunks
+         WHERE eff_from &lt;= %s AND (eff_to IS NULL OR eff_to &gt;= %s)
+         ORDER BY emb &lt;=&gt; %s LIMIT %s"""
+
+def answer(q, purchase_date, k=5):
+    qe = m.encode(q, normalize_embeddings=True)
+    rows = conn.execute(SQL, (purchase_date, purchase_date, qe, k)).fetchall()
+    ctx = "\n\n".join(f"[doc-{i + 1}] ({r[0]}, {r[1]}) {r[2]}" for i, r in enumerate(rows))
+    msgs = [{"role": "system", "content": SYS},
+            {"role": "user", "content": f"Tài liệu:\n{ctx}\n\nCâu hỏi: {q}"}]
+    return llm.chat(msgs, temperature=0, max_tokens=300).content, rows
+
+print(answer("Máy lạnh mua tháng 4/2024 đổi trả được trong bao nhiêu ngày?", datetime.date(2024, 4, 15))[0])</code></pre></li>
+      <li>Thử bốn nhóm câu: (a) câu có đáp án rõ; (b) câu cùng nội dung nhưng ngày mua rơi vào phiên bản khác (đáp án phải đổi theo); (c) câu không có trong tài liệu (ví dụ về chương trình khuyến mãi không tồn tại); (d) câu hỏi mơ hồ. Ghi lại ca nào sai và thuộc kiểu lỗi nào trong bốn kiểu ở trên. Viết thêm hàm kiểm tra mọi <code>[doc-N]</code> trong câu trả lời có N trong khoảng 1 đến k.</li>
+      <li><b>Kết quả mong đợi:</b> câu (a) trả lời đúng kèm <code>[doc-1]</code> hoặc tương tự; câu (b) cho đáp án khác nhau theo ngày mua nhờ bộ lọc; câu (c) trả lời "Không có thông tin trong tài liệu." nếu model đủ tuân thủ, và đây là chỗ model nhỏ thường thất bại (vẫn bịa); bạn có danh sách ca lỗi cụ thể làm nền cho bộ eval ở <a href="#t-6-1">6.1</a>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Cắt đoạn theo số ký tự cố định, chém đôi một điều khoản: đoạn nào cũng thiếu nửa ý.</li>
+      <li>Nạp mọi phiên bản tài liệu vào index mà không có metadata hiệu lực: model trộn chính sách cũ và mới.</li>
+      <li>Tin rằng RAG loại bỏ hoàn toàn hallucination: model vẫn có thể bịa hoặc diễn giải sai đoạn đã tìm được.</li>
+      <li>Để model tự viết trích dẫn (tên file, trang): nó bịa; dùng id do code kiểm soát.</li>
+      <li>Không có câu hỏi "ngoài phạm vi" trong bộ test: không thấy lỗi bịa cho tới khi lên production.</li>
+      <li>Không lọc theo quyền truy cập khi tìm: người dùng thấy tài liệu không được xem.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không dùng RAG khi toàn bộ tri thức nhỏ và ổn định (vài trang): nhét thẳng vào prompt (kết hợp prompt caching) đơn giản hơn (<a href="#t-4-5">4.5</a>).</li>
+      <li>Không dùng RAG cho câu hỏi cần tính toán, tổng hợp số liệu hoặc dữ liệu thời gian thực: dùng truy vấn có cấu trúc hoặc tool (<a href="#t-4-5">4.5</a>).</li>
+      <li>Không dùng RAG để dạy model giọng văn hoặc định dạng: đó là việc của prompt hoặc fine-tune.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>RAG có hai pipeline: indexing (nạp, làm sạch, cắt, nhúng, lưu) và truy vấn (nhúng, tìm, ghép, sinh, trích dẫn).</li>
+      <li>Cắt theo cấu trúc tài liệu, đoạn vài trăm token, chồng lấn nhỏ; giữ metadata (phiên bản, ngày hiệu lực, nguồn).</li>
+      <li>Prompt RAG: chỉ dựa trên tài liệu, nói không biết khi thiếu, trích dẫn bằng id do code kiểm soát.</li>
+      <li>Bốn kiểu lỗi: tìm sai, tìm đúng trả lời sai, tài liệu mâu thuẫn, ngoài phạm vi.</li>
+      <li>Lọc theo ngày hiệu lực và quyền truy cập là phần của truy hồi, không phải phần thêm.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Bài báo "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks" (Lewis và cộng sự, 2020) giới thiệu tên gọi RAG; tài liệu RAG trong hướng dẫn của nhà cung cấp model bạn dùng; bài "Lost in the Middle" (Liu và cộng sự, 2023) về vị trí thông tin trong context.</p>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao đoạn quá dài hoặc quá ngắn đều gây hại cho truy hồi?</p><details class="ans"><summary>Xem đáp án</summary><p>Đoạn quá dài gộp nhiều ý vào một vector nên pha loãng, và chiếm nhiều token context; đoạn quá ngắn thiếu ngữ cảnh để hiểu và để khớp với câu hỏi.</p></details></li>
+      <li><p>Top 6 đoạn mỗi đoạn 350 token, chỉ dẫn 250, câu hỏi 40. Input bao nhiêu token?</p><details class="ans"><summary>Xem đáp án</summary><p>6 × 350 = 2.100; cộng 250 và 40 = 2.390 token (chưa tính metadata).</p></details></li>
+      <li><p>Vì sao để code map [doc-N] về nguồn thay vì để model tự ghi tên file?</p><details class="ans"><summary>Xem đáp án</summary><p>Model có thể bịa tên file hoặc trang; id do code cấp thì kiểm tra được (có nằm trong danh sách đã đưa không) và map chính xác sang nguồn thật.</p></details></li>
+      <li><p>Phỏng vấn: "Chatbot RAG trả lời theo chính sách cũ dù tài liệu mới đã được tải lên. Bạn kiểm tra gì?"</p><details class="ans"><summary>Xem đáp án</summary><p>Tài liệu mới đã được nhúng và lưu chưa (pipeline indexing chạy chưa); đoạn cũ còn trong index không (không xóa khi cập nhật); metadata phiên bản và ngày hiệu lực đúng không và bộ lọc có áp dụng không; đoạn mới có lọt top k không (kiểm tra recall); cache kết quả cũ còn không.</p></details></li>
+    </ol>
+  </details>
+</section>

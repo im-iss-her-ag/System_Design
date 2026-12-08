@@ -1,0 +1,173 @@
+<section class="topic" id="t-3-4">
+  <header class="t-head">
+    <p class="t-num">3.4</p>
+    <h3>Đo năng suất và hiệu quả của team</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: tránh các chỉ số gây hại, dùng DORA và cycle time để tìm chỗ nghẽn, thêm góc nhìn con người bằng SPACE và khảo sát, và báo cáo cho lãnh đạo mà không biến số thành công cụ chấm điểm.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Sớm muộn lãnh đạo sẽ hỏi "team mình năng suất thế nào, làm sao tăng 30%?". Nếu bạn không có số, bạn sẽ được nhận một con số từ trên xuống, thường là số dòng code hoặc số ticket. Nếu bạn có số đúng, bạn dẫn dắt được cuộc trò chuyện về chỗ nghẽn thật.</p>
+
+  <h4>Đo sai còn tệ hơn không đo</h4>
+  <p>Định luật Goodhart (thường được phát biểu: khi một thước đo trở thành mục tiêu thì nó không còn là thước đo tốt) giải thích vì sao. Đo số dòng code, người ta viết code dài. Đo số commit, người ta chia commit nhỏ vô nghĩa. Đo story point giữa các team, người ta nâng điểm. Đo số ticket đóng của từng người, người ta nhặt ticket dễ và bỏ việc giúp người khác. Ba nhóm số nên tránh: <mark>số lượng hoạt động của cá nhân (dòng code, commit, giờ ngồi), story point đem so giữa các team, và bất kỳ số nào dùng để xếp hạng người trong team</mark>.</p>
+  <p>Nguyên tắc dùng số: đo ở mức <b>team và hệ thống</b>, không ở mức cá nhân; dùng số để <b>hỏi "vì sao"</b>, không để chấm điểm; nhìn xu hướng thay vì giá trị tuyệt đối; dùng ít chỉ số, đặt cạnh nhau để cân bằng (tốc độ đi cùng ổn định).</p>
+
+  <h4>DORA metrics</h4>
+  <p>Nhóm nghiên cứu DORA (DevOps Research and Assessment), trình bày trong sách <i>Accelerate</i> của Nicole Forsgren, Jez Humble và Gene Kim, xác định bốn chỉ số liên quan tới hiệu quả của việc giao phần mềm:</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Chỉ số</th><th>Đo gì</th><th>Lấy dữ liệu từ</th></tr></thead>
+    <tbody>
+      <tr><td>Tần suất deploy</td><td>Bao nhiêu lần đưa thay đổi lên production mỗi tuần hoặc ngày</td><td>Lịch sử pipeline hoặc log deploy</td></tr>
+      <tr><td>Lead time cho thay đổi</td><td>Thời gian từ commit tới chạy ở production</td><td>Git cộng log deploy</td></tr>
+      <tr><td>Tỉ lệ thay đổi gây lỗi</td><td>% deploy cần sửa gấp, rollback hoặc gây sự cố</td><td>Log deploy cộng sổ sự cố</td></tr>
+      <tr><td>Thời gian khôi phục</td><td>Từ lúc sự cố bắt đầu tới lúc dịch vụ trở lại bình thường</td><td>Sổ sự cố</td></tr>
+    </tbody>
+  </table></div>
+  <p>Hai chỉ số đầu đo <b>tốc độ</b>, hai chỉ số sau đo <b>ổn định</b>. <mark>Điểm mấu chốt của DORA là tốc độ và ổn định không đánh đổi nhau: team giỏi thường tốt ở cả hai</mark>. Để so với các mức "thấp, trung bình, cao, rất cao", xem báo cáo hằng năm của DORA (State of DevOps) thay vì nhớ số cứng, vì các ngưỡng được cập nhật theo từng khảo sát. Tham khảo thêm <a href="../devops/index.html#t-1-1">DevOps 1.1 DevOps là gì và đo bằng gì</a>.</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Bốn chỉ số DORA chia hai nhóm: nhóm tốc độ gồm tần suất deploy và lead time, nhóm ổn định gồm tỉ lệ thay đổi gây lỗi và thời gian khôi phục">
+      <rect class="zone" x="10" y="14" width="340" height="240" rx="14"/>
+      <text class="zl" x="26" y="38">Tốc độ</text>
+      <rect class="zone" x="370" y="14" width="340" height="240" rx="14"/>
+      <text class="zl" x="386" y="38">Ổn định</text>
+      <g class="n hl" transform="translate(30,60)"><rect width="200" height="64" rx="10"/><use href="#i-pipeline" x="12" y="20" width="24" height="24"/><text x="44" y="29">Tần suất deploy</text><text class="sub" x="44" y="46">bao nhiêu lần mỗi tuần</text></g>
+      <g class="n hl" transform="translate(30,150)"><rect width="200" height="64" rx="10"/><use href="#i-clock" x="12" y="20" width="24" height="24"/><text x="44" y="29">Lead time thay đổi</text><text class="sub" x="44" y="46">commit tới production</text></g>
+      <g class="n" transform="translate(390,60)"><rect width="200" height="64" rx="10"/><use href="#i-bug" x="12" y="20" width="24" height="24"/><text x="44" y="29">Tỉ lệ thay đổi lỗi</text><text class="sub" x="44" y="46">% deploy gây sự cố</text></g>
+      <g class="n" transform="translate(390,150)"><rect width="200" height="64" rx="10"/><use href="#i-wrench" x="12" y="20" width="24" height="24"/><text x="44" y="29">Thời gian khôi phục</text><text class="sub" x="44" y="46">từ sự cố tới ổn định</text></g>
+      <text x="250" y="96">giao nhanh</text>
+      <text x="250" y="186">giao ngắn</text>
+      <text x="610" y="96">giao an toàn</text>
+      <text x="610" y="186">sửa nhanh</text>
+    </svg>
+    </div>
+    <figcaption>Bốn chỉ số DORA đặt tốc độ cạnh ổn định để team không tăng tốc bằng cách hy sinh chất lượng.</figcaption>
+  </figure>
+
+  <h4>Cycle time và các chặng của nó</h4>
+  <p>Cycle time là thời gian từ lúc bắt đầu làm một việc tới lúc nó ở production. Chia thành chặng để thấy chỗ nghẽn: <b>code</b> (viết), <b>chờ review</b>, <b>review</b>, <b>chờ deploy</b>, <b>deploy</b>. Thường phần lớn thời gian là <mark>chờ</mark>, không phải làm. Khi biết chặng nào dài nhất, bạn biết nên cải thiện ở đâu thay vì bảo mọi người "làm nhanh hơn". Xem <a href="#t-3-1">3.1</a> cho chặng review và <a href="#t-4-2">4.2</a> cho giới hạn WIP.</p>
+
+  <h4>SPACE: nhìn rộng hơn</h4>
+  <p>Nicole Forsgren, Margaret-Anne Storey và cộng sự đề xuất khung SPACE (bài "The SPACE of Developer Productivity") với năm chiều: <b>S</b>atisfaction and well-being (hài lòng và sức khỏe), <b>P</b>erformance (hiệu suất, kết quả), <b>A</b>ctivity (hoạt động), <b>C</b>ommunication and collaboration (giao tiếp), <b>E</b>fficiency and flow (hiệu quả, dòng chảy công việc). Ý chính: năng suất không thu gọn thành một con số; một bộ chỉ số tốt lấy ít nhất 3 chiều và gồm cả số đo lẫn cảm nhận của con người. DORA phần lớn nằm ở chiều Performance và Efficiency; phần còn thiếu thường là chiều hài lòng, mà khảo sát trải nghiệm developer bổ sung được (xem <a href="#t-3-5">3.5 Trải nghiệm developer và công cụ AI trong team</a>).</p>
+  <p>Khảo sát ngắn mỗi quý, ẩn danh, thang 1 đến 5. Ví dụ 6 câu:</p>
+<pre><code>1. Tôi thường có đủ thời gian liền mạch (từ 2 giờ) để tập trung làm việc.
+2. Tôi hiểu vì sao mình đang làm những việc hiện tại.
+3. Chờ build, test hoặc review thường làm tôi mất mạch công việc.
+4. Tôi tự tin khi deploy thay đổi lên production.
+5. Khi tôi gặp khó khăn, tôi biết hỏi ai và được trả lời kịp thời.
+6. Tôi sẽ giới thiệu team này cho một người bạn.
+Câu mở: Điều gì làm bạn chậm nhất tuần qua?</code></pre>
+
+  <h4>Báo cáo cho lãnh đạo</h4>
+  <p>Một trang, bốn phần: (1) xu hướng 3 chỉ số chính so với quý trước, (2) một câu giải thích mỗi biến động lớn, (3) chỗ nghẽn lớn nhất bạn đang xử lý và kết quả mong đợi, (4) điều cần từ lãnh đạo. Tránh bảng 20 chỉ số; lãnh đạo nhớ được 3. Nếu được yêu cầu một số xếp hạng cá nhân, từ chối nhẹ nhàng: "Em đề xuất đo ở mức team vì số của từng người dễ bị hiểu sai và làm mọi người né việc hợp tác. Em sẽ đưa xu hướng của team và nguyên nhân."</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Lãnh đạo yêu cầu "tăng năng suất 30%". Số liệu cycle time trung bình của team, chia theo chặng (ngày làm việc): code 3,0; chờ review 2,5; review 1,0; chờ deploy 3,5 (team deploy theo lô mỗi tuần một lần); deploy 0,5. Tìm chặng nghẽn, đề xuất mục tiêu đo được, tính cycle time mới.</p>
+    <ol class="steps">
+      <li><b>Làm rõ "năng suất":</b> hỏi lại lãnh đạo: "Anh muốn thay đổi đến tay khách nhanh hơn 30% hay muốn làm được nhiều việc hơn 30%?". Thống nhất đo bằng cycle time và tần suất deploy, không bằng số ticket hay dòng code.</li>
+      <li><b>Tổng cycle time hiện tại:</b> 3,0 + 2,5 + 1,0 + 3,5 + 0,5 = <b>10,5 ngày</b>.</li>
+      <li><b>Tỉ lệ từng chặng:</b> code 3,0 ÷ 10,5 ≈ 29%; chờ review 2,5 ÷ 10,5 ≈ 24%; review 1,0 ÷ 10,5 ≈ 10%; chờ deploy 3,5 ÷ 10,5 ≈ 33%; deploy 0,5 ÷ 10,5 ≈ 5%. Hai chặng chờ cộng lại = 6,0 ngày ≈ 57% tổng. <mark>Chỉ 29% thời gian là đang viết code</mark>, vì vậy bảo mọi người code nhanh hơn không giải quyết vấn đề.</li>
+      <li><b>Chặng nghẽn:</b> chờ deploy (3,5 ngày) vì deploy gom lô mỗi tuần; sau đó là chờ review.</li>
+      <li><b>Đề xuất 1:</b> deploy mỗi ngày khi CI xanh (có feature flag cho việc chưa xong), đưa chờ deploy từ 3,5 xuống 1,0 ngày. Cycle time còn 10,5 − 2,5 = 8,0 ngày (giảm 24%).</li>
+      <li><b>Đề xuất 2:</b> thỏa thuận review đầu trong 1 ngày làm việc (xem <a href="#t-3-1">3.1</a>), đưa chờ review từ 2,5 xuống 1,5 ngày. Cycle time còn 8,0 − 1,0 = <b>7,0 ngày</b>.</li>
+      <li><b>So với mục tiêu 30%:</b> 10,5 × 0,7 = 7,35 ngày. Đạt 7,0 ngày nghĩa là giảm (10,5 − 7,0) ÷ 10,5 ≈ <b>33%</b>, vượt mục tiêu.</li>
+      <li><b>Chỉ số cân bằng:</b> đo thêm tỉ lệ thay đổi gây lỗi (hiện tại ví dụ 12%) để chắc rằng deploy thường xuyên hơn không làm lỗi tăng; mục tiêu không vượt 12% và thời gian khôi phục không tăng.</li>
+      <li><b>Trả lời lãnh đạo:</b> "Cycle time hiện tại là 10,5 ngày, trong đó 6 ngày là chờ. Em đề xuất đưa xuống 7 ngày (giảm 33%) trong quý này bằng deploy hằng ngày và thỏa thuận review, chứ không bằng làm thêm giờ. Em sẽ báo lại số hằng tháng."</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> mục tiêu "30% năng suất" thành "giảm cycle time từ 10,5 xuống 7,0 ngày (33%)" với hai thay đổi nhắm vào hai chặng chờ, đo bằng số hằng tuần, có chỉ số ổn định đi kèm. Các mức giảm của từng chặng là giả định cần đo lại sau 4 tuần.</p>
+  </div>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 220" role="img" aria-label="Cycle time chia chặng dạng thanh xếp chồng: hiện tại 10,5 ngày gồm code 3,0, chờ review 2,5, review 1,0, chờ deploy 3,5, deploy 0,5; mục tiêu 7,0 ngày với chờ review 1,5 và chờ deploy 1,0">
+      <text class="zl" x="40" y="26">Hiện tại: 10,5 ngày</text>
+      <rect class="bar" x="40" y="36" width="175" height="40"/>
+      <rect class="bar hl" x="217" y="36" width="146" height="40"/>
+      <rect class="bar" x="365" y="36" width="57" height="40"/>
+      <rect class="bar hl" x="424" y="36" width="205" height="40"/>
+      <rect class="bar" x="631" y="36" width="29" height="40"/>
+      <text class="tick" x="127" y="61" text-anchor="middle">Code 3,0</text>
+      <text class="tick" x="290" y="61" text-anchor="middle">Chờ review 2,5</text>
+      <text class="tick" x="393" y="94" text-anchor="middle">Review 1,0</text>
+      <text class="tick" x="526" y="61" text-anchor="middle">Chờ deploy 3,5</text>
+      <text class="tick" x="645" y="94" text-anchor="middle">0,5</text>
+      <text class="zl" x="40" y="132">Mục tiêu: 7,0 ngày</text>
+      <rect class="bar" x="40" y="142" width="175" height="40"/>
+      <rect class="bar hl" x="217" y="142" width="88" height="40"/>
+      <rect class="bar" x="307" y="142" width="57" height="40"/>
+      <rect class="bar hl" x="366" y="142" width="58" height="40"/>
+      <rect class="bar" x="426" y="142" width="29" height="40"/>
+      <text class="tick" x="127" y="167" text-anchor="middle">Code 3,0</text>
+      <text class="tick" x="261" y="167" text-anchor="middle">Chờ 1,5</text>
+      <text class="tick" x="335" y="200" text-anchor="middle">Review 1,0</text>
+      <text class="tick" x="395" y="167" text-anchor="middle">1,0</text>
+      <text class="tick" x="441" y="200" text-anchor="middle">0,5</text>
+    </svg>
+    </div>
+    <figcaption>Hai chặng chờ (vàng) chiếm 57% cycle time hiện tại; rút chúng là cách giảm nhanh nhất mà không bắt ai làm nhanh hơn.</figcaption>
+  </figure>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Thực hành</p>
+    <p>Cần: lịch sử deploy 3 tháng (từ CI/CD hoặc tag release), sổ sự cố cùng kỳ, một bảng tính, khoảng 90 phút.</p>
+    <ol>
+      <li>Lập bảng, mỗi dòng một deploy lên production trong 13 tuần gần nhất, với các cột: A = mã deploy, B = thời điểm commit đầu tiên của thay đổi (hoặc thời điểm mở PR nếu không có), C = thời điểm deploy xong, D = lead time (giờ), E = có gây lỗi (đánh "x" nếu cần rollback, sửa gấp hoặc gây sự cố), F = thời gian khôi phục (giờ, chỉ điền khi E có "x").
+<pre><code>D2:  =(C2-B2)*24
+Tần suất deploy mỗi tuần:    =COUNTA(A2:A200)/13
+Lead time median (giờ):      =MEDIAN(D2:D200)
+Tỉ lệ thay đổi gây lỗi:      =COUNTIF(E2:E200,"x")/COUNTA(A2:A200)
+Thời gian khôi phục median:  =MEDIAN(F2:F200)</code></pre></li>
+      <li>Với danh sách tag release trong git, lấy ngày deploy bằng <code>git log --tags --simplify-by-decoration --format="%ci %d"</code> (nếu team gắn tag cho mỗi release), hoặc xuất từ công cụ CI.</li>
+      <li>Ghi bốn số và so với quý trước nếu có. Nếu không có dữ liệu, ghi rõ chỗ nào thiếu và làm sao ghi từ nay.</li>
+      <li>Chọn một chỉ số để cải thiện trong quý, kèm giả thuyết (ví dụ: "deploy hằng ngày sẽ giảm lead time từ 5 ngày xuống 2 ngày") và cách đo.</li>
+      <li>Trình bày một trang cho team trước, rồi cho sếp; hỏi team "số này có đúng với cảm nhận của mọi người không?".</li>
+      <li><b>Kết quả mong đợi:</b> bảng tính 13 tuần với 4 chỉ số DORA, một chỉ số được chọn cùng giả thuyết và cách đo, và phản hồi của ít nhất 3 người trong team về độ đúng của số liệu.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Công bố bảng xếp hạng cá nhân theo số commit hoặc ticket: team sẽ tối ưu cho con số, không cho kết quả.</li>
+      <li>So số của team mình với team khác hoặc với công ty khác khi bối cảnh khác nhau (loại sản phẩm, mức rủi ro).</li>
+      <li>Chỉ nhìn tốc độ: deploy nhiều hơn nhưng tỉ lệ lỗi và thời gian khôi phục tăng.</li>
+      <li>Thu thập số mà không ai xem hoặc hành động; hãy đặt chỉ số vào retro hằng tháng.</li>
+      <li>Dùng số để dọa team ("quý trước cycle time tăng, ai làm?") thay vì hỏi "vì sao".</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Team dưới 4 người hoặc ít deploy (vài lần mỗi quý): số có độ nhiễu cao, dùng quan sát và trò chuyện thay vì bảng số.</li>
+      <li>Không dùng DORA như bảng điểm để thưởng phạt; chúng là công cụ chẩn đoán.</li>
+      <li>Không đo thêm khi chưa hành động trên chỉ số hiện có.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Nicole Forsgren, Jez Humble, Gene Kim, <i>Accelerate</i> (DORA metrics). Nicole Forsgren, Margaret-Anne Storey và cộng sự, bài "The SPACE of Developer Productivity". Báo cáo hằng năm State of DevOps của DORA. Thực hành đo trong DevOps: <a href="../devops/index.html#t-3-1">DevOps 3.1</a> và <a href="../devops/index.html#t-3-2">3.2</a>.</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Đo sai còn tệ hơn không đo; tránh dòng code, commit, story point so giữa các team và mọi bảng xếp hạng cá nhân.</li>
+      <li>DORA: tần suất deploy, lead time, tỉ lệ thay đổi gây lỗi, thời gian khôi phục; tốc độ và ổn định đi cùng nhau.</li>
+      <li>Chia cycle time thành chặng để thấy chỗ nghẽn, thường là chờ.</li>
+      <li>SPACE nhắc rằng cần cả cảm nhận con người; khảo sát ngắn mỗi quý bổ sung số đo.</li>
+      <li>Dùng số để hỏi "vì sao"; báo cáo ngắn với 3 chỉ số và một việc đang xử lý.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao đo số commit của từng người là ý tồi?</p><details class="ans"><summary>Xem đáp án</summary><p>Theo định luật Goodhart, khi số này thành mục tiêu người ta sẽ tối ưu cho nó (chia commit nhỏ vô nghĩa) và né việc không đo được như review, hướng dẫn người khác.</p></details></li>
+      <li><p>Cycle time chặng: code 4, chờ review 3, review 1, chờ deploy 2, deploy 0,5. Chặng nghẽn và tỉ lệ chờ?</p><details class="ans"><summary>Xem đáp án</summary><p>Tổng 10,5 ngày. Code là chặng đơn lớn nhất (4 ngày, khoảng 38%), nhưng hai chặng chờ cộng lại 5 ngày, khoảng 48%, và dễ rút hơn nên nên xử lý trước.</p></details></li>
+      <li><p>Bốn chỉ số DORA chia thành hai nhóm nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Tốc độ (tần suất deploy, lead time) và ổn định (tỉ lệ thay đổi gây lỗi, thời gian khôi phục).</p></details></li>
+      <li><p>Phỏng vấn: "Sếp muốn tăng năng suất team 30%. Anh/chị làm gì?"</p><details class="ans"><summary>Xem đáp án</summary><p>Hỏi lại "năng suất" nghĩa là gì, thống nhất chỉ số (cycle time, tần suất deploy), đo hiện trạng theo chặng, tìm chỗ nghẽn, đề xuất mục tiêu và thay đổi cụ thể, thêm chỉ số ổn định đi kèm, báo cáo xu hướng hằng tháng. Từ chối chỉ số cá nhân và số dòng code.</p></details></li>
+    </ol>
+  </details>
+</section>

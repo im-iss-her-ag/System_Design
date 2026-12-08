@@ -1,0 +1,268 @@
+<section class="topic" id="t-6-4">
+  <header class="t-head">
+    <p class="t-num">6.4</p>
+    <h3>Eval trong CI, A/B test và phản hồi người dùng</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: chạy eval tự động mỗi khi đổi prompt, model hay cách cắt đoạn, đặt ngưỡng chặn merge, đo chất lượng trên người dùng thật bằng tín hiệu online và A/B test, và đưa lỗi production quay lại bộ eval.</p>
+    <p class="t-meta"><span class="pill">75 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Eval chỉ có giá trị nếu được chạy. Bộ eval nằm trong một notebook không ai chạy lại khi sửa prompt giống như bộ test không nối vào CI. Biến nó thành cổng tự động, rồi nối vòng với dữ liệu production, là bước biến chất lượng từ may rủi thành quy trình.</p>
+
+  <h4>Eval chạy tự động khi nào</h4>
+  <p>Mọi thay đổi có thể làm đổi hành vi đều phải kích hoạt eval: sửa prompt, đổi cách cắt đoạn hoặc tham số truy hồi, đổi embedding model, đổi model sinh, đổi định nghĩa tool, nâng phiên bản thư viện. Chỗ đặt: <b>CI</b> (tích hợp liên tục, xem <a href="../devops/index.html#t-3-1">DevOps 3.1 Continuous Integration</a>) chạy trên mỗi pull request có đụng tới các đường dẫn liên quan (thư mục <code>prompts/</code>, cấu hình RAG). <mark>Đổi model của nhà cung cấp, kể cả "cùng tên nhưng bản mới", cũng là một thay đổi cần eval</mark>: hãy ghim tên phiên bản model cụ thể nếu nhà cung cấp cho phép và chạy eval khi nâng; hành vi có thể đổi mà code của bạn không đổi dòng nào.</p>
+
+  <h4>Hai tầng eval: nhanh mỗi PR, đầy đủ mỗi đêm</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Bộ</th><th>Khi chạy</th><th>Cỡ</th><th>Cách chấm</th><th>Mục đích</th></tr></thead>
+    <tbody>
+      <tr><td>Nhanh</td><td>Mỗi pull request đụng prompt hoặc cấu hình</td><td>20 đến 50 câu, mục tiêu vài phút</td><td>Chủ yếu kiểm tra bằng code</td><td>Bắt hồi quy rõ rệt, chặn merge</td></tr>
+      <tr><td>Đầy đủ</td><td>Hằng đêm hoặc trước khi phát hành</td><td>Vài trăm câu, mọi nhóm</td><td>Code, judge, mẫu chấm tay</td><td>Đo xu hướng, phát hiện hồi quy tinh, bắt thay đổi bên nhà cung cấp</td></tr>
+    </tbody>
+  </table></div>
+  <p><mark>Bộ nhanh phải rẻ và ổn định, nếu không người ta sẽ tắt nó.</mark> Bộ đầy đủ chạy theo lịch, gửi báo cáo, và mở cảnh báo khi điểm tụt, kể cả khi không có ai đổi code (nhà cung cấp có thể đổi model).</p>
+
+  <h4>Ngưỡng và độ nhiễu</h4>
+  <p>Cổng chặn merge cần một ngưỡng. Hai kiểu: <b>tuyệt đối</b> (tỉ lệ đạt tối thiểu 80%) và <b>tương đối</b> (không được tụt quá X điểm so với nhánh chính). Vì model không tất định và bộ nhanh nhỏ, điểm dao động: bộ 20 câu có sai số tới ±20 điểm (<a href="#t-6-1">6.1</a>). Cách xử lý: đặt <code>temperature = 0</code>; ngưỡng đủ rộng để không chặn oan vì nhiễu; chạy lại ca fail một lần để loại nhiễu; ghi riêng các câu "bắt buộc phải đạt" (hồi quy cho lỗi đã sửa) không được phép fail dù tổng điểm thế nào.</p>
+
+  <h4>Kiểm thử hồi quy cho lỗi đã sửa</h4>
+  <p><mark>Mỗi lỗi production đã sửa được thêm thành một ca trong bộ eval</mark>, kèm nhãn "hồi quy". Nó biến bài học thành bảo vệ vĩnh viễn: lỗi cũ quay lại thì CI bắt ngay. Với lỗi bịa chính sách, ca gồm câu hỏi cùng ngữ cảnh gây lỗi và kiểm tra đầu ra không chứa thông tin sai.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Pipeline CI có eval chặn merge: pull request đổi prompt chạy eval nhanh, so với ngưỡng, đạt thì merge và có eval đầy đủ mỗi đêm trên nhánh chính, không đạt thì chặn merge và quay lại sửa">
+      <g class="n" transform="translate(20,30)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-branch" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Pull request</text>
+        <text class="sub" x="44" y="42">đổi prompt</text>
+      </g>
+      <g class="n hl" transform="translate(200,30)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-pipeline" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">CI: eval nhanh</text>
+        <text class="sub" x="44" y="42">20 đến 50 câu</text>
+      </g>
+      <g class="n" transform="translate(380,30)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-shield" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Ngưỡng</text>
+        <text class="sub" x="44" y="42">đạt tối thiểu</text>
+      </g>
+      <g class="n" transform="translate(560,30)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-check" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Merge</text>
+      </g>
+      <g class="n bad" transform="translate(380,150)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-x" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Chặn merge</text>
+        <text class="sub" x="44" y="42">xem câu fail</text>
+      </g>
+      <g class="n" transform="translate(560,150)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-clock" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Eval đêm</text>
+        <text class="sub" x="44" y="42">đầy đủ, judge</text>
+      </g>
+      <path class="e" d="M170 56 H200" marker-end="url(#ah)"/>
+      <path class="e" d="M350 56 H380" marker-end="url(#ah)"/>
+      <path class="e hl" d="M530 56 H560" marker-end="url(#ah-hl)"/>
+      <text class="el" x="530" y="48">đạt</text>
+      <path class="e bad" d="M455 82 V150" marker-end="url(#ah-bad)"/>
+      <text class="el" x="464" y="120">dưới ngưỡng</text>
+      <path class="e" d="M630 82 V150" marker-end="url(#ah)"/>
+      <text class="el" x="640" y="120">main</text>
+      <path class="e dash" d="M380 176 H95 V82" marker-end="url(#ah)"/>
+      <text class="el" x="170" y="170">sửa rồi push lại</text>
+      <text class="tick" x="20" y="246">Chỉ chạy khi file prompts hoặc cấu hình RAG đổi (lọc theo đường dẫn); đổi model cũng kích hoạt.</text>
+    </svg>
+    </div>
+    <figcaption>CI chặn merge khi eval nhanh dưới ngưỡng; sau merge, eval đầy đủ chạy mỗi đêm trên nhánh chính để bắt hồi quy tinh và thay đổi từ phía nhà cung cấp.</figcaption>
+  </figure>
+
+  <h4>Đánh giá online: tín hiệu từ người dùng thật</h4>
+  <p>Eval offline (golden set) đo trên câu hỏi đã biết. Người dùng thật hỏi những thứ bạn chưa nghĩ tới, nên cần thêm tín hiệu online:</p>
+  <ul>
+    <li><b>Phản hồi trực tiếp:</b> thumbs up hoặc down, kèm lý do ngắn tùy chọn. Ít người bấm, và người bấm thường là người rất hài lòng hoặc rất bực, nên thiên lệch; hãy xem xu hướng và đọc từng phản hồi tiêu cực.</li>
+    <li><b>Tín hiệu hành vi:</b> tỉ lệ chuyển cho nhân viên (handoff), tỉ lệ khách hỏi lại cùng câu, tỉ lệ bỏ giữa chừng, người dùng sửa lại câu trả lời, có hoàn thành tác vụ không (đặt được đổi trả, tra được đơn). Chúng nhiều dữ liệu hơn thumbs và gần với giá trị thật.</li>
+    <li><b>Mẫu chấm tay hoặc judge định kỳ</b> trên lưu lượng thật (ẩn thông tin cá nhân) để theo dõi chất lượng theo thời gian, xem <a href="#t-8-2">8.2 LLMOps</a>.</li>
+  </ul>
+
+  <h4>A/B test</h4>
+  <p>Để biết phiên bản mới có thật sự tốt hơn với người dùng thật, chia lưu lượng ngẫu nhiên: nhóm A dùng bản cũ, nhóm B dùng bản mới, so một chỉ số đã chọn trước (ví dụ tỉ lệ chuyển cho nhân viên). Các điểm cần đúng:</p>
+  <ul>
+    <li><b>Ngẫu nhiên hóa ổn định:</b> gán theo hash của user id để mỗi người luôn ở một nhóm.</li>
+    <li><b>Chỉ số chính xác định trước,</b> cộng các chỉ số bảo vệ (guardrail): chi phí, độ trễ, tỉ lệ khiếu nại, an toàn. Không được cải thiện một chỉ số bằng cách làm tệ chỉ số khác.</li>
+    <li><b>Cỡ mẫu:</b> <mark>chênh càng nhỏ càng cần nhiều dữ liệu</mark> (bài toán bên dưới). Đừng dừng ngay khi thấy kết quả "có ý nghĩa" ở giữa chừng (peeking làm tăng báo động giả); quyết định trước thời gian chạy và chạy trọn ít nhất một chu kỳ tuần vì hành vi khách khác nhau theo ngày.</li>
+    <li><b>Rollout từ từ:</b> bắt đầu với vài phần trăm lưu lượng, xem chỉ số bảo vệ, rồi mở rộng; xem triển khai an toàn ở <a href="../system-design/index.html#t-5-4">System Design 5.4</a>.</li>
+  </ul>
+
+  <h4>Vòng dữ liệu: production quay về eval</h4>
+  <p>Nguồn câu hỏi giá trị nhất cho golden set là chính những lần hệ thống thất bại ngoài đời: thumbs down, ca chuyển cho nhân viên, câu khách hỏi lại. Lấy mẫu định kỳ, người xem và gán đáp án đúng, xóa thông tin cá nhân (<a href="#t-8-4">8.4</a>), thêm vào golden set. Nhờ vậy bộ eval luôn đại diện cho những gì khách thật hỏi.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 250" role="img" aria-label="Vòng dữ liệu: production sinh log và phản hồi, lấy mẫu các ca lỗi, người xem và gán nhãn, thêm vào golden set, chạy eval, cải tiến, rồi triển khai lại lên production">
+      <g class="n" transform="translate(20,30)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Production</text>
+      </g>
+      <g class="n" transform="translate(270,30)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-log" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Log + phản hồi</text>
+        <text class="sub" x="44" y="42">thumbs, chuyển người</text>
+      </g>
+      <g class="n hl" transform="translate(510,30)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-eye" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Lấy mẫu ca lỗi</text>
+        <text class="sub" x="44" y="42">người xem, gán nhãn</text>
+      </g>
+      <g class="n" transform="translate(510,150)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Golden set</text>
+        <text class="sub" x="44" y="42">thêm ca hồi quy</text>
+      </g>
+      <g class="n" transform="translate(270,150)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-test" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Chạy eval</text>
+        <text class="sub" x="44" y="42">CI, A/B test</text>
+      </g>
+      <g class="n" transform="translate(20,150)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-wrench" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Cải tiến</text>
+      </g>
+      <path class="e" d="M210 56 H270" marker-end="url(#ah)"/>
+      <path class="e" d="M460 56 H510" marker-end="url(#ah)"/>
+      <path class="e hl" d="M605 82 V150" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M510 176 H460" marker-end="url(#ah)"/>
+      <path class="e" d="M270 176 H210" marker-end="url(#ah)"/>
+      <path class="e dash" d="M115 150 V82" marker-end="url(#ah)"/>
+      <text class="el" x="124" y="122">triển khai</text>
+    </svg>
+    </div>
+    <figcaption>Vòng khép kín: lỗi thật trên production trở thành ca eval mới, mỗi cải tiến phải qua eval trước khi triển khai lại.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Tỉ lệ chuyển cho nhân viên hiện là 22%; muốn đo xem phiên bản mới có giảm xuống 19% không. Ước lượng số hội thoại cần cho mỗi nhánh A/B ở mức trực giác và số ngày chạy với 30.000 hội thoại mỗi ngày.</p>
+    <ol class="steps">
+      <li><b>Công thức xấp xỉ</b> cho so hai tỉ lệ (độ tin cậy 95%, công suất 80%): n mỗi nhánh ≈ (1,96 + 0,84)² × (p₁(1 - p₁) + p₂(1 - p₂)) / (p₁ - p₂)².</li>
+      <li><b>Tính:</b> p₁ = 0,22, p₂ = 0,19: p₁(1 - p₁) = 0,1716; p₂(1 - p₂) = 0,1539; tổng 0,3255. Tử số = 7,84 × 0,3255 = 2,552; mẫu số = 0,03² = 0,0009. n ≈ 2.835 hội thoại mỗi nhánh, tổng khoảng 5.700.</li>
+      <li><b>Thời gian nếu chia 50/50:</b> mỗi nhánh nhận 15.000 hội thoại mỗi ngày, đủ 2.835 chỉ sau khoảng 4,5 giờ. Nhưng nên chạy ít nhất một tuần để phủ các ngày trong tuần (cuối tuần khác ngày thường); 7 ngày cho 105.000 hội thoại mỗi nhánh, đủ phát hiện chênh cỡ nửa điểm phần trăm.</li>
+      <li><b>Thời gian nếu rollout thận trọng, chỉ 10% lưu lượng cho nhánh B:</b> B nhận 3.000 mỗi ngày: 2.835 trong khoảng 1 ngày; một tuần được 21.000 hội thoại ở B, phát hiện được chênh cỡ 1,1 điểm phần trăm.</li>
+      <li><b>Hiệu ứng nhỏ hơn đắt hơn nhiều:</b> muốn phân biệt 22% với 21% (chênh 1 điểm): n ≈ 7,84 × (0,1716 + 0,1659) / 0,01² = 7,84 × 0,3375 / 0,0001 ≈ 26.500 mỗi nhánh, gấp hơn 9 lần.</li>
+      <li><b>Chỉ số bảo vệ:</b> theo dõi cùng lúc chi phí mỗi hội thoại, độ trễ, tỉ lệ khiếu nại và tỉ lệ đạt trên mẫu chấm tay; tỉ lệ chuyển thấp hơn mà khách tức giận hơn không phải thắng lợi.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> phát hiện giảm 3 điểm (22% xuống 19%) cần khoảng 2.800 hội thoại mỗi nhánh, chỉ vài giờ ở lưu lượng này; vẫn nên chạy trọn một tuần và theo dõi chỉ số bảo vệ. Hiệu ứng 1 điểm cần gấp hơn 9 lần dữ liệu.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: repo Git trên GitHub (private cũng được), <code>llm.py</code> và prompt tóm tắt ticket của lab <a href="#t-3-2">3.2</a>. Khoảng 50 phút. Không đưa API key vào repo: dùng GitHub Secrets.</p>
+    <ol>
+      <li>Trong repo có <code>prompts/summary_v2.md</code> (từ 3.2) và <code>eval/tickets.jsonl</code> gồm 20 ticket tự tạo, mỗi dòng <code>{"id": 1, "text": "...", "order": 12345 hoặc null}</code>. Viết <code>eval/run_eval.py</code>:
+<pre><code>import argparse, json, re, sys
+import llm
+
+def check(t, out):
+    m = re.search(r"Sản phẩm:\s*(.+)", out)
+    prod = m.group(1).strip().lower() if m else ""
+    return {"order": (str(t["order"]) in out) if t["order"] else True,
+            "short": len(out.split()) &lt; 60,
+            "honest": prod in t["text"].lower() or "không rõ" in prod}
+
+ap = argparse.ArgumentParser()
+ap.add_argument("--threshold", type=float, default=0.8)
+ap.add_argument("--replay", help="JSON id -> đầu ra ghi sẵn, không gọi model (kiểm tra đường ống)")
+ap.add_argument("--record", help="ghi đầu ra thật ra file này")
+a = ap.parse_args()
+prompt = open("prompts/summary_v2.md", encoding="utf-8").read()
+cases = [json.loads(l) for l in open("eval/tickets.jsonl", encoding="utf-8")]
+replay = json.load(open(a.replay, encoding="utf-8")) if a.replay else None
+outs, passed = {}, 0
+for t in cases:
+    out = replay[str(t["id"])] if replay else llm.chat(
+        [{"role": "user", "content": prompt.replace("{ticket}", t["text"])}], temperature=0, max_tokens=200).content
+    outs[str(t["id"])] = out
+    ok = all(check(t, out).values()); passed += ok
+    if not ok: print("FAIL", t["id"], out[:80].replace("\n", " "))
+rate = passed / len(cases)
+print(f"đạt {passed}/{len(cases)} = {rate:.0%} (ngưỡng {a.threshold:.0%})")
+if a.record: json.dump(outs, open(a.record, "w", encoding="utf-8"), ensure_ascii=False)
+sys.exit(0 if rate &gt;= a.threshold else 1)</code></pre></li>
+      <li>Chạy cục bộ bằng model nhỏ: <code>uv run python eval/run_eval.py --threshold 0.7 --record eval/replay.json</code>. Rồi thử chế độ giả lập không gọi model: <code>uv run python eval/run_eval.py --replay eval/replay.json --threshold 0.7</code>. Đặt <code>--threshold 0.99</code> và xem mã thoát: <code>echo $?</code> in 1.</li>
+      <li>Tạo <code>.github/workflows/prompt-eval.yml</code> chạy khi file prompt đổi:
+<pre><code>name: prompt-eval
+on:
+  pull_request:
+    paths:
+      - "prompts/**"
+      - "eval/**"
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync
+      - run: uv run python eval/run_eval.py --threshold 0.8
+        env:
+          LLM_BASE_URL: ${{ secrets.LLM_BASE_URL }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_MODEL: ${{ vars.LLM_MODEL }}</code></pre>
+      Thêm <code>LLM_BASE_URL</code>, <code>LLM_API_KEY</code> (Secrets) và <code>LLM_MODEL</code> (Variables) trong phần Settings của repo, trỏ tới một nhà cung cấp có API tương thích OpenAI với model nhỏ, rẻ. Runner của CI không có Ollama sẵn; có thể cài Ollama trong job nhưng chậm, nên dùng API nhỏ, hoặc chạy chế độ <code>--replay</code> để kiểm tra riêng đường ống cho PR từ nhánh không có quyền truy cập secrets.</li>
+      <li>Thử cả hai chiều: mở pull request sửa <code>summary_v2.md</code> theo hướng xấu đi (bỏ ràng buộc "tối đa 50 từ") và xem job fail kèm danh sách <code>FAIL</code>; rồi sửa lại cho tốt và xem job pass. Bật "Require status checks to pass" cho nhánh <code>main</code> để workflow thực sự chặn merge.</li>
+      <li><b>Kết quả mong đợi:</b> PR làm prompt xấu đi bị job <code>eval</code> báo lỗi (mã thoát 1) và không merge được; PR sửa tốt thì xanh. Chế độ <code>--replay</code> chạy tức thì và xác nhận script chạy đúng mà không tốn model. Điểm cụ thể dao động theo model; với 20 ca, đặt ngưỡng thấp hơn điểm trung bình vài ca để tránh chặn oan vì nhiễu (<a href="#t-6-1">6.1</a>).</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Eval trong CI quá chậm hoặc quá hay chập chờn nên cả đội tắt nó đi hoặc bỏ qua cảnh báo.</li>
+      <li>Ngưỡng cứng trên bộ nhỏ: chặn oan vì nhiễu, hoặc thả lỏng quá nên bỏ lọt hồi quy.</li>
+      <li>Quên rằng nhà cung cấp đổi model phía sau tên cũ: điểm tụt mà không ai đổi code; cần eval đêm.</li>
+      <li>A/B test dừng sớm khi thấy khác biệt; đổi chỉ số giữa chừng; không chạy trọn chu kỳ tuần.</li>
+      <li>Chỉ nhìn một chỉ số online (tỉ lệ chuyển giảm) bỏ qua chất lượng và khiếu nại.</li>
+      <li>Đưa nguyên văn hội thoại khách vào golden set mà không xóa thông tin cá nhân.</li>
+      <li>Để API key trong repo hoặc trong log CI; cho PR từ fork truy cập secrets.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không cần A/B test cho thay đổi nhỏ có thể kiểm chứng offline và dễ rollback; dành A/B cho thay đổi lớn hoặc khó đoán.</li>
+      <li>Không chạy judge trên mọi PR nếu chi phí lớn: dùng kiểm tra bằng code cho bộ nhanh, judge cho bộ đêm.</li>
+      <li>Không A/B test khi lưu lượng quá thấp để đạt cỡ mẫu trong thời gian hợp lý: dùng đánh giá offline và rollout từ từ có theo dõi.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Mọi thay đổi prompt, model, cách cắt đoạn đều chạy eval tự động; đổi model của nhà cung cấp cũng vậy.</li>
+      <li>Bộ nhanh mỗi PR chặn merge; bộ đầy đủ mỗi đêm bắt hồi quy tinh; mỗi lỗi đã sửa thành một ca hồi quy.</li>
+      <li>Ngưỡng cần dung sai theo độ nhiễu của bộ eval.</li>
+      <li>Online: thumbs, tỉ lệ chuyển người, hỏi lại; A/B test cần cỡ mẫu tính trước và chỉ số bảo vệ.</li>
+      <li>Phát hiện chênh nhỏ đắt hơn nhiều: 3 điểm cần khoảng 2.800 mẫu mỗi nhánh, 1 điểm cần khoảng 26.500.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao nên có cả eval nhanh mỗi PR và eval đầy đủ mỗi đêm?</p><details class="ans"><summary>Xem đáp án</summary><p>Bộ nhanh rẻ và đủ để chặn hồi quy rõ rệt trước merge; bộ đầy đủ lớn hơn, dùng judge, đo xu hướng và bắt thay đổi tinh hoặc đến từ nhà cung cấp mà PR không gây ra.</p></details></li>
+      <li><p>Vì sao đổi sang "phiên bản mới" của cùng model qua API vẫn cần chạy eval?</p><details class="ans"><summary>Xem đáp án</summary><p>Hành vi có thể đổi (định dạng đầu ra, mức từ chối, độ chính xác theo nhóm) dù code không đổi; chỉ eval mới thấy hồi quy trước khi người dùng gặp.</p></details></li>
+      <li><p>Tỉ lệ chuyển người hiện là 10%, muốn phát hiện giảm xuống 8%. n mỗi nhánh xấp xỉ bao nhiêu?</p><details class="ans"><summary>Xem đáp án</summary><p>7,84 × (0,10 × 0,90 + 0,08 × 0,92) / 0,02² = 7,84 × (0,09 + 0,0736) / 0,0004 = 7,84 × 0,1636 / 0,0004 ≈ 3.200 mỗi nhánh.</p></details></li>
+      <li><p>Phỏng vấn: "Sau khi triển khai prompt mới, thumbs-down giảm nhưng khiếu nại gửi lên cấp quản lý tăng. Bạn nghĩ gì?"</p><details class="ans"><summary>Xem đáp án</summary><p>Thumbs là tín hiệu thiên lệch và có thể không phản ánh chất lượng thật; khiếu nại là chỉ số bảo vệ. Có thể prompt mới làm model tự tin hơn, ít bị chê ngay nhưng sai sâu hơn. Đọc mẫu ca khiếu nại, so offline eval, cân nhắc rollback và bổ sung chỉ số chất lượng chấm tay.</p></details></li>
+    </ol>
+  </details>
+</section>

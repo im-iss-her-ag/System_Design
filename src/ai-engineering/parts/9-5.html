@@ -1,0 +1,253 @@
+<section class="topic" id="t-9-5">
+  <header class="t-head">
+    <p class="t-num">9.5</p>
+    <h3>Phỏng vấn AI engineer và lộ trình nghề</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: biết các vòng phỏng vấn AI engineer, trả lời được 10 câu kiến thức hay gặp, có một khung 8 bước cho bài thiết kế hệ thống AI, và biết cách trình bày portfolio cùng hướng đi tiếp theo.</p>
+    <p class="t-meta"><span class="pill">75 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Phỏng vấn AI engineer đo một thứ: bạn có đưa được tính năng LLM lên production, đo được nó, và giải thích được vì sao chọn như vậy không. Danh sách thuật ngữ thuộc lòng ít giúp bằng một dự án có số đo thật và một cách suy nghĩ có hệ thống.</p>
+
+  <h4>Các vòng thường gặp</h4>
+  <dl class="terms">
+    <dt>Vòng coding</dt><dd>Python thực dụng: xử lý dữ liệu, async gọi API có giới hạn đồng thời, viết hàm cosine similarity hoặc softmax, parse và validate JSON, đôi khi viết một vòng lặp tool use nhỏ. Xem lại <a href="#t-1-2">1.2 Python cho AI engineer</a>. Chuẩn bị như vòng backend: tham khảo <a href="../backend/index.html#t-8-5">Backend 8.5 Phỏng vấn backend và lộ trình nghề</a>.</dd>
+    <dt>Vòng thiết kế hệ thống AI</dt><dd>Một đề mở như "thiết kế trợ lý cho tổng đài" trong 45 phút. Nền tảng chung ở <a href="../system-design/index.html#t-7-1">System Design 7.1 Quy trình thiết kế hệ thống 5 bước</a>; phần riêng của AI là dữ liệu, retrieval, eval, an toàn.</dd>
+    <dt>Vòng kiến thức LLM</dt><dd>Câu hỏi khái niệm và thực tế: attention, token, sampling, RAG, fine-tune, eval, injection. Không cần chứng minh toán, cần giải thích rõ và biết đánh đổi.</dd>
+    <dt>Vòng đào sâu dự án</dt><dd>Người phỏng vấn lấy một dự án của bạn và hỏi liên tục "vì sao" và "đo thế nào". Đây là vòng dễ lộ ai thật sự đã làm.</dd>
+    <dt>Vòng hành vi</dt><dd>Xử lý bất đồng, sai sót, ưu tiên. Với vị trí cao hơn, xem <a href="../tech-lead/index.html#t-8-6">Tech Lead 8.6 Con đường tiếp theo: staff engineer hay engineering manager</a>.</dd>
+  </dl>
+
+  <h4>Mười câu kiến thức hay gặp</h4>
+  <p>Cột giữa là ý chính để trả lời trong 1 đến 2 phút, không phải đáp án thuộc lòng. Luôn bổ sung ví dụ từ dự án của bạn.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Câu hỏi</th><th>Ý chính</th><th>Xem lại</th></tr></thead>
+    <tbody>
+      <tr><td>1. Hallucination là gì, giảm thế nào?</td><td>Model sinh câu nghe hợp lý chứ không bảo đảm đúng. Giảm ở tầng ứng dụng: RAG có trích dẫn, cho phép trả lời "không biết", kiểm tra đầu ra bằng code, eval để đo tỉ lệ. <mark>Không thể triệt tiêu hoàn toàn, nên phải thiết kế để lỗi bị phát hiện và rẻ để sửa.</mark></td><td><a href="#t-2-4">2.4</a>, <a href="#t-4-2">4.2</a></td></tr>
+      <tr><td>2. Khi nào RAG, khi nào fine-tune?</td><td>RAG cho kiến thức riêng và hay đổi, cần trích dẫn. Fine-tune cho định dạng, giọng văn, tác vụ hẹp lặp lại, hạ chi phí bằng model nhỏ. <mark>Thứ tự thử: prompt, few-shot, RAG, rồi mới fine-tune.</mark></td><td><a href="#t-7-1">7.1</a></td></tr>
+      <tr><td>3. RAG trả lời sai, bạn debug thế nào?</td><td>Tách hai tầng: retrieval có lấy đúng đoạn không (recall@k), generation có bám đoạn không (faithfulness). Xem trace, đọc các câu lỗi, gom nhóm. Sửa chunking, hybrid, rerank, rồi đo lại.</td><td><a href="#t-6-3">6.3</a>, <a href="#t-4-4">4.4</a></td></tr>
+      <tr><td>4. Bạn đo chất lượng hệ thống LLM thế nào?</td><td>Golden set từ dữ liệu thật, kiểm tra bằng code ở chỗ có thể, judge có hiệu chỉnh với nhãn người cho câu mở, eval trong CI, đo online bằng chỉ số sản phẩm.</td><td><a href="#t-6-1">6.1</a>, <a href="#t-6-2">6.2</a></td></tr>
+      <tr><td>5. Temperature và top-p làm gì? Vì sao temperature 0 vẫn có thể không tất định?</td><td>Temperature đổi độ nhọn của phân phối xác suất token; top-p cắt đuôi phân phối. Ở 0 gần như chọn token xác suất cao nhất, nhưng phần cứng, batching và tính toán số thực có thể khiến kết quả lệch nhẹ.</td><td><a href="#t-2-4">2.4</a>, <a href="#t-1-3">1.3</a></td></tr>
+      <tr><td>6. Prompt injection gián tiếp là gì, phòng thế nào?</td><td>Lệnh nằm trong dữ liệu agent đọc. Không có cách chặn tuyệt đối; giới hạn thiệt hại bằng quyền theo người dùng, hạn mức, duyệt của người, tách dữ liệu không tin cậy.</td><td><a href="#t-8-3">8.3</a></td></tr>
+      <tr><td>7. Làm sao giảm chi phí và độ trễ?</td><td>Bớt token vào, giới hạn đầu ra, model nhỏ cho việc dễ, caching, batch cho việc không gấp, streaming. Đo chi phí trên mỗi tác vụ thành công.</td><td><a href="#t-3-5">3.5</a></td></tr>
+      <tr><td>8. Context dài hay RAG?</td><td>Tài liệu nhỏ, ít đổi: nhét vào context kết hợp prompt caching. Kho lớn, hay đổi, cần phân quyền và trích dẫn: RAG. Context dài không miễn phí về chi phí, độ trễ và chất lượng.</td><td><a href="#t-2-2">2.2</a>, <a href="#t-4-5">4.5</a></td></tr>
+      <tr><td>9. LoRA là gì, vì sao rẻ?</td><td>Đóng băng trọng số gốc, học thêm hai ma trận hạng thấp cho mỗi ma trận được chọn; chỉ vài phần nghìn đến vài phần trăm tham số được huấn luyện nên cần ít bộ nhớ hơn nhiều. QLoRA thêm lượng tử hóa model gốc.</td><td><a href="#t-7-2">7.2</a></td></tr>
+      <tr><td>10. Workflow hay agent?</td><td>Bắt đầu từ workflow cố định vì dễ test, rẻ, dự đoán được; chỉ dùng agent khi số bước và đường đi thực sự không biết trước, và có giới hạn vòng, quyền và duyệt.</td><td><a href="#t-5-2">5.2</a></td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Khung 8 bước cho bài thiết kế hệ thống AI</h4>
+  <p><mark>Đừng bắt đầu bằng "dùng RAG với vector database". Bắt đầu bằng yêu cầu và dữ liệu, và dành thời gian cho eval và an toàn không ít hơn cho kiến trúc.</mark> Tám bước dưới đây là một thứ tự an toàn để không bỏ sót.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 260" role="img" aria-label="Khung tám bước trả lời bài thiết kế hệ thống AI: yêu cầu, dữ liệu, chọn model, retrieval và tool, eval, an toàn, chi phí và độ trễ, giám sát">
+      <g class="n" transform="translate(20,40)">
+        <rect width="150" height="52" rx="10"/>
+        <text x="75" y="24" text-anchor="middle">Yêu cầu</text>
+        <text class="sub" x="75" y="41" text-anchor="middle">mục tiêu, tải, SLA</text>
+      </g>
+      <g class="n" transform="translate(200,40)">
+        <rect width="150" height="52" rx="10"/>
+        <text x="75" y="24" text-anchor="middle">Dữ liệu</text>
+        <text class="sub" x="75" y="41" text-anchor="middle">nguồn, quyền, độ mới</text>
+      </g>
+      <g class="n" transform="translate(380,40)">
+        <rect width="150" height="52" rx="10"/>
+        <text x="75" y="24" text-anchor="middle">Chọn model</text>
+        <text class="sub" x="75" y="41" text-anchor="middle">API hay tự chạy</text>
+      </g>
+      <g class="n hl" transform="translate(560,40)">
+        <rect width="150" height="52" rx="10"/>
+        <text x="75" y="24" text-anchor="middle">Retrieval, tool</text>
+        <text class="sub" x="75" y="41" text-anchor="middle">RAG, agent, workflow</text>
+      </g>
+      <g class="n hl" transform="translate(560,170)">
+        <rect width="150" height="52" rx="10"/>
+        <text x="75" y="24" text-anchor="middle">Eval</text>
+        <text class="sub" x="75" y="41" text-anchor="middle">golden set, metric</text>
+      </g>
+      <g class="n" transform="translate(380,170)">
+        <rect width="150" height="52" rx="10"/>
+        <text x="75" y="24" text-anchor="middle">An toàn</text>
+        <text class="sub" x="75" y="41" text-anchor="middle">injection, PII</text>
+      </g>
+      <g class="n" transform="translate(200,170)">
+        <rect width="150" height="52" rx="10"/>
+        <text x="75" y="24" text-anchor="middle">Chi phí, độ trễ</text>
+        <text class="sub" x="75" y="41" text-anchor="middle">token, cache, routing</text>
+      </g>
+      <g class="n" transform="translate(20,170)">
+        <rect width="150" height="52" rx="10"/>
+        <text x="75" y="24" text-anchor="middle">Giám sát</text>
+        <text class="sub" x="75" y="41" text-anchor="middle">trace, drift, rollback</text>
+      </g>
+      <path class="e" d="M170 66 H200" marker-end="url(#ah)"/>
+      <path class="e" d="M350 66 H380" marker-end="url(#ah)"/>
+      <path class="e" d="M530 66 H560" marker-end="url(#ah)"/>
+      <path class="e" d="M635 92 V170" marker-end="url(#ah)"/>
+      <path class="e" d="M560 196 H530" marker-end="url(#ah)"/>
+      <path class="e" d="M380 196 H350" marker-end="url(#ah)"/>
+      <path class="e" d="M200 196 H170" marker-end="url(#ah)"/>
+      <g class="badge" transform="translate(20,40)"><circle r="11"/><text y="4">1</text></g>
+      <g class="badge" transform="translate(200,40)"><circle r="11"/><text y="4">2</text></g>
+      <g class="badge" transform="translate(380,40)"><circle r="11"/><text y="4">3</text></g>
+      <g class="badge" transform="translate(560,40)"><circle r="11"/><text y="4">4</text></g>
+      <g class="badge" transform="translate(560,170)"><circle r="11"/><text y="4">5</text></g>
+      <g class="badge" transform="translate(380,170)"><circle r="11"/><text y="4">6</text></g>
+      <g class="badge" transform="translate(200,170)"><circle r="11"/><text y="4">7</text></g>
+      <g class="badge" transform="translate(20,170)"><circle r="11"/><text y="4">8</text></g>
+      <text x="20" y="250">Quay lại bước 1 khi số đo cho thấy yêu cầu hoặc dữ liệu cần đổi.</text>
+    </svg>
+    </div>
+    <figcaption>Tám bước trả lời bài thiết kế hệ thống AI, theo thứ tự đi từ yêu cầu và dữ liệu tới giám sát, với eval là bước giữa chứ không phải bước phụ.</figcaption>
+  </figure>
+
+  <p>Mỗi bước cần một đến hai câu hỏi hoặc quyết định cụ thể. Yêu cầu: ai dùng, lỗi tốn gì, mục tiêu là hỗ trợ hay thay thế, ngân sách độ trễ. Dữ liệu: nguồn nào, ai được xem gì, cập nhật bao lâu một lần, có dữ liệu cá nhân không. Model: API hay tự chạy, có cần đa phương thức (<a href="#t-2-5">2.5 Chọn model</a>). Retrieval và tool: RAG, text-to-SQL, workflow hay agent. Eval: golden set, metric, ngưỡng "đủ tốt để ra mắt". An toàn: injection, PII, quyền tool, duyệt của người. Chi phí và độ trễ: tính token, cache, routing. Giám sát: trace, drift, đường rollback (<a href="#t-8-1">8.1 Kiến trúc ứng dụng LLM trong production</a>, <a href="#t-8-2">8.2 LLMOps</a>).</p>
+
+  <h4>Portfolio</h4>
+  <p><mark>Dự án có eval và số đo thật có giá trị hơn một demo đẹp không có số.</mark> Người phỏng vấn sẽ hỏi: bộ eval gồm bao nhiêu câu, lỗi chủ yếu là gì, bạn sửa thế nào và điểm đổi ra sao, chi phí mỗi câu bao nhiêu. Bốn dự án tầng 9 (<a href="#t-9-1">9.1</a>, <a href="#t-9-2">9.2</a>, <a href="#t-9-3">9.3</a>, <a href="#t-9-4">9.4</a>) được thiết kế để có những số đó. README nên đọc như một case study ngắn: bài toán, kiến trúc, bảng eval, error analysis, chi phí, điều học được, điều sẽ làm khác. Đừng ghi số bạn chưa đo.</p>
+
+  <h4>Hướng đi tiếp theo và cách cập nhật</h4>
+  <p>Từ vị trí AI engineer có vài hướng chính, tùy bạn thích gần sản phẩm hay gần hạ tầng và model:</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 330" role="img" aria-label="Bản đồ nghề: từ backend, fullstack và data engineer đi vào AI engineer, rồi rẽ sang ML engineer, AI platform, nghiên cứu ứng dụng hoặc tech lead">
+      <text class="zl" x="20" y="76">Xuất phát</text>
+      <text class="zl" x="500" y="26">Hướng đi tiếp</text>
+      <g class="n" transform="translate(20,90)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Backend, fullstack</text>
+      </g>
+      <g class="n" transform="translate(20,200)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-table" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Data engineer</text>
+      </g>
+      <g class="n hl" transform="translate(270,130)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-model" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">AI engineer</text>
+        <text class="sub" x="44" y="42">LLM lên production</text>
+      </g>
+      <g class="n" transform="translate(500,40)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-chip" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">ML engineer</text>
+        <text class="sub" x="44" y="42">huấn luyện, serving</text>
+      </g>
+      <g class="n" transform="translate(500,110)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-layers" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">AI platform</text>
+        <text class="sub" x="44" y="42">gateway, eval, GPU</text>
+      </g>
+      <g class="n" transform="translate(500,180)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-search" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Nghiên cứu ứng dụng</text>
+      </g>
+      <g class="n" transform="translate(500,250)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-users" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Tech lead AI</text>
+        <text class="sub" x="44" y="42">dẫn dắt team</text>
+      </g>
+      <path class="e" d="M220 116 L270 148" marker-end="url(#ah)"/>
+      <path class="e" d="M220 226 L270 166" marker-end="url(#ah)"/>
+      <path class="e hl" d="M450 140 L500 66" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M450 152 L500 136" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M450 162 L500 206" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M450 172 L500 276" marker-end="url(#ah-hl)"/>
+    </svg>
+    </div>
+    <figcaption>Bản đồ nghề: backend hoặc data engineer đi vào AI engineer, rồi chọn chiều sâu về model, nền tảng, nghiên cứu hoặc dẫn dắt.</figcaption>
+  </figure>
+  <p>Lĩnh vực đổi nhanh, nên kỹ năng quan trọng nhất là cập nhật có phương pháp: đọc tài liệu gốc và changelog của nhà cung cấp bạn đang dùng, đọc chọn lọc vài paper hoặc bài kỹ thuật mỗi tháng, và <mark>tự đo trên bộ eval của mình thay vì tin bảng xếp hạng công khai</mark>. Mỗi model mới là một cơ hội chạy lại golden set và xem bạn có nên đổi không. Con đường dẫn dắt team xem <a href="../tech-lead/index.html#t-8-6">Tech Lead 8.6</a>.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Đề phỏng vấn: "Thiết kế trợ lý AI cho tổng đài ngân hàng, 50.000 cuộc gọi mỗi ngày", trong 45 phút. Hãy dựng dàn ý theo thời gian và các con số ước lượng.</p>
+    <ol class="steps">
+      <li><b>Dàn ý 45 phút:</b> làm rõ yêu cầu 6 phút, dữ liệu và model 6 phút, kiến trúc 10 phút, eval 7 phút, an toàn 6 phút, chi phí và giám sát 6 phút, tổng kết 4 phút. Cộng: 6 + 6 + 10 + 7 + 6 + 6 + 4 = 45.</li>
+      <li><b>Làm rõ (hỏi lại):</b> trợ lý trả lời tự động hay hỗ trợ nhân viên? Những loại cuộc gọi nào (tra số dư, khóa thẻ, hỏi lãi suất)? Giờ làm việc, ngôn ngữ và giọng địa phương? Quy định ngân hàng về dữ liệu?</li>
+      <li><b>Ước lượng tải (giả định nêu rõ):</b> cuộc gọi trung bình 4 phút, tập trung trong 12 giờ, đỉnh gấp 2 lần trung bình. Trung bình: 50.000 / 12 xấp xỉ 4.167 cuộc mỗi giờ; đỉnh khoảng 8.333 cuộc mỗi giờ, tức 8.333 / 3.600 xấp xỉ 2,3 cuộc mỗi giây. Số cuộc đồng thời ở đỉnh theo định luật Little: 2,3 x 240 giây xấp xỉ 556, làm tròn khoảng 550 cuộc đồng thời.</li>
+      <li><b>Tải model:</b> nếu mỗi cuộc có một lượt hỏi đáp khoảng 30 giây một lần, 556 / 30 xấp xỉ 18,5 yêu cầu LLM mỗi giây ở đỉnh. Với 1.500 token vào mỗi lượt (lịch sử cộng đoạn truy xuất): 18,5 x 1.500 xấp xỉ 27.750 token vào mỗi giây, khoảng 1,67 triệu mỗi phút. Dùng để kiểm tra hạn mức token của nhà cung cấp và quyết định có cần gateway, hàng đợi hay tự chạy model.</li>
+      <li><b>Ngân sách độ trễ của một lượt thoại (giả định):</b> nhận dạng giọng nói luồng 300 ms, truy xuất 150 ms, thời gian tới token đầu của model 500 ms, tổng hợp giọng nói ra âm thanh đầu 250 ms: 300 + 150 + 500 + 250 = 1.200 ms, trong mục tiêu khoảng 1,5 giây. Vì vậy phải stream mọi tầng và dùng model nhỏ cho câu dễ.</li>
+      <li><b>Kiến trúc và an toàn:</b> luồng giọng nói vào, ghép nhận dạng giọng, phân loại ý định (routing), nhánh FAQ qua RAG có trích dẫn, nhánh tra cứu qua tool chỉ đọc với xác thực khách, hành động có hậu quả (khóa thẻ) cần xác nhận và có đường sang nhân viên kèm tóm tắt. Che số thẻ, CCCD trong log; không gửi giọng nói thô ra ngoài nếu quy định cấm; dữ liệu và model có thể phải tự chạy trong hạ tầng của ngân hàng.</li>
+      <li><b>Eval và mục tiêu:</b> golden set từ cuộc gọi đã ẩn danh, đo tỉ lệ nhận đúng ý định, tỉ lệ giải quyết xong không chuyển người, tỉ lệ chuyển nhầm, thời gian cuộc gọi; ra mắt dần: bắt đầu ở chế độ hỗ trợ nhân viên, sau đó tự động hóa các ý định ít rủi ro, ví dụ nhắm tới 30% cuộc gọi, tức 15.000 cuộc mỗi ngày.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> câu trả lời tốt nằm ở thứ tự và số đo: yêu cầu, tải khoảng 550 cuộc đồng thời và 18,5 yêu cầu LLM mỗi giây, ngân sách độ trễ 1,2 giây, quyền và dữ liệu nhạy cảm, và kế hoạch eval cùng ra mắt dần.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: một trong các dự án 9.1 đến 9.4 đã làm xong (hoặc làm tới bước có số đo), một người bạn đồng ý đọc thử. Khoảng 60 phút.</p>
+    <ol>
+      <li>Tạo <code>README.md</code> ở gốc dự án theo khung:
+<pre><code># Tên dự án: một câu nêu bài toán
+## Bài toán và người dùng
+## Kiến trúc (sơ đồ + 5 dòng giải thích)
+## Dữ liệu và cách chuẩn bị
+## Kết quả đo (bảng)
+## Phân tích lỗi (3 nhóm lỗi hay gặp nhất, số lượng)
+## Chi phí và độ trễ
+## Bài học và điều sẽ làm khác
+## Chạy thử (lệnh)</code></pre></li>
+      <li>Điền bảng kết quả bằng số đo thật của bạn: số câu eval, tỉ lệ đúng, recall@k hoặc F1 từng lớp tùy dự án, độ trễ p50 và p95. Cột "trước" và "sau" cho ít nhất một lần cải tiến, ghi rõ bạn đổi gì.</li>
+      <li>Tính chi phí bằng công thức theo token: chi phí mỗi câu = (token vào x P_in) + (token ra x P_out), với P_in, P_out là giá bạn đang dùng (hoặc ghi "0 khi chạy local"). Nhân với lượng câu giả định mỗi tháng.</li>
+      <li>Viết phần phân tích lỗi: lấy 30 câu sai, gom 3 nhóm, ghi số lượng mỗi nhóm và một ví dụ.</li>
+      <li>Đưa README cho một người chưa biết dự án, bấm giờ 3 phút, rồi hỏi ba câu: dự án giải quyết gì, kết quả đo là bao nhiêu, điều gì khiến bạn tin con số đó. Sửa README ở chỗ họ trả lời sai hoặc phải hỏi lại.</li>
+      <li><b>Kết quả mong đợi:</b> README mà người đọc lạ trả lời đúng ba câu trong 3 phút; bạn có sẵn ba câu chuyện (một lỗi tìm thấy, một cải tiến có số đo, một quyết định đánh đổi) để dùng ở vòng đào sâu dự án.</li>
+    </ol>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <ul>
+      <li>Bài "Building effective agents" của Anthropic, phần phân biệt workflow và agent.</li>
+      <li>Sách "AI Engineering" của Chip Huyen, về quy trình xây ứng dụng trên model nền và đánh giá.</li>
+      <li>Tài liệu hướng dẫn prompt engineering và đánh giá (evals) của nhà cung cấp model bạn dùng.</li>
+    </ul>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Nhảy vào "dùng RAG, vector database, agent" trước khi hỏi yêu cầu, dữ liệu và cách đo.</li>
+      <li>Bỏ qua eval và an toàn trong bài thiết kế, hoặc chỉ nhắc qua ở phút cuối.</li>
+      <li>Nêu con số "model X đạt Y điểm" từ trí nhớ: dữ liệu cũ nhanh, và người phỏng vấn sẽ hỏi bạn đo thế nào.</li>
+      <li>Liệt kê dự án mà không giải thích được một quyết định đánh đổi hay một lỗi cụ thể đã gặp.</li>
+      <li>Không nói ra giả định khi ước lượng: số đúng hay sai ít quan trọng hơn việc người nghe thấy được cách bạn tính.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không dùng khung 8 bước như kịch bản máy móc: nếu người phỏng vấn muốn đào sâu một điểm (ví dụ eval), hãy đi sâu thay vì cố đi hết cả tám bước.</li>
+      <li>Không dùng agent hay multi-agent cho đề không đòi hỏi: một workflow đơn giản, có eval, thắng một hệ thống phức tạp không đo.</li>
+      <li>Không chạy theo mọi công cụ mới để "đẹp" CV: chọn vài thứ làm sâu, có số đo.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Phỏng vấn đo khả năng đưa LLM lên production, đo và giải thích đánh đổi, không đo thuộc lòng.</li>
+      <li>Bài thiết kế: yêu cầu, dữ liệu, model, retrieval và tool, eval, an toàn, chi phí và độ trễ, giám sát.</li>
+      <li>Ước lượng bằng giả định nói ra thành tiếng: tải, token, ngân sách độ trễ.</li>
+      <li>Portfolio tốt có eval, bảng số đo thật, phân tích lỗi và chi phí.</li>
+      <li>Cập nhật bằng tài liệu gốc và tự đo trên bộ eval của mình.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Phỏng vấn: "RAG của bạn trả lời sai một số câu về bảo hành". Bạn bắt đầu điều tra từ đâu?</p><details class="ans"><summary>Xem đáp án</summary><p>Lấy các câu sai, xem retrieval có lấy được đoạn đúng không (recall@k) và đoạn đó có đúng phiên bản không; nếu có mà vẫn sai thì lỗi ở generation hoặc prompt (faithfulness). Gom nhóm lỗi, sửa theo nhóm lớn nhất, chạy lại eval để chứng minh.</p></details></li>
+      <li><p>Tính số cuộc gọi đồng thời ở đỉnh: 30.000 cuộc mỗi ngày dồn trong 10 giờ, đỉnh gấp 3 lần trung bình, mỗi cuộc 5 phút.</p><details class="ans"><summary>Xem đáp án</summary><p>Trung bình 3.000 cuộc mỗi giờ, đỉnh 9.000 mỗi giờ = 2,5 cuộc mỗi giây. Đồng thời = 2,5 x 300 giây = 750 cuộc.</p></details></li>
+      <li><p>Vì sao nên đặt eval ở giữa khung thiết kế chứ không để cuối?</p><details class="ans"><summary>Xem đáp án</summary><p>Mọi lựa chọn trước đó (model, retrieval, prompt) cần số đo để quyết định, và mọi bước sau (an toàn, chi phí, giám sát) dựa trên cùng bộ eval. Không có eval thì mọi đánh đổi chỉ là ý kiến.</p></details></li>
+      <li><p>Một ứng viên đưa demo chatbot đẹp nhưng không có số đo. Bạn hỏi gì để biết họ có thực sự làm được không?</p><details class="ans"><summary>Xem đáp án</summary><p>Bộ eval có bao nhiêu câu và lấy từ đâu; lỗi phổ biến nhất là gì và đã sửa thế nào; điểm trước và sau; chi phí và độ trễ mỗi câu; điều gì ứng viên sẽ làm khác. Người đã làm thật trả lời được bằng số và ví dụ cụ thể.</p></details></li>
+    </ol>
+  </details>
+</section>

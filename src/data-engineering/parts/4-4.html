@@ -1,0 +1,226 @@
+<section class="topic" id="t-4-4">
+  <header class="t-head">
+    <p class="t-num">4.4</p>
+    <h3>Tối ưu Spark</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: chẩn đoán job Spark chậm qua Spark UI, phân biệt shuffle, skew, spill, file nhỏ và UDF, và chọn đúng cách sửa: broadcast, salting, AQE, cache hoặc ghi đúng số file.</p>
+    <p class="t-meta"><span class="pill">100 phút</span><span class="pill adv">Nâng cao</span></p>
+  </header>
+
+  <p class="why">Job Spark chậm thường không phải vì thiếu máy mà vì một trong vài nguyên nhân quen thuộc. Biết nhận dạng chúng từ Spark UI trong vài phút tiết kiệm hàng giờ chạy lại và tiền cluster. Mục này giả định bạn đã nắm job, stage, task và shuffle ở <a href="#t-4-3">4.3 Apache Spark: kiến trúc và mô hình tính toán</a>.</p>
+
+  <h4>Khái niệm cốt lõi: năm nguồn chậm</h4>
+  <p>Hầu hết job chậm quy về một trong năm nguyên nhân. Hãy chẩn đoán trước khi chỉnh:</p>
+  <dl class="terms">
+    <dt>Shuffle quá nhiều hoặc quá lớn</dt><dd>Mỗi <code>groupBy</code>, <code>join</code>, <code>distinct</code>, <code>orderBy</code> là một lần ghi đĩa và chuyển qua mạng. Dấu hiệu: stage có lượng "shuffle read/write" lớn. Cách giảm: lọc và bỏ cột trước shuffle, gộp bước, broadcast bảng nhỏ.</dd>
+    <dt>Skew (lệch dữ liệu)</dt><dd>Một vài khóa chiếm quá nhiều dòng, nên vài task nhận nhiều hơn hẳn. Dấu hiệu: trong Spark UI, task chậm nhất gấp nhiều lần trung vị và đọc nhiều dữ liệu shuffle hơn hẳn.</dd>
+    <dt>Spill</dt><dd>Task không đủ bộ nhớ nên ghi dữ liệu trung gian ra đĩa rồi đọc lại. Dấu hiệu: cột "Spill (memory/disk)" trong Stages. Thường đi cùng partition quá to.</dd>
+    <dt>File nhỏ</dt><dd>Hàng chục nghìn file vài MB làm tốn thời gian mở file và liệt kê thư mục, khiến stage đọc có quá nhiều task bé. Dấu hiệu: số task rất lớn trong khi dữ liệu mỗi task chỉ vài MB.</dd>
+    <dt>UDF Python</dt><dd>Hàm do người dùng viết bằng Python chạy từng dòng, dữ liệu phải chuyển qua lại giữa JVM và Python và optimizer không nhìn xuyên được vào hàm. Dấu hiệu: stage có "BatchEvalPython" hoặc tương tự trong plan.</dd>
+  </dl>
+  <p><mark>Quy trình chẩn đoán: mở Spark UI, tìm stage chậm nhất, rồi so task chậm nhất với trung vị.</mark> Chênh lớn thì là skew; mọi task đều chậm và đọc nhiều dữ liệu thì là shuffle quá lớn hoặc quá ít partition; có spill thì tăng số partition hoặc bộ nhớ.</p>
+
+  <h4>Broadcast join</h4>
+  <p>Khi một bên của join đủ nhỏ, Spark gửi nguyên bảng đó tới mọi executor và join cục bộ, không shuffle bảng lớn (so sánh tổng quát ở <a href="#t-4-2">4.2 Tối ưu truy vấn trên warehouse</a>). Spark tự chọn broadcast khi bảng nhỏ hơn ngưỡng <code>spark.sql.autoBroadcastJoinThreshold</code> (mặc định khoảng 10 MB), và bạn có thể ép bằng gợi ý <code>broadcast(df)</code> trong <code>pyspark.sql.functions</code>. <mark>Broadcast chỉ an toàn khi bảng nhỏ thật sự nhỏ: bảng broadcast phải nằm gọn ở driver và mọi executor.</mark> Đừng nâng ngưỡng bừa bãi: broadcast bảng 2 GB lên 100 executor là 200 GB truyền đi và nguy cơ hết bộ nhớ.</p>
+
+  <h4>Adaptive Query Execution</h4>
+  <p>Adaptive Query Execution (AQE) tối ưu lại plan trong khi chạy dựa trên thống kê thật của shuffle vừa xong. Ba việc đáng biết: gộp các partition sau shuffle quá nhỏ, đổi sang broadcast join khi một bên hóa ra nhỏ, và tách partition bị skew trong sort-merge join thành nhiều task con. Bật bằng <code>spark.sql.adaptive.enabled</code> (các bản gần đây bật mặc định) và phần xử lý skew join bằng <code>spark.sql.adaptive.skewJoin.enabled</code>. Chi tiết và các cấu hình phụ xem mục "Adaptive Query Execution" trong tài liệu Spark SQL. <mark>AQE giải được nhiều ca nhẹ, nhưng không phải phép màu</mark>: không giải được khóa quá nóng hoặc skew ở <code>groupBy</code> theo khóa duy nhất, và bạn vẫn cần hiểu skew để biết khi nào tự sửa.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 230" role="img" aria-label="Biểu đồ thời gian các task của một stage: ba task thường chạy 2 phút, task của người bán lớn chạy 50 phút nên cả stage phải chờ 50 phút">
+      <line class="axis" x1="150" y1="190" x2="650" y2="190"/>
+      <text x="20" y="48">Task thường 1</text>
+      <rect class="bar" x="150" y="32" width="20" height="22" rx="3"/>
+      <text class="tick" x="178" y="48">2 phút</text>
+      <text x="20" y="88">Task thường 2</text>
+      <rect class="bar" x="150" y="72" width="20" height="22" rx="3"/>
+      <text class="tick" x="178" y="88">2 phút</text>
+      <text x="20" y="128">Task thường 3</text>
+      <rect class="bar" x="150" y="112" width="20" height="22" rx="3"/>
+      <text class="tick" x="178" y="128">2 phút</text>
+      <text x="20" y="168">Task người bán lớn</text>
+      <rect class="bar hl" x="150" y="152" width="500" height="22" rx="3"/>
+      <text class="tick" x="150" y="206" text-anchor="middle">0</text>
+      <text class="tick" x="250" y="206" text-anchor="middle">10</text>
+      <text class="tick" x="350" y="206" text-anchor="middle">20</text>
+      <text class="tick" x="450" y="206" text-anchor="middle">30</text>
+      <text class="tick" x="550" y="206" text-anchor="middle">40</text>
+      <text class="tick" x="650" y="206" text-anchor="middle">50 phút</text>
+    </svg>
+    </div>
+    <figcaption>Thời gian của stage bằng task chậm nhất: một khóa chiếm 10% dòng giữ cả stage 50 phút trong khi các task khác xong sau 2 phút.</figcaption>
+  </figure>
+
+  <h4>Salting cho khóa nóng</h4>
+  <p>Khi một khóa quá nóng và broadcast không dùng được (cả hai bảng đều lớn), cách kinh điển là salting: thêm một cột ngẫu nhiên ("muối") vào bên lớn để chia khóa nóng thành N khóa con, và nhân bản bên còn lại N lần cho khóa đó. <mark>Chỉ muối khóa nóng, không muối cả bảng, để bên nhỏ không phình lên N lần.</mark> Đánh đổi: thêm code và bên nhỏ phình ra cho khóa nóng. Với phép <code>groupBy</code> bị skew, cách tương đương là tổng hợp hai bước: tổng hợp từng phần theo (khóa, muối), rồi tổng hợp lại theo khóa.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 260" role="img" aria-label="Salting: trước khi muối một partition gánh toàn bộ 300 triệu dòng của người bán 777, sau khi muối 10 giá trị thì dữ liệu chia thành 10 partition, mỗi partition 30 triệu dòng">
+      <rect class="zone" x="10" y="10" width="320" height="240" rx="14"/>
+      <text class="zl" x="26" y="32">Trước: không muối</text>
+      <rect class="zone" x="350" y="10" width="360" height="240" rx="14"/>
+      <text class="zl" x="366" y="32">Sau: muối 10 giá trị</text>
+
+      <g class="n" transform="translate(30,60)">
+        <rect width="150" height="52" rx="10"/>
+        <text x="75" y="27" text-anchor="middle">seller 777</text>
+        <text class="sub" x="75" y="42" text-anchor="middle">300M dòng</text>
+      </g>
+      <g class="n bad" transform="translate(30,160)">
+        <rect width="150" height="52" rx="10"/>
+        <text x="75" y="27" text-anchor="middle">1 partition</text>
+        <text class="sub" x="75" y="42" text-anchor="middle">task 50 phút</text>
+      </g>
+      <path class="e bad" d="M105 112 V160" marker-end="url(#ah-bad)"/>
+
+      <g class="n" transform="translate(370,60)">
+        <rect width="150" height="52" rx="10"/>
+        <text x="75" y="27" text-anchor="middle">seller 777</text>
+        <text class="sub" x="75" y="42" text-anchor="middle">thêm salt 0 đến 9</text>
+      </g>
+      <g class="n hl" transform="translate(370,160)">
+        <rect width="75" height="52" rx="10"/>
+        <text x="37" y="27" text-anchor="middle">777_0</text>
+        <text class="sub" x="37" y="42" text-anchor="middle">30M</text>
+      </g>
+      <g class="n hl" transform="translate(455,160)">
+        <rect width="75" height="52" rx="10"/>
+        <text x="37" y="27" text-anchor="middle">777_1</text>
+        <text class="sub" x="37" y="42" text-anchor="middle">30M</text>
+      </g>
+      <g class="n hl" transform="translate(540,160)">
+        <rect width="75" height="52" rx="10"/>
+        <text x="37" y="27" text-anchor="middle">...</text>
+        <text class="sub" x="37" y="42" text-anchor="middle">30M</text>
+      </g>
+      <g class="n hl" transform="translate(625,160)">
+        <rect width="75" height="52" rx="10"/>
+        <text x="37" y="27" text-anchor="middle">777_9</text>
+        <text class="sub" x="37" y="42" text-anchor="middle">30M</text>
+      </g>
+      <path class="e" d="M410 112 L407 160" marker-end="url(#ah)"/>
+      <path class="e" d="M440 112 L492 160" marker-end="url(#ah)"/>
+      <path class="e" d="M480 112 L577 160" marker-end="url(#ah)"/>
+      <path class="e" d="M505 112 L662 160" marker-end="url(#ah)"/>
+      <text x="30" y="236">1 task gánh 10% dữ liệu</text>
+      <text x="370" y="236">10 task, mỗi task 1% dữ liệu</text>
+    </svg>
+    </div>
+    <figcaption>Muối khóa nóng chia một partition khổng lồ thành nhiều partition vừa phải; bên nhỏ chỉ được nhân bản cho riêng khóa nóng.</figcaption>
+  </figure>
+
+  <h4>Cache, collect, UDF, file đầu ra và bộ nhớ</h4>
+  <ul>
+    <li><b>Cache và persist.</b> DataFrame dùng lại cho nhiều action nên được <code>cache()</code> để khỏi tính lại từ đầu. Cache cũng lười: dữ liệu chỉ vào cache ở action đầu tiên. Dùng cho dữ liệu dùng lại và đủ nhỏ so với bộ nhớ; gọi <code>unpersist()</code> khi xong. Cache thứ chỉ dùng một lần là phí bộ nhớ.</li>
+    <li><b>Tránh <code>collect()</code> và <code>toPandas()</code> trên dữ liệu lớn.</b> Chúng kéo mọi thứ về driver. Cần xem mẫu thì <code>show(20)</code> hoặc <code>limit(1000)</code>.</li>
+    <li><b>UDF Python so với hàm có sẵn.</b> <mark>Ưu tiên <code>pyspark.sql.functions</code> hoặc biểu thức SQL: chạy trong JVM, optimizer hiểu.</mark> Khi bắt buộc dùng logic Python, pandas UDF (xử lý theo lô, dùng Arrow) thường tốt hơn UDF từng dòng; xem tài liệu PySpark về pandas UDF.</li>
+    <li><b>Ghi đúng số file.</b> Số file đầu ra bằng số partition lúc ghi. Nhắm file Parquet vài trăm MB: ví dụ 10 GB dữ liệu mỗi ngày với file đích 256 MB thì khoảng 10.240 / 256 = 40 file. <code>coalesce(n)</code> giảm partition mà không shuffle; <code>repartition(n)</code> chia đều nhưng có shuffle. Với bảng lớn, nên gom file nhỏ thành file lớn bằng bước compaction định kỳ (sẽ gặp lại ở <a href="#t-5-3">5.3 Catalog, query engine và bảo trì lakehouse</a>).</li>
+    <li><b>Bộ nhớ executor.</b> Bộ nhớ chia cho tính toán, lưu trữ cache, và phần overhead ngoài heap. Lỗi hết bộ nhớ thường có hai dạng: tiến trình Java báo <code>OutOfMemoryError</code> (partition quá to hoặc skew), hoặc cluster manager giết container vì vượt giới hạn bộ nhớ. <mark>Thứ tự thử: tăng số partition cho task nhỏ lại, xử lý skew, rồi mới tăng bộ nhớ.</mark> Tên tham số bộ nhớ cụ thể xem trang "Configuration" trong tài liệu Spark.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Join <code>fct_order_items</code> (3 tỉ dòng) với <code>dim_seller</code> (40.000 người bán, khoảng 200 byte mỗi dòng). Một người bán lớn chiếm 10% số dòng fact. Spark UI cho thấy stage join có 200 task: 199 task chạy khoảng 2 phút, 1 task chạy 50 phút. Cluster có 40 slot song song.</p>
+    <ol class="steps">
+      <li><b>Chẩn đoán:</b> hash theo <code>seller_id</code> đưa mọi dòng của người bán lớn vào một partition. Dòng của người bán lớn: 3.000.000.000 x 10% = 300.000.000. Số dòng còn lại: 2.700.000.000 / 199, khoảng 13,6 triệu dòng mỗi task thường. Tỉ lệ: 300 / 13,6, khoảng 22 lần, khớp với tỉ lệ thời gian 50 / 2 = 25 lần. Đúng là skew.</li>
+      <li><b>Thời gian stage hiện tại:</b> bị chặn bởi task dài nhất: 50 phút. Tổng công việc: 199 x 2 + 50 = 448 phút-task; chia 40 slot được khoảng 11 phút, nên 39 slot còn lại ngồi chờ phần lớn thời gian.</li>
+      <li><b>Phương án A, broadcast:</b> <code>dim_seller</code> chỉ 40.000 x 200 byte = 8.000.000 byte, khoảng 8 MB, vừa dưới ngưỡng mặc định 10 MB (và nhỏ không đáng kể với bộ nhớ executor). Broadcast dim, fact không shuffle theo <code>seller_id</code>, đọc theo partition đều nhau; thời gian xấp xỉ tổng công việc chia slot, khoảng 448 / 40 = 11,2 phút (thực tế còn thấp hơn vì bỏ shuffle).</li>
+      <li><b>Phương án B, salting</b> (nếu dim lớn không broadcast được): muối người bán lớn với 10 giá trị. 300.000.000 / 10 = 30 triệu dòng mỗi task, bằng khoảng 2,2 lần task thường, ước lượng 2 x 2,2, khoảng 4,4 phút cho task dài nhất. Tổng công việc khoảng 199 x 2 + 10 x 4,4 = 442 phút-task, chia 40 slot cũng khoảng 11 phút. Dim chỉ thêm 9 bản sao cho một người bán.</li>
+      <li><b>Đánh đổi:</b> broadcast đơn giản nhất, nhưng sẽ không còn đúng khi dim lớn lên (ví dụ 40 triệu dòng); salting phức tạp hơn và cần biết trước khóa nóng; AQE có thể tự xử lý ca này nếu bật skew join, nhưng nên kiểm tra qua UI chứ không giả định.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> với bảng dim 8 MB, broadcast đưa thời gian từ 50 phút xuống khoảng 11 phút; thời gian không thể thấp hơn tổng công việc chia số slot (khoảng 11 phút), nên muốn nhanh hơn nữa phải giảm công việc hoặc thêm slot.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: như mục 4.3 (JDK, <code>pyspark</code>). Dữ liệu 10 triệu dòng, 10% thuộc một khóa nóng. Khoảng 45 phút.</p>
+    <ol>
+      <li>Tạo <code>skew_lab.py</code>: tắt AQE và broadcast tự động để quan sát skew thô, tạo fact lệch và dim nhỏ:
+<pre><code>import time
+from pyspark.sql import SparkSession, functions as F
+
+spark = (SparkSession.builder.master("local[4]").appName("skew")
+         .config("spark.sql.adaptive.enabled", "false")
+         .config("spark.sql.autoBroadcastJoinThreshold", "-1")
+         .config("spark.sql.shuffle.partitions", "16").getOrCreate())
+
+fact = (spark.range(10_000_000)
+        .withColumn("seller_id", F.when(F.col("id") % 10 == 0, F.lit(777))
+                    .otherwise((F.col("id") % 4000).cast("int")).cast("long"))
+        .withColumn("amount", (F.col("id") % 500000).cast("int")))
+dim = spark.range(4000).select(F.col("id").alias("seller_id"),
+        F.concat(F.lit("shop_"), F.col("id").cast("string")).alias("name"))
+
+def run(label, df):
+    s = time.perf_counter()
+    df.write.mode("overwrite").format("noop").save()
+    print(f"{label}: {time.perf_counter() - s:.1f}s")</code></pre></li>
+      <li>Thêm ba lần đo vào cuối file. Join thường (sort-merge, có skew):
+<pre><code>run("join thuong", fact.join(dim, "seller_id"))
+run("broadcast", fact.join(F.broadcast(dim), "seller_id"))
+
+SALT = 10
+fs = fact.withColumn("salt", F.when(F.col("seller_id") == 777,
+        (F.rand(7) * SALT).cast("int")).otherwise(F.lit(0)))
+ds = dim.withColumn("salt", F.explode(F.when(F.col("seller_id") == 777,
+        F.sequence(F.lit(0), F.lit(SALT - 1))).otherwise(F.array(F.lit(0)))))
+run("salting", fs.join(ds, ["seller_id", "salt"]))
+input("Mở http://localhost:4040 để xem rồi nhấn Enter ")</code></pre></li>
+      <li>Chạy <code>uv run python skew_lab.py</code>. Mở Spark UI, vào stage join thường và đọc bảng thống kê task: giá trị Max và Median của Duration và của Shuffle Read Size.</li>
+      <li>So với stage của lần salting. Lần broadcast sẽ không có stage shuffle theo <code>seller_id</code>; xác nhận bằng tab SQL (không có <code>Exchange</code> ở nhánh fact, có <code>BroadcastExchange</code> ở nhánh dim).</li>
+      <li>Ghi ba dòng thời gian vào bảng Markdown trong README của bạn, kèm cột "Max task / Median task".</li>
+      <li><b>Kết quả mong đợi:</b> join thường có task chậm nhất lệch xa trung vị (Shuffle Read lớn hơn nhiều lần) và là lần chậm nhất; broadcast và salting nhanh hơn rõ rệt và không còn task nổi bật. Mức chênh cụ thể phụ thuộc máy; trên laptop với 10 triệu dòng thường là vài lần.</li>
+    </ol>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <ul>
+      <li>Tài liệu Apache Spark: "Spark SQL Performance Tuning" (join hints, AQE), "Tuning Spark" và "Configuration".</li>
+      <li>Tài liệu PySpark về pandas UDF và Arrow.</li>
+      <li>Sách "High Performance Spark" (Karau, Warren) cho tối ưu shuffle và bộ nhớ.</li>
+    </ul>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Thêm executor để chữa skew: task nóng vẫn là một task, chi phí tăng mà thời gian không đổi.</li>
+      <li>Nâng ngưỡng broadcast quá cao để "chữa" mọi join: driver hoặc executor hết bộ nhớ khi bảng lớn lên.</li>
+      <li>Muối cả bảng thay vì chỉ khóa nóng: bên nhỏ phình lên N lần vô ích.</li>
+      <li>Cache mọi thứ: tranh bộ nhớ với tính toán và gây spill.</li>
+      <li><code>repartition(1)</code> để "ra một file": toàn bộ dữ liệu đi qua một task, chậm và dễ hết bộ nhớ.</li>
+      <li>Chỉnh cấu hình khi chưa mở Spark UI: chỉnh theo cảm giác hiếm khi trúng nguyên nhân.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không tối ưu job chạy 3 phút mỗi đêm: chi phí sửa lớn hơn tiết kiệm.</li>
+      <li>Không dùng salting khi AQE skew join đã giải quyết được và bạn đã xác nhận qua UI.</li>
+      <li>Không broadcast bảng đang tăng nhanh mà không có cảnh báo về kích thước: hôm nay 8 MB, năm sau có thể 8 GB.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Năm nguồn chậm: shuffle, skew, spill, file nhỏ, UDF Python; chẩn đoán bằng Spark UI trước khi chỉnh.</li>
+      <li>Thời gian stage bằng task chậm nhất; skew là khi một task gánh quá nhiều.</li>
+      <li>Broadcast bảng nhỏ trước; salting khóa nóng khi không broadcast được; AQE giúp nhưng cần kiểm chứng.</li>
+      <li>Ưu tiên hàm có sẵn thay vì UDF Python, tránh collect trên dữ liệu lớn.</li>
+      <li>Ghi file vài trăm MB, không để vỡ thành hàng nghìn file nhỏ.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Spark UI cho thấy 500 task: trung vị 30 giây, lớn nhất 20 phút. Đây là dấu hiệu gì và bạn xem thêm cột nào để xác nhận?</p><details class="ans"><summary>Xem đáp án</summary><p>Skew. Xem cột Shuffle Read Size (hoặc số bản ghi đọc) của task lớn nhất so với trung vị; nếu cũng lệch lớn thì xác nhận một khóa nóng. Sau đó tìm khóa đó bằng truy vấn đếm theo khóa.</p></details></li>
+      <li><p>Tính kích thước bảng dim 120.000 dòng, 150 byte mỗi dòng và cho biết có nằm dưới ngưỡng broadcast mặc định khoảng 10 MB không.</p><details class="ans"><summary>Xem đáp án</summary><p>120.000 x 150 = 18.000.000 byte, khoảng 18 MB (dạng nén trong bộ nhớ có thể khác). Lớn hơn ngưỡng 10 MB, nên Spark không tự broadcast; bạn có thể ép bằng hint nếu bộ nhớ cho phép, hoặc nâng ngưỡng có kiểm soát.</p></details></li>
+      <li><p>Phỏng vấn: job Spark chạy 6 giờ, bạn được yêu cầu làm nhanh. Quy trình bạn theo?</p><details class="ans"><summary>Xem đáp án</summary><p>Mở Spark UI, tìm stage tốn nhất; kiểm tra skew (max so với median), lượng shuffle, spill, số task và file nhỏ; xem plan SQL tìm Exchange và UDF; sửa nguyên nhân tương ứng (broadcast, salting, lọc sớm, thay UDF, đổi số partition), đo lại sau mỗi thay đổi; chỉ tăng tài nguyên khi đã xác nhận công việc song song được.</p></details></li>
+      <li><p>Vì sao <code>repartition(1)</code> trước khi ghi thường là ý tồi với dữ liệu lớn?</p><details class="ans"><summary>Xem đáp án</summary><p>Nó gom toàn bộ dữ liệu về một partition qua shuffle, nên một task duy nhất xử lý và ghi mọi thứ: chậm, có thể hết bộ nhớ, mất hết song song. Muốn ít file hơn thì dùng số partition vừa phải hoặc compaction sau đó.</p></details></li>
+    </ol>
+  </details>
+</section>

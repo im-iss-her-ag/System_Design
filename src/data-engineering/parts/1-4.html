@@ -1,0 +1,207 @@
+<section class="topic" id="t-1-4">
+  <header class="t-head">
+    <p class="t-num">1.4</p>
+    <h3>Linux, Docker và Git cho data engineer</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: dùng dòng lệnh để xem và cắt file dữ liệu, chống job cron chạy chồng, dựng stack dữ liệu local bằng Docker Compose, và quản lý code pipeline bằng Git mà không làm lộ secret.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Mục này ngắn, chỉ chọn phần công cụ mà data engineer dùng hằng ngày. Dòng lệnh giúp bạn nhìn vào một file 5 GB trong vài giây mà không mở nó ra. Docker giúp cả team có cùng môi trường, và hầu hết lab của roadmap này chạy trên stack Compose bạn dựng ở đây. Phần chi tiết nằm ở roadmap DevOps.</p>
+
+  <h4>Dòng lệnh để xem và cắt file</h4>
+  <p>Trước khi viết bất kỳ job nào, hãy nhìn vào dữ liệu thật bằng vài lệnh nhỏ. Chúng đọc file theo luồng nên không tốn RAM dù file lớn.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Lệnh</th><th>Dùng để</th><th>Ví dụ</th></tr></thead>
+    <tbody>
+      <tr><td><code>head</code>, <code>tail</code></td><td>Xem đầu, cuối file</td><td><code>head -n 5 orders.csv</code></td></tr>
+      <tr><td><code>wc -l</code></td><td>Đếm dòng</td><td><code>wc -l orders.csv</code></td></tr>
+      <tr><td><code>cut</code>, <code>sort</code>, <code>uniq -c</code></td><td>Đếm giá trị theo cột</td><td><code>cut -d, -f4 orders.csv | sort | uniq -c | sort -rn</code></td></tr>
+      <tr><td><code>awk</code></td><td>Tính trên cột</td><td><code>awk -F, 'NR&gt;1 {s+=$5} END {print s}' orders.csv</code></td></tr>
+      <tr><td><code>jq</code></td><td>Lọc và rút trường từ JSON</td><td><code>jq -c 'select(.event=="checkout")' events.jsonl</code></td></tr>
+      <tr><td><code>split</code></td><td>Cắt file lớn thành phần nhỏ</td><td><code>split -l 1000000 -d big.csv part_</code></td></tr>
+      <tr><td><code>zcat</code></td><td>Đọc file nén gzip như văn bản</td><td><code>zcat log.gz | head</code></td></tr>
+    </tbody>
+  </table></div>
+  <p>Giới hạn: <code>cut</code> và <code>awk -F,</code> không hiểu dấu phẩy nằm trong ngoặc kép của CSV. Với file có trường chứa dấu phẩy (địa chỉ, tên sản phẩm), hãy dùng DuckDB hoặc Polars. Lệnh <code>split -d</code> (hậu tố số) có trong GNU coreutils của Linux; trên macOS tùy phiên bản có thể khác, hãy đọc <code>man split</code>.</p>
+  <p>Quyền file cũng quan trọng: file chứa mật khẩu nên đặt <code>chmod 600</code> (chỉ chủ file đọc ghi), script cần chạy thì <code>chmod +x</code>. Xem thêm <a href="../devops/index.html#t-1-2">DevOps 1.2 Linux cho DevOps</a> và <a href="../devops/index.html#t-1-3">DevOps 1.3 Shell scripting và dòng lệnh</a>.</p>
+
+  <h4>cron, và vì sao job phải tự bảo vệ</h4>
+  <p>cron chạy lệnh theo lịch gồm năm trường: phút, giờ, ngày trong tháng, tháng, thứ. <code>0 2 * * *</code> là 02:00 mỗi ngày. cron rất đơn giản, và chính vì đơn giản nên <mark>nó không biết gì về job: không biết lần trước đã xong chưa, không thử lại khi lỗi, không báo khi chạy lâu bất thường</mark>. Môi trường của cron cũng khác shell của bạn: <code>PATH</code> ngắn, múi giờ theo server. Các bộ điều phối như Airflow (<a href="#t-7-1">7.1 Điều phối pipeline</a>) giải quyết những thiếu sót này, nhưng bạn vẫn cần hiểu cron vì nó còn ở khắp nơi.</p>
+  <p>Cách rào chắn nhanh nhất cho job chạy chồng là khóa file bằng <code>flock</code>:</p>
+<pre><code>0 2-6 * * * flock -n /tmp/load_orders.lock /usr/bin/python3 /opt/jobs/load_orders.py &gt;&gt; /var/log/load_orders.log 2&gt;&amp;1</code></pre>
+  <p>Với <code>-n</code> (non-blocking), nếu khóa đang bị giữ, <code>flock</code> thoát ngay với mã 1 thay vì chờ, và lần chạy mới bị bỏ qua. Khóa tự nhả khi tiến trình giữ nó kết thúc, kể cả khi bị kill, nên không bị "kẹt khóa" như cách tự tạo file cờ. <mark>Khóa chỉ chặn chạy chồng trên một máy; muốn chặn trên nhiều máy phải dùng bộ điều phối hoặc khóa trong database</mark>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 250" role="img" aria-label="Timeline hai lần chạy cron: lần chạy lúc 02:00 kéo dài 75 phút nên chồng 15 phút với lần chạy lúc 03:00 kéo dài 40 phút, cả hai nạp cùng một lô dữ liệu và tạo dòng trùng">
+      <rect class="zone" x="360" y="40" width="80" height="120" rx="8"/>
+      <text class="el" x="400" y="32" text-anchor="middle">chồng 15 phút</text>
+      <g class="n" transform="translate(40,50)">
+        <rect width="400" height="40" rx="8"/>
+        <text x="200" y="25" text-anchor="middle">Lần chạy 02:00 (75 phút)</text>
+      </g>
+      <g class="n bad" transform="translate(360,110)">
+        <rect width="213" height="40" rx="8"/>
+        <text x="107" y="25" text-anchor="middle">Lần chạy 03:00 (40 phút)</text>
+      </g>
+      <text x="460" y="70">cả hai đọc cùng watermark</text>
+      <text x="460" y="88">và cùng nạp một lô: dòng trùng.</text>
+      <line class="axis" x1="40" y1="190" x2="680" y2="190"/>
+      <text class="tick" x="40" y="212" text-anchor="middle">02:00</text>
+      <text class="tick" x="200" y="212" text-anchor="middle">02:30</text>
+      <text class="tick" x="360" y="212" text-anchor="middle">03:00</text>
+      <text class="tick" x="520" y="212" text-anchor="middle">03:30</text>
+      <text class="tick" x="680" y="212" text-anchor="middle">04:00</text>
+    </svg>
+    </div>
+    <figcaption>Job dự kiến mất 40 phút nhưng đêm đó mất 75 phút, nên lần chạy kế tiếp bắt đầu khi lần trước còn đang chạy.</figcaption>
+  </figure>
+
+  <h4>Docker và Compose cho stack dữ liệu local</h4>
+  <p>Docker đóng gói chương trình cùng thư viện của nó thành image; container là một lần chạy của image. Docker Compose mô tả nhiều container trong một file <code>docker-compose.yml</code> và khởi động chúng bằng một lệnh. Với data engineer, đây là cách duy nhất thực tế để có PostgreSQL, MinIO (object storage tương thích S3), Airflow và Kafka trên laptop mà không cài vào máy. Các lệnh thường dùng: <code>docker compose up -d</code> (chạy nền), <code>docker compose logs -f ten_dich_vu</code>, <code>docker compose exec ten_dich_vu sh</code>, <code>docker compose down</code> (dừng và xóa container).</p>
+  <p>Dữ liệu là phần dễ nhầm nhất. Container có hệ file tạm, xóa container là mất. <mark>Dữ liệu cần giữ phải nằm ngoài container</mark>: <b>named volume</b> do Docker quản lý (hợp cho dữ liệu database) hoặc <b>bind mount</b> trỏ tới thư mục trên máy (hợp cho code và file mẫu bạn muốn sửa). <mark><code>docker compose down -v</code> xóa cả volume, tức là xóa sạch dữ liệu database</mark>; chỉ dùng khi bạn muốn làm lại từ đầu. Chi tiết xem <a href="../devops/index.html#t-2-3">DevOps 2.3 Docker Compose cho môi trường dev và server nhỏ</a>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 240" role="img" aria-label="Stack Compose local của roadmap: PostgreSQL nguồn, MinIO làm object storage, Airflow điều phối nằm trong Docker Compose; DuckDB và Python chạy trên máy host đọc dữ liệu từ MinIO">
+      <rect class="zone" x="20" y="30" width="520" height="190" rx="14"/>
+      <text class="zl" x="36" y="52">Docker Compose trên laptop</text>
+      <g class="n" transform="translate(40,80)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">PostgreSQL</text>
+        <text class="sub" x="44" y="42">cổng 5432</text>
+      </g>
+      <g class="n hl" transform="translate(260,80)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-storage" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">MinIO</text>
+        <text class="sub" x="44" y="42">cổng 9000 và 9001</text>
+      </g>
+      <g class="n alt" transform="translate(40,160)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-pipeline" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Airflow</text>
+        <text class="sub" x="44" y="42">thêm ở mục 7.1</text>
+      </g>
+      <g class="n" transform="translate(560,80)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-code" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">DuckDB, Python</text>
+        <text class="sub" x="44" y="42">trên máy host</text>
+      </g>
+      <path class="e hl" d="M200 106 H258" marker-end="url(#ah-hl)"/>
+      <text class="el" x="212" y="98">job nạp</text>
+      <path class="e hl" d="M420 106 H558" marker-end="url(#ah-hl)"/>
+      <text class="el" x="466" y="98">đọc S3</text>
+      <path class="e dash" d="M120 160 V134" marker-end="url(#ah)"/>
+      <text class="el" x="130" y="152">điều phối</text>
+      <path class="e dash" d="M200 186 H340 V134" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Stack local của roadmap: PostgreSQL là hệ nguồn, MinIO là object storage, Airflow thêm sau; code Python và DuckDB chạy ngay trên máy bạn.</figcaption>
+  </figure>
+
+  <h4>Git cho code SQL và pipeline</h4>
+  <p>Mọi thứ định nghĩa pipeline đều là code và đều nằm trong Git: script Python, model SQL của dbt, DAG của Airflow, cấu hình. Làm việc qua pull request để người khác đọc SQL trước khi nó chạy trên dữ liệu thật; một dòng <code>JOIN</code> sai có thể nhân đôi doanh thu của cả công ty mà không ai báo lỗi. Hai điều tuyệt đối không commit: <b>dữ liệu</b> (file CSV, Parquet; đặt thư mục <code>data/</code> vào <code>.gitignore</code>) và <b>secret</b> (mật khẩu, token API; đặt trong <code>.env</code> cũng nằm trong <code>.gitignore</code>, và commit thêm <code>.env.example</code> chỉ có tên biến). Nếu lỡ commit secret, hãy thu hồi và tạo secret mới, vì xóa commit không xóa nó khỏi lịch sử. Xem <a href="../devops/index.html#t-1-5">DevOps 1.5 Git nâng cao và chiến lược nhánh</a>.</p>
+  <p>Cuối cùng, gom các lệnh lặp lại vào <code>Makefile</code> (hoặc công cụ <code>just</code>) để mọi người trong team gõ cùng một lệnh: <code>make up</code>, <code>make seed</code>, <code>make down</code>.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Job nạp đơn hàng chạy theo cron mỗi giờ từ 02:00 đến 06:00. Thường mất 40 phút, nhưng đêm cuối tháng nguồn chậm nên lần 02:00 mất 75 phút, và lần 03:00 khởi động khi lần trước còn chạy. Hậu quả với dữ liệu là gì và sửa thế nào?</p>
+    <ol class="steps">
+      <li><b>Làm rõ cơ chế lỗi:</b> job đọc watermark (mốc <code>updated_at</code> lớn nhất đã nạp) lúc khởi động và chỉ cập nhật mốc khi xong. Lần 03:00 bắt đầu khi mốc chưa được cập nhật, nên đọc cùng một mốc cũ và nạp cùng một lô dữ liệu. Với job chỉ <code>INSERT</code>, mỗi dòng trong lô xuất hiện hai lần.</li>
+      <li><b>Ước lượng thiệt hại:</b> 2.000.000 đơn / 30 ngày / 24 giờ khoảng 2.800 đơn mỗi giờ. Nếu giá trị trung bình giả định là 450.000 đồng, lô bị nạp đôi làm doanh thu phình thêm khoảng 2.800 x 450.000 = 1,26 tỷ đồng. Lỗi này im lặng: không job nào thất bại, và con số chỉ bị phát hiện khi đối soát.</li>
+      <li><b>Sửa lớp 1, chặn chạy chồng:</b> thêm <code>flock -n</code> như ở trên. Lần 03:00 bị bỏ qua; lần 04:00 sẽ nạp phần còn thiếu vì watermark đã được cập nhật khi lần 02:00 xong, nên không mất dữ liệu.</li>
+      <li><b>Sửa lớp 2, idempotent:</b> ghi đè theo partition (<code>dt=...</code>) hoặc <code>MERGE</code> theo <code>order_id</code> thay vì append. Dù khóa hỏng hay ai đó chạy tay lần nữa, dòng trùng cũng không xuất hiện.</li>
+      <li><b>Sửa lớp 3, phát hiện:</b> cảnh báo khi thời gian chạy vượt 1,5 lần mức thường (60 phút) và kiểm tra khóa duy nhất trên <code>order_id</code> ở bảng đích. Xem <a href="#t-7-2">7.2 Chất lượng dữ liệu và data contract</a>.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> <mark>khóa ngăn chạy chồng, idempotent bảo đảm chạy lại vô hại</mark>; cần cả hai, vì khóa chỉ là lớp phòng thủ thứ nhất và không bảo vệ khi bạn chạy lại job bằng tay.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker với Docker Compose v2, <code>make</code>, <code>uv</code>, và <code>flock</code> (có sẵn trên Linux; trên macOS cài thêm). Khoảng 30 phút. Tiếp tục thư mục <code>de-lab</code> và file <code>seed.py</code> từ mục <a href="#t-1-1">1.1</a>.</p>
+    <ol>
+      <li>Thay <code>docker-compose.yml</code> bằng bản có thêm MinIO:
+<pre><code>services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: dev
+      POSTGRES_PASSWORD: dev
+      POSTGRES_DB: shop
+    ports: ["5432:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+  minio:
+    image: bitnamilegacy/minio:2025.7.23-debian-12-r5
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports: ["9000:9000", "9001:9001"]
+    volumes: ["miniodata:/bitnami/minio/data"]
+volumes:
+  pgdata:
+  miniodata:</code></pre></li>
+      <li>Tạo <code>Makefile</code> (dòng lệnh thụt vào bằng ký tự Tab, không dùng dấu cách):
+<pre><code>.PHONY: up seed bucket down
+
+up:
+	docker compose up -d
+
+seed:
+	uv run --with faker --with "psycopg[binary]" python seed.py
+
+bucket:
+	docker compose exec minio mc mb --ignore-existing local/lake
+
+down:
+	docker compose down</code></pre>
+      Image <code>minio/minio</code> chính thức đã ngừng phát hành trên Docker Hub, nên compose dùng bản MinIO đóng băng của Bitnami; image này có sẵn <code>mc</code> (MinIO client) với alias <code>local</code>, nên lệnh <code>bucket</code> chạy <code>mc</code> ngay trong container.</li>
+      <li>Chạy <code>make up</code>, đợi vài giây cho PostgreSQL sẵn sàng, rồi <code>make seed</code> và <code>make bucket</code>. Mở <code>http://localhost:9001</code> (tài khoản <code>minioadmin</code>) để thấy bucket <code>lake</code>.</li>
+      <li>Thử khóa: tạo <code>job.sh</code> với nội dung <code>#!/bin/sh</code>, <code>echo "start $(date +%T)"; sleep 20; echo "done $(date +%T)"</code> và <code>chmod +x job.sh</code>. Ở terminal A chạy <code>flock -n /tmp/job.lock ./job.sh</code>. Trong 20 giây đó, ở terminal B chạy <code>flock -n /tmp/job.lock ./job.sh; echo "exit=$?"</code>.</li>
+      <li>Thêm <code>data/</code> và <code>.env</code> vào <code>.gitignore</code>, rồi chạy <code>git init</code> và <code>git status</code> để kiểm tra hai thứ này không bị theo dõi.</li>
+      <li><b>Kết quả mong đợi:</b> bucket <code>lake</code> xuất hiện trong MinIO; terminal B in <code>exit=1</code> ngay lập tức mà không chạy job; <code>git status</code> không liệt kê <code>data/</code> và <code>.env</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Chạy <code>docker compose down -v</code> theo thói quen và mất cả database dev.</li>
+      <li>Dùng <code>:latest</code> cho image: hôm nay chạy, tuần sau image đổi bản và lab hỏng. Ghim phiên bản (ví dụ <code>postgres:16</code>).</li>
+      <li>Giả định môi trường cron giống shell của bạn: <code>PATH</code>, biến môi trường và múi giờ đều khác. Dùng đường dẫn tuyệt đối và ghi log ra file.</li>
+      <li>Commit file <code>.env</code> hoặc dump dữ liệu thật vào Git.</li>
+      <li>Dùng <code>awk -F,</code> cho CSV có dấu phẩy trong ngoặc kép rồi tin vào kết quả.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>cron cho pipeline có phụ thuộc giữa các bước, cần retry hay backfill: dùng Airflow hoặc Dagster.</li>
+      <li>Docker Compose cho môi trường production nhiều máy: dùng Kubernetes hoặc dịch vụ quản lý. Compose phù hợp dev và server đơn lẻ.</li>
+      <li><code>flock</code> khi job chạy trên nhiều máy: khóa file chỉ có hiệu lực trên một máy.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>head, wc, cut, jq, split cho phép xem và cắt file lớn mà không tốn RAM.</li>
+      <li>cron không biết gì về lần chạy trước; dùng <code>flock -n</code> và viết job idempotent.</li>
+      <li>Dữ liệu database phải nằm ngoài container, trong volume.</li>
+      <li>Không commit dữ liệu và secret; commit <code>.env.example</code>.</li>
+      <li>Gom lệnh lặp lại vào Makefile để cả team chạy giống nhau.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Lệnh nào đếm số dòng của file và vì sao nó dùng được cho file 5 GB?</p><details class="ans"><summary>Xem đáp án</summary><p><code>wc -l file</code>. Nó đọc file theo luồng và chỉ giữ bộ đếm, nên bộ nhớ gần như không đổi.</p></details></li>
+      <li><p><code>flock -n</code> khác <code>flock</code> không có <code>-n</code> thế nào khi khóa đang bị giữ?</p><details class="ans"><summary>Xem đáp án</summary><p>Với <code>-n</code>, flock thoát ngay với mã lỗi và không chạy lệnh; không có <code>-n</code>, flock chờ cho tới khi khóa được nhả rồi mới chạy, nên lần chạy chồng bị xếp hàng thay vì bị bỏ qua.</p></details></li>
+      <li><p>Đơn hàng trung bình 2.600 mỗi giờ, giá trị trung bình 400.000 đồng. Một lô bị nạp đôi làm doanh thu phình bao nhiêu?</p><details class="ans"><summary>Xem đáp án</summary><p>2.600 x 400.000 = 1.040.000.000 đồng, khoảng 1,04 tỷ đồng.</p></details></li>
+      <li><p>Phỏng vấn: Một job cron thỉnh thoảng chạy trùng và làm dữ liệu bị nhân đôi. Bạn xử lý theo những lớp nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Chặn chạy chồng (khóa, hoặc bộ điều phối với giới hạn một lần chạy đồng thời), làm job idempotent (ghi đè partition hoặc MERGE theo khóa), và phát hiện (cảnh báo thời gian chạy bất thường, kiểm tra trùng khóa ở bảng đích). Chỉ một lớp là chưa đủ.</p></details></li>
+    </ol>
+  </details>
+</section>

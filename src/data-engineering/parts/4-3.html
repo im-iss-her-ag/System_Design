@@ -1,0 +1,235 @@
+<section class="topic" id="t-4-3">
+  <header class="t-head">
+    <p class="t-num">4.3</p>
+    <h3>Apache Spark: kiến trúc và mô hình tính toán</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: biết khi nào cần Spark, giải thích driver, executor, job, stage và task, phân biệt transformation hẹp và rộng, ước lượng số task và thời gian, và đọc Spark UI để tìm chỗ shuffle.</p>
+    <p class="t-meta"><span class="pill">120 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Spark là engine xử lý dữ liệu phân tán phổ biến nhất cho khối lượng quá lớn với một máy. Dùng được Spark không khó; khó là hiểu vì sao job chậm. Mọi tối ưu ở <a href="#t-4-4">4.4 Tối ưu Spark</a> đều dựa vào mô hình trong mục này: dữ liệu chia partition, partition thành task, và shuffle là ranh giới đắt đỏ.</p>
+
+  <h4>Khi nào cần Spark, khi nào không</h4>
+  <p>Spark có chi phí cố định: cluster phải dựng, job khởi động mất vài chục giây, lỗi khó đọc hơn. Hỏi trước khi chọn:</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Tình huống</th><th>Công cụ hợp lý</th></tr></thead>
+    <tbody>
+      <tr><td>Dữ liệu làm việc dưới vài trăm GB, truy vấn SQL</td><td>DuckDB hoặc warehouse (<a href="#t-4-5">4.5 DuckDB và xử lý trên một máy</a>)</td></tr>
+      <tr><td>Dữ liệu vài TB mỗi ngày, biến đổi phức tạp, đọc ghi file trên object storage</td><td>Spark</td></tr>
+      <tr><td>Cần code không phải SQL ở quy mô lớn (parse log, xử lý văn bản, ML)</td><td>Spark</td></tr>
+      <tr><td>Biến đổi SQL trên dữ liệu đã nằm trong warehouse</td><td>dbt chạy trong warehouse (<a href="#t-4-1">4.1 ELT với dbt</a>)</td></tr>
+    </tbody>
+  </table></div>
+  <p><mark>Nếu dữ liệu vừa trên một máy mạnh, một máy gần như luôn đơn giản và rẻ hơn cluster.</mark> Spark thắng khi dữ liệu thật sự vượt một máy hoặc cần song song hóa tính toán nặng.</p>
+
+  <h4>Kiến trúc: driver, executor, cluster manager</h4>
+  <dl class="terms">
+    <dt>Driver</dt><dd>Process chạy code chương trình của bạn. Nó dựng kế hoạch thực thi, chia thành task và giao cho executor. Driver chết thì job chết.</dd>
+    <dt>Executor</dt><dd>Process chạy trên các máy worker, thực thi task, giữ dữ liệu cache và dữ liệu shuffle. Mỗi executor có số core nhất định; mỗi core chạy một task tại một thời điểm.</dd>
+    <dt>Cluster manager</dt><dd>Bên cấp tài nguyên (máy, core, bộ nhớ) cho ứng dụng: chế độ standalone của Spark, YARN, hoặc Kubernetes. Xem tài liệu Spark về từng chế độ khi triển khai thật.</dd>
+    <dt>Local mode</dt><dd>Driver và executor chạy trong cùng một process trên laptop (<code>master("local[*]")</code>). Dùng để học và để test.</dd>
+  </dl>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Kiến trúc Spark: driver xin tài nguyên từ cluster manager, cluster manager cấp executor, driver giao task cho các executor">
+      <rect class="zone" x="300" y="14" width="400" height="244" rx="14"/>
+      <text class="zl" x="316" y="36">Cluster</text>
+      <g class="n alt" transform="translate(20,20)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-config" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Cluster manager</text>
+      </g>
+      <g class="n hl" transform="translate(20,120)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-code" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Driver</text>
+        <text class="sub" x="44" y="42">SparkSession, DAG</text>
+      </g>
+      <g class="n" transform="translate(320,56)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Executor 1</text>
+        <text class="sub" x="44" y="42">4 core, 4 task</text>
+      </g>
+      <g class="n" transform="translate(320,120)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Executor 2</text>
+        <text class="sub" x="44" y="42">4 core, 4 task</text>
+      </g>
+      <g class="n" transform="translate(320,184)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Executor 3</text>
+        <text class="sub" x="44" y="42">4 core, 4 task</text>
+      </g>
+      <path class="e" d="M105 120 V72" marker-end="url(#ah)"/>
+      <text class="el" x="115" y="102">xin tài nguyên</text>
+      <path class="e dash" d="M210 46 H320" marker-end="url(#ah)"/>
+      <text class="el" x="228" y="38">cấp executor</text>
+      <path class="e hl" d="M190 136 L320 82" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M190 146 H320" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M190 156 L320 210" marker-end="url(#ah-hl)"/>
+      <text class="el" x="224" y="172">giao task</text>
+      <text x="510" y="86">1 task = xử lý 1 partition</text>
+      <text x="510" y="150">đọc, ghi dữ liệu, shuffle</text>
+      <text x="510" y="214">giữ cache giữa các job</text>
+    </svg>
+    </div>
+    <figcaption>Driver lập kế hoạch và giao task; executor làm việc thật. Mỗi core chạy một task, nên 3 executor 4 core chạy song song 12 task.</figcaption>
+  </figure>
+
+  <h4>DataFrame, Spark SQL và tính toán lười</h4>
+  <p>Bạn viết bằng DataFrame API (<code>df.filter(...).groupBy(...).agg(...)</code>) hoặc Spark SQL; cả hai đi vào cùng một bộ tối ưu (Catalyst) nên hiệu năng tương đương. <mark>Dùng DataFrame hoặc SQL thay vì RDD cho hầu hết công việc</mark>, vì optimizer chỉ hiểu được các phép biến đổi có cấu trúc.</p>
+  <p><mark>Spark tính toán lười (lazy): transformation chỉ ghi lại kế hoạch, chỉ khi gặp action mới thật sự chạy.</mark> Transformation là <code>select</code>, <code>filter</code>, <code>join</code>, <code>groupBy</code>. Action là <code>count</code>, <code>show</code>, <code>collect</code>, <code>write</code>. Nhờ lười, Spark nhìn thấy cả chuỗi biến đổi và tối ưu một lần (đẩy điều kiện lọc xuống tầng đọc Parquet, bỏ cột không dùng), thay vì chạy từng bước. Hệ quả cần nhớ: một dòng code <code>df.filter(...)</code> chạy tức thì dù dữ liệu 2 TB, vì chưa tính gì cả; lỗi dữ liệu cũng chỉ lộ ra ở action.</p>
+
+  <h4>DAG, job, stage, task</h4>
+  <ul>
+    <li><b>Job:</b> mỗi action sinh một job.</li>
+    <li><b>Stage:</b> một job chia thành các stage ở những chỗ phải shuffle. Trong một stage, mọi bước được nối thành chuỗi chạy liền trên cùng partition.</li>
+    <li><b>Task:</b> mỗi stage chạy N task, mỗi task xử lý đúng một partition. Số task của stage đầu thường bằng số partition đầu vào (đọc file chia khoảng 128 MB mỗi partition theo mặc định; xem <code>spark.sql.files.maxPartitionBytes</code> trong tài liệu Spark SQL).</li>
+  </ul>
+  <p>Transformation <b>hẹp</b> (narrow) là loại mà mỗi partition đầu ra chỉ cần một partition đầu vào: <code>select</code>, <code>filter</code>, <code>withColumn</code>. Không cần di chuyển dữ liệu. Transformation <b>rộng</b> (wide) cần dữ liệu từ nhiều partition: <code>groupBy</code>, <code>join</code> (trừ broadcast), <code>distinct</code>, <code>orderBy</code>, <code>repartition</code>. Chúng gây <b>shuffle</b>: ghi dữ liệu trung gian ra đĩa của executor, chuyển qua mạng, đọc lại. Khái niệm shuffle và vì sao đắt đã có ở <a href="#t-1-6">1.6 Hệ phân tán cho người làm dữ liệu</a>. <mark>Shuffle là ranh giới giữa các stage và là nguồn chậm số một của Spark.</mark></p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 200" role="img" aria-label="Một job Spark gồm hai stage: stage 1 đọc Parquet, lọc và chọn cột trong cùng một chuỗi task, shuffle chuyển dữ liệu qua mạng, stage 2 gom nhóm rồi ghi kết quả">
+      <rect class="zone" x="10" y="10" width="415" height="180" rx="14"/>
+      <text class="zl" x="26" y="32">Stage 1 (hẹp)</text>
+      <rect class="zone" x="445" y="10" width="265" height="180" rx="14"/>
+      <text class="zl" x="461" y="32">Stage 2 (sau shuffle)</text>
+      <g class="n" transform="translate(25,60)">
+        <rect width="100" height="52" rx="10"/>
+        <text x="50" y="31" text-anchor="middle">read Parquet</text>
+      </g>
+      <g class="n" transform="translate(160,60)">
+        <rect width="100" height="52" rx="10"/>
+        <text x="50" y="31" text-anchor="middle">filter</text>
+      </g>
+      <g class="n" transform="translate(295,60)">
+        <rect width="100" height="52" rx="10"/>
+        <text x="50" y="31" text-anchor="middle">select</text>
+      </g>
+      <g class="n hl" transform="translate(458,60)">
+        <rect width="110" height="52" rx="10"/>
+        <text x="55" y="31" text-anchor="middle">groupBy, agg</text>
+      </g>
+      <g class="n" transform="translate(608,60)">
+        <rect width="90" height="52" rx="10"/>
+        <text x="45" y="31" text-anchor="middle">write</text>
+      </g>
+      <path class="e" d="M125 86 H160" marker-end="url(#ah)"/>
+      <path class="e" d="M260 86 H295" marker-end="url(#ah)"/>
+      <path class="e bad" d="M395 86 H458" marker-end="url(#ah-bad)"/>
+      <text class="el" x="400" y="76">shuffle</text>
+      <path class="e" d="M568 86 H608" marker-end="url(#ah)"/>
+      <text class="sub" x="25" y="142">Mỗi task chạy cả chuỗi trên 1 partition,</text>
+      <text class="sub" x="25" y="160">không di chuyển dữ liệu giữa task</text>
+      <text class="sub" x="458" y="142">Số task = số partition sau shuffle</text>
+      <text class="sub" x="458" y="160">(mặc định 200)</text>
+    </svg>
+    </div>
+    <figcaption>Các bước hẹp gộp thành một stage; groupBy cần shuffle nên cắt stage mới. Đếm số đường Exchange trong plan là cách đếm shuffle.</figcaption>
+  </figure>
+
+  <h4>Partition và số task</h4>
+  <p>Số partition quyết định mức song song. Quá ít: executor rảnh, task to và có nguy cơ hết bộ nhớ. Quá nhiều: overhead giao task tốn hơn việc tính. <mark>Quy tắc thực dụng: partition khoảng 100 đến 200 MB dữ liệu</mark>, và số task ít nhất vài lần số core để các core luôn có việc. Sau shuffle, số partition lấy từ <code>spark.sql.shuffle.partitions</code> (mặc định 200), thường phải chỉnh theo kích thước dữ liệu; Spark hiện đại có Adaptive Query Execution tự gộp bớt partition nhỏ (nói thêm ở <a href="#t-4-4">4.4 Tối ưu Spark</a>).</p>
+  <p>Khi ghi, <code>partitionBy("event_date")</code> tạo một thư mục cho mỗi ngày, cùng ý tưởng partition ở <a href="#t-4-2">4.2 Tối ưu truy vấn trên warehouse</a>. Số file đầu ra phụ thuộc số partition của DataFrame lúc ghi; nhiều task nhỏ ghi vào cùng một thư mục ngày dễ sinh nhiều file nhỏ (xem <a href="#t-1-5">1.5 Định dạng file và lưu trữ cột</a>).</p>
+
+  <h4>Spark UI</h4>
+  <p>Khi ứng dụng chạy, giao diện web ở cổng 4040 (local) cho bạn nhìn thấy mọi thứ ở trên. Tab <b>Jobs</b> liệt kê job và stage; tab <b>Stages</b> cho thấy từng stage có bao nhiêu task, task nhanh nhất, trung vị và chậm nhất, lượng dữ liệu shuffle đọc và ghi; tab <b>SQL</b> vẽ plan với số dòng mỗi bước; tab <b>Executors</b> cho biết executor nào còn sống. <mark>Hai thói quen: nhìn khoảng cách giữa task trung vị và task chậm nhất</mark> (chênh lớn là skew, xem <a href="#t-4-4">4.4 Tối ưu Spark</a>), và tìm "Exchange" trong plan SQL.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Xử lý 2 TB log mỗi ngày trên cluster 10 executor, mỗi executor 4 core. Kích thước partition 128 MB; giả sử mỗi task mất 40 giây. Tính số task, số đợt và thời gian; xem tác động khi tăng lên 20 executor.</p>
+    <ol class="steps">
+      <li><b>Làm rõ yêu cầu:</b> xét riêng stage đọc và biến đổi hẹp (chưa tính shuffle). Dùng 1 TB = 1.024 x 1.024 MB, tức 2 TB = 2.097.152 MB.</li>
+      <li><b>Số task:</b> 2.097.152 / 128 = 16.384 task (đẹp, vì cả hai đều là lũy thừa của 2).</li>
+      <li><b>Số slot song song:</b> 10 executor x 4 core = 40 task cùng lúc.</li>
+      <li><b>Số đợt (wave):</b> 16.384 / 40 = 409,6, làm tròn lên 410 đợt.</li>
+      <li><b>Thời gian:</b> 410 x 40 giây = 16.400 giây, khoảng 4,6 giờ.</li>
+      <li><b>Tăng lên 20 executor:</b> 80 slot; 16.384 / 80 = 204,8, làm tròn 205 đợt; 205 x 40 = 8.200 giây, khoảng 2,3 giờ. Giảm một nửa, đúng vì stage này song song hoàn hảo.</li>
+      <li><b>Đánh đổi và giới hạn:</b> chia đôi thời gian chỉ đúng khi task đều nhau. Với shuffle, task chậm nhất quyết định thời gian stage (skew), và đĩa, mạng trở thành nút cổ chai khi thêm máy. Thêm executor cũng tăng tiền. Nếu 40 giây mỗi task thấy quá lâu thì xem lại phép tính trong task trước khi thêm máy.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> 16.384 task, 410 đợt, khoảng 4,6 giờ với 10 executor và khoảng 2,3 giờ với 20; hiểu partition và đợt cho phép ước lượng trước khi chạy.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Java (JDK 17 theo yêu cầu của bản PySpark bạn cài; xem tài liệu), Python 3.12, <code>uv add pyspark</code>. Dữ liệu 5 triệu dòng tự sinh. Khoảng 50 phút.</p>
+    <ol>
+      <li>Tạo <code>spark_lab.py</code> sinh dữ liệu sự kiện, ghi Parquet có partition theo ngày, rồi tính phễu theo ngày:
+<pre><code>from pyspark.sql import SparkSession, functions as F
+
+spark = (SparkSession.builder.master("local[*]").appName("lab")
+         .config("spark.sql.shuffle.partitions", "8").getOrCreate())
+
+ev = (spark.range(5_000_000)
+      .withColumn("event_date", F.expr("date_add(date'2026-01-01', cast(id % 90 as int))"))
+      .withColumn("event_name", F.expr("element_at(array('page_view','add_to_cart','checkout'), cast((id div 90) % 3 as int) + 1)"))
+      .withColumn("user_id", F.expr("cast((id * 7919) % 200000 as int)")))
+ev.write.mode("overwrite").partitionBy("event_date").parquet("ev_spark")
+
+df = spark.read.parquet("ev_spark")
+funnel = (df.groupBy("event_date", "event_name")
+            .agg(F.countDistinct("user_id").alias("users")))
+funnel.orderBy("event_date", "event_name").show(6)
+funnel.explain()
+input("Mở http://localhost:4040 rồi nhấn Enter để thoát ")</code></pre></li>
+      <li>Chạy <code>uv run python spark_lab.py</code>. Trong lúc script đang đợi ở <code>input</code>, mở <code>http://localhost:4040</code>.</li>
+      <li>Tab <b>Jobs</b>: tìm job ứng với <code>show</code>. Mở stage của nó và đọc cột số task. Tab <b>SQL</b>: tìm nút <code>Exchange</code> ở plan của truy vấn <code>groupBy</code>.</li>
+      <li>Kiểm tra tính lười: thêm một dòng <code>x = df.filter("user_id &lt; 10")</code> và quan sát Jobs không thêm job; rồi gọi <code>x.count()</code> và thấy job mới xuất hiện.</li>
+      <li>Thử đổi <code>spark.sql.shuffle.partitions</code> từ 8 sang 200 và xem số task của stage sau shuffle thay đổi thế nào (Adaptive Query Execution có thể gộp bớt partition nhỏ, nên số task thực tế có thể ít hơn giá trị cấu hình).</li>
+      <li><b>Kết quả mong đợi:</b> plan có ít nhất một <code>Exchange hashpartitioning</code>; job tính phễu gồm hai stage, stage đầu đọc Parquet và gom cục bộ, stage sau gom nhóm theo ngày và tên sự kiện; <code>count()</code> chỉ chạy khi được gọi, không chạy ở <code>filter</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <ul>
+      <li>Tài liệu chính thức của Apache Spark: "Cluster Mode Overview", "Spark SQL Guide" (mục Performance Tuning) và "Web UI".</li>
+      <li>Sách "Spark: The Definitive Guide" (Chambers, Zaharia) cho kiến trúc và Catalyst.</li>
+      <li>Bài báo gốc "Resilient Distributed Datasets" (Zaharia và cộng sự) để hiểu lý do thiết kế tính toán lười và khả năng chịu lỗi.</li>
+    </ul>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li><code>collect()</code> kéo toàn bộ dữ liệu về driver: driver hết bộ nhớ và chết. Chỉ dùng cho kết quả nhỏ.</li>
+      <li>Giữ nguyên 200 partition sau shuffle cho cả dữ liệu 1 GB lẫn 10 TB: lúc thừa task nhỏ, lúc task quá to.</li>
+      <li>Gọi nhiều action trên cùng DataFrame không cache: mỗi action tính lại từ đầu, gồm cả shuffle.</li>
+      <li>Dùng UDF Python cho việc hàm có sẵn làm được: chậm hơn nhiều vì dữ liệu qua lại giữa JVM và Python (xem <a href="#t-4-4">4.4 Tối ưu Spark</a>).</li>
+      <li>Tin rằng thêm máy luôn làm nhanh: nút cổ chai thường nằm ở skew hoặc shuffle chứ không ở số core.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Dữ liệu vài chục GB hoặc vài trăm GB trên một máy lớn: DuckDB hoặc Polars đơn giản và thường nhanh hơn.</li>
+      <li>Truy vấn tương tác cần phản hồi dưới giây: Spark có độ trễ khởi động và lập kế hoạch; dùng warehouse hoặc engine truy vấn (xem Trino ở roadmap này).</li>
+      <li>Xử lý từng sự kiện với độ trễ mili giây: dùng stream processor chuyên dụng.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Driver lập kế hoạch, executor chạy task; mỗi core một task, mỗi task một partition.</li>
+      <li>Transformation lười, action mới chạy; mỗi action là một job.</li>
+      <li>Shuffle cắt job thành stage và là chỗ tốn kém nhất.</li>
+      <li>Thời gian stage ước lượng bằng số task chia số slot, nhân thời gian mỗi task.</li>
+      <li>Spark UI là công cụ chẩn đoán đầu tiên: số task, chênh lệch task, Exchange.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Xác định transformation hẹp hay rộng: <code>filter</code>, <code>groupBy</code>, <code>withColumn</code>, <code>join</code> hai bảng lớn.</p><details class="ans"><summary>Xem đáp án</summary><p><code>filter</code> và <code>withColumn</code> hẹp. <code>groupBy</code> và join hai bảng lớn (không broadcast) rộng, gây shuffle.</p></details></li>
+      <li><p>Dữ liệu 512 GB, partition 128 MB, 16 executor mỗi cái 4 core. Mỗi task 20 giây. Thời gian stage đọc?</p><details class="ans"><summary>Xem đáp án</summary><p>512 GB = 524.288 MB; chia 128 = 4.096 task. Slot = 64. 4.096 / 64 = 64 đợt. 64 x 20 = 1.280 giây, khoảng 21 phút.</p></details></li>
+      <li><p>Phỏng vấn: vì sao <code>df.filter(...)</code> chạy ngay lập tức nhưng <code>df.count()</code> chạy lâu?</p><details class="ans"><summary>Xem đáp án</summary><p>Spark tính toán lười: filter là transformation, chỉ ghi vào kế hoạch. count là action, kích hoạt toàn bộ kế hoạch thành job, mới đọc và xử lý dữ liệu thật.</p></details></li>
+      <li><p>Một stage có 2.000 task nhưng một task chạy gấp 30 lần các task còn lại. Đọc Spark UI thấy gì và nghĩa là gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Thời gian chậm nhất lệch xa trung vị, lượng dữ liệu shuffle đọc của task đó lớn bất thường. Đó là skew dữ liệu: một khóa chiếm quá nhiều dòng. Cách giải ở mục tối ưu Spark (broadcast, salting, AQE).</p></details></li>
+    </ol>
+  </details>
+</section>

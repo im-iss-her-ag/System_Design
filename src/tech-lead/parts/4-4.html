@@ -1,0 +1,172 @@
+<section class="topic" id="t-4-4">
+  <header class="t-head">
+    <p class="t-num">4.4</p>
+    <h3>Phạm vi, ngày hạn và nghệ thuật nói "không"</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: cắt phạm vi có hệ thống thay vì làm vội, đàm phán với PM và khách bằng phương án, và trả lời yêu cầu gấp bằng "có, nếu" thay vì từ chối trơn hay nhận bừa.</p>
+    <p class="t-meta"><span class="pill">75 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Phần lớn áp lực ngày hạn kết thúc theo hai cách xấu: team nhận tất cả rồi làm thêm giờ và giao hàng kém chất lượng, hoặc TL từ chối cứng và bị coi là người cản đường. Cách thứ ba là biến mọi yêu cầu thành một lựa chọn có giá: "được, nếu bỏ cái này hoặc dời cái kia".</p>
+
+  <h4>Tam giác phạm vi, thời gian, chất lượng</h4>
+  <p>Ba đại lượng ràng buộc nhau: <b>phạm vi</b> (làm những gì), <b>thời gian</b> (xong khi nào), <b>chất lượng</b> (đúng và ổn đến mức nào). Khi hạn cứng và phạm vi cố định, chất lượng là thứ bị bóp, và hậu quả đến sau: lỗi production, nợ kỹ thuật, người kiệt sức. Cách duy nhất giữ chất lượng khi hạn cứng là <mark>chỉnh phạm vi</mark>. Nhiều người nghĩ còn đòn bẩy thứ tư là thêm người. Fred Brooks, trong <i>The Mythical Man-Month</i>, chỉ ra: thêm người vào dự án đã trễ thường làm nó trễ hơn, vì người mới cần được hướng dẫn và số kênh trao đổi tăng nhanh theo số người (n người có n(n−1)/2 cặp liên lạc: 7 người có 21 cặp, 10 người có 45 cặp). Nguồn lực thêm có ích khi thêm sớm, cho phần việc tách biệt rõ, không phải vào phút chót.</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 300" role="img" aria-label="Tam giác phạm vi, thời gian, chất lượng: khi cả ba cùng cố định thì không còn chỗ co giãn; thêm người muộn làm chậm theo định luật Brooks">
+      <polyline class="line" points="360,40 150,250 570,250 360,40"/>
+      <g class="n hl" transform="translate(270,14)"><rect width="180" height="52" rx="10"/><use href="#i-doc" x="12" y="14" width="24" height="24"/><text x="44" y="31">Phạm vi</text></g>
+      <g class="n" transform="translate(60,224)"><rect width="170" height="52" rx="10"/><use href="#i-calendar" x="12" y="14" width="24" height="24"/><text x="44" y="31">Thời gian</text></g>
+      <g class="n" transform="translate(490,224)"><rect width="170" height="52" rx="10"/><use href="#i-check" x="12" y="14" width="24" height="24"/><text x="44" y="31">Chất lượng</text></g>
+      <g class="n alt" transform="translate(530,90)"><rect width="180" height="52" rx="10"/><use href="#i-users" x="12" y="14" width="24" height="24"/><text x="44" y="27">Thêm người</text><text class="sub" x="44" y="42">muộn: chậm hơn</text></g>
+      <text x="360" y="150" text-anchor="middle">Hạn cứng + phạm vi cứng</text>
+      <text x="360" y="172" text-anchor="middle">= chất lượng bị bóp</text>
+    </svg>
+    </div>
+    <figcaption>Khi hạn cứng, đòn bẩy an toàn là phạm vi; thêm người vào phút chót thường làm chậm hơn (Brooks).</figcaption>
+  </figure>
+
+  <h4>Cắt phạm vi thông minh</h4>
+  <p>MoSCoW (từ phương pháp DSDM) chia mọi hạng mục thành bốn nhóm: <b>Must</b> (phải có, không có thì ra mắt vô nghĩa hoặc gây hại), <b>Should</b> (nên có, đau nhưng chịu được), <b>Could</b> (có thì tốt), <b>Won't</b> (lần này không làm, ghi rõ). Quy tắc: <mark>nếu mọi thứ là Must thì chưa phân loại.</mark> Cách làm cụ thể: với mỗi hạng mục hỏi "nếu thiếu cái này lúc ra mắt, chuyện gì xảy ra với khách và doanh thu?". Sau đó <mark>chọn theo <b>giá trị trên mỗi đơn vị công</b></mark>: hạng mục nào cho nhiều giá trị nhất trên mỗi tuần công thì làm trước.</p>
+  <p><b>Bản phát hành nhỏ nhất có giá trị</b>: tập nhỏ nhất của tính năng mà khách vẫn dùng được và học được từ nó. Thay vì "bản đầy đủ chậm", chọn "bản gọn đúng hẹn, bản đầy đủ làm tiếp sau". Giá trị của việc ra sớm: bạn nhận phản hồi thật sớm và tránh làm thứ khách không cần.</p>
+
+  <h4>Đàm phán bằng phương án, không bằng từ chối</h4>
+  <p>"Không" trơn khiến người kia thấy bạn cản trở; "có" trơn khiến team gánh. <mark>Câu "có, nếu..." giữ được cả quan hệ lẫn thực tế</mark>: bạn chấp nhận mục tiêu của họ và nêu điều kiện. Công thức: <i>mục tiêu của anh/chị là X; để X xảy ra, mình có hai cách: A (đánh đổi...), B (đánh đổi...); em nghiêng về A vì...; anh/chị chọn giúp em</i>.</p>
+<pre><code>Tình huống: PM xin thêm "quà tặng kèm" vào đợt khuyến mãi, cách ngày ra mắt 5 tuần.
+
+Không nên:   "Không làm được đâu, team đang kín."
+Không nên:   "Ok, để em xem." (rồi cả team làm thêm giờ)
+
+Nên nói:     "Em hiểu quà tặng kèm giúp tăng giá trị đơn trung bình.
+ Có làm được, nếu mình chọn một trong hai:
+ A. Giữ ngày 5 tuần: bỏ báo cáo hiệu quả khuyến mãi và xếp hạng khách (3 tuần công),
+    làm quà tặng kèm bản đơn giản (1,2 tuần). Mất giá trị báo cáo, nhưng đúng hẹn.
+ B. Làm đủ cả: ra mắt muộn 2 tuần, bỏ lỡ 2 tuần đầu của đợt khuyến mãi.
+ Em nghiêng về A, vì hai tuần đầu thường có doanh thu lớn nhất. Chị chọn giúp em,
+ và mình ghi lại quyết định để cả team cùng biết."</code></pre>
+  <p>Hai việc đi kèm: <b>ghi lại thỏa thuận</b> (tin nhắn hoặc ghi chú ngay sau cuộc họp: "Hôm nay thống nhất: bỏ X, thêm Y, ngày ra mắt giữ nguyên. Nếu có gì sai xin chị sửa trước thứ Năm") và <b>mở lại khi có thay đổi</b>. Về cách nói "không" trong văn hóa Việt Nam: nhiều người ngại làm mất lòng cấp trên hoặc khách, nên nói "dạ được" rồi âm thầm gánh. Cách mềm nhưng rõ: dùng "có, nếu", nói về tác động lên mục tiêu của họ, và cho họ quyền chọn. Với khách Nhật hoặc khách Mỹ có khác nhau, xem <a href="#t-6-5">6.5</a>.</p>
+
+  <h4>Khi bị ép ngày hạn từ trên</h4>
+  <p>Đôi khi ngày hạn do lãnh đạo hoặc khách đặt, không thương lượng được. Việc của bạn không phải là thắng tranh luận, mà là bảo đảm người có quyền quyết hiểu cái giá. Ba bước: (1) hiểu vì sao ngày đó cố định (hợp đồng, sự kiện, quy định), vì lý do quyết định mức linh hoạt; (2) trình bày rủi ro bằng số, ví dụ "với 8 tuần việc và 5 tuần thời gian, xác suất xong đủ khoảng 20%; nếu cắt các mục này xuống còn 5 tuần thì khoảng 85%" (xem <a href="#t-4-1">4.1</a>); (3) để người có quyền chọn và ghi lại: "Nếu giữ ngày 15 với toàn bộ phạm vi, em đề nghị anh xác nhận chấp nhận rủi ro lỗi trong tuần đầu và việc team làm thêm giờ. Em sẽ chuẩn bị kế hoạch hỗ trợ". Giữ giọng bình tĩnh, không dọa. Nếu quyết định vẫn là "làm hết", bạn thực hiện hết sức, chuẩn bị giảm nhẹ rủi ro (feature flag, rollback, trực), và ghi nhận kết quả để rút kinh nghiệm cho lần sau, không dùng nó để nói "tôi đã bảo rồi".</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Còn 5 tuần tới sự kiện khuyến mãi lớn. Phạm vi hiện tại gồm 12 hạng mục, tổng ước tính 8 tuần công của team ở mức tin cậy 85%. PM ước lượng giá trị mỗi hạng mục (triệu đồng doanh thu kỳ vọng trong đợt). Chọn phạm vi vừa 5 tuần, tính giá trị giữ lại và viết đề xuất cho PM.</p>
+    <div class="scroll"><table>
+      <thead><tr><th>#</th><th>Hạng mục</th><th>Tuần công</th><th>Giá trị (triệu)</th><th>Nhóm</th><th>Giá trị / tuần</th></tr></thead>
+      <tbody>
+        <tr><td>11</td><td>Tối ưu tải cho đợt đỉnh</td><td>0,6</td><td>200</td><td>Must</td><td>333</td></tr>
+        <tr><td>12</td><td>Giám sát, cảnh báo luồng khuyến mãi</td><td>0,5</td><td>100</td><td>Must</td><td>200</td></tr>
+        <tr><td>1</td><td>Mã giảm giá theo %</td><td>0,5</td><td>120</td><td>Must</td><td>240</td></tr>
+        <tr><td>4</td><td>Giới hạn mỗi khách một lần dùng</td><td>0,4</td><td>70</td><td>Must</td><td>175</td></tr>
+        <tr><td>5</td><td>Thanh toán nhanh một chạm</td><td>1,0</td><td>150</td><td>Should</td><td>150</td></tr>
+        <tr><td>8</td><td>Thông báo đẩy cho khách</td><td>0,6</td><td>90</td><td>Should</td><td>150</td></tr>
+        <tr><td>2</td><td>Giảm giá theo ngành hàng</td><td>0,5</td><td>60</td><td>Should</td><td>120</td></tr>
+        <tr><td>3</td><td>Banner khuyến mãi</td><td>0,4</td><td>40</td><td>Should</td><td>100</td></tr>
+        <tr><td>6</td><td>Quà tặng kèm</td><td>1,2</td><td>80</td><td>Could</td><td>67</td></tr>
+        <tr><td>10</td><td>Thông báo hết hàng, hàng chờ</td><td>0,5</td><td>25</td><td>Could</td><td>50</td></tr>
+        <tr><td>7</td><td>Báo cáo hiệu quả khuyến mãi</td><td>0,8</td><td>30</td><td>Could</td><td>38</td></tr>
+        <tr><td>9</td><td>Xếp hạng khách mua nhiều</td><td>1,0</td><td>20</td><td>Could</td><td>20</td></tr>
+      </tbody>
+    </table></div>
+    <ol class="steps">
+      <li><b>Tổng:</b> tuần công = 0,6 + 0,5 + 0,5 + 0,4 + 1,0 + 0,6 + 0,5 + 0,4 + 1,2 + 0,5 + 0,8 + 1,0 = <b>8,0</b>; giá trị = 200 + 100 + 120 + 70 + 150 + 90 + 60 + 40 + 80 + 25 + 30 + 20 = <b>985 triệu</b>.</li>
+      <li><b>Phải có (Must):</b> mục 11, 12, 1, 4: 0,6 + 0,5 + 0,5 + 0,4 = <b>2,0 tuần</b>, giá trị 200 + 100 + 120 + 70 = <b>490 triệu</b>. Lý do: không chịu tải hoặc không giám sát được thì khuyến mãi lớn có thể làm sập hệ thống; không giới hạn lần dùng thì bị lạm dụng.</li>
+      <li><b>Chọn tiếp theo giá trị trên tuần:</b> còn 5,0 − 2,0 = 3,0 tuần. Thêm mục 5 (1,0 tuần, 150), mục 8 (0,6, 90), mục 2 (0,5, 60), mục 3 (0,4, 40) = 2,5 tuần, thêm 340 triệu. Còn 0,5 tuần.</li>
+      <li><b>Giữ đệm:</b> ước tính của các mục đã ở mức 85% nhưng sát hạn thì nên chừa đệm. Cam kết: 2,0 + 2,5 = <b>4,5 tuần</b>, giá trị 490 + 340 = <b>830 triệu</b>, bằng 830 ÷ 985 ≈ <b>84,3%</b> giá trị toàn bộ. Mục 10 (0,5 tuần, 25 triệu) làm nếu còn dư thời gian (stretch). Nếu làm thêm, tổng 5,0 tuần và 855 triệu (86,8%).</li>
+      <li><b>Bỏ lại (lần này):</b> mục 6 (1,2 tuần, 80), mục 7 (0,8, 30), mục 9 (1,0, 20) = 3,0 tuần và 130 triệu giá trị. Kiểm tra: 830 + 25 + 130 = 985.</li>
+      <li><b>So sánh:</b> bỏ 3,0 tuần công (37,5% khối lượng 8 tuần, tính 3,0 ÷ 8) chỉ mất 130 triệu (13,2% giá trị); đổi lại ngày ra mắt đúng hẹn và còn đệm 0,5 tuần.</li>
+      <li><b>Giá trị bỏ lại không mất hẳn:</b> mục 6 làm ở bản phát hành sau (2 tuần sau sự kiện), mục 7 làm bằng bảng tính xuất tay cho PM trong sự kiện.</li>
+    </ol>
+<pre><code>Chị Minh ơi, em đề xuất phạm vi cho đợt khuyến mãi ngày 20/11:
+- Cam kết (4,5 tuần): chịu tải, giám sát, mã giảm giá %, giới hạn một lần dùng,
+  thanh toán một chạm, thông báo đẩy, giảm theo ngành hàng, banner.
+  Giá trị kỳ vọng 830 triệu, khoảng 84% giá trị của kế hoạch 8 tuần.
+- Làm nếu còn thời gian: thông báo hết hàng.
+- Để lại bản sau: quà tặng kèm, báo cáo hiệu quả (em xuất bảng tính tay), xếp hạng khách.
+Lý do: làm đủ 12 mục cần 8 tuần, chỉ có 5 tuần; em không muốn bóp phần chịu tải
+và giám sát vì đây là rủi ro lớn nhất khi khách đổ về. Chị xem 3 mục để lại có
+chỗ nào chị cần giữ không? Nếu có, mình đổi lấy mục nào, em sẽ tính lại ngay.</code></pre>
+    <p class="result"><b>Kết luận:</b> cam kết 4,5 tuần giữ khoảng 84% giá trị (830 trên 985 triệu), bỏ 3,0 tuần công; mục "stretch" nâng lên 87% nếu còn thời gian. PM nhìn thấy cái mất, cái giữ và có quyền đổi.</p>
+  </div>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Biểu đồ giá trị tích lũy theo tuần công khi chọn hạng mục theo giá trị trên tuần: 490 triệu sau 2 tuần, 830 triệu sau 4,5 tuần, 855 sau 5 tuần, tới 985 sau 8 tuần; đường nét đứt đánh dấu hạn 5 tuần">
+      <line class="axis" x1="80" y1="210" x2="660" y2="210"/>
+      <line class="axis" x1="80" y1="20" x2="80" y2="210"/>
+      <text class="tick" x="72" y="214" text-anchor="end">0</text>
+      <text class="tick" x="72" y="120" text-anchor="end">500</text>
+      <text class="tick" x="72" y="34" text-anchor="end">1.000</text>
+      <text class="tick" x="80" y="228" text-anchor="middle">0</text>
+      <text class="tick" x="220" y="228" text-anchor="middle">2 tuần</text>
+      <text class="tick" x="430" y="228" text-anchor="middle">5 tuần</text>
+      <text class="tick" x="640" y="228" text-anchor="middle">8 tuần</text>
+      <polyline class="line hl" points="80,210 220,122 290,95 332,79 367,68 395,61 430,56 514,42 570,36 640,33"/>
+      <path class="e dash" d="M430 210 V20"/>
+      <text class="el" x="438" y="30">hạn 5 tuần</text>
+      <text class="el" x="228" y="140">Must: 490 triệu trong 2 tuần</text>
+      <text class="el" x="440" y="100">+130 triệu trong 3 tuần cuối</text>
+      <text class="tick" x="80" y="252">Giá trị tích lũy (triệu đồng) theo tuần công, chọn theo giá trị trên tuần</text>
+    </svg>
+    </div>
+    <figcaption>Đường cong thoải dần: 2 tuần đầu mang gần nửa giá trị, 3 tuần cuối chỉ thêm 130 triệu; phần cuối là chỗ nên cắt.</figcaption>
+  </figure>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Thực hành</p>
+    <p>Cần: một yêu cầu gấp gần đây của bạn (bị thêm việc, bị dời ngày, bị ép ngày hạn), 30 phút viết, một đồng nghiệp tập cùng 15 phút.</p>
+    <ol>
+      <li>Ghi lại tình huống: ai yêu cầu, yêu cầu gì, ngày nào, bạn đã trả lời ra sao khi đó.</li>
+      <li>Viết lại câu trả lời theo mẫu "có, nếu...": (a) nhắc lại mục tiêu của họ; (b) hai phương án, mỗi phương án nêu được và mất gì, kèm số (tuần công, ngày, giá trị) khi có; (c) khuyến nghị và lý do; (d) đề nghị họ chọn.</li>
+      <li>Viết sẵn tin nhắn ghi lại thỏa thuận 3 dòng để gửi ngay sau cuộc nói chuyện.</li>
+      <li>Tập nói: nhờ đồng nghiệp đóng vai người yêu cầu, ép bạn hai lần ("em cố thêm được không?", "anh nghĩ team làm được mà"). Bạn trả lời bằng phương án, không bằng "dạ" hay "không". Đổi vai một lần.</li>
+      <li>Nếu đủ dữ liệu, tính giá trị giữ lại theo cách của bài toán với 5 đến 12 hạng mục của dự án đang chạy.</li>
+      <li><b>Kết quả mong đợi:</b> một bản trả lời "có, nếu" với 2 phương án có đánh đổi, một tin nhắn ghi lại thỏa thuận, và nhận xét của đồng nghiệp về chỗ nào bạn nghe còn như "không" trơn hoặc "dạ" miễn cưỡng.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Nói "dạ được" rồi để team gánh; hai tuần sau sự cố hoặc chất lượng kém sẽ làm bạn trả giá gấp đôi.</li>
+      <li>Phương án chỉ có một cái "hợp lý" và một cái rõ ràng là dở; người kia cảm thấy bị dắt mũi.</li>
+      <li>Đàm phán bằng giọng "team bận lắm" thay vì bằng tác động lên mục tiêu của họ.</li>
+      <li>Không ghi lại thỏa thuận; ba tuần sau mỗi người nhớ một kiểu.</li>
+      <li>Cắt phạm vi bằng cách bỏ test và giám sát: đó là cắt chất lượng, không phải phạm vi.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Khi có sự cố production đang xảy ra: xử lý trước, đàm phán phạm vi sau.</li>
+      <li>Khi yêu cầu nhỏ (dưới nửa ngày) và rõ ràng: nhận luôn, đừng biến thành đàm phán.</li>
+      <li>Không dùng "có, nếu" như chiến thuật kéo dài; nếu bạn đã trả lời ba lần cùng một kiểu mà người kia không chọn, hãy đưa lên người có quyền quyết cả hai bên.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Fred Brooks, <i>The Mythical Man-Month</i> (định luật Brooks). Roger Fisher và William Ury, <i>Getting to Yes</i> (đàm phán dựa trên lợi ích). Ryan Singer, <i>Shape Up</i> (ngân sách thời gian và thu hẹp phạm vi). Liên quan: <a href="#t-6-4">6.4 Xung đột và đàm phán</a>, <a href="#t-4-1">4.1 Ước lượng</a>.</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Hạn cứng thì phạm vi là đòn bẩy; chất lượng không phải thứ để bóp.</li>
+      <li>Thêm người muộn thường làm chậm hơn (Brooks); 7 người đã có 21 cặp liên lạc.</li>
+      <li>MoSCoW, giá trị trên tuần công và bản phát hành nhỏ nhất giúp cắt có hệ thống.</li>
+      <li>Trả lời bằng "có, nếu" với hai phương án và đánh đổi, rồi ghi lại thỏa thuận.</li>
+      <li>Khi bị ép hạn, trình bày rủi ro bằng số và để người có quyền chọn; ghi lại.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Có bao nhiêu cặp liên lạc giữa 9 người, và vì sao điều đó liên quan đến định luật Brooks?</p><details class="ans"><summary>Xem đáp án</summary><p>9 × 8 ÷ 2 = 36 cặp. Thêm người làm số kênh trao đổi tăng nhanh hơn số người, chưa kể thời gian hướng dẫn người mới.</p></details></li>
+      <li><p>Bạn chọn 4,5 tuần công giữ 830 triệu trong tổng 985 triệu. Phần trăm giá trị giữ lại?</p><details class="ans"><summary>Xem đáp án</summary><p>830 ÷ 985 ≈ 84,3%.</p></details></li>
+      <li><p>Vì sao nên chừa đệm thay vì chọn đủ 5 tuần?</p><details class="ans"><summary>Xem đáp án</summary><p>Vì ước lượng có sai số và sự cố xen ngang; đệm 10% giúp đúng hẹn và cho phép đặt một mục "làm nếu còn thời gian".</p></details></li>
+      <li><p>Phỏng vấn: "Sếp yêu cầu ra mắt đúng ngày dù team nói không kịp. Anh/chị làm gì?"</p><details class="ans"><summary>Xem đáp án</summary><p>Tìm hiểu vì sao ngày cố định, trình bày rủi ro bằng số kèm 2 phương án (cắt phạm vi hoặc chấp nhận rủi ro), nêu khuyến nghị, để người có quyền chọn và ghi lại. Nếu vẫn phải làm đủ thì chuẩn bị giảm nhẹ rủi ro (feature flag, rollback, trực) và rút kinh nghiệm sau, không đổ lỗi.</p></details></li>
+    </ol>
+  </details>
+</section>

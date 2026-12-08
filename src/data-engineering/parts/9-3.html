@@ -1,0 +1,297 @@
+<section class="topic" id="t-9-3">
+  <header class="t-head">
+    <p class="t-num">9.3</p>
+    <h3>Dự án: Dashboard đơn hàng thời gian thực với CDC và Kafka</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: dựng được đường ống thời gian thực từ PostgreSQL qua Debezium và Kafka (Redpanda) tới job streaming có watermark, ghi bằng upsert vào PostgreSQL, hiển thị trên dashboard tự làm mới, và chứng minh số liệu đúng bằng truy vấn đối chiếu sau khi gây sự cố.</p>
+    <p class="t-meta"><span class="pill">240 phút</span><span class="pill case">Thực chiến</span></p>
+  </header>
+
+  <p class="why">Đây là dự án ghép CDC (3.2), Kafka (6.1), xử lý dòng (6.2), exactly-once (6.3) và dữ liệu phục vụ (8.2). <mark>Giá trị lớn nhất không phải dashboard chạy được mà là bằng chứng nó đúng</mark>: bạn sẽ giết job giữa chừng, gửi sự kiện trễ và so sánh với kết quả tính lại bằng batch.</p>
+
+  <h4>Đề bài</h4>
+  <p>Đội vận hành muốn thấy trên một dashboard: số đơn và doanh thu mỗi phút theo tỉnh, cập nhật trong vòng vài chục giây, và tin được con số đó. Nguồn là bảng <code>orders</code> trong PostgreSQL. Không sửa ứng dụng; dữ liệu đi qua CDC. Yêu cầu:</p>
+  <ul>
+    <li>Debezium đọc WAL của bảng <code>orders</code> và đẩy sự kiện vào Kafka (<a href="#t-3-2">3.2</a>).</li>
+    <li>Job Spark Structured Streaming tính đơn và doanh thu theo cửa sổ 1 phút và tỉnh, tính theo thời gian đơn được tạo (event time), watermark 2 phút (<a href="#t-6-2">6.2</a>).</li>
+    <li>Ghi vào PostgreSQL bằng upsert theo (cửa sổ, tỉnh), idempotent (<a href="#t-6-3">6.3</a>).</li>
+    <li>Metabase hiển thị, tự làm mới mỗi phút (<a href="#t-8-2">8.2</a>).</li>
+    <li>Mô phỏng sự cố: giết job giữa chừng, sự kiện đến trễ; đối chiếu với truy vấn batch trên bảng nguồn.</li>
+  </ul>
+
+  <h4>Kiến trúc</h4>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Kiến trúc streaming dự án: PostgreSQL nguồn qua Debezium vào Redpanda, Spark tính cửa sổ và upsert vào PostgreSQL mart, Metabase đọc mart; job batch đối chiếu so bảng nguồn với mart">
+      <g class="n" transform="translate(20,30)"><rect width="190" height="52" rx="10"/><use href="#i-db" x="12" y="14" width="24" height="24"/><text x="44" y="27">PostgreSQL nguồn</text><text class="sub" x="44" y="42">bảng orders, WAL logical</text></g>
+      <g class="n" transform="translate(265,30)"><rect width="190" height="52" rx="10"/><use href="#i-event" x="12" y="14" width="24" height="24"/><text x="44" y="27">Debezium</text><text class="sub" x="44" y="42">Kafka Connect</text></g>
+      <g class="n alt" transform="translate(510,30)"><rect width="190" height="52" rx="10"/><use href="#i-log" x="12" y="14" width="24" height="24"/><text x="44" y="27">Redpanda</text><text class="sub" x="44" y="42">shop.public.orders</text></g>
+      <g class="n hl" transform="translate(510,180)"><rect width="190" height="52" rx="10"/><use href="#i-worker" x="12" y="14" width="24" height="24"/><text x="44" y="27">Spark streaming</text><text class="sub" x="44" y="42">cửa sổ 1 phút, watermark</text></g>
+      <g class="n" transform="translate(265,180)"><rect width="190" height="52" rx="10"/><use href="#i-db" x="12" y="14" width="24" height="24"/><text x="44" y="27">PostgreSQL mart</text><text class="sub" x="44" y="42">upsert theo khóa</text></g>
+      <g class="n" transform="translate(20,180)"><rect width="190" height="52" rx="10"/><use href="#i-chart" x="12" y="14" width="24" height="24"/><text x="44" y="27">Metabase</text><text class="sub" x="44" y="42">tự làm mới 1 phút</text></g>
+      <g class="n alt" transform="translate(20,105)"><rect width="190" height="52" rx="10"/><use href="#i-test" x="12" y="14" width="24" height="24"/><text x="44" y="27">Đối chiếu batch</text><text class="sub" x="44" y="42">SQL trên bảng nguồn</text></g>
+      <path class="e hl" d="M210 56 H265" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M455 56 H510" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M605 82 V180" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M510 206 H455" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M265 206 H210" marker-end="url(#ah)"/>
+      <path class="e dash" d="M115 82 V105" marker-end="url(#ah)"/>
+      <path class="e dash" d="M210 140 L290 180" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Đường chính đi từ trái sang phải rồi quay về Metabase; đường đối chiếu bằng batch (nét đứt) so bảng nguồn với kết quả streaming.</figcaption>
+  </figure>
+  <p>Quyết định thiết kế đáng nhớ:</p>
+  <ul>
+    <li><b>Event time lấy từ <code>created_at</code> của đơn</b>, không từ thời điểm job nhận. Cột này là <code>timestamptz</code> nên Debezium ghi ra chuỗi ISO có múi giờ, dễ phân tích.</li>
+    <li><b>Chỉ đếm sự kiện tạo (op = <code>c</code>, hoặc <code>r</code> khi snapshot đầu).</b> Sửa trạng thái (op = <code>u</code>) không làm đổi số đơn mới; xóa cứng thì dự án này không bù trừ (đây là giới hạn cần ghi trong README).</li>
+    <li><b>Upsert ghi tổng của cửa sổ</b> (<code>SET orders = EXCLUDED.orders</code>), không cộng dồn: <mark>job chết và phát lại một lô không làm sai số</mark> (<a href="#t-6-3">6.3</a>).</li>
+    <li><b>Hai đường:</b> <mark>streaming cho số nhanh, batch đối chiếu cho số đúng</mark>; sự kiện trễ hơn watermark bị streaming bỏ và được batch sửa.</li>
+    <li><b>Khoảng 20 đơn mỗi giây</b> chỉ là mức để lab nhanh; công thức tải vẫn như ở <a href="#t-6-1">6.1</a>.</li>
+  </ul>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 290" role="img" aria-label="Biểu đồ lag của consumer theo thời gian: bằng 0 cho đến giây 30 khi job bị kill, tăng đến 2.400 sự kiện ở giây 150 khi job khởi động lại xong, rồi giảm về 0 trong vài giây">
+      <line class="axis" x1="60" y1="230" x2="700" y2="230"/>
+      <line class="axis" x1="60" y1="40" x2="60" y2="230"/>
+      <polyline class="line hl" points="60,230 162,230 570,70 587,230 672,230"/>
+      <text class="tick" x="52" y="234" text-anchor="end">0</text>
+      <text class="tick" x="52" y="150" text-anchor="end">1.200</text>
+      <text class="tick" x="52" y="70" text-anchor="end">2.400</text>
+      <text class="tick" x="60" y="250" text-anchor="middle">0 s</text>
+      <text class="tick" x="162" y="250" text-anchor="middle">30 s</text>
+      <text class="tick" x="366" y="250" text-anchor="middle">90 s</text>
+      <text class="tick" x="570" y="250" text-anchor="middle">150 s</text>
+      <text class="tick" x="672" y="250" text-anchor="middle">180 s</text>
+      <text x="64" y="214">kill -9 lúc 30 s</text>
+      <text x="330" y="202">lag tăng 20 sự kiện mỗi giây</text>
+      <text x="470" y="56" text-anchor="end">job chạy lại xong lúc 150 s</text>
+      <text class="sub" x="60" y="278">Lag = số bản ghi đã vào Kafka nhưng job chưa xử lý. Bắt kịp trong vài giây vì job xử lý nhanh hơn tốc độ đến.</text>
+    </svg>
+    </div>
+    <figcaption>Giết job không làm mất dữ liệu: Kafka giữ lại sự kiện, checkpoint nhớ vị trí; job chạy lại bắt kịp và số liệu khớp với batch.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán mở rộng: cảnh báo khi đơn của một tỉnh giảm 50%</h4>
+    <p class="ask">Thêm cảnh báo khi số đơn của một tỉnh trong 15 phút gần nhất giảm từ 50% trở lên so với cùng khung giờ tuần trước. Giả định: sàn có khoảng 2 triệu đơn mỗi tháng (khoảng 0,77 đơn/giây), HCM chiếm 40%, Hà Nội 25%, Đà Nẵng 5%, mỗi tỉnh nhỏ khác 1%. Bạn tự làm: thiết kế quy tắc, và nói rõ khi nào cảnh báo sai.</p>
+    <ol class="steps">
+      <li><b>Số đơn trung bình trong 15 phút:</b> 0,77 × 900 = khoảng 693 đơn toàn quốc. HCM: 40% là khoảng 277; Hà Nội 25% là khoảng 173; Đà Nẵng 5% là khoảng 35; tỉnh nhỏ 1% là khoảng 7.</li>
+      <li><b>Nhiễu ngẫu nhiên:</b> <mark>số đơn trong một khoảng gần với phân phối Poisson, độ lệch chuẩn bằng căn bậc hai của trung bình.</mark> HCM: căn 277 = khoảng 16,6, tức 6%: giảm 50% (còn 139) lệch hơn 8 độ lệch chuẩn, tín hiệu thật. Tỉnh nhỏ: trung bình 7, độ lệch chuẩn 2,6; xác suất chỉ có 3 đơn hoặc ít hơn (giảm trên 50%) vẫn khoảng 8,2%, tức cảnh báo giả rất thường xuyên.</li>
+      <li><b>Quy tắc:</b> chỉ đánh giá tỉnh có ít nhất 50 đơn trong khung cơ sở tuần trước; với tỉnh dưới ngưỡng, gộp khung dài hơn (60 phút: Đà Nẵng khoảng 140 đơn) hoặc gộp theo vùng. Cảnh báo khi đơn hiện tại nhỏ hơn hoặc bằng 50% đơn cơ sở và cả hai khung đều đủ dữ liệu.</li>
+      <li><b>Cài đặt:</b> một truy vấn SQL chạy mỗi 5 phút trên <code>mart.orders_per_minute</code>, so tổng 15 phút gần nhất với khung cùng giờ trừ 7 ngày, ghi hàng cảnh báo vào một bảng và gửi webhook; chạy bằng cron hoặc Airflow (<a href="#t-7-1">7.1</a>).</li>
+      <li><b>Cảnh giác:</b> nghỉ lễ, khuyến mãi, ngày đặc biệt làm "cùng giờ tuần trước" lệch; dùng thêm trung bình 4 tuần cùng thứ để bớt báo giả. Kiểm tra cả độ trễ pipeline: số đơn giảm thật hay chỉ vì job chậm (xem lag).</li>
+    </ol>
+    <p class="result"><b>Kết luận mong đợi:</b> <mark>cảnh báo chỉ đáng tin với tỉnh đủ lớn (khoảng 50 đơn mỗi khung trở lên)</mark>; phần còn lại cần khung dài hơn hoặc gộp vùng, và luôn kiểm tra lag trước khi tin số giảm.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker Compose, Java 17 và Python 3.12 với <code>pip install "pyspark==3.5.3" psycopg2-binary</code> (như 6.2), khoảng 8 GB RAM trống, 240 phút. Quy mô: khoảng 20 đơn mỗi giây, vài nghìn đơn mỗi lần thử. Làm trên máy của mình.</p>
+    <ol>
+      <li><b>Dựng hạ tầng.</b> Lưu <code>docker-compose.yml</code> (PostgreSQL bật <code>wal_level=logical</code>, Redpanda, Debezium Connect, Metabase) và chạy <code>docker compose up -d</code>:
+<pre><code>services:
+  postgres:
+    image: postgres:16
+    command: postgres -c wal_level=logical
+    environment: { POSTGRES_PASSWORD: dev, POSTGRES_DB: shop }
+    ports: ["5432:5432"]
+  redpanda:
+    image: redpandadata/redpanda
+    command:
+      - redpanda start
+      - --smp 1
+      - --memory 1G
+      - --overprovisioned
+      - --node-id 0
+      - --kafka-addr internal://0.0.0.0:29092,external://0.0.0.0:9092
+      - --advertise-kafka-addr internal://redpanda:29092,external://localhost:9092
+    ports: ["9092:9092"]
+  connect:
+    image: quay.io/debezium/connect:3.0
+    environment:
+      BOOTSTRAP_SERVERS: redpanda:29092
+      GROUP_ID: "1"
+      CONFIG_STORAGE_TOPIC: connect_configs
+      OFFSET_STORAGE_TOPIC: connect_offsets
+      STATUS_STORAGE_TOPIC: connect_statuses
+      CONFIG_STORAGE_REPLICATION_FACTOR: "1"
+      OFFSET_STORAGE_REPLICATION_FACTOR: "1"
+      STATUS_STORAGE_REPLICATION_FACTOR: "1"
+    ports: ["8083:8083"]
+    depends_on: [redpanda, postgres]
+  metabase:
+    image: metabase/metabase
+    ports: ["3000:3000"]
+    depends_on: [postgres]</code></pre>
+Tạo bảng nguồn và bảng kết quả (khóa chính của bảng kết quả là khóa upsert):
+<pre><code>docker compose exec -T postgres psql -U postgres -d shop &lt;&lt;'SQL'
+CREATE TABLE orders (order_id bigint PRIMARY KEY, province text NOT NULL, status text NOT NULL,
+  total_vnd bigint NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
+CREATE SCHEMA mart;
+CREATE TABLE mart.orders_per_minute (window_start timestamptz NOT NULL, province text NOT NULL,
+  orders bigint NOT NULL, revenue_vnd bigint NOT NULL, PRIMARY KEY (window_start, province));
+SQL</code></pre></li>
+      <li><b>Đăng ký connector Debezium.</b> Lưu <code>connector.json</code>, gửi bằng <code>curl</code> và kiểm tra trạng thái <code>RUNNING</code>:
+<pre><code>{
+  "name": "shop-orders",
+  "config": {
+    "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+    "database.hostname": "postgres", "database.port": "5432",
+    "database.user": "postgres", "database.password": "dev", "database.dbname": "shop",
+    "topic.prefix": "shop", "table.include.list": "public.orders",
+    "plugin.name": "pgoutput", "slot.name": "shop_slot",
+    "publication.autocreate.mode": "filtered",
+    "key.converter": "org.apache.kafka.connect.json.JsonConverter",
+    "key.converter.schemas.enable": "false",
+    "value.converter": "org.apache.kafka.connect.json.JsonConverter",
+    "value.converter.schemas.enable": "false"
+  }
+}</code></pre>
+<pre><code>curl -s -X POST -H "Content-Type: application/json" --data @connector.json localhost:8083/connectors
+curl -s localhost:8083/connectors/shop-orders/status</code></pre></li>
+      <li><b>Viết job streaming và bộ sinh đơn.</b> Lưu <code>stream_orders.py</code> (đọc sự kiện CDC, gom theo cửa sổ, upsert tổng của cửa sổ) và <code>gen_orders.py</code>:
+<pre><code>import psycopg2
+from pyspark.sql import SparkSession
+from pyspark.sql import functions as F
+
+DSN = "host=localhost port=5432 dbname=shop user=postgres password=dev"
+spark = (SparkSession.builder.appName("orders-rt").config("spark.sql.session.timeZone", "UTC")
+         .config("spark.sql.shuffle.partitions", "4").getOrCreate())
+spark.sparkContext.setLogLevel("WARN")
+raw = (spark.readStream.format("kafka").option("kafka.bootstrap.servers", "localhost:9092")
+       .option("subscribe", "shop.public.orders").option("startingOffsets", "earliest").load())
+ev = (raw.select(F.from_json(F.col("value").cast("string"),
+        "after STRUCT&lt;order_id: BIGINT, province: STRING, total_vnd: BIGINT, created_at: STRING&gt;, "
+        "op STRING").alias("e")).select("e.*")
+      .where(F.col("op").isin("c", "r")).select("after.*")
+      .withColumn("event_time", F.to_timestamp("created_at")))
+agg = (ev.withWatermark("event_time", "2 minutes")
+         .groupBy(F.window("event_time", "1 minute"), "province")
+         .agg(F.count("*").alias("orders"), F.sum("total_vnd").alias("revenue_vnd")))
+
+def upsert(df, batch_id):
+    rows = df.select(F.col("window.start").cast("long").alias("ws"), "province",
+                     "orders", "revenue_vnd").collect()
+    if not rows:
+        return
+    con = psycopg2.connect(DSN)
+    with con, con.cursor() as cur:
+        for r in rows:   # ghi tổng của cửa sổ, không cộng dồn: phát lại vô hại
+            cur.execute("""INSERT INTO mart.orders_per_minute VALUES (to_timestamp(%s), %s, %s, %s)
+                           ON CONFLICT (window_start, province)
+                           DO UPDATE SET orders = EXCLUDED.orders, revenue_vnd = EXCLUDED.revenue_vnd""",
+                        (r["ws"], r["province"], r["orders"], r["revenue_vnd"]))
+    con.close()
+
+(agg.writeStream.outputMode("update").foreachBatch(upsert)
+    .option("checkpointLocation", "/tmp/ckpt-9-3").start().awaitTermination())</code></pre>
+<pre><code>import argparse, random, time
+import psycopg2
+
+ap = argparse.ArgumentParser()
+ap.add_argument("--rate", type=int, default=20)         # đơn mỗi giây
+ap.add_argument("--seconds", type=int, default=120)
+ap.add_argument("--late-minutes", type=int, default=0)  # lùi created_at để mô phỏng sự kiện trễ
+a = ap.parse_args()
+con = psycopg2.connect("host=localhost port=5432 dbname=shop user=postgres password=dev")
+con.autocommit = True
+cur = con.cursor()
+cur.execute("SELECT coalesce(max(order_id), 0) + 1 FROM orders")
+oid = cur.fetchone()[0]
+for _ in range(a.seconds):
+    t0 = time.time()
+    for _ in range(a.rate):
+        prov = random.choices(["HCM", "HN", "DN", "CT", "HP"], weights=[5, 3, 1, 1, 1])[0]
+        cur.execute("INSERT INTO orders (order_id, province, status, total_vnd, created_at) "
+                    "VALUES (%s, %s, 'paid', %s, now() - make_interval(mins =&gt; %s))",
+                    (oid, prov, random.randint(5, 50) * 10000, a.late_minutes))
+        oid += 1
+    time.sleep(max(0, 1 - (time.time() - t0)))
+print("order_id cuối:", oid - 1)</code></pre></li>
+      <li><b>Chạy đường ống.</b> Mở terminal 1 chạy job, terminal 2 sinh 3 phút đơn:
+<pre><code>spark-submit --packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.3 --conf spark.ui.enabled=false stream_orders.py
+python gen_orders.py --rate 20 --seconds 180</code></pre>
+Trong Metabase (<code>localhost:3000</code>), thêm database PostgreSQL (host <code>postgres</code>, database <code>shop</code>, user <code>postgres</code>, mật khẩu <code>dev</code>), tạo ba câu hỏi SQL rồi gom vào dashboard, bật Auto-refresh 1 phút:
+<pre><code>-- Đơn mỗi phút, 30 phút gần nhất
+SELECT window_start, sum(orders) AS orders FROM mart.orders_per_minute
+WHERE window_start &gt;= now() - interval '30 minutes' GROUP BY 1 ORDER BY 1;
+-- Doanh thu theo tỉnh, 10 phút gần nhất
+SELECT province, sum(revenue_vnd) AS revenue FROM mart.orders_per_minute
+WHERE window_start &gt;= now() - interval '10 minutes' GROUP BY 1 ORDER BY 2 DESC;
+-- Độ trễ dữ liệu (giây)
+SELECT round(extract(epoch FROM now() - max(window_start))) AS lag_sec FROM mart.orders_per_minute;</code></pre></li>
+      <li><b>Đối chiếu bằng batch.</b> Lưu <code>reconcile.sql</code>; truy vấn trả về mọi phút và tỉnh mà streaming và nguồn khác nhau (rỗng nghĩa là khớp):
+<pre><code>SELECT coalesce(m.window_start, b.minute) AS minute, coalesce(m.province, b.province) AS province,
+       m.orders AS stream_orders, b.orders AS batch_orders
+FROM mart.orders_per_minute m
+FULL JOIN (SELECT date_trunc('minute', created_at) AS minute, province,
+                  count(*) AS orders, sum(total_vnd) AS revenue_vnd
+           FROM orders GROUP BY 1, 2) b
+  ON b.minute = m.window_start AND b.province = m.province
+WHERE m.orders IS DISTINCT FROM b.orders OR m.revenue_vnd IS DISTINCT FROM b.revenue_vnd
+ORDER BY 1, 2;</code></pre>
+<pre><code>docker compose exec -T postgres psql -U postgres -d shop &lt; reconcile.sql</code></pre></li>
+      <li><b>Sự cố 1: giết job giữa chừng.</b> Chạy lại bộ sinh đơn (60 giây); sau khoảng 30 giây, giết job bằng <code>pkill -9 -f SparkSubmit</code> trong terminal khác, chờ khoảng 1 phút, chạy lại <code>spark-submit</code> với đúng checkpoint cũ, chờ vài chục giây và chạy lại truy vấn đối chiếu. Xem <code>lag_sec</code> trên dashboard tăng rồi giảm.</li>
+      <li><b>Sự cố 2: sự kiện trễ.</b> Gửi 60 đơn có <code>created_at</code> cách đây 10 phút, đối chiếu để thấy streaming đã bỏ chúng (trễ hơn watermark 2 phút), rồi sửa bằng batch cho các cửa sổ đã đóng:
+<pre><code>python gen_orders.py --rate 20 --seconds 3 --late-minutes 10
+docker compose exec -T postgres psql -U postgres -d shop &lt; reconcile.sql
+docker compose exec -T postgres psql -U postgres -d shop -c "
+BEGIN;
+DELETE FROM mart.orders_per_minute WHERE window_start &lt; now() - interval '10 minutes';
+INSERT INTO mart.orders_per_minute
+SELECT date_trunc('minute', created_at), province, count(*), sum(total_vnd)
+FROM orders WHERE created_at &lt; now() - interval '10 minutes' GROUP BY 1, 2;
+COMMIT;"
+docker compose exec -T postgres psql -U postgres -d shop &lt; reconcile.sql</code></pre>
+Tùy chọn: kiểm tra replication slot không làm đầy đĩa nguồn khi connector dừng:
+<pre><code>docker compose exec -T postgres psql -U postgres -d shop -c "SELECT slot_name, active, pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)) AS wal_giu_lai FROM pg_replication_slots"</code></pre></li>
+      <li><b>Kết quả mong đợi:</b> sau bước 4, mart có khoảng 5 dòng mỗi phút (5 tỉnh), tổng <code>orders</code> bằng số đơn đã sinh (3.600 sau 180 giây), dashboard làm mới và <code>lag_sec</code> thường dưới 1 phút; truy vấn đối chiếu trả 0 dòng. Sau sự cố 1 (kill và chạy lại), đối chiếu vẫn trả 0 dòng: không mất và không trùng. Sau sự cố 2, đối chiếu liệt kê các dòng của cửa sổ 10 phút trước với cột <code>stream_orders</code> rỗng và <code>batch_orders</code> khoảng 60 đơn chia theo tỉnh; sau khi sửa bằng batch, đối chiếu lại trả 0 dòng. Dọn dẹp: <code>docker compose down -v</code> (và xóa <code>/tmp/ckpt-9-3</code>).</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Connector dừng lâu trong khi replication slot vẫn còn: PostgreSQL giữ WAL cho slot, ổ đĩa nguồn có thể đầy. Giám sát kích thước WAL được giữ và đặt cảnh báo (xem <a href="#t-3-2">3.2</a>).</li>
+      <li>Xóa checkpoint giữa chừng nhưng giữ bảng kết quả: job đọc lại từ đầu topic và ghi lại tổng cửa sổ; với upsert kiểu gán thì an toàn, với kiểu cộng dồn thì nhân đôi số liệu.</li>
+      <li>Dùng thời gian nhận (processing time) thay vì <code>created_at</code>: số liệu nhảy theo độ trễ pipeline và không khớp batch.</li>
+      <li>Đếm cả sự kiện sửa (<code>u</code>) như đơn mới: số đơn phình lên mỗi lần đổi trạng thái.</li>
+      <li>Bảng nguồn có xóa cứng hoặc <code>UPDATE</code> đổi <code>province</code>: streaming này không bù trừ, đối chiếu sẽ lộ chênh lệch.</li>
+      <li>Giữ nhiều tháng sự kiện trong Kafka rồi đổi logic: cần phát lại từ đầu và bảng kết quả mới, không sửa tại chỗ.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Nếu đội vận hành chỉ cần số liệu mỗi 15 phút, một job batch đọc bảng nguồn (hoặc replica) theo <code>updated_at</code> đơn giản và rẻ hơn nhiều (<a href="#t-6-3">6.3</a>).</li>
+      <li>Khi không có ai trực: Debezium, Kafka, Spark chạy 24/7 là bốn thành phần phải giám sát.</li>
+      <li>Khối lượng nhỏ (vài đơn mỗi phút): truy vấn SQL trực tiếp trên bảng nguồn với index là đủ, không cần CDC.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Tài liệu Debezium về PostgreSQL connector (kiểu dữ liệu, snapshot, replication slot); Structured Streaming Programming Guide của Spark (watermark, output mode, foreachBatch); sách "Designing Data-Intensive Applications" của Martin Kleppmann (chương về luồng sự kiện và đồng bộ dữ liệu).</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>CDC cho thay đổi gần thời gian thực mà không sửa ứng dụng; chú ý replication slot và kiểu dữ liệu thời gian.</li>
+      <li>Tính theo event time với watermark; sự kiện trễ hơn watermark bị bỏ và cần đường sửa bằng batch.</li>
+      <li>Upsert gán tổng cửa sổ làm job chạy lại vô hại; luôn có truy vấn đối chiếu để chứng minh số đúng.</li>
+      <li>Cảnh báo theo tỉ lệ chỉ đáng tin khi số đếm đủ lớn; nhiễu Poisson cỡ căn bậc hai của số đếm.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Job chết lúc 10:00:00, chạy lại xong lúc 10:02:00, tốc độ đơn 30 đơn/giây. Lag lúc job chạy lại là bao nhiêu?</p><details class="ans"><summary>Xem đáp án</summary><p>30 × 120 = 3.600 sự kiện nằm chờ trong Kafka. Job xử lý nhanh hơn tốc độ đến nên bắt kịp trong vài giây đến vài chục giây.</p></details></li>
+      <li><p>Vì sao upsert <code>SET orders = EXCLUDED.orders</code> an toàn khi phát lại còn <code>SET orders = orders + EXCLUDED.orders</code> thì không?</p><details class="ans"><summary>Xem đáp án</summary><p>Chế độ update của Spark phát ra tổng hiện tại của cửa sổ; gán giá trị đó hai lần cho cùng kết quả, còn cộng dồn hai lần làm tổng tăng gấp đôi cho phần đã phát lại.</p></details></li>
+      <li><p>Phỏng vấn: số đơn trên dashboard thời gian thực lệch với báo cáo batch cuối ngày. Bạn tìm nguyên nhân thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Chạy truy vấn đối chiếu theo phút và tỉnh để khoanh vùng. Các nguyên nhân thường gặp: sự kiện trễ hơn watermark bị bỏ, xóa cứng hoặc sửa khóa ở nguồn không được bù trừ, job dùng processing time, trùng do sink không idempotent, múi giờ ở ranh giới phút. Sửa bằng cách thêm đường batch sửa cho các cửa sổ đã đóng và ghi rõ giới hạn trên dashboard.</p></details></li>
+      <li><p>Tỉnh có trung bình 16 đơn mỗi 15 phút. Độ lệch chuẩn xấp xỉ và có nên cảnh báo khi chỉ còn 8 đơn?</p><details class="ans"><summary>Xem đáp án</summary><p>Độ lệch chuẩn khoảng căn 16 = 4. Giảm xuống 8 (2 độ lệch chuẩn) xảy ra do ngẫu nhiên với xác suất vài phần trăm mỗi khung, nên cảnh báo sẽ sai thường xuyên. Nên gộp khung dài hơn hoặc đặt ngưỡng số đơn tối thiểu.</p></details></li>
+    </ol>
+  </details>
+</section>

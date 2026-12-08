@@ -1,0 +1,266 @@
+<section class="topic" id="t-2-2">
+  <header class="t-head">
+    <p class="t-num">2.2</p>
+    <h3>Mô hình chiều: fact, dimension và grain</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: thiết kế một star schema theo bốn bước của Kimball, khai báo đúng grain, phân bổ phí xuống dòng hàng và tránh lỗi đếm trùng khi join.</p>
+    <p class="t-meta"><span class="pill">120 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Mô hình chiều là cách tổ chức bảng phân tích phổ biến nhất suốt 30 năm qua. Nó làm cho analyst tự viết được SQL đúng mà không cần hiểu schema của hệ nguồn. Và lỗi thường gặp nhất của nó, trộn grain, làm doanh thu báo cáo sai mà không có thông báo lỗi nào.</p>
+
+  <h4>Bốn bước thiết kế của Kimball</h4>
+  <p>Ralph Kimball đề xuất một quy trình ngắn, đi theo đúng thứ tự:</p>
+  <ol>
+    <li><b>Chọn quy trình nghiệp vụ</b> (business process): thứ doanh nghiệp làm và có đo đạc, ví dụ "bán hàng", "giao vận", "thanh toán". Không phải phòng ban hay báo cáo.</li>
+    <li><b>Khai báo grain</b> (độ mịn): một dòng trong bảng fact biểu diễn đúng cái gì. Ví dụ "một dòng hàng của một đơn".</li>
+    <li><b>Chọn dimension</b>: ngữ cảnh mô tả của mỗi dòng, trả lời "ai, cái gì, ở đâu, khi nào". Mọi dimension phải đúng ở grain đã khai báo.</li>
+    <li><b>Chọn fact</b>: các con số đo được ở grain đó.</li>
+  </ol>
+  <p><mark>Grain quyết định mọi thứ còn lại</mark>: nếu bạn không nói được grain bằng một câu, mô hình sẽ lẫn lộn. Quy tắc: chọn grain nhỏ nhất mà dữ liệu nguồn cho phép, vì từ grain nhỏ bạn luôn gộp lên được, còn ngược lại thì không.</p>
+
+  <h4>Fact và dimension</h4>
+  <dl class="terms">
+    <dt>Fact table (bảng sự kiện)</dt><dd>Mỗi dòng là một lần xảy ra của quy trình nghiệp vụ. Gồm khóa ngoại tới các dimension và các measure (số đo). Bảng rất dài, thường chiếm 90% dung lượng kho.</dd>
+    <dt>Dimension table (bảng chiều)</dt><dd>Mô tả ngữ cảnh: khách hàng, người bán, sản phẩm, ngày. Rộng (nhiều cột chữ), ngắn (ít dòng so với fact). Dùng để lọc, nhóm và gắn nhãn.</dd>
+    <dt>Surrogate key (khóa thay thế)</dt><dd>Khóa số nguyên do kho tự sinh cho dimension. <mark>Dùng surrogate key thay vì natural key (mã từ hệ nguồn)</mark> để cô lập kho khỏi việc hệ nguồn đổi mã, để nhiều nguồn có mã trùng nhau, và để lưu nhiều phiên bản của một thực thể (xem <a href="#t-2-3">2.3 Slowly Changing Dimension</a>).</dd>
+    <dt>Degenerate dimension</dt><dd>Mã nghiệp vụ không có bảng dimension riêng, như <code>order_id</code> hay <code>line_no</code>, để thẳng trong fact. Dùng để nhóm các dòng cùng đơn.</dd>
+    <dt>Conformed dimension</dt><dd>Dimension dùng chung, cùng định nghĩa, giữa nhiều fact. <code>dim_date</code>, <code>dim_customer</code> dùng cho cả <code>fct_order_items</code> lẫn <code>fct_shipments</code>, nhờ đó so sánh được số liệu hai quy trình.</dd>
+    <dt>Factless fact</dt><dd>Fact không có measure, chỉ ghi nhận sự kiện xảy ra, ví dụ "khách xem sản phẩm này" hoặc "sản phẩm này nằm trong chiến dịch khuyến mãi này".</dd>
+  </dl>
+
+  <h4>Ba loại bảng fact và tính cộng được</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Loại</th><th>Một dòng là</th><th>Ví dụ</th><th>Ghi chú</th></tr></thead>
+    <tbody>
+      <tr><td>Giao dịch</td><td>Một sự kiện</td><td><code>fct_order_items</code></td><td>Phổ biến nhất, thêm dòng và không sửa</td></tr>
+      <tr><td>Snapshot định kỳ</td><td>Trạng thái của một thực thể vào cuối kỳ</td><td>Tồn kho cuối ngày theo sản phẩm</td><td>Dòng sinh ra kể cả khi không có giao dịch</td></tr>
+      <tr><td>Snapshot tích lũy</td><td>Vòng đời của một thực thể, nhiều mốc thời gian</td><td>Đơn hàng: ngày đặt, thanh toán, giao, nhận</td><td>Dòng được cập nhật khi qua từng mốc</td></tr>
+    </tbody>
+  </table></div>
+  <p>Measure có ba mức cộng được. <b>Cộng được</b> (additive): cộng qua mọi chiều, như số tiền, số lượng. <b>Nửa cộng được</b> (semi-additive): cộng qua mọi chiều trừ thời gian, như số dư hay tồn kho (cộng tồn kho của 30 ngày là vô nghĩa, phải lấy cuối kỳ hoặc trung bình). <b>Không cộng được</b>: tỉ lệ, đơn giá, phần trăm; phải lưu tử và mẫu rồi chia sau khi cộng. <mark>Không bao giờ lưu "tỉ lệ hoàn đơn" làm measure rồi lấy trung bình của các trung bình.</mark></p>
+
+  <h4>Star schema và snowflake</h4>
+  <p>Trong <b>star schema</b>, fact ở giữa, mỗi dimension là một bảng phẳng (đã phi chuẩn hóa) nối trực tiếp. Truy vấn chỉ cần một tầng join. <b>Snowflake</b> tách dimension thành nhiều bảng chuẩn hóa (sản phẩm, rồi danh mục, rồi ngành hàng). Tiết kiệm chỗ không đáng kể, thêm join. Với engine cột hiện đại, <mark>mặc định dùng star, chỉ snowflake khi có lý do rõ</mark>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 300" role="img" aria-label="Star schema của đơn hàng: bảng fct_order_items ở giữa nối tới bốn dimension là dim_date, dim_customer, dim_seller và dim_product">
+      <g class="n" transform="translate(260,20)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-calendar" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">dim_date</text>
+      </g>
+      <g class="n" transform="translate(20,124)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-user" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">dim_customer</text>
+      </g>
+      <g class="n hl" transform="translate(260,124)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-table" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">fct_order_items</text>
+        <text class="sub" x="44" y="42">1 dòng = 1 dòng hàng</text>
+      </g>
+      <g class="n" transform="translate(520,124)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-service" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">dim_seller</text>
+      </g>
+      <g class="n" transform="translate(260,228)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-package" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">dim_product</text>
+      </g>
+      <path class="e" d="M360 124 V72" marker-end="url(#ah)"/>
+      <path class="e" d="M260 150 H200" marker-end="url(#ah)"/>
+      <path class="e" d="M460 150 H520" marker-end="url(#ah)"/>
+      <path class="e" d="M360 176 V228" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Star schema: fact ở giữa giữ khóa ngoại (date_key, customer_key, seller_key, product_key) và các số đo; mỗi dimension là một bảng phẳng.</figcaption>
+  </figure>
+
+  <h4>Lỗi kinh điển: trộn grain và đếm trùng</h4>
+  <p>Giả sử đơn 123 có 3 dòng hàng và phí vận chuyển 30.000 đồng ở cấp đơn. Nếu bạn nạp cột <code>shipping_fee</code> vào fact ở grain dòng hàng bằng cách lặp lại 30.000 trên cả 3 dòng, thì <code>SUM(shipping_fee)</code> ra 90.000. Cùng lỗi xảy ra khi bạn join bảng grain đơn với bảng grain dòng hàng rồi cộng measure của bảng đơn. <mark>Measure luôn phải sống ở đúng grain của bảng chứa nó</mark>; measure của grain lớn hơn phải được phân bổ xuống, hoặc để ở fact riêng.</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 260" role="img" aria-label="Join sai grain: một đơn có phí vận chuyển 30.000 join với 3 dòng hàng nên phí xuất hiện 3 lần và tổng thành 90.000">
+      <g class="n" transform="translate(20,104)">
+        <rect width="210" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">orders (grain đơn)</text>
+        <text class="sub" x="44" y="42">ship = 30.000</text>
+      </g>
+      <g class="n" transform="translate(300,24)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-table" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">dòng hàng 1</text>
+      </g>
+      <g class="n" transform="translate(300,104)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-table" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">dòng hàng 2</text>
+      </g>
+      <g class="n" transform="translate(300,184)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-table" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">dòng hàng 3</text>
+      </g>
+      <g class="n bad" transform="translate(540,104)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-x" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">SUM(ship)</text>
+        <text class="sub" x="44" y="42">= 90.000</text>
+      </g>
+      <path class="e" d="M230 118 L300 62" marker-end="url(#ah)"/>
+      <path class="e" d="M230 130 H300" marker-end="url(#ah)"/>
+      <path class="e" d="M230 142 L300 198" marker-end="url(#ah)"/>
+      <path class="e bad" d="M490 130 H540" marker-end="url(#ah-bad)"/>
+    </svg>
+    </div>
+    <figcaption>Join đơn với dòng hàng nhân phí vận chuyển lên 3 lần; tổng đúng là 30.000.</figcaption>
+  </figure>
+
+  <h4>Phân bổ measure cấp đơn xuống dòng hàng</h4>
+  <p>Cách phổ biến: phân bổ theo tỉ lệ giá trị dòng. Phần dư do làm tròn dồn vào dòng cuối để tổng luôn khớp. Phương án khác khi không cần phân tích theo sản phẩm: giữ phí ở <code>fct_orders</code> (grain đơn) và không đưa xuống.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Thiết kế mô hình cho đơn hàng của sàn: grain là dòng hàng hay đơn? Phí vận chuyển và voucher cấp đơn phân bổ xuống dòng hàng thế nào? Với 2 triệu đơn mỗi tháng, trung bình 2,3 dòng mỗi đơn, fact có bao nhiêu dòng mỗi năm?</p>
+    <ol class="steps">
+      <li><b>Làm rõ yêu cầu:</b> analyst cần doanh thu theo sản phẩm, danh mục, người bán (một đơn có thể chứa hàng của nhiều người bán) và cả theo đơn.</li>
+      <li><b>Chọn grain:</b> dòng hàng của đơn. Từ đây gộp lên đơn được, còn từ grain đơn không xuống được sản phẩm hay người bán.</li>
+      <li><b>Ước lượng:</b> 2.000.000 x 12 = 24 triệu đơn mỗi năm; x 2,3 = 55,2 triệu dòng fact mỗi năm. Giả định mỗi dòng khoảng 80 byte trước nén (khoảng 10 cột số): 55,2 triệu x 80 = khoảng 4,4 GB mỗi năm. Rất nhỏ, vì thế tối ưu quan trọng nhất là đúng grain, không phải dung lượng.</li>
+      <li><b>Phân bổ:</b> đơn có 3 dòng giá 200.000, 300.000, 500.000 (tổng 1.000.000), phí vận chuyển 30.000, voucher 50.000. Theo tỉ lệ giá trị: phí 6.000, 9.000, 15.000; voucher 10.000, 15.000, 25.000. Doanh thu thuần mỗi dòng (giá trừ voucher): 190.000, 285.000, 475.000, tổng 950.000 = 1.000.000 - 50.000. Khi phép chia không tròn, tính phần nguyên cho mọi dòng rồi dồn phần dư vào dòng cuối: 10.000 chia 3 dòng bằng nhau thành 3.333, 3.333, 3.334.</li>
+      <li><b>Đánh đổi:</b> phân bổ là quy ước nghiệp vụ, cần thống nhất với kế toán và ghi vào tài liệu. Giữ thêm <code>order_id</code> (degenerate dimension) để gộp lại cấp đơn.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> <code>fct_order_items</code> grain dòng hàng, khoảng 55,2 triệu dòng mỗi năm, các measure cấp đơn được phân bổ tỉ lệ có dồn phần dư; tổng phân bổ luôn bằng giá trị gốc của đơn.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Python với <code>pip install duckdb</code>. Mở <code>con = duckdb.connect("lab.db")</code> và chạy từng khối SQL dưới đây bằng <code>con.execute("""...""")</code> (khối truy vấn dùng <code>con.sql("""...""").show()</code>); file <code>lab.db</code> sẽ được dùng lại ở 2.4. Dữ liệu tự sinh khoảng 200.000 đơn, khoảng 40 phút.</p>
+    <ol>
+      <li>Sinh dữ liệu nguồn (đơn có 1 đến 3 dòng hàng):
+<pre><code>CREATE TABLE src_orders AS
+SELECT i AS order_id, 1 + (i * 7919) % 20000 AS user_id,
+  DATE '2025-01-01' + (i % 365)::INT AS order_date,
+  15000 + (i % 4) * 5000 AS shipping_fee,
+  CASE WHEN i % 5 = 0 THEN 50000 ELSE 0 END AS voucher_vnd
+FROM range(1, 200001) t(i);
+
+CREATE TABLE src_order_items AS
+SELECT o.order_id, r.k AS line_no,
+  1 + (o.order_id * 31 + r.k * 17) % 5000 AS product_id,
+  1 + (o.order_id * 13 + r.k) % 2000 AS seller_id,
+  1 + (o.order_id + r.k) % 3 AS qty,
+  100000 + ((o.order_id * 37 + r.k * 101) % 40) * 10000 AS unit_price
+FROM src_orders o JOIN range(1, 5) r(k) ON r.k &lt;= 1 + o.order_id % 3;</code></pre></li>
+      <li>Tạo các dimension (surrogate key bằng <code>row_number</code>):
+<pre><code>CREATE TABLE dim_date AS
+SELECT CAST(strftime(d, '%Y%m%d') AS INT) AS date_key, d AS full_date,
+  year(d) AS year, month(d) AS month
+FROM (SELECT CAST(range AS DATE) AS d
+      FROM range(DATE '2025-01-01', DATE '2026-01-01', INTERVAL 1 DAY));
+CREATE TABLE dim_customer AS
+SELECT row_number() OVER () AS customer_key, u AS user_id,
+  ['Hà Nội', 'TP.HCM', 'Đà Nẵng'][1 + u % 3] AS city
+FROM range(1, 20001) t(u);
+CREATE TABLE dim_seller AS
+SELECT row_number() OVER () AS seller_key, s AS seller_id,
+  CASE WHEN s % 10 = 0 THEN 'mall' ELSE 'thuong' END AS tier
+FROM range(1, 2001) t(s);
+CREATE TABLE dim_product AS
+SELECT row_number() OVER () AS product_key, p AS product_id,
+  ['Điện thoại', 'Thời trang', 'Gia dụng', 'Mỹ phẩm'][1 + p % 4] AS category
+FROM range(1, 5001) t(p);</code></pre></li>
+      <li>Dựng fact, phân bổ phí và voucher theo tỉ lệ, dồn phần dư vào dòng cuối:
+<pre><code>CREATE TABLE fct_order_items AS
+WITH li AS (
+  SELECT oi.*, o.user_id, o.order_date,
+    o.shipping_fee::BIGINT AS ship, o.voucher_vnd::BIGINT AS vou,
+    oi.qty * oi.unit_price AS gross,
+    sum(oi.qty * oi.unit_price) OVER (PARTITION BY oi.order_id) AS order_gross,
+    row_number() OVER (PARTITION BY oi.order_id ORDER BY oi.line_no) AS rn,
+    count(*) OVER (PARTITION BY oi.order_id) AS n
+  FROM src_order_items oi JOIN src_orders o USING (order_id)
+), a AS (
+  SELECT *, (ship * gross) // order_gross AS ship_f,
+            (vou * gross) // order_gross AS vou_f FROM li
+)
+SELECT a.order_id, a.line_no, d.date_key, c.customer_key, s.seller_key,
+  p.product_key, a.qty, a.gross AS gross_vnd,
+  a.ship_f + CASE WHEN rn = n THEN ship - sum(ship_f) OVER (PARTITION BY a.order_id) ELSE 0 END AS shipping_alloc_vnd,
+  a.vou_f + CASE WHEN rn = n THEN vou - sum(vou_f) OVER (PARTITION BY a.order_id) ELSE 0 END AS voucher_alloc_vnd
+FROM a
+JOIN dim_date d ON d.full_date = a.order_date
+JOIN dim_customer c ON c.user_id = a.user_id
+JOIN dim_seller s ON s.seller_id = a.seller_id
+JOIN dim_product p ON p.product_id = a.product_id;</code></pre></li>
+      <li>Ba truy vấn báo cáo:
+<pre><code>SELECT d.month, s.tier, sum(f.gross_vnd - f.voucher_alloc_vnd) AS net_vnd
+FROM fct_order_items f JOIN dim_date d USING (date_key)
+JOIN dim_seller s USING (seller_key) GROUP BY ALL ORDER BY 1, 2;
+
+SELECT p.category, sum(f.qty) AS units FROM fct_order_items f
+JOIN dim_product p USING (product_key) GROUP BY 1 ORDER BY 2 DESC;
+
+SELECT c.city, count(DISTINCT f.order_id) AS orders FROM fct_order_items f
+JOIN dim_customer c USING (customer_key) GROUP BY 1;</code></pre></li>
+      <li>Cố ý join sai grain và so sánh:
+<pre><code>SELECT sum(o.shipping_fee) AS wrong_total
+FROM src_orders o JOIN fct_order_items f USING (order_id);
+SELECT sum(shipping_fee) FROM src_orders;
+SELECT sum(shipping_alloc_vnd) FROM fct_order_items;</code></pre>
+      <b>Kết quả mong đợi:</b> câu đầu lớn hơn câu hai khoảng 2 lần (số dòng hàng trung bình mỗi đơn là 2, và đơn nhiều dòng bị nhân nhiều hơn); câu hai và câu ba bằng nhau tuyệt đối nhờ bước dồn phần dư. Ba truy vấn báo cáo chạy dưới một giây.</li>
+    </ol>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <ul>
+      <li>The Data Warehouse Toolkit (Ralph Kimball, Margy Ross): chương mở đầu và các chương về bán lẻ và thương mại điện tử.</li>
+      <li>Kimball Dimensional Modeling Techniques, tài liệu tóm tắt kỹ thuật của Kimball Group.</li>
+      <li>Agile Data Warehouse Design (Lawrence Corr, Jim Stagnitto): cách thu thập yêu cầu bằng "BEAM".</li>
+    </ul>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Đưa measure cấp đơn vào fact cấp dòng hàng mà không phân bổ: tổng bị nhân lên.</li>
+      <li>Không khai báo grain bằng văn bản: hai người trong team hiểu hai grain khác nhau.</li>
+      <li>Cộng measure không cộng được (tỉ lệ, đơn giá) hoặc nửa cộng được (tồn kho) qua thời gian.</li>
+      <li>Dùng natural key làm khóa của dimension rồi nguồn đổi mã hoặc hai nguồn trùng mã.</li>
+      <li>Join fact với dimension bằng <code>LEFT JOIN</code> khi khóa không có dimension: quên dòng "Không xác định" (unknown member) làm mất dòng hoặc tạo NULL khó đọc.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Khám phá dữ liệu nhanh hoặc dự án nhỏ một nguồn: một bảng rộng (xem <a href="#t-2-4">2.4 Data Vault, One Big Table và medallion</a>) là đủ.</li>
+      <li>Dữ liệu bán cấu trúc đổi liên tục (log, JSON lồng nhau): giữ ở tầng thô, chỉ mô hình chiều hóa phần mà nghiệp vụ dùng.</li>
+      <li>Tránh mô hình hóa trước cho mọi nguồn "phòng khi cần": mô hình theo câu hỏi nghiệp vụ có thật.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Bốn bước: quy trình nghiệp vụ, grain, dimension, fact; grain quyết định tất cả.</li>
+      <li>Chọn grain nhỏ nhất có thể; measure phải đúng grain của bảng chứa nó.</li>
+      <li>Phân bổ measure cấp đơn xuống dòng theo tỉ lệ và dồn phần dư để tổng khớp.</li>
+      <li>Mặc định star schema, surrogate key cho dimension, conformed dimension để so sánh liên quy trình.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao nên chọn grain nhỏ nhất có thể?</p><details class="ans"><summary>Xem đáp án</summary><p>Từ grain nhỏ gộp lên grain lớn được bằng GROUP BY; từ grain lớn không thể tách ngược xuống. Grain nhỏ giữ được khả năng trả lời câu hỏi chưa biết trước.</p></details></li>
+      <li><p>Phân bổ phí vận chuyển 10.000 cho 3 dòng giá bằng nhau. Kết quả?</p><details class="ans"><summary>Xem đáp án</summary><p>Mỗi dòng 3.333 theo phần nguyên, dòng cuối nhận thêm phần dư 1: 3.333, 3.333, 3.334. Tổng 10.000.</p></details></li>
+      <li><p>Tồn kho cuối ngày có cộng được qua thời gian không?</p><details class="ans"><summary>Xem đáp án</summary><p>Không. Đó là measure nửa cộng được: cộng qua sản phẩm hay kho được, nhưng qua thời gian phải lấy giá trị cuối kỳ hoặc trung bình.</p></details></li>
+      <li><p>Phỏng vấn: doanh thu dashboard cao gấp đôi con số của kế toán sau khi analyst thêm một join. Bạn kiểm tra gì đầu tiên?</p><details class="ans"><summary>Xem đáp án</summary><p>Grain của hai bảng được join và khóa join. Nhiều khả năng một bảng là grain đơn, bảng kia grain dòng hàng nên measure bị nhân. So <code>COUNT(*)</code> và <code>COUNT(DISTINCT khóa)</code> trước và sau join, rồi phân bổ hoặc tổng hợp trước khi join.</p></details></li>
+    </ol>
+  </details>
+</section>

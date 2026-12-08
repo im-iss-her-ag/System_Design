@@ -1,0 +1,265 @@
+<section class="topic" id="t-3-1">
+  <header class="t-head">
+    <p class="t-num">3.1</p>
+    <h3>Gọi LLM trong production</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: gọi LLM qua một module duy nhất có streaming, timeout, retry có backoff, fallback và ghi log token, tính được giới hạn tốc độ theo token, và có sẵn <code>llm.py</code> dùng cho mọi lab sau.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Gọi LLM là gọi một dịch vụ từ xa chậm, đắt, hay giới hạn tốc độ và thỉnh thoảng lỗi. Mọi kỹ thuật chịu lỗi bạn đã biết với API khác đều áp dụng, cộng thêm hai thứ riêng: tính tiền theo token và giới hạn theo token. Mục này dựng module <code>llm.py</code> làm điểm gọi duy nhất, để mọi tính năng sau này thừa hưởng độ tin cậy mà không viết lại.</p>
+
+  <h4>Cấu trúc message</h4>
+  <p>API chat nhận một danh sách message, mỗi message có <code>role</code> và <code>content</code>:</p>
+  <ul>
+    <li><b>system:</b> chỉ dẫn nền (vai trò, quy tắc, định dạng). Đặt ở đầu và giữ cố định giữa các request, điều này còn có lợi cho prompt caching (<a href="#t-3-5">3.5</a>).</li>
+    <li><b>user:</b> lời của người dùng.</li>
+    <li><b>assistant:</b> câu trả lời trước đó của model; bạn gửi lại để model nhớ ngữ cảnh. Model không giữ trạng thái giữa các lần gọi: <mark>mỗi request bạn phải gửi lại toàn bộ hội thoại cần thiết</mark>.</li>
+    <li><b>tool:</b> kết quả của một lần gọi công cụ (<a href="#t-5-1">5.1</a>).</li>
+  </ul>
+  <p>Tham số phổ biến: <code>model</code>, <code>messages</code>, <code>temperature</code>, <code>top_p</code>, <code>max_tokens</code>, <code>stream</code>, <code>tools</code>, <code>response_format</code>. Nhiều nhà cung cấp và server tự chạy (Ollama, vLLM) bắt chước giao diện của OpenAI, nên chỉ cần đổi <code>base_url</code> là dùng chung được một đoạn code (nếu bạn viết TypeScript thì gói <code>openai</code> cho Node cũng có tùy chọn <code>baseURL</code> tương tự). Tính năng mỗi nơi làm một kiểu (prompt caching, batch, structured output nghiêm ngặt) thì cách bật tùy nhà cung cấp, xem tài liệu chính thức.</p>
+
+  <h4>Streaming bằng server-sent events</h4>
+  <p>Khi đặt <code>stream=true</code>, server không chờ sinh xong mà gửi từng mảnh qua <b>SSE (server-sent events)</b>: một phản hồi HTTP giữ mở với <code>Content-Type: text/event-stream</code>, gồm các sự kiện dạng <code>data: {...}</code> cách nhau một dòng trống, và với giao diện kiểu OpenAI thì kết thúc bằng <code>data: [DONE]</code>. Mỗi mảnh chứa một phần nhỏ nội dung (<code>delta</code>). Lợi ích: người dùng thấy chữ sau thời gian tới token đầu tiên thay vì chờ cả câu (<a href="#t-2-4">2.4</a>). Phần SSE ở phía server web xem <a href="../system-design/index.html#t-3-6">System Design 3.6</a> và <a href="../backend/index.html#t-7-3">Backend 7.3</a>. Lưu ý: nếu dùng streaming, timeout nên tính theo khoảng im lặng giữa hai mảnh, không phải tổng thời gian.</p>
+
+  <h4>Timeout, retry, backoff, jitter</h4>
+  <p>Phải đặt timeout: một request LLM có thể treo rất lâu. Khi lỗi, chỉ <b>retry lỗi tạm thời</b>: <mark>retry 429 (vượt rate limit), 5xx (lỗi phía server) và timeout hoặc lỗi mạng; không retry 400, 401, 403, 404, 422</mark> vì lỗi do request của bạn, thử lại vẫn lỗi và tốn thêm.</p>
+  <p>Giữa các lần thử cần chờ, với <b>exponential backoff</b>: thời gian chờ tối đa tăng gấp đôi mỗi lần (1, 2, 4, 8 giây, có trần). Thêm <b>jitter (nhiễu ngẫu nhiên)</b>: chờ một khoảng ngẫu nhiên từ 0 đến mức tối đa đó. Nếu 1.000 client cùng thất bại lúc 12:00:00 và cùng chờ đúng 2 giây, chúng lại đồng loạt tấn công server lúc 12:00:02; jitter rải các lần thử ra theo thời gian. Nếu response có header <code>Retry-After</code> thì tôn trọng nó. Nguyên tắc chung về retry và circuit breaker xem <a href="../system-design/index.html#t-5-2">System Design 5.2 Mẫu chịu lỗi</a>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 200" role="img" aria-label="Timeline retry có backoff: lần gọi 1, 2, 3 bị lỗi 429 sau mỗi lần chờ ngẫu nhiên tối đa 1, 2, 4 giây, lần gọi thứ 4 thành công">
+      <line class="axis" x1="60" y1="100" x2="640" y2="100"/>
+      <rect class="bar" x="60" y="50" width="30" height="36" rx="3"/>
+      <rect class="bar" x="90" y="62" width="36" height="12" rx="3"/>
+      <rect class="bar" x="126" y="50" width="30" height="36" rx="3"/>
+      <rect class="bar" x="156" y="62" width="90" height="12" rx="3"/>
+      <rect class="bar" x="246" y="50" width="30" height="36" rx="3"/>
+      <rect class="bar" x="276" y="62" width="186" height="12" rx="3"/>
+      <rect class="bar hl" x="462" y="50" width="90" height="36" rx="3"/>
+      <text class="tick" x="60" y="42">429</text>
+      <text class="tick" x="126" y="42">429</text>
+      <text class="tick" x="246" y="42">429</text>
+      <text class="tick" x="490" y="42">200 OK</text>
+      <text class="tick" x="66" y="124">chờ 0,6 s</text>
+      <text class="tick" x="170" y="140">chờ 1,5 s (tối đa 2)</text>
+      <text class="tick" x="330" y="124">chờ 3,1 s (tối đa 4)</text>
+      <text class="tick" x="60" y="170">0 s</text>
+      <text class="tick" x="300" y="170">4 s</text>
+      <text class="tick" x="540" y="170">8 s</text>
+      <text class="tick" x="60" y="190">Thang: 60 px cho 1 giây. Thanh mỏng là thời gian chờ ngẫu nhiên, thanh dày là lần gọi.</text>
+    </svg>
+    </div>
+    <figcaption>Retry có backoff và jitter: thời gian chờ tối đa gấp đôi sau mỗi lần lỗi, nhưng giá trị thực được chọn ngẫu nhiên để các client không thử lại đồng loạt.</figcaption>
+  </figure>
+
+  <h4>Rate limit theo request và theo token</h4>
+  <p>Nhà cung cấp thường giới hạn theo hai trục: số request mỗi phút (RPM) và số <i>token</i> mỗi phút (TPM). <mark>Với LLM, trục token hay là cái bạn chạm trước, vì request dài tốn nhiều.</mark> Bạn nên tự giới hạn phía mình trước khi bị trả 429: đếm token ước lượng của mỗi request (input cộng <code>max_tokens</code>) và dùng bộ đếm trượt hoặc token bucket cho TPM. Khi vượt, xếp hàng đợi có giới hạn độ dài và thời gian chờ; quá giới hạn thì trả lỗi lịch sự cho người dùng thay vì để họ chờ vô hạn (xem bài toán). Chi tiết thuật toán rate limit ở <a href="../system-design/index.html#t-3-7">System Design 3.7</a>.</p>
+
+  <h4>Fallback, idempotency, giới hạn chi tiêu</h4>
+  <ul>
+    <li><b>Fallback:</b> khi model chính lỗi hoặc quá tải, chuyển sang model khác (nhỏ hơn, hoặc của nhà cung cấp khác). Đo chất lượng của đường fallback bằng eval: nó sẽ chạy đúng lúc hệ thống đang xấu.</li>
+    <li><b>Idempotency:</b> người dùng bấm gửi hai lần, hoặc mạng thử lại, tạo hai lần gọi tốn tiền gấp đôi. Gắn <code>request_id</code> cho mỗi hành động của người dùng; server nhớ kết quả (hoặc trạng thái đang chạy) theo id đó và trả lại thay vì gọi lần nữa. Bản thân lời gọi LLM không có tác dụng phụ, nhưng khi agent gọi tool có tác dụng phụ (tạo phiếu đổi trả) thì idempotency là bắt buộc; xem <a href="../backend/index.html#t-3-4">Backend 3.4 Idempotency, retry và webhook</a>.</li>
+    <li><b>Giới hạn chi tiêu:</b> đặt ngân sách theo ngày ở cả phía nhà cung cấp (nếu có) lẫn phía bạn: đếm token đã dùng, cảnh báo ở mức 50% và 80%, và có công tắc tắt khi vượt. <mark>Một vòng lặp lỗi có thể đốt ngân sách cả tháng trong vài giờ.</mark></li>
+  </ul>
+
+  <h4>Module llm.py: một điểm gọi duy nhất</h4>
+  <p>Đặt mọi lời gọi model sau một hàm: nhận <code>model</code>, <code>messages</code> và options; trả về nội dung cùng số token và độ trễ. Lợi ích: một chỗ để thêm retry, log, giới hạn, đổi nhà cung cấp, hay giả lập khi test (<a href="#t-6-4">6.4</a>). <mark>Không rải lời gọi SDK khắp codebase</mark>. Về dữ liệu cá nhân: <b>log số token, độ trễ, tên model, mã lỗi, nhưng không log nguyên văn prompt hay câu trả lời</b> khi chúng có thể chứa dữ liệu khách hàng (xem <a href="#t-8-4">8.4</a>); nếu cần log nội dung để gỡ lỗi thì che dữ liệu nhạy cảm và đặt thời hạn xóa.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 230" role="img" aria-label="Luồng request qua llm.py: giới hạn token, retry với backoff, gọi model chính, nếu hết lần thử thì gọi model dự phòng, và mọi lần gọi ghi log JSONL">
+      <g class="n" transform="translate(20,95)">
+        <rect width="100" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">App</text>
+      </g>
+      <rect class="zone" x="150" y="20" width="360" height="190" rx="14"/>
+      <text class="zl" x="166" y="42">llm.py</text>
+      <g class="n hl" transform="translate(170,50)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-clock" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Giới hạn token</text>
+      </g>
+      <g class="n hl" transform="translate(170,125)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-wrench" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Retry, backoff</text>
+      </g>
+      <g class="n alt" transform="translate(360,40)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-log" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Log JSONL</text>
+        <text class="sub" x="44" y="42">token, latency</text>
+      </g>
+      <g class="n" transform="translate(540,40)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-model" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Model chính</text>
+        <text class="sub" x="44" y="42">Ollama hoặc API</text>
+      </g>
+      <g class="n" transform="translate(540,140)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-model" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Model dự phòng</text>
+        <text class="sub" x="44" y="42">nhỏ hoặc nhà khác</text>
+      </g>
+      <path class="e" d="M120 112 L170 84" marker-end="url(#ah)"/>
+      <path class="e" d="M255 102 V125" marker-end="url(#ah)"/>
+      <path class="e dash" d="M340 66 H360" marker-end="url(#ah)"/>
+      <path class="e hl" d="M340 138 H525 V66 H540" marker-end="url(#ah-hl)"/>
+      <path class="e dash" d="M340 160 H540" marker-end="url(#ah)"/>
+      <text class="el" x="380" y="178">hết lần thử</text>
+    </svg>
+    </div>
+    <figcaption>Mọi lời gọi đi qua llm.py: giới hạn token, retry có backoff, model chính rồi dự phòng, và ghi log mỗi lần gọi.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Giờ cao điểm hệ thống nhận 50 request mỗi giây, mỗi request khoảng 2.000 token (cả input và output). Nhà cung cấp cho 1 triệu token mỗi phút. Tính có vượt không, thiết kế hàng đợi và giới hạn token theo phút, và quyết định chỗ trả lỗi lịch sự cho người dùng.</p>
+    <ol class="steps">
+      <li><b>Nhu cầu:</b> 50 × 2.000 = 100.000 token mỗi giây = 6.000.000 token mỗi phút, gấp 6 lần giới hạn 1.000.000.</li>
+      <li><b>Công suất:</b> 1.000.000 / 60 ≈ 16.667 token mỗi giây, tương đương 16.667 / 2.000 ≈ 8,3 request mỗi giây. Hệ thống chỉ phục vụ được khoảng 1/6 lưu lượng cao điểm.</li>
+      <li><b>Thiết kế:</b> bộ giới hạn token (token bucket) nạp 16.667 token mỗi giây, dung lượng tối đa khoảng 1 phút nếu chấp nhận đột biến nhỏ nhưng thực tế nên đặt khoảng 90% giới hạn để chừa chỗ cho retry. Request vào hàng đợi; worker lấy request khi bucket còn đủ token ước tính. Hàng đợi có giới hạn độ dài: nếu người dùng chấp nhận chờ tối đa 10 giây thì hàng đợi tối đa 10 × 8,3 ≈ 83 request; request thứ 84 trở đi bị từ chối ngay.</li>
+      <li><b>Chỗ trả lỗi lịch sự:</b> từ chối ngay ở cổng vào khi hàng đợi đầy, với thông báo "Hệ thống đang bận, vui lòng thử lại sau ít phút" và mã 429 hoặc 503 kèm <code>Retry-After</code>; không để request chờ rồi hết hạn ở giữa chừng. Ưu tiên theo loại: câu hỏi của khách đang chờ trước, tác vụ nền (tóm tắt ticket) xếp sau hoặc chạy ngoài giờ cao điểm.</li>
+      <li><b>Giảm áp lực:</b> rút prompt từ 2.000 xuống 1.200 token thì công suất tăng lên 1.000.000 / 60 / 1.200 ≈ 13,9 request mỗi giây; cache câu hỏi lặp, chuyển câu dễ sang model khác có hạn mức riêng, xin tăng hạn mức, xem <a href="#t-3-5">3.5</a>.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> cao điểm vượt hạn mức 6 lần nên không thể phục vụ hết: cần giới hạn token phía mình, hàng đợi ngắn có thời hạn, từ chối sớm và lịch sự, và giảm token mỗi request thay vì chỉ trông vào retry.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: <code>uv add openai fastapi uvicorn</code>, Ollama đang chạy với một model nhỏ (<a href="#t-1-1">1.1</a>), hoặc một API key của nhà cung cấp tương thích OpenAI (đặt qua biến môi trường, không ghi vào code). Khoảng 60 phút. Module này dùng cho mọi lab sau.</p>
+    <ol>
+      <li>Tạo <code>llm.py</code> phần cấu hình, kiểu kết quả và log:
+<pre><code>import json, os, random, time
+from dataclasses import dataclass
+from openai import OpenAI, APIConnectionError, RateLimitError, APIStatusError
+
+BASE_URL = os.environ.get("LLM_BASE_URL", "http://localhost:11434/v1")
+API_KEY = os.environ.get("LLM_API_KEY", "ollama")
+MODEL = os.environ.get("LLM_MODEL", "qwen2.5:3b")
+LOG_PATH = os.environ.get("LLM_LOG", "llm_log.jsonl")
+client = OpenAI(base_url=BASE_URL, api_key=API_KEY, timeout=60.0, max_retries=0)
+
+@dataclass
+class Result:
+    content: str
+    prompt_tokens: int
+    completion_tokens: int
+    latency: float
+    model: str
+    message: object = None        # message gốc, dùng khi cần tool_calls
+
+def _log(**row):
+    row["ts"] = round(time.time(), 3)   # không ghi nội dung prompt hay câu trả lời
+    with open(LOG_PATH, "a", encoding="utf-8") as f:
+        f.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+def _transient(e):
+    if isinstance(e, (APIConnectionError, RateLimitError)): return True  # gồm timeout
+    return isinstance(e, APIStatusError) and e.status_code &gt;= 500</code></pre></li>
+      <li>Thêm hàm <code>chat</code> (retry 3 lần, full jitter, fallback) và <code>chat_stream</code> (streaming) vào cùng file:
+<pre><code>def chat(messages, model=None, fallback=None, retries=3, **opts):
+    for name in [model or MODEL] + ([fallback] if fallback else []):
+        for attempt in range(retries + 1):
+            t0 = time.perf_counter()
+            try:
+                r = client.chat.completions.create(model=name, messages=messages, **opts)
+                dt, u = time.perf_counter() - t0, r.usage
+                res = Result(r.choices[0].message.content or "",
+                             u.prompt_tokens if u else 0, u.completion_tokens if u else 0,
+                             dt, name, r.choices[0].message)
+                _log(model=name, ok=True, attempt=attempt, latency=round(dt, 3),
+                     prompt_tokens=res.prompt_tokens, completion_tokens=res.completion_tokens)
+                return res
+            except Exception as e:
+                _log(model=name, ok=False, attempt=attempt, error=type(e).__name__)
+                if not _transient(e): raise
+                if attempt &lt; retries:
+                    time.sleep(random.uniform(0, min(30, 2 ** attempt)))
+    raise RuntimeError("tất cả model đều lỗi")
+
+def chat_stream(messages, model=None, **opts):
+    t0, first, n = time.perf_counter(), None, 0
+    for ch in client.chat.completions.create(model=model or MODEL, messages=messages, stream=True, **opts):
+        if ch.choices and ch.choices[0].delta.content:
+            first = first or time.perf_counter() - t0
+            n += 1
+            yield ch.choices[0].delta.content
+    _log(model=model or MODEL, ok=True, stream=True, chunks=n,
+         ttft=round(first or 0, 3), latency=round(time.perf_counter() - t0, 3))</code></pre></li>
+      <li>Thử gọi: <code>uv run python -c "import llm; r = llm.chat([{'role':'user','content':'Xin chào'}], max_tokens=50); print(r.content, r.prompt_tokens, r.completion_tokens, round(r.latency, 2))"</code>. Mở <code>llm_log.jsonl</code> xem dòng log. Nếu dùng nhà cung cấp khác, đặt <code>LLM_BASE_URL</code>, <code>LLM_API_KEY</code>, <code>LLM_MODEL</code> trước khi chạy; code không đổi.</li>
+      <li>Thử retry: chạy với <code>LLM_BASE_URL=http://localhost:9/v1</code> (cổng không có ai nghe). Bạn sẽ thấy bốn dòng log <code>ok=false</code> (một lần gọi cộng ba lần thử lại) với thời gian chờ tăng dần, rồi báo lỗi. Thử thêm model không tồn tại (<code>model="khong-co"</code>) và xem lỗi 404 bị ném ngay, không retry.</li>
+      <li>Viết <code>app.py</code> với endpoint <code>/chat</code> trả stream:
+<pre><code>import json
+from fastapi import FastAPI
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
+import llm
+
+app = FastAPI()
+
+class ChatIn(BaseModel):
+    message: str
+
+@app.post("/chat")
+def chat(body: ChatIn):
+    msgs = [{"role": "system", "content": "Bạn là trợ lý chăm sóc khách hàng của chuỗi điện máy."},
+            {"role": "user", "content": body.message}]
+    def events():
+        for piece in llm.chat_stream(msgs, max_tokens=300):
+            yield f"data: {json.dumps({'delta': piece}, ensure_ascii=False)}\n\n"
+        yield "data: [DONE]\n\n"
+    return StreamingResponse(events(), media_type="text/event-stream")</code></pre>
+      Chạy <code>uv run uvicorn app:app</code>, rồi trong terminal khác: <code>curl -N -X POST localhost:8000/chat -H "Content-Type: application/json" -d '{"message":"Máy giặt kêu to khi vắt"}'</code>.</li>
+      <li><b>Kết quả mong đợi:</b> <code>curl -N</code> in từng dòng <code>data: {"delta": ...}</code> xuất hiện dần chứ không dồn một cục, kết thúc bằng <code>data: [DONE]</code>; <code>llm_log.jsonl</code> có dòng với <code>ttft</code> và <code>latency</code>; thử retry cho thấy các lần lỗi cách nhau thời gian ngẫu nhiên tăng dần; nội dung câu hỏi không xuất hiện trong log.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Không đặt timeout: một request treo giữ chân worker và tích tụ thành sự cố dây chuyền.</li>
+      <li>Retry mọi lỗi kể cả 400: tốn tiền gấp bốn mà vẫn lỗi.</li>
+      <li>Retry không jitter, nhiều worker cùng thử lại một lúc: bão retry làm 429 kéo dài.</li>
+      <li>Retry ở nhiều tầng (SDK, wrapper, gateway) nhân lên số lần gọi thật; để SDK <code>max_retries=0</code> và retry ở một chỗ.</li>
+      <li>Log nguyên văn prompt chứa số điện thoại, địa chỉ khách vào hệ thống log chung.</li>
+      <li>Retry streaming sau khi đã gửi một phần cho người dùng: câu trả lời lặp hoặc cụt.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không bọc thêm tầng abstraction dày kiểu "framework chung cho mọi nhà cung cấp" khi chỉ cần một wrapper mỏng như trên; thêm khi thực sự có nhu cầu.</li>
+      <li>Không dùng streaming khi đầu ra phải được validate đầy đủ trước khi dùng (JSON cho hệ thống khác); chỉ stream văn bản cho người đọc.</li>
+      <li>Không dùng fallback sang model yếu hơn cho tác vụ có ngưỡng chất lượng cứng: trả lỗi lịch sự còn hơn trả sai.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Mỗi request gửi lại toàn bộ ngữ cảnh cần thiết; model không giữ trạng thái.</li>
+      <li>Chỉ retry 429, 5xx, timeout; dùng backoff lũy thừa kèm jitter.</li>
+      <li>Rate limit có hai trục: request và token; tự giới hạn phía mình và từ chối sớm khi hàng đợi đầy.</li>
+      <li>Một module duy nhất gọi model; log token và độ trễ, không log nội dung nhạy cảm.</li>
+      <li>Giới hạn chi tiêu và idempotency là phòng thủ chống lỗi tốn tiền.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Bài "Exponential Backoff and Jitter" trên AWS Architecture Blog (Marc Brooker); tài liệu của nhà cung cấp bạn dùng về giới hạn tốc độ và mã lỗi; đặc tả Server-Sent Events trong HTML Living Standard (WHATWG).</p>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Lỗi nào nên retry: 400, 429, 500, 401?</p><details class="ans"><summary>Xem đáp án</summary><p>429 và 500 (tạm thời). 400 và 401 do request hoặc khóa sai; thử lại vẫn lỗi.</p></details></li>
+      <li><p>Giới hạn 600.000 token mỗi phút, mỗi request 1.500 token. Tối đa bao nhiêu request mỗi giây?</p><details class="ans"><summary>Xem đáp án</summary><p>600.000 / 60 = 10.000 token mỗi giây; 10.000 / 1.500 ≈ 6,7 request mỗi giây.</p></details></li>
+      <li><p>Vì sao jitter quan trọng?</p><details class="ans"><summary>Xem đáp án</summary><p>Nếu nhiều client cùng lỗi và cùng chờ một khoảng cố định, họ thử lại đồng loạt và gây quá tải lần nữa. Jitter rải các lần thử ra theo thời gian.</p></details></li>
+      <li><p>Phỏng vấn: "Người dùng bấm nút gửi hai lần liên tiếp, bạn tránh gọi model hai lần thế nào?"</p><details class="ans"><summary>Xem đáp án</summary><p>Client sinh <code>request_id</code> cho mỗi hành động; server lưu trạng thái và kết quả theo id (cache ngắn hạn hoặc khóa đang chạy) và trả lại kết quả cũ cho lần gửi lặp; đồng thời vô hiệu hóa nút khi đang chờ.</p></details></li>
+    </ol>
+  </details>
+</section>

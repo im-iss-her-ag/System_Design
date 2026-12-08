@@ -215,6 +215,44 @@ pre code{background:none;padding:0;overflow-wrap:normal;white-space:pre}
 .dg .line.hl{stroke:var(--ink);stroke-width:3}
 .dg .tick{font-size:11px;fill:var(--muted)}
 
+/* highlights: author marks (soft underline band) and reader highlights (full colour, saved per browser) */
+mark{color:inherit;background:linear-gradient(transparent 56%,light-dark(rgba(255,230,0,.62),rgba(255,230,0,.34)) 56%);padding:0 1px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.no-auth mark:not(.uh){background:none;padding:0}
+mark.uh{color:#111;background:var(--hc);padding:1px 0;border-radius:2px;cursor:context-menu}
+mark.uh code{color:#111;background:rgba(255,255,255,.45)}
+.c-y{--hc:#ffe866}.c-g{--hc:#a8e6b8}.c-b{--hc:#b6d7ff}.c-p{--hc:#ffc2d8}
+mark.uh.flash{outline:2px solid var(--ink);outline-offset:2px}
+.hmenu{position:fixed;z-index:60;width:228px;background:var(--bg);color:var(--ink);border:1.5px solid var(--ink);border-radius:6px;padding:8px;box-shadow:0 10px 28px rgba(0,0,0,.2);font-size:14px;line-height:1.3}
+.hmenu[hidden]{display:none}
+.hm-h{margin:2px 6px 8px!important;font-weight:700;font-size:13px;color:var(--muted)}
+.hm-sw{display:flex;gap:8px;padding:0 6px 10px;margin-bottom:4px;border-bottom:1px solid var(--line)}
+.hm-sw button{width:34px;height:34px;flex:none;border:1.5px solid var(--line);border-radius:50%;background:var(--hc);cursor:pointer;padding:0}
+.hm-sw button:hover,.hm-sw button[aria-checked=true]{border-color:var(--ink);box-shadow:inset 0 0 0 2px var(--bg)}
+.hm-i{display:flex;width:100%;align-items:center;gap:8px;min-height:36px;padding:0 8px;border:0;border-radius:4px;background:none;color:inherit;font:500 14px inherit;cursor:pointer;text-align:left}
+.hm-i:hover,.hm-i:focus-visible{background:var(--zone)}
+.hm-i[hidden]{display:none}
+.hm-tip{margin:6px 8px 2px!important;font-size:12px;color:var(--muted)}
+.hm-tip[hidden]{display:none}
+.hm-i kbd{margin-left:auto;font:12px ui-monospace,Menlo,monospace;color:var(--muted)}
+.hlp{margin-top:56px;border-bottom:1.5px solid var(--ink)}
+.hlp+.toc{margin-top:18px}
+.hlp summary{list-style:none;cursor:pointer;font-weight:800;font-size:16px;display:flex;gap:8px;align-items:center;min-height:44px}
+.hlp summary::-webkit-details-marker{display:none}
+.hlp summary b{margin-left:auto;min-width:26px;padding:1px 8px;border-radius:99px;background:var(--zone);font-size:13px;text-align:center;font-variant-numeric:tabular-nums}
+.hl-empty{font-size:14px;color:var(--muted);margin:0 0 10px}
+.hl-list{list-style:none;margin:0;padding:0}
+.hl-list a{display:grid;grid-template-columns:10px minmax(0,1fr);gap:2px 10px;padding:7px 4px;border-bottom:1px solid var(--line);text-decoration:none;font-size:14px;line-height:1.4}
+.hl-list a:hover{background:var(--zone)}
+.hl-list i{width:10px;height:10px;margin-top:5px;border-radius:50%;background:var(--hc);box-shadow:0 0 0 1px rgba(0,0,0,.25)}
+.hl-list span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.hl-list small{grid-column:2;color:var(--muted);font-size:12px}
+.hl-act{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.hl-act button{min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink);font:600 13px inherit;cursor:pointer}
+.hl-act button:hover{border-color:var(--ink)}
+.hl-auth{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted);margin:0 0 12px;cursor:pointer}
+@media(max-width:1000px){.hlp{border:1.5px solid var(--ink);border-radius:4px;padding:4px 14px;margin-top:20px}.hlp+.toc{margin-top:10px}}
+@media print{.hmenu,.hlp{display:none}}
+
 /* end */
 .end{margin-top:96px;padding-top:24px;border-top:6px solid var(--ink)}
 .books{list-style:none;padding:0;margin:14px 0}
@@ -325,9 +363,15 @@ body{font-size:16px}
 <symbol id="i-bus" viewBox="0 0 24 24"><path d="M2 10h20M2 14h20M6 10V5.6M12 14v4.4M18 10V5.6"/><circle cx="6" cy="4" r="1.6"/><circle cx="12" cy="20" r="1.6"/><circle cx="18" cy="4" r="1.6"/></symbol>
 <symbol id="i-power" viewBox="0 0 24 24"><path d="M9 2.5v5M15 2.5v5M6.5 7.5h11V11a5.5 5.5 0 0 1-11 0z"/><path d="M12 16.5v5"/></symbol>
 <symbol id="i-car" viewBox="0 0 24 24"><path d="M3.5 16.5v-4.5l2.2-5h12.6l2.2 5v4.5z"/><path d="M3.5 12h17"/><circle cx="7.5" cy="16.5" r="2"/><circle cx="16.5" cy="16.5" r="2"/></symbol>
+<symbol id="i-model" viewBox="0 0 24 24"><circle cx="5" cy="6.5" r="2"/><circle cx="5" cy="17.5" r="2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="6.5" r="2"/><circle cx="19" cy="17.5" r="2"/><path d="M6.8 7.5l3.3 3.2M6.8 16.5l3.3-3.2M13.9 10.7l3.3-3.2M13.9 13.3l3.3 3.2"/></symbol>
+<symbol id="i-vector" viewBox="0 0 24 24"><path d="M4 3.5v16.5h16.5"/><path d="M4 20 16.5 7.5"/><path d="M11 7.5h5.5V13"/><circle cx="9" cy="17" r="1"/><circle cx="18" cy="15" r="1"/></symbol>
+<symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9h18M3 14.5h18M9.5 9v11"/></symbol>
+<symbol id="i-warehouse" viewBox="0 0 24 24"><path d="M2.5 9.5 12 4l9.5 5.5V20.5h-19z"/><path d="M6.5 20.5V13h11v7.5M6.5 16.7h11"/></symbol>
+<symbol id="i-chat" viewBox="0 0 24 24"><path d="M3.5 5h17v11H10l-5 4v-4H3.5z"/><path d="M7.5 9.3h9M7.5 12.3h5.5"/></symbol>
+<symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15.8 8.2-2.4 5.2-5.2 2.4 2.4-5.2z"/></symbol>
 </svg>
 
-<nav class="band topbar" aria-label="Các lộ trình"><div class="in"><a class="home" href="../index.html">Developer Roadmaps</a><ul><li><a href="../system-design/index.html">System Design</a></li><li><a href="../backend/index.html" aria-current="page">Backend</a></li><li><a href="../devops/index.html">DevOps</a></li><li><a href="../security/index.html">Security</a></li><li><a href="../embedded/index.html">Embedded</a></li></ul></div></nav>
+<nav class="band topbar" aria-label="Các lộ trình"><div class="in"><a class="home" href="../index.html">Developer Roadmaps</a><ul><li><a href="../system-design/index.html">System Design</a></li><li><a href="../backend/index.html" aria-current="page">Backend</a></li><li><a href="../devops/index.html">DevOps</a></li><li><a href="../security/index.html">Security</a></li><li><a href="../embedded/index.html">Embedded</a></li><li><a href="../data-engineering/index.html">Data Engineering</a></li><li><a href="../ai-engineering/index.html">AI Engineering</a></li><li><a href="../tech-lead/index.html">Tech Lead</a></li></ul></div></nav>
 <header class="band hero">
 <div class="in">
   <div class="hero-top">
@@ -474,6 +518,12 @@ body{font-size:16px}
       <li><svg class="ic" aria-hidden="true"><use href="#i-bus"/></svg><span>Bus truyền thông</span><code>bus</code></li>
       <li><svg class="ic" aria-hidden="true"><use href="#i-power"/></svg><span>Nguồn điện</span><code>power</code></li>
       <li><svg class="ic" aria-hidden="true"><use href="#i-car"/></svg><span>Ô tô, ECU</span><code>car</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-model"/></svg><span>Model AI, LLM</span><code>model</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-vector"/></svg><span>Embedding, vector</span><code>vector</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-table"/></svg><span>Bảng dữ liệu</span><code>table</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-warehouse"/></svg><span>Kho dữ liệu, lakehouse</span><code>warehouse</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-chat"/></svg><span>Hội thoại, trao đổi</span><code>chat</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-compass"/></svg><span>Định hướng, chiến lược</span><code>compass</code></li>
     </ul>
   </div>
 </div>
@@ -483,6 +533,16 @@ body{font-size:16px}
 <div class="wrap">
   <aside>
     <div class="toc-box">
+    <details class="hlp" id="hlp">
+      <summary>Highlight của bạn<b id="hl-n">0</b></summary>
+      <p class="hl-empty" id="hl-empty">Bôi đen một đoạn trong bài, bấm chuột phải rồi chọn màu. Phím tắt: bôi đen rồi nhấn H. Trên điện thoại: giữ để chọn chữ, bảng màu tự hiện.</p>
+      <ol class="hl-list" id="hl-list"></ol>
+      <div class="hl-act" id="hl-act" hidden>
+        <button type="button" id="hl-export">Chép thành ghi chú</button>
+        <button type="button" id="hl-clear">Xóa tất cả</button>
+      </div>
+      <label class="hl-auth"><input type="checkbox" id="hl-auth" checked> Hiện ý chính tác giả tô sẵn</label>
+    </details>
     <details class="toc" open>
       <summary>Mục lục</summary>
       <input class="search" id="q" type="search" placeholder="Tìm mục, ví dụ: cache, saga" aria-label="Tìm mục" autocomplete="off">
@@ -9682,6 +9742,19 @@ seq 1 50 | xargs -P 50 -I{} curl -s -o /dev/null -w '%{http_code}\n' -X POST loc
 </div>
 <footer class="band"><div class="in"><a href="../index.html">Developer Roadmaps</a> · Backend Roadmap · bản 12/2026 · Tiến độ học chỉ lưu trên trình duyệt của bạn.</div></footer>
 
+<div class="hmenu" id="hmenu" role="menu" aria-label="Highlight" hidden>
+  <p class="hm-h" id="hm-h">Highlight đoạn đã chọn</p>
+  <div class="hm-sw">
+    <button type="button" role="menuitemradio" class="c-y" data-c="y" aria-label="Vàng" title="Vàng"></button>
+    <button type="button" role="menuitemradio" class="c-g" data-c="g" aria-label="Xanh lá" title="Xanh lá"></button>
+    <button type="button" role="menuitemradio" class="c-b" data-c="b" aria-label="Xanh dương" title="Xanh dương"></button>
+    <button type="button" role="menuitemradio" class="c-p" data-c="p" aria-label="Hồng" title="Hồng"></button>
+  </div>
+  <button type="button" role="menuitem" class="hm-i" data-act="copy">Chép chữ<kbd>Ctrl C</kbd></button>
+  <button type="button" role="menuitem" class="hm-i" data-act="del">Bỏ highlight</button>
+  <p class="hm-tip" id="hm-tip">Shift + chuột phải: menu gốc của trình duyệt</p>
+</div>
+
 <script>
 {
 const KEY = 'rm-backend-v1';
@@ -9761,6 +9834,227 @@ const spy = new IntersectionObserver(entries => {
   }
 }, { rootMargin: '-15% 0px -75% 0px' });
 document.querySelectorAll('section.topic').forEach(s => spy.observe(s));
+
+/* ---------- highlights ---------- */
+const HKEY = KEY + '-hl', AKEY = 'rm-author-marks';
+let hl = {};
+try { hl = JSON.parse(localStorage.getItem(HKEY) || '{}') || {}; } catch (e) {}
+const hsave = () => { try { localStorage.setItem(HKEY, JSON.stringify(hl)); } catch (e) {} };
+const COLORS = { y: 'vàng', g: 'xanh lá', b: 'xanh dương', p: 'hồng' };
+const SKIP = 'svg,button,.pn,.hmenu,input';
+const texts = root => {
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT,
+    { acceptNode: n => n.parentElement.closest(SKIP) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+  const out = []; let n; while ((n = w.nextNode())) out.push(n); return out;
+};
+const fullText = sec => texts(sec).map(n => n.data).join('');
+const secOf = node => (node.nodeType === 1 ? node : node.parentElement)?.closest('section.topic');
+
+function fromSelection() {
+  const sel = getSelection();
+  if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
+  const r = sel.getRangeAt(0), sec = secOf(r.commonAncestorContainer);
+  if (!sec) return null;
+  let pos = 0, s = -1, e = -1;
+  for (const n of texts(sec)) {
+    if (r.intersectsNode(n)) {
+      const a = n === r.startContainer ? r.startOffset : 0, b = n === r.endContainer ? r.endOffset : n.length;
+      if (b > a) { if (s < 0) s = pos + a; e = pos + b; }
+    }
+    pos += n.length;
+  }
+  if (s < 0) return null;
+  const full = fullText(sec);
+  while (s < e && /\s/.test(full[s])) s++;
+  while (e > s && /\s/.test(full[e - 1])) e--;
+  return e > s ? { tid: sec.id.slice(2), s, e, t: full.slice(s, e) } : null;
+}
+
+function wrap(sec, h) {
+  let pos = 0; const segs = [];
+  for (const n of texts(sec)) {
+    const a = Math.max(h.s, pos) - pos, b = Math.min(h.e, pos + n.length) - pos;
+    if (b > a && /\S/.test(n.data.slice(a, b))) segs.push([n, a, b]);
+    pos += n.length;
+    if (pos >= h.e) break;
+  }
+  for (let [n, a, b] of segs) {
+    if (a > 0) { n = n.splitText(a); b -= a; }
+    if (b < n.length) n.splitText(b);
+    const m = document.createElement('mark');
+    m.className = 'uh c-' + h.c; m.dataset.h = h.id;
+    n.before(m); m.append(n);
+  }
+}
+
+function place(sec, h) {
+  const full = fullText(sec);
+  if (full.slice(h.s, h.e) !== h.t) {
+    let best = -1, i = full.indexOf(h.t);
+    while (i >= 0) { if (best < 0 || Math.abs(i - h.s) < Math.abs(best - h.s)) best = i; i = full.indexOf(h.t, i + 1); }
+    if (best < 0) return;
+    h.s = best; h.e = best + h.t.length;
+  }
+  wrap(sec, h);
+}
+
+function unwrap(id) {
+  for (const m of document.querySelectorAll('mark.uh[data-h="' + id + '"]')) {
+    const p = m.parentNode; m.replaceWith(...m.childNodes); p.normalize();
+  }
+}
+
+const find = id => { for (const tid in hl) { const h = hl[tid].find(x => x.id === id); if (h) return [tid, h]; } return []; };
+
+function addHl(p, c) {
+  const h = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), s: p.s, e: p.e, c, t: p.t };
+  (hl[p.tid] = hl[p.tid] || []).push(h);
+  hl[p.tid].sort((x, y) => x.s - y.s);
+  wrap(document.getElementById('t-' + p.tid), h);
+  hsave(); listHl();
+}
+function recolor(id, c) {
+  const [, h] = find(id); if (!h) return;
+  h.c = c;
+  for (const m of document.querySelectorAll('mark.uh[data-h="' + id + '"]')) m.className = 'uh c-' + c;
+  hsave(); listHl();
+}
+function delHl(id) {
+  const [tid] = find(id); if (!tid) return;
+  hl[tid] = hl[tid].filter(x => x.id !== id);
+  if (!hl[tid].length) delete hl[tid];
+  unwrap(id); hsave(); listHl();
+}
+
+const menu = document.getElementById('hmenu');
+let pending = null;
+function openMenu(x, y, p) {
+  pending = p;
+  const edit = !!p.id;
+  document.getElementById('hm-h').textContent = edit ? 'Đổi màu highlight' : 'Highlight đoạn đã chọn';
+  menu.querySelector('[data-act="del"]').hidden = !edit;
+  document.getElementById('hm-tip').hidden = coarse.matches;
+  const cur = edit ? find(p.id)[1]?.c : null;
+  for (const b of menu.querySelectorAll('[data-c]')) b.setAttribute('aria-checked', b.dataset.c === cur ? 'true' : 'false');
+  menu.hidden = false;
+  const w = menu.offsetWidth, hgt = menu.offsetHeight;
+  menu.style.left = Math.max(8, Math.min(x, innerWidth - w - 8)) + 'px';
+  menu.style.top = Math.max(8, y + hgt + 8 > innerHeight ? y - hgt - 8 : y) + 'px';
+}
+const closeMenu = () => { menu.hidden = true; pending = null; };
+
+const coarse = matchMedia('(pointer:coarse)');
+document.addEventListener('contextmenu', e => {
+  if (e.shiftKey) { closeMenu(); return; }
+  if (menu.contains(e.target)) { e.preventDefault(); return; }
+  const p = fromSelection();
+  if (p) { e.preventDefault(); openMenu(e.clientX, e.clientY, p); return; }
+  const mk = e.target.closest && e.target.closest('mark.uh');
+  if (mk) { e.preventDefault(); openMenu(e.clientX, e.clientY, { id: mk.dataset.h }); return; }
+  closeMenu();
+});
+menu.addEventListener('mousedown', e => e.preventDefault());
+menu.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') e.preventDefault(); });
+menu.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || !pending) return;
+  const p = pending;
+  if (b.dataset.c) {
+    if (p.id) recolor(p.id, b.dataset.c); else { addHl(p, b.dataset.c); getSelection().removeAllRanges(); }
+  } else if (b.dataset.act === 'del' && p.id) delHl(p.id);
+  else if (b.dataset.act === 'copy') {
+    const t = p.id ? find(p.id)[1]?.t : p.t;
+    try { navigator.clipboard.writeText(t || ''); } catch (err) {}
+  }
+  closeMenu();
+});
+document.addEventListener('mousedown', e => { if (!menu.hidden && !menu.contains(e.target)) closeMenu(); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !menu.hidden) { closeMenu(); return; }
+  if ((e.key === 'h' || e.key === 'H') && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest('input,textarea,[contenteditable]')) {
+    const p = fromSelection();
+    if (p) { e.preventDefault(); addHl(p, 'y'); getSelection().removeAllRanges(); }
+  }
+});
+addEventListener('scroll', () => { if (!menu.hidden && !coarse.matches) closeMenu(); }, { passive: true });
+addEventListener('resize', closeMenu);
+
+/* touch: long-press selection has no right click, so show the palette under the selection */
+let selT;
+document.addEventListener('selectionchange', () => {
+  if (!coarse.matches) return;
+  clearTimeout(selT);
+  selT = setTimeout(() => {
+    const p = fromSelection();
+    if (!p) { if (pending && !pending.id) closeMenu(); return; }
+    const rc = getSelection().getRangeAt(0).getBoundingClientRect();
+    openMenu(rc.left, rc.bottom + 12, p);
+  }, 450);
+});
+document.addEventListener('click', e => {
+  if (!coarse.matches || !getSelection().isCollapsed) return;
+  const mk = e.target.closest('mark.uh');
+  if (mk) { const rc = mk.getBoundingClientRect(); openMenu(rc.left, rc.bottom + 8, { id: mk.dataset.h }); }
+});
+
+/* side panel */
+const hlList = document.getElementById('hl-list');
+function listHl() {
+  hlList.textContent = '';
+  let n = 0;
+  for (const tid of ids) {
+    const sec = document.getElementById('t-' + tid);
+    const num = sec.querySelector('.t-num')?.textContent || tid.replace('-', '.');
+    const title = sec.querySelector('h3')?.textContent || '';
+    for (const h of hl[tid] || []) {
+      n++;
+      const li = document.createElement('li'), a = document.createElement('a'), i = document.createElement('i'),
+        sp = document.createElement('span'), sm = document.createElement('small');
+      a.href = '#t-' + tid; a.dataset.h = h.id; i.className = 'c-' + h.c;
+      sp.textContent = h.t; sm.textContent = num + ' ' + title;
+      a.append(i, sp, sm); li.append(a); hlList.append(li);
+    }
+  }
+  document.getElementById('hl-n').textContent = n;
+  document.getElementById('hl-empty').hidden = n > 0;
+  document.getElementById('hl-act').hidden = n === 0;
+}
+hlList.addEventListener('click', e => {
+  const a = e.target.closest('a[data-h]'); if (!a) return;
+  const m = document.querySelector('mark.uh[data-h="' + a.dataset.h + '"]'); if (!m) return;
+  e.preventDefault();
+  for (let d = m.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
+  m.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
+  m.classList.add('flash'); setTimeout(() => m.classList.remove('flash'), 1600);
+  if (!wide.matches) toc.removeAttribute('open');
+});
+document.getElementById('hl-export').addEventListener('click', e => {
+  const b = e.currentTarget, out = ['# ' + document.querySelector('h1').textContent, ''];
+  for (const tid of ids) {
+    if (!(hl[tid] || []).length) continue;
+    const sec = document.getElementById('t-' + tid);
+    out.push('## ' + (sec.querySelector('.t-num')?.textContent || '') + ' ' + (sec.querySelector('h3')?.textContent || ''));
+    for (const h of hl[tid]) out.push('- ' + h.t.replace(/\s+/g, ' ') + ' (' + COLORS[h.c] + ')');
+    out.push('');
+  }
+  const done = t => { b.textContent = t; setTimeout(() => { b.textContent = 'Chép thành ghi chú'; }, 1600); };
+  try { navigator.clipboard.writeText(out.join('\n')).then(() => done('Đã chép'), () => done('Không chép được')); } catch (err) { done('Không chép được'); }
+});
+document.getElementById('hl-clear').addEventListener('click', () => {
+  if (!confirm('Xóa toàn bộ highlight của lộ trình này?')) return;
+  for (const tid in hl) for (const h of hl[tid]) unwrap(h.id);
+  hl = {}; hsave(); listHl();
+});
+const auth = document.getElementById('hl-auth');
+try { auth.checked = localStorage.getItem(AKEY) !== '0'; } catch (e) {}
+const applyAuth = () => document.body.classList.toggle('no-auth', !auth.checked);
+auth.addEventListener('change', () => { applyAuth(); try { localStorage.setItem(AKEY, auth.checked ? '1' : '0'); } catch (e) {} });
+applyAuth();
+
+for (const tid in hl) {
+  const sec = document.getElementById('t-' + tid);
+  if (sec) for (const h of hl[tid]) place(sec, h);
+}
+listHl();
 
 render();
 }

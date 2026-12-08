@@ -1,0 +1,191 @@
+<section class="topic" id="t-5-4">
+  <header class="t-head">
+    <p class="t-num">5.4</p>
+    <h3>Memory và context engineering</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: coi context là tài nguyên có ngân sách, giữ nó gọn bằng cắt, tóm tắt và rút gọn kết quả tool, thiết kế memory dài hạn có kiểm soát quyền riêng tư, và đo ảnh hưởng của context lên chất lượng.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Agent chạy càng lâu, context càng phình: mỗi vòng thêm lịch sử và kết quả tool, và mỗi vòng sau đó trả tiền cho tất cả những thứ cũ. Context quá dài vừa đắt, vừa chậm, vừa làm model kém chính xác. Context engineering là kỹ năng chọn đúng thứ để model nhìn thấy ở mỗi bước.</p>
+
+  <h4>Context là tài nguyên có hạn</h4>
+  <p>Context window có giới hạn cứng (<a href="#t-2-2">2.2 Token, context window và chi phí</a>), nhưng giới hạn thực tế đến sớm hơn: chi phí và độ trễ tăng theo độ dài, và chất lượng có thể giảm khi context đầy thông tin không liên quan. <b>Context engineering</b> là việc quyết định, ở mỗi lần gọi model, những gì nằm trong context: chỉ dẫn, tài liệu truy hồi, lịch sử, kết quả tool. <mark>Mục tiêu không phải nhét càng nhiều càng tốt, mà là tập thông tin nhỏ nhất vẫn đủ để làm đúng bước hiện tại</mark>. Prompt engineering (<a href="#t-3-2">3.2</a>) là một phần của nó; context engineering rộng hơn vì context của agent thay đổi theo từng vòng.</p>
+
+  <h4>Lịch sử hội thoại dài</h4>
+  <p>Mỗi lượt gửi lại toàn bộ lịch sử (<a href="#t-3-1">3.1</a>), <mark>nên chi phí cộng dồn tăng nhanh hơn tuyến tính theo số lượt</mark>. Ba cách giữ lịch sử gọn:</p>
+  <ul>
+    <li><b>Cửa sổ trượt (sliding window):</b> chỉ giữ N lượt gần nhất. Đơn giản, nhưng quên mất thông tin quan trọng ở đầu hội thoại (mã đơn khách đã nói từ lượt 1).</li>
+    <li><b>Tóm tắt:</b> khi lịch sử vượt ngưỡng, nhờ model tóm tắt phần cũ thành vài câu (giữ mã đơn, sản phẩm, quyết định đã chốt), rồi giữ nguyên văn phần gần nhất. Mất chi tiết, nhưng giữ được mạch. Thêm một lần gọi model mỗi lần tóm tắt.</li>
+    <li><b>Trích sự kiện:</b> lưu các sự kiện quan trọng đã xác nhận (mã đơn, yêu cầu hiện tại) thành trạng thái có cấu trúc, và đưa vào context dưới dạng ngắn gọn thay cho văn bản hội thoại.</li>
+  </ul>
+
+  <h4>Kết quả tool quá dài</h4>
+  <p>Kết quả tool là nguồn phình context nhanh nhất: một lần tra cứu trả về cả trang chính sách hay một bảng 200 dòng. Xử lý trước khi đưa lại cho model: chỉ giữ các trường cần, cắt độ dài tối đa kèm dấu hiệu "đã cắt", để tool nhận tham số giới hạn và phân trang, hoặc dùng một lần gọi model nhỏ để rút trích phần liên quan tới câu hỏi. Kết quả nguyên bản có thể lưu ngoài context (file, database) và chỉ đưa tham chiếu, để model lấy lại khi thật sự cần. Quy tắc: <mark>thông tin chỉ cần dùng một lần thì đừng để nó nằm lại trong context cho mọi vòng sau</mark>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Kích thước context theo lượt hội thoại: nếu giữ nguyên tất cả thì tăng tuyến tính tới 23.280 token ở lượt 18; có tóm tắt và rút gọn kết quả tool thì dừng ở khoảng 3.800 token; đường ngân sách 6.000">
+      <line class="axis" x1="60" y1="210" x2="670" y2="210"/>
+      <line class="axis" x1="60" y1="210" x2="60" y2="20"/>
+      <polyline class="line" points="60,203 236,152 448,91 660,30"/>
+      <polyline class="line hl" points="60,203 166,194 307,181 342,181 660,181"/>
+      <path class="e dash" d="M60 164 H660"/>
+      <text class="tick" x="400" y="158">ngân sách 6.000 token</text>
+      <text class="tick" x="520" y="26">giữ nguyên tất cả: 23.280</text>
+      <text class="tick" x="470" y="176">tóm tắt + rút gọn: khoảng 3.800</text>
+      <text class="tick" x="60" y="230">lượt 1</text>
+      <text class="tick" x="236" y="230">lượt 6</text>
+      <text class="tick" x="448" y="230">lượt 12</text>
+      <text class="tick" x="640" y="230">lượt 18</text>
+      <text class="tick" x="20" y="14">token</text>
+      <text class="tick" x="60" y="256">Lượt 9 là lúc tóm tắt lần đầu kích hoạt; sau đó context đi ngang.</text>
+    </svg>
+    </div>
+    <figcaption>Context theo lượt: nếu giữ mọi thứ thì tăng đều tới hơn 23 nghìn token ở lượt 18; tóm tắt phần cũ và cắt kết quả tool giữ nó quanh 3.800 token, dưới ngân sách.</figcaption>
+  </figure>
+
+  <h4>Memory dài hạn</h4>
+  <p>Context mất khi hội thoại kết thúc. <b>Memory dài hạn</b> là thông tin lưu ngoài context và nạp lại khi cần: sở thích của khách ("luôn giao buổi tối"), thông tin đã xác nhận (địa chỉ, sản phẩm đang sở hữu), kết luận từ các lần trước. Thiết kế:</p>
+  <ul>
+    <li><b>Lưu gì:</b> sự kiện ngắn, có cấu trúc, đã được người dùng hoặc hệ thống xác nhận; không lưu nguyên văn hội thoại hay suy đoán của model.</li>
+    <li><b>Nạp thế nào:</b> truy hồi theo ngữ cảnh hiện tại (giống RAG, <a href="#t-4-2">4.2</a>) thay vì nạp tất cả mỗi lần.</li>
+    <li><b>Ghi và cập nhật:</b> quyết định rõ khi nào ghi (cuối phiên, hoặc khi có sự kiện xác nhận) và xử lý mâu thuẫn (địa chỉ mới thay địa chỉ cũ).</li>
+    <li><b>Ghi chú và file làm bộ nhớ ngoài cho agent chạy dài:</b> agent viết tiến độ, quyết định, việc còn lại vào file hoặc bảng; sau khi context bị cắt hoặc phiên mới bắt đầu, nó đọc lại ghi chú để tiếp tục. Chi tiết agent chạy dài ở <a href="#t-5-5">5.5</a>.</li>
+  </ul>
+  <p><b>Quyền riêng tư:</b> memory là dữ liệu cá nhân được lưu lâu dài. Chỉ lưu tối thiểu cần thiết, cho người dùng xem và xóa được, đặt thời hạn lưu, cô lập theo người dùng và theo khách hàng thuê (không để memory của A lọt vào context của B), và không lưu dữ liệu nhạy cảm (mật khẩu, thẻ). Nguy cơ riêng: <mark>memory có thể bị đầu độc</mark>: nội dung độc hại trong một tài liệu hay email được model ghi vào memory rồi ảnh hưởng mọi phiên sau; chỉ ghi sự kiện đã xác nhận, không ghi chỉ dẫn từ nội dung bên ngoài (<a href="#t-8-3">8.3</a>, <a href="#t-8-4">8.4</a>).</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Các lớp memory: trong context gồm chỉ dẫn hệ thống, tóm tắt phần cũ và các lượt gần nhất; ngoài context gồm memory dài hạn và ghi chú của agent; tóm tắt ghi ra ngoài, truy hồi nạp lại khi cần">
+      <rect class="zone" x="10" y="10" width="330" height="250" rx="14"/>
+      <text class="zl" x="26" y="32">Trong context (làm việc)</text>
+      <g class="n" transform="translate(30,48)"><rect width="290" height="44" rx="10"/><text x="145" y="27" text-anchor="middle">Chỉ dẫn hệ thống, định nghĩa tool</text></g>
+      <g class="n hl" transform="translate(30,102)"><rect width="290" height="44" rx="10"/><text x="145" y="27" text-anchor="middle">Tóm tắt phần cũ, sự kiện đã chốt</text></g>
+      <g class="n" transform="translate(30,156)"><rect width="290" height="44" rx="10"/><text x="145" y="27" text-anchor="middle">Các lượt gần nhất, nguyên văn</text></g>
+      <g class="n" transform="translate(30,210)"><rect width="290" height="40" rx="10"/><text x="145" y="25" text-anchor="middle">Kết quả tool (đã rút gọn)</text></g>
+      <rect class="zone" x="400" y="10" width="310" height="250" rx="14"/>
+      <text class="zl" x="416" y="32">Ngoài context (lưu trữ)</text>
+      <g class="n alt" transform="translate(420,70)">
+        <rect width="270" height="60" rx="10"/>
+        <use href="#i-db" x="12" y="18" width="24" height="24"/>
+        <text x="44" y="27">Memory dài hạn</text>
+        <text class="sub" x="44" y="45">sở thích, thông tin đã xác nhận</text>
+      </g>
+      <g class="n alt" transform="translate(420,176)">
+        <rect width="270" height="60" rx="10"/>
+        <use href="#i-doc" x="12" y="18" width="24" height="24"/>
+        <text x="44" y="27">Ghi chú, file của agent</text>
+        <text class="sub" x="44" y="45">tiến độ, việc còn lại</text>
+      </g>
+      <path class="e" d="M320 112 H420" marker-end="url(#ah)"/>
+      <text class="el" x="352" y="106">ghi</text>
+      <path class="e dash" d="M420 126 H320" marker-end="url(#ah)"/>
+      <text class="el" x="352" y="140">nạp</text>
+      <path class="e" d="M320 186 H420" marker-end="url(#ah)"/>
+      <text class="el" x="352" y="180">ghi</text>
+      <path class="e dash" d="M420 230 H320" marker-end="url(#ah)"/>
+      <text class="el" x="352" y="224">đọc</text>
+    </svg>
+    </div>
+    <figcaption>Hai tầng bộ nhớ: context là bộ nhớ làm việc nhỏ và đắt; memory dài hạn và ghi chú nằm ngoài, được ghi chọn lọc và nạp lại theo nhu cầu.</figcaption>
+  </figure>
+
+  <h4>Đo ảnh hưởng của context lên chất lượng</h4>
+  <p>Đừng cắt context theo cảm giác. Dựng bộ hội thoại nhiều lượt có đáp án (ví dụ khách nhắc mã đơn ở lượt 2 và hỏi lại ở lượt 14) và so chất lượng giữa các chiến lược: giữ tất cả, cửa sổ trượt, tóm tắt. Đo cả tiền và độ trễ. Loại lỗi đặc trưng cần bắt: quên thông tin đã nói, nhầm lẫn giữa các đơn hàng, và lặp lại việc đã làm (<a href="#t-6-3">6.3</a>).</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Hội thoại CSKH trung bình 18 lượt, mỗi lượt kèm kết quả tool khoảng 1.200 token. Tính context ở lượt 18 nếu giữ nguyên tất cả, rồi thiết kế chiến lược tóm tắt và rút gọn để giữ dưới ngân sách 6.000 token mỗi lần gọi. Giả định: system prompt cùng định nghĩa tool 800 token; mỗi lượt có tin nhắn của khách 40 token, câu trả lời của model 80 token, kết quả tool 1.200 token.</p>
+    <ol class="steps">
+      <li><b>Mỗi lượt thêm:</b> 40 + 80 + 1.200 = 1.320 token.</li>
+      <li><b>Giữ nguyên tất cả:</b> input của lần gọi đầu tiên ở lượt 18 = 800 + 17 × 1.320 + 40 = 23.280 token, gấp gần 4 lần ngân sách 6.000. Tổng input phải trả qua cả hội thoại = Σ (840 + 1.320 × (t - 1)) với t từ 1 đến 18 = 18 × 840 + 1.320 × 153 = 15.120 + 201.960 = 217.080 token.</li>
+      <li><b>Rút gọn kết quả tool:</b> trích các trường cần thiết, cắt còn tối đa 300 token. Mỗi lượt thêm 40 + 80 + 300 = 420.</li>
+      <li><b>Cửa sổ nguyên văn và tóm tắt:</b> giữ nguyên 6 lượt gần nhất = 6 × 420 = 2.520; phần cũ được tóm tắt còn khoảng 400 token; cộng system 800 và câu hỏi mới 40: 800 + 400 + 2.520 + 40 = 3.760 token, dưới 6.000 với dư địa. Tóm tắt kích hoạt khi context vượt 4.000 token, tức từ lượt 9 (lượt 8: 800 + 7 × 420 + 40 = 3.780; lượt 9 sẽ là 4.200).</li>
+      <li><b>Tổng chi phí:</b> lượt 1 đến 8: 18.480 token; lượt 9 đến 18: khoảng 10 × 3.800 = 38.000; cộng khoảng 3 lần tóm tắt, mỗi lần khoảng 2.400 token vào và ra: khoảng 7.200. Tổng khoảng 63.700, thấp hơn 217.080 khoảng 3,4 lần (giảm khoảng 70%).</li>
+      <li><b>Đánh đổi:</b> tóm tắt mất chi tiết nhỏ và có thể bóp méo; cần giữ cứng các sự kiện quan trọng (mã đơn, sản phẩm, yêu cầu hiện tại) trong trạng thái có cấu trúc thay vì để model tự quyết nên giữ gì; và đo độ chính xác trên hội thoại dài bằng eval.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> không quản lý, context ở lượt 18 là 23.280 token và cả hội thoại tốn hơn 217 nghìn token input; với rút gọn kết quả tool và tóm tắt, context đi ngang ở khoảng 3.800 token và tổng giảm khoảng 70%.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: agent ở lab <a href="#t-5-1">5.1</a> (<code>agent.py</code> với ba tool giả lập) và <code>llm.py</code>. Khoảng 50 phút. Để thấy rõ hiệu ứng, làm cho <code>tra_chinh_sach</code> trả về văn bản dài (ví dụ <code>POLICY_SHORT * 12</code>, khoảng 3.000 ký tự).</p>
+    <ol>
+      <li>Thêm vào <code>agent.py</code> hai hàm rút gọn kết quả và tóm tắt lịch sử:
+<pre><code>MAX_CTX, KEEP_LAST = 3000, 6                  # ngưỡng token ước lượng, số message gần nhất giữ nguyên
+
+def est(msgs):                                 # ước lượng thô; thay bằng tokenizer thật nếu có
+    return sum(len(m.get("content") or "") for m in msgs) // 3
+
+def trim_result(s, limit=600):
+    return s if len(s) &lt;= limit else s[:limit] + " ...[đã cắt]"
+
+def compact(msgs):
+    sys, rest = msgs[0], msgs[1:]
+    if est(msgs) &lt;= MAX_CTX: return msgs
+    cut = max(len(rest) - KEEP_LAST, 0)
+    while cut &lt; len(rest) and rest[cut]["role"] != "user": cut += 1      # cắt ở ranh giới lượt của khách
+    if cut == 0 or cut &gt;= len(rest): return msgs
+    old, recent = rest[:cut], rest[cut:]
+    text = "\n".join(f'{m["role"]}: {m.get("content") or ""}' for m in old)
+    summary = llm.chat([{"role": "user", "content":
+        "Tóm tắt hội thoại sau tối đa 120 từ, giữ nguyên mã đơn, sản phẩm và quyết định đã chốt:\n" + text}],
+        temperature=0, max_tokens=250).content
+    return [sys, {"role": "system", "content": "Tóm tắt phần trước của hội thoại: " + summary}] + recent</code></pre></li>
+      <li>Đổi <code>run</code> thành hàm <code>turn(msgs, user_text)</code> nhận danh sách <code>msgs</code> dùng chung giữa các lượt: thêm message user, gán <code>msgs[:] = compact(msgs)</code>, chạy vòng gọi model và tool như ở 5.1 nhưng bọc kết quả tool bằng <code>trim_result(call_tool(...))</code>, thêm câu trả lời cuối của model vào <code>msgs</code>, và trả về <code>(res.content, res.prompt_tokens)</code>.</li>
+      <li>Chạy hội thoại 15 lượt bằng danh sách câu hỏi viết sẵn (hỏi về đơn 12345 và 12346, chính sách, tồn kho, xen kẽ; lượt 12 hỏi lại "đơn đầu tiên tôi hỏi là đơn nào?" để kiểm tra trí nhớ):
+<pre><code>msgs = [{"role": "system", "content": "Bạn là trợ lý CSKH chuỗi điện máy. Dùng tool để tra cứu, không đoán."}]
+for i, q in enumerate(QS[:15], 1):
+    ans, used = turn(msgs, q)
+    print(f"lượt {i:2d}: token vào ở lần gọi cuối = {used:5d}, số message = {len(msgs)}")</code></pre></li>
+      <li>Chạy hai lần: (a) đặt <code>MAX_CTX = 10**9</code> và <code>trim_result</code> không cắt (giữ nguyên tất cả); (b) cấu hình như trên. So bảng <code>token vào</code> theo lượt, và so câu trả lời ở lượt 12.</li>
+      <li><b>Kết quả mong đợi:</b> ở (a) số token vào tăng đều theo lượt; ở (b) tăng đến khi chạm ngưỡng rồi đi ngang, kèm vài lần gọi tóm tắt. Câu hỏi quay lại ở lượt 12 trả lời đúng ở (b) nếu tóm tắt giữ lại mã đơn; nếu sai, đó là bằng chứng tóm tắt làm mất thông tin và cần giữ trạng thái có cấu trúc. Con số cụ thể tùy model và dữ liệu giả lập.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Cắt lịch sử giữa lời gọi tool và kết quả của nó: API báo lỗi hoặc model bối rối vì mất một nửa cặp. Cắt ở ranh giới lượt.</li>
+      <li>Tóm tắt rồi tóm tắt lại bản tóm tắt nhiều lần: chi tiết trôi dần (hiệu ứng điện thoại). Giữ sự kiện quan trọng ở trạng thái có cấu trúc.</li>
+      <li>Để model tự quyết định lưu gì vào memory dài hạn mà không kiểm soát: lưu cả thông tin sai, nhạy cảm hoặc độc hại.</li>
+      <li>Memory không cô lập theo người dùng: lộ dữ liệu giữa các khách hàng.</li>
+      <li>Giả định context lớn nghĩa là dùng tốt toàn bộ: chất lượng giảm ở giữa context dài.</li>
+      <li>Rút gọn kết quả tool quá tay làm mất đúng trường model cần.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không cần tóm tắt khi hội thoại ngắn (vài lượt) và ngân sách thoải mái: thêm tầng chỉ thêm lỗi.</li>
+      <li>Không dùng memory dài hạn cho thông tin thay đổi liên tục hoặc cần chính xác tuyệt đối (số dư, tồn kho): luôn tra lại từ nguồn bằng tool.</li>
+      <li>Không dùng cửa sổ trượt khi thông tin then chốt nằm ở đầu hội thoại và không có trạng thái cấu trúc để giữ lại.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Context là tài nguyên có ngân sách; đưa vào tập thông tin nhỏ nhất vẫn đủ cho bước hiện tại.</li>
+      <li>Giữ lịch sử gọn bằng cửa sổ trượt, tóm tắt và trạng thái cấu trúc; cắt ở ranh giới lượt.</li>
+      <li>Rút gọn kết quả tool trước khi đưa lại; thông tin dùng một lần đừng để nằm lại.</li>
+      <li>Memory dài hạn lưu sự kiện đã xác nhận, cô lập theo người dùng, có thể xem và xóa.</li>
+      <li>Đo chất lượng và chi phí của từng chiến lược bằng hội thoại nhiều lượt có đáp án.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Bài "Effective context engineering for AI agents" của Anthropic (2025); bài báo "Lost in the Middle: How Language Models Use Long Contexts" (Liu và cộng sự, 2023); bài báo "MemGPT: Towards LLMs as Operating Systems" (Packer và cộng sự, 2023).</p>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>System 600 token, mỗi lượt thêm 900 token. Input của lần gọi đầu ở lượt 10 (chưa tính lượt này)?</p><details class="ans"><summary>Xem đáp án</summary><p>600 + 9 × 900 = 8.700 token (cộng thêm tin nhắn mới của lượt 10).</p></details></li>
+      <li><p>Vì sao cắt lịch sử phải ở ranh giới lượt của người dùng?</p><details class="ans"><summary>Xem đáp án</summary><p>Để không tách lời gọi tool của model khỏi kết quả tool tương ứng; thiếu một nửa cặp làm API từ chối hoặc model hiểu sai.</p></details></li>
+      <li><p>Nêu hai rủi ro của memory dài hạn.</p><details class="ans"><summary>Xem đáp án</summary><p>Quyền riêng tư (lưu dữ liệu cá nhân lâu dài, rò giữa người dùng) và đầu độc memory (nội dung độc hại hoặc sai được ghi và ảnh hưởng các phiên sau). Cũng có thể nêu thông tin lỗi thời.</p></details></li>
+      <li><p>Phỏng vấn: "Agent chạy 2 giờ bắt đầu quên mục tiêu ban đầu. Bạn xử lý thế nào?"</p><details class="ans"><summary>Xem đáp án</summary><p>Giữ mục tiêu và trạng thái cố định trong một ghi chú có cấu trúc (hoặc file) được nạp đầu mỗi vòng; tóm tắt hoặc cắt lịch sử cũ; rút gọn kết quả tool; checkpoint tiến độ để tiếp tục sau khi context bị cắt; và đo bằng eval nhiều lượt có kiểm tra mục tiêu.</p></details></li>
+    </ol>
+  </details>
+</section>

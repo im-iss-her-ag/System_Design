@@ -1,0 +1,241 @@
+<section class="topic" id="t-5-3">
+  <header class="t-head">
+    <p class="t-num">5.3</p>
+    <h3>Catalog, query engine và bảo trì lakehouse</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: hiểu vai trò của catalog, cho nhiều engine (Spark, Trino, DuckDB) dùng chung một bảng Iceberg, và lập lịch bảo trì để lakehouse không chậm dần.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill adv">Nâng cao</span></p>
+  </header>
+
+  <p class="why">Lakehouse không tự dọn dẹp. Mỗi lần commit sinh snapshot và file mới; không ai compaction thì sau vài tháng bảng có hàng triệu file nhỏ và hàng trăm nghìn snapshot. Bảo trì là phần việc vận hành bạn phải nhận khi chọn tự vận hành lakehouse, và catalog là chỗ mọi engine gặp nhau.</p>
+
+  <h4>Catalog: con trỏ và cửa ngõ</h4>
+  <p>Ở <a href="#t-5-2">5.2 Table format: Iceberg, Delta và Hudi</a> bạn đã thấy catalog giữ <mark>con trỏ tới file metadata hiện tại của mỗi bảng</mark> và cho phép đổi con trỏ nguyên tử. Ngoài việc đó, catalog còn là danh bạ (namespace nào, bảng nào) và là nơi hợp lý nhất để áp quyền truy cập. Các lựa chọn phổ biến:</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Loại catalog</th><th>Đặc điểm</th><th>Phù hợp</th></tr></thead>
+    <tbody>
+      <tr><td>Hive Metastore</td><td>Dịch vụ cũ của hệ Hadoop, cần database riêng; nhiều engine hỗ trợ sẵn</td><td>Công ty đã có HMS</td></tr>
+      <tr><td>JDBC catalog</td><td>Lưu con trỏ trong một database quan hệ như PostgreSQL; đơn giản</td><td>Học, đội nhỏ</td></tr>
+      <tr><td>REST catalog</td><td>Đặc tả HTTP mở; engine chỉ cần nói chuyện qua REST, catalog tự quản lý commit và có thể cấp quyền</td><td>Nhiều engine, muốn quyền tập trung</td></tr>
+      <tr><td>Catalog của cloud hoặc mã nguồn mở khác</td><td>Ví dụ AWS Glue, Project Nessie, Apache Polaris; mỗi loại có thêm tính năng riêng (phân nhánh, RBAC...)</td><td>Theo nền tảng bạn dùng</td></tr>
+    </tbody>
+  </table></div>
+  <p>Danh sách này thay đổi nhanh; hãy xem tài liệu catalog của Iceberg và của từng sản phẩm để biết tính năng hiện tại.</p>
+
+  <h4>Một bảng, nhiều engine</h4>
+  <p>Giá trị lớn nhất của table format mở là <mark>nhiều engine cùng đọc ghi một bảng mà không sao chép dữ liệu</mark>. Ví dụ điển hình: Spark chạy job nạp và MERGE ban đêm; Trino phục vụ truy vấn tương tác của analyst; DuckDB đọc bảng ngay trên laptop để thử nghiệm. Điều kiện: tất cả cùng trỏ vào một catalog và có quyền đọc object storage.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 330" role="img" aria-label="Catalog Iceberg ở giữa: Spark ghi, Trino và DuckDB đọc qua catalog, cả ba cùng đọc ghi file trên object storage ở dưới">
+      <g class="n" transform="translate(30,40)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Spark</text>
+        <text class="sub" x="44" y="42">ghi, MERGE, bảo trì</text>
+      </g>
+      <g class="n hl" transform="translate(265,40)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Catalog</text>
+        <text class="sub" x="44" y="42">REST, con trỏ + quyền</text>
+      </g>
+      <g class="n" transform="translate(500,20)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-search" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Trino</text>
+        <text class="sub" x="44" y="42">truy vấn tương tác</text>
+      </g>
+      <g class="n" transform="translate(500,90)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-terminal" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">DuckDB</text>
+        <text class="sub" x="44" y="42">đọc trên laptop</text>
+      </g>
+      <g class="n alt" transform="translate(190,244)">
+        <rect width="340" height="52" rx="10"/>
+        <use href="#i-storage" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Object storage (MinIO / S3)</text>
+        <text class="sub" x="44" y="42">metadata, manifest, data file Parquet</text>
+      </g>
+      <path class="e hl" d="M220 66 H265" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M455 56 L500 46" marker-end="url(#ah)"/>
+      <path class="e" d="M455 76 L500 112" marker-end="url(#ah)"/>
+      <path class="e" d="M125 92 L240 244" marker-end="url(#ah)"/>
+      <path class="e" d="M530 270 H712 V46 H692" marker-end="url(#ah)"/>
+      <path class="e" d="M595 142 L480 244" marker-end="url(#ah)"/>
+      <text class="el" x="225" y="58">commit</text>
+      <text class="el" x="552" y="204">đọc file</text>
+      <text class="el" x="560" y="262">đọc file</text>
+      <text class="el" x="108" y="190">ghi file</text>
+    </svg>
+    </div>
+    <figcaption>Catalog ở giữa: Spark commit qua catalog, Trino và DuckDB tìm metadata qua catalog rồi đọc thẳng file trên object storage.</figcaption>
+  </figure>
+
+  <h4>Trino trong một câu</h4>
+  <p>Trino là engine SQL phân tán đọc dữ liệu tại chỗ. Một <b>coordinator</b> nhận câu SQL, phân tích, lập kế hoạch và chia thành các stage; nhiều <b>worker</b> thực thi song song và trao đổi dữ liệu trung gian qua mạng. Trino không lưu dữ liệu: nó đọc qua các <b>connector</b>, mỗi connector (Iceberg, PostgreSQL, Hive...) biến một nguồn thành các catalog, schema, bảng mà SQL truy vấn được. Nhờ vậy một câu SQL có thể join bảng Iceberg với bảng PostgreSQL. Với bảng Iceberg, Trino đọc manifest để bỏ qua file không liên quan rồi đọc Parquet trực tiếp. Phần cấu hình chi tiết thuộc tài liệu Trino; tên thuộc tính thay đổi theo phiên bản, nên luôn đối chiếu trang connector Iceberg và trang hỗ trợ S3 của phiên bản bạn chạy.</p>
+
+  <h4>Bảo trì: bốn việc phải làm</h4>
+  <dl class="terms">
+    <dt>Compaction (rewrite data files)</dt><dd>Gộp file nhỏ thành file lớn (và áp delete file vào data file nếu dùng MOR). Trong Spark là procedure <code>rewrite_data_files</code>. Compaction không xóa file cũ; nó tạo snapshot mới trỏ tới file mới.</dd>
+    <dt>Expire snapshots</dt><dd>Xóa snapshot cũ khỏi metadata và xóa các file chỉ snapshot cũ mới dùng. Trong Spark là <code>expire_snapshots</code>. <mark>Chỉ sau bước này dung lượng của file nhỏ cũ mới thật sự được giải phóng.</mark> Đổi lại bạn mất time travel về trước mốc đó.</dd>
+    <dt>Xóa file mồ côi (remove orphan files)</dt><dd>File nằm trên storage nhưng không metadata nào trỏ tới, do job chết giữa chừng. Cần tham số tuổi tối thiểu (đủ lớn, vài ngày) để không xóa nhầm file của job đang ghi chưa kịp commit.</dd>
+    <dt>Rewrite manifests</dt><dd>Gộp và sắp lại manifest khi quá nhiều manifest nhỏ, giúp lập kế hoạch truy vấn nhanh hơn.</dd>
+  </dl>
+  <p>Thứ tự hợp lý: compaction trước, rồi expire snapshot, rồi dọn file mồ côi; rewrite manifests chạy thưa hơn. Với đường commit dày (streaming), hạ tần suất commit hoặc gộp trước khi ghi cũng quan trọng không kém bảo trì sau. Chi tiết ghi streaming ở <a href="#t-6-3">6.3 Exactly-once, dữ liệu trễ và streaming vào lakehouse</a>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 360" role="img" aria-label="Vòng đời bảo trì lakehouse: ghi liên tục, compaction làm dung lượng tăng gấp đôi tạm thời, expire snapshot giải phóng, dọn file mồ côi; thanh bên phải là dung lượng theo từng bước">
+      <g class="n" transform="translate(20,20)">
+        <rect width="210" height="52" rx="10"/>
+        <use href="#i-log" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Ghi liên tục</text>
+        <text class="sub" x="44" y="42">nhiều snapshot, file nhỏ</text>
+      </g>
+      <g class="n hl" transform="translate(20,104)">
+        <rect width="210" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Compaction</text>
+        <text class="sub" x="44" y="42">viết file lớn, file cũ còn</text>
+      </g>
+      <g class="n" transform="translate(20,188)">
+        <rect width="210" height="52" rx="10"/>
+        <use href="#i-clock" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Expire snapshot</text>
+        <text class="sub" x="44" y="42">giữ 7 ngày gần nhất</text>
+      </g>
+      <g class="n" transform="translate(20,272)">
+        <rect width="210" height="52" rx="10"/>
+        <use href="#i-wrench" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Dọn file mồ côi</text>
+        <text class="sub" x="44" y="42">chỉ file cũ hơn 3 ngày</text>
+      </g>
+      <path class="e" d="M125 72 V104" marker-end="url(#ah)"/>
+      <path class="e hl" d="M125 156 V188" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M125 240 V272" marker-end="url(#ah)"/>
+
+      <text class="sub" x="300" y="22">Dung lượng bucket của bảng</text>
+      <line class="axis" x1="290" y1="10" x2="290" y2="340"/>
+      <rect class="bar" x="292" y="34" width="108" height="24"/>
+      <text class="tick" x="408" y="51">3,6 TB</text>
+      <rect class="bar hl" x="292" y="118" width="216" height="24"/>
+      <text class="tick" x="516" y="135">7,2 TB (tạm thời gấp đôi)</text>
+      <rect class="bar" x="292" y="202" width="111" height="24"/>
+      <text class="tick" x="411" y="219">3,7 TB</text>
+      <rect class="bar" x="292" y="286" width="111" height="24"/>
+      <text class="tick" x="411" y="303">3,7 TB, bớt file lỗi</text>
+    </svg>
+    </div>
+    <figcaption>Compaction làm dung lượng tăng tạm thời vì file cũ vẫn thuộc các snapshot cũ; chỉ expire snapshot mới trả dung lượng về.</figcaption>
+  </figure>
+
+  <h4>Quyền truy cập ở tầng catalog</h4>
+  <p>Nếu mỗi engine tự quản quyền, một người có khóa đọc object storage dùng DuckDB sẽ vòng qua mọi luật bạn đặt trong Trino. Quyền nên gắn vào catalog (namespace, bảng, đôi khi cả cột), và engine nhận thông tin đăng nhập có phạm vi hẹp từ catalog. Khả năng này phụ thuộc loại catalog bạn chọn; đừng giả định, hãy kiểm tra. Phần phân quyền theo cột, theo dòng ở <a href="#t-7-4">7.4 Quản trị dữ liệu, bảo mật và dữ liệu cá nhân</a>.</p>
+
+  <h4>Tự vận hành hay dùng dịch vụ quản lý</h4>
+  <p>Tự vận hành lakehouse nghĩa là bạn chịu trách nhiệm: catalog, cụm Spark và Trino, compaction, nâng cấp, giám sát, bảo mật, khôi phục. <mark>Câu hỏi không phải "rẻ hơn không" mà là "ai trực khi compaction hỏng lúc 2 giờ sáng"</mark>. Tự vận hành đáng công khi dữ liệu đủ lớn để chi phí dịch vụ quản lý vượt rõ chi phí giờ công của đội, có yêu cầu giữ dữ liệu trong hạ tầng riêng, hoặc cần tránh khóa nhà cung cấp. Ngược lại, đội 4 người vừa lo ingestion, mô hình và dashboard thường nên dùng dịch vụ quản lý (catalog, compaction tự động) cho tới khi có lý do rõ ràng để tự làm. Mục <a href="#t-2-1">2.1 OLTP, OLAP và kiến trúc kho dữ liệu</a> đã so các phương án; ở <a href="#t-9-2">9.2 Dự án: Lakehouse Iceberg với Spark và Trino</a> bạn sẽ ráp đầy đủ.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Sau 6 tháng (180 ngày), bảng <code>events</code> có 180.000 snapshot và 4 triệu file nhỏ; truy vấn chậm dần. Giả định mỗi ngày nhận 20 GB sau nén. Lập lịch bảo trì và ước lượng dung lượng giải phóng.</p>
+    <ol class="steps">
+      <li><b>Chẩn đoán:</b> 180.000 / 180 = 1.000 snapshot mỗi ngày, tức một commit khoảng mỗi 86 giây. 4.000.000 / 180 = khoảng 22.200 file mỗi ngày; với 20 GB/ngày, mỗi file trung bình 20.000 MB / 22.200 = khoảng 0,9 MB. Cả hai con số đều là dấu hiệu commit quá dày.</li>
+      <li><b>Mục tiêu:</b> file 256 MB: 20.000 / 256 = khoảng 79 file mỗi ngày, 180 ngày thành khoảng 14.200 file thay vì 4 triệu (giảm khoảng 280 lần).</li>
+      <li><b>Lịch:</b> compaction mỗi giờ cho partition hôm nay; compaction ngày cho partition hôm qua lúc 01:00; expire snapshot hằng ngày giữ 7 ngày (và giữ tối thiểu một số snapshot gần nhất); dọn file mồ côi hằng tuần với ngưỡng tuổi 3 ngày; rewrite manifests hằng tuần.</li>
+      <li><b>Dung lượng:</b> dữ liệu sống 180 × 20 GB = 3,6 TB. Compaction viết thêm bản gộp nên tạm thời khoảng 7,2 TB. Sau expire, file nhỏ của dữ liệu cũ hơn 7 ngày không còn snapshot nào dùng nên được xóa: giải phóng khoảng 3,6 TB trừ 7 × 20 GB = 140 GB của tuần gần nhất, tức khoảng 3,5 TB; còn lại khoảng 3,7 TB.</li>
+      <li><b>Làm lần đầu:</b> không compaction 3,6 TB một đêm. Chia theo partition ngày trong khoảng một tuần, mỗi đêm vài chục ngày, để dung lượng tạm không vọt và job không chiếm hết cụm Spark. Đồng thời sửa gốc: gom dữ liệu thành commit mỗi 5 phút (288 commit mỗi ngày) thay vì mỗi 86 giây.</li>
+      <li><b>Đánh đổi:</b> giữ 7 ngày snapshot nghĩa là chỉ time travel được 7 ngày. Cần lâu hơn thì tăng thời gian giữ, với cái giá là dung lượng của file đã bị thay thế.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> 4 triệu file thành khoảng 14 nghìn, giải phóng khoảng 3,5 TB sau khi expire; nguyên nhân gốc là 1.000 commit mỗi ngày, nên cần giảm tần suất commit cùng với lịch bảo trì.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: stack Docker Compose và hàm <code>sq</code> của 5.2 đang chạy (MinIO, REST catalog, Spark theo yêu cầu), thêm Trino. Khoảng 6 GB RAM trống, 60 phút. Chỉ làm trên máy của mình vì bước dọn dẹp xóa cả lịch sử.</p>
+    <ol>
+      <li>Thêm service Trino vào <code>docker-compose.yml</code> (cùng network mặc định nên thấy <code>minio</code> và <code>rest</code>) và tạo <code>trino/iceberg.properties</code>. Tên thuộc tính theo tài liệu Trino gần đây; nếu phiên bản của bạn báo thuộc tính không hợp lệ, đối chiếu trang connector Iceberg và trang S3 file system của Trino.
+<pre><code>  trino:
+    image: trinodb/trino
+    ports: ["8080:8080"]
+    volumes: ["./trino/iceberg.properties:/etc/trino/catalog/iceberg.properties"]</code></pre>
+<pre><code>connector.name=iceberg
+iceberg.catalog.type=rest
+iceberg.rest-catalog.uri=http://rest:8181
+fs.native-s3.enabled=true
+s3.endpoint=http://minio:9000
+s3.region=us-east-1
+s3.path-style-access=true
+s3.aws-access-key=minioadmin
+s3.aws-secret-key=minioadmin</code></pre>
+Chạy <code>docker compose up -d trino</code> rồi chờ khoảng 30 giây cho Trino khởi động.</li>
+      <li>Tạo bảng <code>events</code> và 20 lần ghi riêng (mỗi lần một commit) trong một phiên Spark:
+<pre><code>{
+echo "CREATE TABLE IF NOT EXISTS lake.shop.events (event_id bigint, user_id bigint, event_type string, event_ts timestamp) USING iceberg PARTITIONED BY (days(event_ts));"
+for i in $(seq 0 19); do
+  echo "INSERT INTO lake.shop.events SELECT id, id % 1000, 'page_view', timestamp_seconds(1796083200 + id) FROM range($((1 + i*5000)), $((5001 + i*5000)));"
+done
+} | sq</code></pre></li>
+      <li>Đọc bằng Trino (bảng do Spark ghi) và xem số file, số snapshot hiện tại:
+<pre><code>docker compose exec trino trino --execute 'SELECT count(*) FROM iceberg.shop.events'
+docker compose exec trino trino --execute 'SELECT count(*) FROM iceberg.shop."events$files"'
+docker compose exec trino trino --execute 'SELECT snapshot_id FROM iceberg.shop."events$snapshots" ORDER BY committed_at LIMIT 1'</code></pre>
+Ghi lại ID snapshot đầu tiên để dùng ở bước 5.</li>
+      <li>Bảo trì bằng Spark. Gộp file, rồi expire mọi snapshot trừ snapshot mới nhất, rồi liệt kê file mồ côi ở chế độ chạy thử:
+<pre><code>sq &lt;&lt;'SQL'
+CALL lake.system.rewrite_data_files(table => 'shop.events');
+SELECT count(*) AS files_after FROM lake.shop.events.files;
+CALL lake.system.expire_snapshots(table => 'shop.events',
+  older_than => TIMESTAMP '2100-01-01 00:00:00', retain_last => 1);
+CALL lake.system.remove_orphan_files(table => 'shop.events', dry_run => true);
+SQL</code></pre></li>
+      <li>Chạy lại ba truy vấn ở bước 3 và thử đọc snapshot đầu tiên đã ghi lại (thay <code>ID</code> bằng số thật):
+<pre><code>docker compose exec trino trino --execute 'SELECT count(*) FROM iceberg.shop.events FOR VERSION AS OF ID'</code></pre></li>
+      <li><b>Kết quả mong đợi:</b> trước bảo trì <code>count(*)</code> là 100.000, số file khoảng 20 đến 22 và 20 snapshot; sau <code>rewrite_data_files</code> số file hiện tại còn khoảng 2 đến 4 (compaction chỉ gộp partition có đủ số file tối thiểu; partition ngày thứ hai chỉ có 3 file nên có thể giữ nguyên) và có thêm một snapshot kiểu <code>replace</code>; sau <code>expire_snapshots</code> chỉ còn 1 snapshot, <code>count(*)</code> vẫn 100.000 qua cả Trino lẫn Spark, còn đọc theo ID snapshot cũ báo lỗi không tìm thấy. Bước dọn file mồ côi chế độ thử chỉ liệt kê, không xóa; mặc định nó chỉ xét file cũ hơn 3 ngày nên ở lab không có gì để liệt kê (procedure từ chối khoảng tuổi dưới 24 giờ). Dọn dẹp: <code>docker compose down -v</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Dọn file mồ côi với ngưỡng tuổi quá nhỏ: xóa nhầm file của job đang ghi, bảng hỏng.</li>
+      <li>Quên expire snapshot: sau compaction dung lượng gấp đôi và không bao giờ giảm.</li>
+      <li>Compaction chạy đúng lúc job ghi sửa cùng partition: commit xung đột; chọn partition đã đóng hoặc chấp nhận retry.</li>
+      <li>Chỉ đặt quyền ở Trino trong khi người dùng vẫn có khóa đọc thẳng object storage.</li>
+      <li>Expire quá tay rồi mới biết cần time travel để khôi phục lần ghi sai: đặt thời gian giữ theo thời gian phát hiện sự cố lâu nhất bạn chấp nhận.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Đội nhỏ, dữ liệu dưới vài TB, vài người truy vấn: một warehouse quản lý sẵn hoặc DuckDB trên một máy tiết kiệm công vận hành hơn.</li>
+      <li>Không có ai chịu trách nhiệm bảo trì định kỳ: lakehouse tự vận hành sẽ xuống cấp trong vài tháng.</li>
+      <li>Cần Trino cho vài truy vấn thưa thớt: cụm chạy 24/7 lãng phí; xem DuckDB hoặc engine serverless của cloud.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Tài liệu Apache Iceberg: phần Spark Procedures (rewrite_data_files, expire_snapshots, remove_orphan_files) và phần Maintenance; tài liệu Trino: trang Iceberg connector; đặc tả Iceberg REST Catalog.</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Catalog giữ con trỏ tới metadata hiện tại và là nơi hợp lý để đặt quyền; một bảng, nhiều engine cùng đọc ghi qua catalog.</li>
+      <li>Bốn việc bảo trì: compaction, expire snapshot, dọn file mồ côi, rewrite manifests, theo thứ tự đó.</li>
+      <li>Compaction làm dung lượng tăng tạm thời; chỉ expire snapshot mới giải phóng.</li>
+      <li>Gốc của bảng chậm là commit quá dày; bảo trì chỉ chữa triệu chứng nếu bạn không giảm tần suất commit.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Sau compaction, vì sao dung lượng bucket không giảm mà còn tăng?</p><details class="ans"><summary>Xem đáp án</summary><p>File nhỏ cũ vẫn thuộc các snapshot cũ nên chưa được xóa, trong khi file lớn mới đã được ghi thêm. Chỉ khi expire snapshot cũ thì các file nhỏ mới không còn được tham chiếu và bị xóa.</p></details></li>
+      <li><p>Vì sao remove orphan files cần ngưỡng tuổi tối thiểu?</p><details class="ans"><summary>Xem đáp án</summary><p>Job đang ghi đã đặt data file lên storage nhưng chưa commit, nên file đó chưa có metadata nào trỏ tới và trông giống file mồ côi. Xóa theo ngưỡng tuổi nhỏ sẽ xóa nhầm file đang được ghi và làm hỏng commit.</p></details></li>
+      <li><p>Bảng nhận 1.440 commit mỗi ngày, giữ snapshot 7 ngày. Có bao nhiêu snapshot được giữ? Cách giảm?</p><details class="ans"><summary>Xem đáp án</summary><p>1.440 × 7 = 10.080 snapshot (chưa tính snapshot do compaction). Giảm bằng cách commit mỗi 5 phút (288 mỗi ngày, 2.016 snapshot cho 7 ngày) hoặc gom lô trước khi ghi.</p></details></li>
+      <li><p>Phỏng vấn: team nên tự vận hành lakehouse (Spark, Trino, catalog) hay dùng dịch vụ quản lý?</p><details class="ans"><summary>Xem đáp án</summary><p>Phụ thuộc quy mô, yêu cầu về hạ tầng riêng và nhân lực. Đội nhỏ nên bắt đầu bằng dịch vụ quản lý để dành thời gian cho mô hình và chất lượng dữ liệu. Tự vận hành khi chi phí dịch vụ vượt rõ chi phí giờ công vận hành, cần giữ dữ liệu trong hạ tầng riêng, hoặc cần tránh khóa nhà cung cấp, và khi có người chịu trách nhiệm bảo trì, giám sát, nâng cấp.</p></details></li>
+    </ol>
+  </details>
+</section>

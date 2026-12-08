@@ -1,0 +1,207 @@
+<section class="topic" id="t-1-2">
+  <header class="t-head">
+    <p class="t-num">1.2</p>
+    <h3>Chuyển đổi tư duy: từ làm giỏi sang làm cho team giỏi</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: đo mình bằng đầu ra của team, bảo vệ được thời gian tập trung, ưu tiên việc theo đòn bẩy và có kế hoạch 90 ngày đầu cho vai trò mới.</p>
+    <p class="t-meta"><span class="pill">75 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Bạn lên TL vì bạn là người code giỏi, và phản xạ khi mọi thứ căng là "để mình làm cho nhanh". Phản xạ đó chính là thứ làm team chậm lại. Chuyển đổi tư duy không phải chuyện tinh thần; nó là chuyện lịch tuần của bạn nhìn ra sao sau 30 ngày.</p>
+
+  <h4>Đầu ra của bạn bây giờ là đầu ra của team</h4>
+  <p>Khi còn là senior, bạn được đánh giá bằng thứ bạn làm: tính năng, bug, review. Khi làm TL, <mark>đầu ra của bạn là tổng đầu ra của team cộng với khả năng team tự chạy khi bạn vắng</mark>. Một tuần bạn code 40 giờ rất năng suất nhưng không ai khác học được gì, hai review nằm chờ 3 ngày, một junior kẹt không dám hỏi: đó là tuần tệ của một TL. Ngược lại, một tuần bạn chỉ code 10 giờ nhưng gỡ được 3 chỗ nghẽn của người khác là tuần tốt.</p>
+  <p>Cái bẫy kinh điển là <b>tự làm cho nhanh</b>. Việc đó mất 2 giờ nếu bạn làm, 6 giờ nếu một mid làm. Nhưng nếu tuần nào cũng như vậy, sau 3 tháng bạn là điểm nghẽn duy nhất, và team không có ai ngoài bạn biết làm. Chi phí thật của "để mình làm" là <mark>4 giờ chênh lệch hôm nay cộng với một người không bao giờ học được việc đó</mark>.</p>
+
+  <h4>Đòn bẩy: việc gì chỉ TL làm được</h4>
+  <p>Câu hỏi sàng lọc mỗi việc trên bàn: "Nếu mình không làm, có ai khác làm được không?". Ba loại việc:</p>
+  <ul>
+    <li><b>Đòn bẩy cao, chỉ bạn làm được:</b> chốt hướng thiết kế, thương lượng phạm vi với PM, gỡ vướng với team khác, phản hồi cho người trong team, quyết thứ tự ưu tiên khi có xung đột.</li>
+    <li><b>Đòn bẩy vừa, bạn làm tốt nhất nhưng người khác học được:</b> review thiết kế, dẫn sự cố lần đầu, viết design doc.</li>
+    <li><b>Đòn bẩy thấp, ai làm cũng được:</b> sửa bug nhỏ, cập nhật tài liệu, dò log, họp mà không cần quyết gì. Giao lại hoặc bỏ.</li>
+  </ul>
+
+  <dl class="terms">
+    <dt>Lịch của maker</dt><dd>Người làm ra sản phẩm (code, viết) cần khối thời gian dài, thường từ 2 đến 4 giờ liền, để vào trạng thái tập trung. Một cuộc họp giữa buổi phá cả buổi. Khái niệm do Paul Graham mô tả trong bài "Maker's Schedule, Manager's Schedule".</dd>
+    <dt>Lịch của manager</dt><dd>Ngày chia theo khung một giờ, mỗi khung một cuộc họp hoặc một người. TL phải sống ở cả hai: chiều họp, sáng code.</dd>
+    <dt>Giờ tập trung</dt><dd>Trong mục này: khối liền mạch từ 2 giờ trở lên, không họp, không phải trả lời tin nhắn.</dd>
+  </dl>
+
+  <h4>Bảo vệ thời gian và sự chú ý</h4>
+  <p>Ba thao tác cụ thể, làm ngay trong tuần đầu:</p>
+  <ol>
+    <li><b><mark>Gom họp:</mark></b> dồn họp vào hai buổi chiều cố định (ví dụ thứ Ba và thứ Năm). Các buổi sáng còn lại là khối tập trung. Đề nghị team làm cùng để họ cũng có sáng yên tĩnh.</li>
+    <li><b>Gom tin nhắn:</b> mở chat theo khung (ví dụ 9:00, 12:00, 16:00, mỗi khung 20 phút), tắt thông báo ngoài khung. Báo trước cho team: việc khẩn gọi điện hoặc nhắn kèm "khẩn" và lý do. Việc sự cố production luôn được phép ngắt.</li>
+    <li><b>Hỏi lại các cuộc họp định kỳ:</b> cuộc nào không có quyết định nào trong 3 lần gần nhất thì đổi sang văn bản bất đồng bộ, hoặc bỏ.</li>
+  </ol>
+  <p>Mẫu câu báo team về khung thời gian:</p>
+<pre><code>Từ tuần sau mình đọc chat theo 3 khung: 9:00, 12:00, 16:00 (20 phút mỗi khung).
+Sáng thứ Hai, Tư, Sáu mình tập trung viết doc và code, không họp.
+Việc khẩn: gọi mình hoặc nhắn "KHẨN: ..." kèm một câu lý do.
+Sự cố production thì cứ gọi bất cứ lúc nào. Sau 2 tuần mình sẽ hỏi cả team
+xem cách này có ổn không, và đổi nếu cần.</code></pre>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 250" role="img" aria-label="Lịch tuần của TL trước và sau khi sắp lại: trước có 19 giờ họp rải đều, sau có 12 giờ họp dồn vào chiều thứ Ba và thứ Năm, và các khối tập trung màu vàng ở các buổi sáng">
+      <rect class="zone" x="10" y="14" width="320" height="224" rx="14"/>
+      <text class="zl" x="26" y="38">Trước: 19 giờ họp rải đều</text>
+      <rect class="zone" x="370" y="14" width="320" height="224" rx="14"/>
+      <text class="zl" x="386" y="38">Sau: 12 giờ họp, 13 giờ tập trung</text>
+      <rect class="zone" x="30" y="50" width="44" height="160" rx="4"/>
+      <rect class="bar" x="32" y="50" width="40" height="20"/>
+      <rect class="bar" x="32" y="90" width="40" height="30.0"/>
+      <rect class="bar" x="32" y="150" width="40" height="30.0"/>
+      <text class="tick" x="52" y="228" text-anchor="middle">T2</text>
+      <rect class="zone" x="90" y="50" width="44" height="160" rx="4"/>
+      <rect class="bar" x="92" y="60.0" width="40" height="20.0"/>
+      <rect class="bar" x="92" y="90" width="40" height="20"/>
+      <rect class="bar" x="92" y="120.0" width="40" height="20.0"/>
+      <rect class="bar" x="92" y="160.0" width="40" height="20.0"/>
+      <text class="tick" x="112" y="228" text-anchor="middle">T3</text>
+      <rect class="zone" x="150" y="50" width="44" height="160" rx="4"/>
+      <rect class="bar" x="152" y="50" width="40" height="10.0"/>
+      <rect class="bar" x="152" y="80.0" width="40" height="30.0"/>
+      <rect class="bar" x="152" y="130" width="40" height="30.0"/>
+      <text class="tick" x="172" y="228" text-anchor="middle">T4</text>
+      <rect class="zone" x="210" y="50" width="44" height="160" rx="4"/>
+      <rect class="bar" x="212" y="50" width="40" height="20"/>
+      <rect class="bar" x="212" y="90" width="40" height="20"/>
+      <rect class="bar" x="212" y="130" width="40" height="20"/>
+      <rect class="bar" x="212" y="170" width="40" height="20"/>
+      <text class="tick" x="232" y="228" text-anchor="middle">T5</text>
+      <rect class="zone" x="270" y="50" width="44" height="160" rx="4"/>
+      <rect class="bar" x="272" y="60.0" width="40" height="20.0"/>
+      <rect class="bar" x="272" y="100.0" width="40" height="20.0"/>
+      <rect class="bar" x="272" y="150" width="40" height="30.0"/>
+      <text class="tick" x="292" y="228" text-anchor="middle">T6</text>
+      <rect class="zone" x="390" y="50" width="44" height="160" rx="4"/>
+      <rect class="bar hl" x="392" y="70" width="40" height="60"/>
+      <rect class="bar" x="392" y="50" width="40" height="10.0"/>
+      <rect class="bar" x="392" y="150" width="40" height="30.0"/>
+      <text class="tick" x="412" y="228" text-anchor="middle">T2</text>
+      <rect class="zone" x="450" y="50" width="44" height="160" rx="4"/>
+      <rect class="bar hl" x="452" y="50" width="40" height="40"/>
+      <rect class="bar" x="452" y="130" width="40" height="80"/>
+      <text class="tick" x="472" y="228" text-anchor="middle">T3</text>
+      <rect class="zone" x="510" y="50" width="44" height="160" rx="4"/>
+      <rect class="bar hl" x="512" y="70" width="40" height="80"/>
+      <rect class="bar" x="512" y="50" width="40" height="10.0"/>
+      <rect class="bar" x="512" y="190" width="40" height="10.0"/>
+      <text class="tick" x="532" y="228" text-anchor="middle">T4</text>
+      <rect class="zone" x="570" y="50" width="44" height="160" rx="4"/>
+      <rect class="bar hl" x="572" y="50" width="40" height="40"/>
+      <rect class="bar" x="572" y="130" width="40" height="80"/>
+      <text class="tick" x="592" y="228" text-anchor="middle">T5</text>
+      <rect class="zone" x="630" y="50" width="44" height="160" rx="4"/>
+      <rect class="bar hl" x="632" y="70" width="40" height="40"/>
+      <rect class="bar" x="632" y="50" width="40" height="10.0"/>
+      <rect class="bar" x="632" y="190" width="40" height="10.0"/>
+      <text class="tick" x="652" y="228" text-anchor="middle">T6</text>
+    </svg>
+    </div>
+    <figcaption>Mỗi cột là một ngày 8 giờ (9:00 đến 17:00). Khối xám là họp, khối vàng là giờ tập trung liền từ 2 giờ trở lên.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Tuần đầu làm TL của team "Đơn hàng và thanh toán": lịch có 19 giờ họp, khoảng 23 tin nhắn cần trả lời mỗi ngày, và bạn vẫn nhận 2 ticket lớn (mỗi ticket khoảng 12 giờ code). Tuần 40 giờ. Sắp lại theo mức đòn bẩy và tính giờ tập trung trước và sau.</p>
+    <ol class="steps">
+      <li><b>Đo hiện trạng:</b> 23 tin nhắn × khoảng 3 phút mỗi tin = 69 phút/ngày, khoảng 5,75 giờ/tuần. Họp 19 giờ. Còn lại 40 − 19 − 5,75 = 15,25 giờ, nhưng nằm trong các khoảng trống 1 đến 1,5 giờ. Khoảng trống duy nhất từ 2 giờ trở lên là chiều thứ Tư (2,5 giờ), và vẫn bị tin nhắn cắt. Giờ tập trung thực tế khoảng 2,5 giờ hoặc ít hơn, trong khi hai ticket cần 24 giờ.</li>
+      <li><b>Phân loại họp theo đòn bẩy:</b> 19 giờ gồm quyết định thật (planning, thương lượng với PM, họp với Hạ tầng) 9 giờ; đồng bộ trạng thái có thể thay bằng văn bản 3 giờ; họp mình ngồi nghe mà không quyết gì 2 giờ; họp nhờ senior đi thay được 2 giờ; nghi thức nên giữ (standup, retro) 3 giờ.</li>
+      <li><b>Hành động:</b> chuyển 3 giờ đồng bộ sang báo cáo viết (xem <a href="#t-6-1">6.1</a>); bỏ 2 giờ họp chỉ nghe; ủy quyền 2 giờ cho senior (đi họp thay, tóm tắt lại). Họp còn 19 − 3 − 2 − 2 = 12 giờ: 9 giờ quyết định thật cộng 3 giờ nghi thức.</li>
+      <li><b>Giao lại ticket:</b> ticket đầu giao cho một senior (có thể kèm pair 2 giờ), ticket thứ hai bạn giữ nhưng chọn một ticket không chặn luồng chính. Việc cần code của bạn còn 12 giờ.</li>
+      <li><b>Dựng lịch:</b> gom họp vào chiều thứ Ba và thứ Năm (mỗi chiều 4 giờ), 4 giờ còn lại là nghi thức ngắn rải các ngày khác; tin nhắn gom 3 khung 20 phút = 1 giờ/ngày = 5 giờ/tuần. Tổng họp và nghi thức 12 giờ. Giờ tập trung = 3 (thứ Hai) + 2 (thứ Ba) + 4 (thứ Tư) + 2 (thứ Năm) + 2 (thứ Sáu) = <b>13 giờ</b> trong các khối từ 2 giờ trở lên.</li>
+      <li><b>Kiểm tra tổng:</b> 12 họp + 5 tin nhắn + 13 tập trung = 30 giờ; 10 giờ còn lại cho 1-1, review ngắn, tài liệu, việc lặt vặt.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> <mark>giờ tập trung đi từ khoảng 2,5 giờ lên 13 giờ</mark> (gấp hơn 5 lần) mà tổng số cuộc việc quan trọng không giảm: họp quyết định giữ nguyên 9 giờ. Bạn không làm việc ít đi, bạn xếp lại.</p>
+  </div>
+
+  <h4>30/60/90 ngày đầu</h4>
+  <p>Đừng đổi lớn khi bạn chưa hiểu. Một khung đơn giản:</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Giai đoạn</th><th>Mục tiêu</th><th>Việc cụ thể</th><th>Không làm</th></tr></thead>
+    <tbody>
+      <tr><td>Ngày 1 đến 30: nghe</td><td>Hiểu hệ thống và con người</td><td>1-1 với cả 6 người (hỏi 3 câu: điều gì đang cản bạn, điều gì nên giữ, điều gì nên đổi); đọc 5 incident gần nhất; dùng thử sản phẩm; gặp PM, team Hạ tầng, Dữ liệu, Mobile mỗi bên 30 phút</td><td>Đổi quy trình, đổi công nghệ, tuyên bố "từ nay..."</td></tr>
+      <tr><td>Ngày 31 đến 60: thắng nhỏ</td><td>Tạo niềm tin bằng một thay đổi thấy được</td><td>Chọn 1 đến 2 nỗi đau mà nhiều người nhắc (ví dụ build chậm, review chờ lâu), sửa xong và báo lại kết quả bằng số</td><td>Sửa quá 2 thứ cùng lúc</td></tr>
+      <tr><td>Ngày 61 đến 90: đổi lớn</td><td>Đưa hướng đi của team</td><td>Viết mục tiêu quý (xem <a href="#t-2-3">2.3</a>), thống nhất với PM và sếp, bắt đầu một thay đổi lớn có kế hoạch</td><td>Đổi lớn khi chưa có thắng nhỏ nào</td></tr>
+    </tbody>
+  </table></div>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 260" role="img" aria-label="Đường minh họa 90 ngày đầu: năng suất cá nhân của TL giảm rồi hồi, năng suất của team gần như phẳng rồi tăng sau ngày 60">
+      <line class="axis" x1="70" y1="210" x2="690" y2="210"/>
+      <line class="axis" x1="70" y1="30" x2="70" y2="210"/>
+      <text class="tick" x="70" y="230" text-anchor="middle">0</text>
+      <text class="tick" x="277" y="230" text-anchor="middle">30 ngày</text>
+      <text class="tick" x="483" y="230" text-anchor="middle">60 ngày</text>
+      <text class="tick" x="690" y="230" text-anchor="end">90 ngày</text>
+      <text class="tick" x="62" y="64" text-anchor="end">cao</text>
+      <text class="tick" x="62" y="204" text-anchor="end">thấp</text>
+      <polyline class="line" points="70,100 170,140 277,166 380,160 483,150 590,140 690,130"/>
+      <polyline class="line hl" points="70,110 170,108 277,106 380,104 483,92 590,66 690,50"/>
+      <text x="300" y="196">Tự code: giảm khi bạn học vai trò mới</text>
+      <text x="420" y="40">Team: tăng sau khi bạn gỡ nghẽn</text>
+    </svg>
+    </div>
+    <figcaption>Hình minh họa chiều hướng, không phải số đo: năng suất cá nhân (xám) giảm trước, năng suất team (vàng) mới là thứ bạn đang xây.</figcaption>
+  </figure>
+  <p>Cảm giác tụt năng suất ở tuần 3 đến tuần 8 là bình thường: bạn code ít hơn và chưa thấy kết quả của việc dẫn dắt. Nhiều người lần đầu làm TL cũng nghĩ mình là kẻ mạo danh (imposter syndrome). <mark>Cảm giác "mình không làm được gì cả" thường là tín hiệu bạn đang chuyển đúng sang việc không có sản phẩm hữu hình ngay</mark>. Hãy giữ nhật ký ngắn cuối ngày: hôm nay mình gỡ được gì cho ai.</p>
+  <p>Tìm người cố vấn (mentor): một TL hoặc EM hơn bạn một hai cấp, có thể ở công ty khác. Hẹn 45 phút mỗi tháng, mang theo một tình huống thật và hai câu hỏi cụ thể. Người cố vấn rẻ hơn rất nhiều so với việc tự mò ra cùng bài học sau hai năm. Về cách ủy quyền, xem <a href="#t-5-2">5.2 Mentoring, coaching và ủy quyền</a>.</p>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Thực hành</p>
+    <p>Cần: một bảng tính hoặc sổ tay, lịch tuần của bạn, 5 ngày làm việc liên tiếp, và khoảng 15 phút phân tích vào cuối tuần.</p>
+    <ol>
+      <li>Chia công việc thành 6 nhóm: code; review và thiết kế; họp quyết định; họp nghi thức; người (1-1, kèm cặp, tuyển); chat và email.</li>
+      <li>Mỗi lần đổi việc, ghi một dòng: giờ bắt đầu, nhóm. Cuối ngày cộng số giờ mỗi nhóm.
+<pre><code>Ngày  Giờ   Nhóm             Ghi chú
+T2    9:00  chat             trả lời 8 tin
+T2    9:30  họp nghi thức    standup
+T2    9:45  code             PR thanh toán, bị ngắt 2 lần</code></pre></li>
+      <li>Cuối tuần, cộng 5 ngày. Thêm một cột "đòn bẩy" (cao, vừa, thấp) cho từng dòng việc.</li>
+      <li>Tính giờ tập trung liền mạch từ 2 giờ trở lên trong tuần.</li>
+      <li>Chọn 3 việc để ngừng làm hoặc giao lại (ghi tên người nhận) và 1 cuộc họp để gom hoặc bỏ. Báo team theo mẫu câu ở trên.</li>
+      <li><b>Kết quả mong đợi:</b> một bảng giờ theo 6 nhóm cho 5 ngày, số giờ tập trung của bạn, và danh sách 3 việc ngừng hoặc giao kèm người nhận. Đo lại sau 2 tuần.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Giao việc rồi ngồi sửa lại kết quả cho "đúng ý mình": người nhận học được rằng giao việc cho họ là vô nghĩa.</li>
+      <li>Giữ lại việc dễ chịu nhất (code sạch, ít người làm phiền) và bỏ việc khó nhất (nói chuyện khó). Hãy tự hỏi: "mình giữ việc này vì team cần hay vì mình thấy an toàn?".</li>
+      <li>Ngắt quãng bằng chat luôn mở: người khác thấy bạn online nên hỏi mọi thứ ngay.</li>
+      <li>Đổi lớn trong 30 ngày đầu vì "thấy chỗ nào cũng sai"; bạn mất uy tín khi chưa hiểu bối cảnh.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Đang có sự cố production: tự vào sửa là đúng. Nguyên tắc "đừng tự làm" áp dụng cho việc thường ngày, không phải lúc cháy.</li>
+      <li>Người nhận chưa đủ năng lực và deadline đang sát: tự làm kèm cho họ xem, rồi lần sau giao.</li>
+      <li>Không bắt cả team theo khung chat 3 lần nếu họ đang trong giai đoạn cần phối hợp liên tục; chỉ áp dụng cho bạn.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Đo bản thân bằng đầu ra của team và khả năng team chạy khi bạn vắng.</li>
+      <li>"Tự làm cho nhanh" lấy mất cơ hội học của người khác và biến bạn thành điểm nghẽn.</li>
+      <li>Hỏi mỗi việc: có ai khác làm được không? Đòn bẩy cao mới là việc của bạn.</li>
+      <li>Gom họp, gom chat, giữ các khối tập trung từ 2 giờ trở lên.</li>
+      <li>90 ngày đầu: nghe, thắng nhỏ, rồi mới đổi lớn.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao "để mình làm cho nhanh" là bẫy dù hôm nay đúng là nhanh hơn?</p><details class="ans"><summary>Xem đáp án</summary><p>Vì nó lặp lại hằng tuần, người khác không bao giờ học được, và bạn thành điểm nghẽn. Chi phí là chênh lệch giờ cộng với kỹ năng team không lớn lên.</p></details></li>
+      <li><p>Lịch của maker khác lịch của manager thế nào, và TL xử lý ra sao?</p><details class="ans"><summary>Xem đáp án</summary><p>Maker cần khối liền từ 2 đến 4 giờ; manager chia theo khung một giờ. TL gom họp vào vài buổi chiều cố định và giữ các buổi sáng làm khối tập trung.</p></details></li>
+      <li><p>Tuần của bạn có 19 giờ họp, trong đó 3 giờ là đồng bộ trạng thái. Nếu chuyển sang báo cáo viết, họp còn bao nhiêu giờ?</p><details class="ans"><summary>Xem đáp án</summary><p>19 − 3 = 16 giờ. Cần thêm các bước rút gọn khác (bỏ họp chỉ nghe, ủy quyền) để xuống mức hợp lý.</p></details></li>
+      <li><p>Phỏng vấn: "Trong 90 ngày đầu làm tech lead, anh/chị sẽ làm gì?"</p><details class="ans"><summary>Xem đáp án</summary><p>30 ngày nghe: 1-1 với từng người, đọc sự cố, gặp các team liên quan. 30 ngày tiếp theo: chọn một nỗi đau nhiều người nhắc và sửa xong, báo bằng số. 30 ngày cuối: đề xuất mục tiêu quý và một thay đổi lớn có kế hoạch. Nhấn mạnh không đổi lớn trước khi hiểu.</p></details></li>
+    </ol>
+  </details>
+</section>

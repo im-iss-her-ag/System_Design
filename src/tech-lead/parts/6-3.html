@@ -1,0 +1,166 @@
+<section class="topic" id="t-6-3">
+  <header class="t-head">
+    <p class="t-num">6.3</p>
+    <h3>Stakeholder và ảnh hưởng không cần quyền lực</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: lập bản đồ stakeholder, chọn cách làm việc với từng người, xây ảnh hưởng khi không có quyền ra lệnh, quản lý ngược với sếp và escalate đúng lúc mà không đổ lỗi.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Phần lớn việc quan trọng của TL cần người không báo cáo cho bạn: team Hạ tầng đổi cấu hình, team Dữ liệu cung cấp bảng, PM đổi ưu tiên, một đối tác ký tài liệu. Bạn không ra lệnh được; bạn chỉ có uy tín, quan hệ và khả năng làm việc của họ dễ hơn. Người xây quan hệ trước khi cần thường được giúp nhanh hơn nhiều so với người chỉ xuất hiện khi cần nhờ.</p>
+
+  <h4>Liệt kê stakeholder và hiểu họ</h4>
+  <p>Stakeholder là bất kỳ ai có ảnh hưởng tới thành công của việc bạn làm, hoặc bị nó ảnh hưởng. Bắt đầu bằng bảng, không bằng cảm giác. Với mỗi người ghi: vai trò, quyền lực (1 đến 5: có quyết hoặc chặn được việc của bạn không), mức quan tâm (1 đến 5: việc của bạn quan trọng với họ đến đâu), <b>họ cần gì</b> (mục tiêu quý của họ), <b>họ lo gì</b> (rủi ro họ sợ), và quan hệ hiện tại với bạn. Hỏi trực tiếp thay vì đoán: "Mục tiêu của team bạn quý này là gì? Điều gì làm bạn lo nhất về thay đổi này?". <mark>Người ta giúp khi việc của bạn giúp được mục tiêu của họ, hoặc khi nó không làm họ lo thêm</mark>.</p>
+
+  <h4>Ma trận quyền lực và mức quan tâm</h4>
+  <p>Mendelow đề xuất ma trận quyền lực và mức quan tâm để quyết cách làm việc với từng người. Ngưỡng ở đây: quyền lực từ 4 là cao, mức quan tâm từ 3 là cao.</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 340" role="img" aria-label="Ma trận quyền lực và mức quan tâm của 6 stakeholder: PM và sếp ở ô quản lý chặt, trưởng Hạ tầng ở ô giữ hài lòng, trưởng Mobile và kỹ sư Hạ tầng ở ô thông tin, bảo mật ở ô theo dõi">
+      <rect class="zone" x="70" y="14" width="300" height="140" rx="10"/>
+      <rect class="zone" x="380" y="14" width="300" height="140" rx="10"/>
+      <rect class="zone" x="70" y="164" width="300" height="140" rx="10"/>
+      <rect class="zone" x="380" y="164" width="300" height="140" rx="10"/>
+      <text class="zl" x="84" y="38">Giữ hài lòng</text>
+      <text class="zl" x="394" y="38">Quản lý chặt</text>
+      <text class="zl" x="84" y="188">Theo dõi</text>
+      <text class="zl" x="394" y="188">Thông tin, đồng hành</text>
+      <g class="n hl" transform="translate(90,56)"><rect width="260" height="44" rx="8"/><text x="130" y="27" text-anchor="middle">Trưởng Hạ tầng (5, 2)</text></g>
+      <text x="90" y="124">Cần thuyết phục nhất: có quyền chặn.</text>
+      <g class="n" transform="translate(400,56)"><rect width="120" height="44" rx="8"/><text x="60" y="27" text-anchor="middle">PM (4, 5)</text></g>
+      <g class="n" transform="translate(530,56)"><rect width="130" height="44" rx="8"/><text x="65" y="27" text-anchor="middle">Sếp (5, 3)</text></g>
+      <text x="400" y="124">Cập nhật đều, đưa lựa chọn.</text>
+      <g class="n" transform="translate(90,206)"><rect width="260" height="44" rx="8"/><text x="130" y="27" text-anchor="middle">Bảo mật (3, 2)</text></g>
+      <text x="90" y="274">Báo trước khi có thay đổi chạm họ.</text>
+      <g class="n" transform="translate(400,206)"><rect width="260" height="44" rx="8"/><text x="130" y="27" text-anchor="middle">Trưởng Mobile (3, 4)</text></g>
+      <g class="n" transform="translate(400,252)"><rect width="260" height="44" rx="8"/><text x="130" y="27" text-anchor="middle">Kỹ sư Hạ tầng Hà (2, 4)</text></g>
+      <text class="tick" x="30" y="70" text-anchor="middle">quyền</text><text class="tick" x="30" y="84" text-anchor="middle">lực cao</text><text class="tick" x="30" y="220" text-anchor="middle">quyền</text><text class="tick" x="30" y="234" text-anchor="middle">lực thấp</text>
+      <line class="axis" x1="70" y1="316" x2="680" y2="316"/>
+      <text class="tick" x="70" y="332">mức quan tâm thấp</text>
+      <text class="tick" x="680" y="332" text-anchor="end">cao</text>
+    </svg>
+    </div>
+    <figcaption>Số trong ngoặc là (quyền lực, mức quan tâm); ô tô vàng là nơi cần dành nhiều công nhất vì người có quyền chặn nhưng chưa thấy việc của bạn quan trọng.</figcaption>
+  </figure>
+
+  <h4>Xây ảnh hưởng không cần quyền lực</h4>
+  <ul>
+    <li><b>Uy tín kỹ thuật:</b> giữ lời hứa, đúng hạn, nói thật khi chưa biết, sửa lỗi của chính mình trước. Uy tín xây trong nhiều tháng và mất trong một sự cố bị giấu.</li>
+    <li><b>Giúp đỡ trước khi nhờ:</b> Robert Cialdini mô tả nguyên tắc có đi có lại (reciprocity) trong <i>Influence</i>. Thực hành: review PR cho team khác, trả lời câu hỏi của họ, chia sẻ tài liệu bạn đã viết, tặng họ một công cụ nhỏ.</li>
+    <li><b>Làm việc của người khác dễ hơn:</b> nếu cần team Hạ tầng đổi cấu hình, đưa sẵn pull request, hướng dẫn kiểm thử, kế hoạch rollback, thay vì chỉ gửi yêu cầu. Việc nhờ càng dễ làm, càng dễ được nhận.</li>
+    <li><b>Liên minh:</b> tìm người cùng hưởng lợi (ví dụ team Mobile cũng cần thay đổi đó) và cùng nêu với trưởng Hạ tầng; yêu cầu từ hai team có sức nặng hơn một.</li>
+    <li><b>Xây quan hệ trước khi cần:</b> 30 phút cà phê với người ở team khác mỗi 2 tuần, hỏi về công việc của họ, không nhờ gì. Khi cần, bạn không phải là người lạ.</li>
+  </ul>
+
+  <h4>Quản lý kỳ vọng và quản lý ngược</h4>
+  <p><mark>Kỳ vọng không được quản lý sẽ thành thất vọng.</mark> Ba thói quen: hứa ít hơn khả năng, báo sớm khi có thay đổi (xem <a href="#t-4-3">4.3</a>), và nói rõ thế nào là "xong". Với sếp: <b>không bất ngờ</b> (nghe tin xấu từ bạn trước khi nghe từ người khác); <b>mang giải pháp kèm vấn đề</b> ("có sự cố X; em đã làm Y; em đề xuất Z, anh chọn giúp em"); biết sếp cần gì (ưu tiên của họ với lãnh đạo cấp trên); hỏi ngược: "Anh thấy điều gì em đang bỏ sót?". Xem 1-1 với sếp ở <a href="#t-5-1">5.1</a>.</p>
+
+  <h4>Escalation đúng lúc, không đổ lỗi</h4>
+  <p>Escalation (nâng vấn đề lên cấp cao hơn) không phải là phản bội mà là cách để người có quyền quyết giải quyết chỗ mà hai bên cấp dưới không giải quyết được. <mark>Làm đúng thì mọi người thấy đó là chuyện bình thường</mark>; làm sai (bất ngờ, đổ lỗi) thì phá quan hệ. Điều kiện nên escalate: (1) <b>đã hỏi trực tiếp</b> ít nhất hai lần và nêu hạn; (2) <b>có tác động đo được</b> (trễ bao nhiêu ngày, mất bao nhiêu tiền); (3) <b>đã đề xuất phương án giúp</b> và vẫn chưa có cam kết; (4) <b>đã đến mốc</b> đã thỏa thuận từ trước. Quy tắc nhỏ: <mark>nói với người kia trước khi nói với sếp của họ</mark>: "Mình sẽ nhờ anh Hùng và anh Quân xem lại ưu tiên chung vào thứ Sáu; mình báo anh trước để anh không bất ngờ."</p>
+<pre><code>Tin nhắn cho trưởng Hạ tầng (trước khi escalate):
+Anh Quân, mình đã hỏi chị Hà hai lần và gửi PR sẵn, nhưng thay đổi cấu hình chưa có ngày.
+Nếu chưa xong trước ngày 20/2, ra mắt Trả góp lùi 2 tuần (khoảng 37 triệu doanh thu dời lại).
+Mình muốn cùng anh tìm cách: chị Hà làm 1 ngày, hay mình tự làm với chị Hà review?
+Nếu thứ Sáu mình chưa có ngày, mình sẽ nhờ anh Hùng cùng anh xem ưu tiên chung. Anh thấy sao?
+
+Tin nhắn escalation (gửi sếp mình, cc trưởng Hạ tầng):
+Anh Hùng, nhờ anh giúp xếp ưu tiên giữa Hạ tầng và Đơn hàng.
+Tình hình: thay đổi cấu hình thanh toán cần Hạ tầng làm, hiện chưa có ngày.
+Tác động: nếu không xong trước 20/2, Trả góp lùi 2 tuần.
+Đã làm: hỏi trực tiếp 2 lần, gửi sẵn PR và kế hoạch rollback, đề xuất tự làm có review.
+Cần anh: cùng anh Quân quyết ngày hoặc ưu tiên, trước thứ Sáu.</code></pre>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Dự án Trả góp của bạn cần team Hạ tầng thay đổi cấu hình cho tích hợp thanh toán, nhưng họ ưu tiên thấp việc này. Có 6 stakeholder (vai trò, quyền lực, mức quan tâm): Quân (trưởng Hạ tầng, 5, 2), Hà (kỹ sư Hạ tầng, 2, 4), Minh (PM của bạn, 4, 5), Hùng (sếp bạn, 5, 3), Tú (trưởng Mobile, 3, 4), Dung (Bảo mật, 3, 2). Lập bản đồ, chọn chiến lược cho từng người, kế hoạch 3 tuần, điều kiện escalation và mẫu tin. Giá trị tính năng khoảng 80 triệu doanh thu mỗi tháng.</p>
+    <ol class="steps">
+      <li><b>Điểm ưu tiên (quyền lực × quan tâm):</b> Minh 20; Hùng 15; Tú 12; Quân 10; Hà 8; Dung 6. Tổng 71. Điểm dùng để xếp thứ tự quan tâm, không để chấm người. Nhưng Quân có điểm vừa mà quyền chặn lớn nhất, nên chiến lược cho Quân là trọng tâm.</li>
+      <li><b>Chiến lược cho từng người:</b> Quân (giữ hài lòng, thuyết phục): gặp 30 phút tuần 1, hỏi mục tiêu quý của Hạ tầng, đề xuất cách việc này giúp họ (ví dụ giảm 15 cảnh báo mỗi tuần nhờ cấu hình chuẩn) và đưa sẵn PR. Hà (thông tin, đồng hành): 45 phút pair mỗi tuần để chuẩn bị, vì chị là người làm thật. Minh (quản lý chặt): cập nhật 15 phút mỗi tuần, đưa lựa chọn khi có rủi ro. Hùng (quản lý chặt): 20 phút ở tuần 1 để báo rủi ro sớm và nhờ hỗ trợ nếu cần. Tú (thông tin, liên minh): hai buổi 20 phút, cùng nêu nhu cầu với Quân vì Mobile cũng hưởng lợi. Dung (theo dõi): 20 phút một lần, báo trước thay đổi cấu hình chạm bảo mật.</li>
+      <li><b>Giờ của bạn trong 3 tuần:</b> Quân 3 × 0,5 = 1,5 giờ; Hà 3 × 0,75 = 2,25 giờ; Minh 3 × 0,25 = 0,75 giờ; Hùng 0,33 giờ (20 phút); Tú 2 × 0,33 = 0,67 giờ; Dung 0,33 giờ. Tổng 1,5 + 2,25 + 0,75 + 0,33 + 0,67 + 0,33 = <b>5,83 giờ</b>, khoảng 6 giờ, tức khoảng 2 giờ mỗi tuần (5% tuần làm việc). Quy đổi 6 × 300.000 = 1,8 triệu đồng.</li>
+      <li><b>Chi phí của việc không làm gì:</b> nếu Hạ tầng trễ 2 tuần, tính năng lùi 2 tuần: 80 triệu mỗi tháng ≈ 18,5 triệu mỗi tuần (80 ÷ 4,33), 2 tuần ≈ <b>37 triệu</b>. So với 1,8 triệu công của bạn, đầu tư quan hệ và chuẩn bị sớm gấp khoảng 20 lần đáng làm (37 ÷ 1,8 ≈ 20,6).</li>
+      <li><b>Kế hoạch 3 tuần:</b> tuần 1: gặp Quân, pair với Hà lần đầu, báo Hùng và Minh rủi ro. Tuần 2: gửi PR sẵn kèm kiểm thử và rollback; cùng Tú gửi nhu cầu bằng văn bản; hẹn ngày với Hạ tầng. Tuần 3: nếu có ngày, theo dõi; nếu chưa có ngày vào thứ Sáu, thực hiện bước escalation.</li>
+      <li><b>Điều kiện escalation:</b> đã hỏi Quân và Hà trực tiếp (ít nhất 2 lần), đã nêu tác động (lùi 2 tuần, khoảng 37 triệu), đã đề xuất phương án giúp (PR sẵn, tự làm có review), và đã đến thứ Sáu tuần 3 chưa có ngày.</li>
+      <li><b>Mẫu tin:</b> hai tin ở trên (nhắn Quân trước, rồi nhờ Hùng cùng Quân xếp ưu tiên). Giọng: mô tả việc, tác động, đã làm gì, cần gì; không nói "Hạ tầng không chịu làm".</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> khoảng 6 giờ công của bạn trong 3 tuần (khoảng 1,8 triệu) để tránh rủi ro mất khoảng 37 triệu doanh thu dời lại; trọng tâm là Quân và Hà, kèm liên minh với Tú, và escalation theo thứ tự (nhắn người kia trước, nhờ sếp sau) với tin nhắn nêu việc, tác động, đã làm, cần gì.</p>
+  </div>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 300" role="img" aria-label="Bản đồ quan hệ của TL với 6 stakeholder: quan hệ tốt (nét đậm) với PM và sếp, quan hệ vừa với trưởng Mobile, chưa có quan hệ (nét đứt) với trưởng Hạ tầng, kỹ sư Hạ tầng và bảo mật">
+      <g class="n" transform="translate(40,20)"><rect width="170" height="52" rx="10"/><use href="#i-user" x="12" y="14" width="24" height="24"/><text x="44" y="31">PM Minh</text></g>
+      <g class="n" transform="translate(265,20)"><rect width="190" height="52" rx="10"/><use href="#i-user" x="12" y="14" width="24" height="24"/><text x="44" y="31">Sếp Hùng</text></g>
+      <g class="n" transform="translate(520,20)"><rect width="170" height="52" rx="10"/><use href="#i-user" x="12" y="14" width="24" height="24"/><text x="44" y="31">Trưởng Mobile</text></g>
+      <g class="n hl" transform="translate(265,120)"><rect width="190" height="52" rx="10"/><use href="#i-compass" x="12" y="14" width="24" height="24"/><text x="44" y="31">Bạn (TL)</text></g>
+      <g class="n bad" transform="translate(40,220)"><rect width="210" height="52" rx="10"/><use href="#i-user" x="12" y="14" width="24" height="24"/><text x="44" y="31">Trưởng Hạ tầng Quân</text></g>
+      <g class="n" transform="translate(265,220)"><rect width="190" height="52" rx="10"/><use href="#i-user" x="12" y="14" width="24" height="24"/><text x="44" y="31">Kỹ sư Hà</text></g>
+      <g class="n" transform="translate(520,220)"><rect width="170" height="52" rx="10"/><use href="#i-shield" x="12" y="14" width="24" height="24"/><text x="44" y="31">Bảo mật Dung</text></g>
+      <path class="e hl" d="M290 120 L150 72"/>
+      <path class="e hl" d="M360 120 V72"/>
+      <path class="e" d="M430 120 L580 72"/>
+      <path class="e dash" d="M290 172 L150 220"/>
+      <path class="e dash" d="M360 172 V220"/>
+      <path class="e dash" d="M430 172 L580 220"/>
+      <text class="tick" x="470" y="150">Nét đậm: quan hệ tốt. Nét đứt: chưa có quan hệ.</text>
+    </svg>
+    </div>
+    <figcaption>Ba quan hệ ở hàng dưới (nét đứt) là chỗ cần xây trước khi cần nhờ; hàng trên đã có nền.</figcaption>
+  </figure>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Thực hành</p>
+    <p>Cần: một dự án đang chạy của bạn có phụ thuộc người ngoài team, 45 phút để lập bản đồ, và 30 phút hẹn với một người bạn chưa có quan hệ tốt.</p>
+    <ol>
+      <li>Liệt kê 6 đến 10 stakeholder của dự án. Lập bảng: tên, vai trò, quyền lực (1 đến 5), quan tâm (1 đến 5), họ cần gì, họ lo gì, quan hệ hiện tại (tốt, trung bình, chưa có).</li>
+      <li>Đặt vào ma trận 2×2 (ngưỡng quyền lực từ 4, quan tâm từ 3) và ghi chiến lược cho từng ô: quản lý chặt, giữ hài lòng, thông tin, theo dõi.</li>
+      <li>Chọn 2 người có quyền lực cao hoặc quan tâm cao mà bạn chưa có quan hệ tốt. Với mỗi người, viết một câu mô tả điều họ cần và một câu về cách bạn có thể giúp họ.</li>
+      <li>Hẹn mỗi người 30 phút (cà phê hoặc gọi), mở đầu: "Mình muốn hiểu mục tiêu quý này của team bạn và xem việc của mình có chỗ nào làm khó hoặc giúp được bạn không." Hỏi 3 câu: mục tiêu quý của bạn là gì; điều gì làm bạn lo nhất về việc của mình; mình giúp được gì. Không nhờ việc gì trong buổi đầu trừ khi họ hỏi.</li>
+      <li>Sau buổi, ghi 3 dòng: họ cần gì, họ lo gì, bạn đã hứa gì (và làm trong tuần này).</li>
+      <li><b>Kết quả mong đợi:</b> bảng stakeholder với ma trận, ít nhất 2 buổi 30 phút đã diễn ra với người chưa có quan hệ tốt, ghi chú "họ cần gì, họ lo gì", và một việc nhỏ bạn đã làm để giúp họ trong tuần.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Chỉ liên lạc khi cần nhờ; người kia nhận ra mình bị coi là công cụ.</li>
+      <li>Bỏ qua người có quyền chặn nhưng quan tâm thấp (trưởng Hạ tầng) vì "họ không liên quan"; họ thường là người quyết ngày.</li>
+      <li>Escalate bất ngờ hoặc kèm lời đổ lỗi; kể cả khi bạn đúng, bạn mất quan hệ lâu dài.</li>
+      <li>Bỏ qua giờ làm việc và văn hóa của team khác: tin nhắn tối thứ Sáu đòi trả lời thứ Hai làm họ bực.</li>
+      <li>Hứa với PM hoặc khách thay cho team khác ("Hạ tầng sẽ xong thứ Ba") khi họ chưa cam kết.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Khi có sự cố đang xảy ra: gọi người liên quan và escalate ngay, không chờ đủ 3 điều kiện.</li>
+      <li>Không dùng bản đồ stakeholder để thao túng; mục tiêu là hiểu và giúp lẫn nhau.</li>
+      <li>Việc rủi ro bảo mật hoặc pháp lý nghiêm trọng: báo ngay theo quy trình, không đợi xây quan hệ.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Robert Cialdini, <i>Influence</i> (nguyên tắc có đi có lại và các nguyên tắc ảnh hưởng khác). Kerry Patterson và cộng sự, <i>Crucial Conversations</i>. Will Larson, <i>Staff Engineer</i> (ảnh hưởng không cần quyền hạn, quan hệ ngang). Liên quan: <a href="#t-4-3">4.3</a>, <a href="#t-6-4">6.4 Xung đột và đàm phán</a>.</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Lập bảng stakeholder: quyền lực, quan tâm, họ cần gì, họ lo gì.</li>
+      <li>Ma trận quyền lực và quan tâm quyết cách làm việc với từng người; người có quyền chặn nhưng ít quan tâm cần thuyết phục nhất.</li>
+      <li>Ảnh hưởng không cần quyền lực: uy tín, giúp trước, làm việc người khác dễ hơn, liên minh.</li>
+      <li>Với sếp: không bất ngờ, mang giải pháp kèm vấn đề.</li>
+      <li>Escalate khi đã hỏi, có tác động đo được, đã đề xuất phương án và đến mốc; nói với người kia trước, không đổ lỗi.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao trưởng Hạ tầng quyền lực 5, quan tâm 2 lại là trọng tâm?</p><details class="ans"><summary>Xem đáp án</summary><p>Họ quyết được ngày và ưu tiên nhưng chưa thấy việc của bạn quan trọng; cần làm việc đó giúp mục tiêu của họ và khiến việc nhờ dễ hơn.</p></details></li>
+      <li><p>Việc lùi 3 tuần, giá trị tính năng 60 triệu mỗi tháng. Doanh thu dời lại?</p><details class="ans"><summary>Xem đáp án</summary><p>60 ÷ 4,33 ≈ 13,9 triệu mỗi tuần; 3 tuần ≈ 41,6 triệu.</p></details></li>
+      <li><p>Bốn điều kiện nên escalate?</p><details class="ans"><summary>Xem đáp án</summary><p>Đã hỏi trực tiếp ít nhất hai lần, có tác động đo được, đã đề xuất phương án giúp, và đã đến mốc thỏa thuận.</p></details></li>
+      <li><p>Phỏng vấn: "Anh/chị làm gì khi cần một team khác làm việc cho mình nhưng họ không có thời gian?"</p><details class="ans"><summary>Xem đáp án</summary><p>Hiểu mục tiêu và áp lực của họ, nối việc của mình với mục tiêu của họ, làm cho việc dễ nhất có thể (PR sẵn, kiểm thử, rollback), tìm liên minh, báo sớm với PM và sếp về rủi ro, và escalate đúng thứ tự không đổ lỗi khi cần.</p></details></li>
+    </ol>
+  </details>
+</section>

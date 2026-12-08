@@ -1,0 +1,262 @@
+<section class="topic" id="t-3-4">
+  <header class="t-head">
+    <p class="t-num">3.4</p>
+    <h3>Đa phương thức: ảnh, tài liệu và giọng nói</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: biết model đọc ảnh thế nào và tốn bao nhiêu, chọn giữa OCR và vision model, phân biệt PDF có text với PDF quét, và thiết kế đường xử lý tài liệu hợp lý về chi phí.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Dữ liệu doanh nghiệp không chỉ là văn bản: hóa đơn nhà cung cấp là ảnh chụp, bảo hành là PDF quét, khách gọi tổng đài bằng giọng nói. Model đa phương thức mở ra những tác vụ trước đây cần cả hệ thống OCR riêng, nhưng không phải lúc nào cũng đáng tiền. Mục này giúp bạn chọn đúng công cụ cho từng loại tài liệu.</p>
+
+  <h4>Model đọc ảnh: vision-language model</h4>
+  <p><b>Vision-language model (VLM)</b> nhận cả ảnh lẫn văn bản trong một request và trả lời bằng văn bản. Bên trong, một bộ mã hóa ảnh cắt ảnh thành các ô vuông nhỏ (patch), biến mỗi ô thành một vector, rồi các vector đó được đưa vào model như những token đặc biệt đứng cạnh token văn bản (<a href="#t-2-1">2.1</a>). Hệ quả thực tế:</p>
+  <ul>
+    <li><mark>Ảnh tốn token theo kích thước: ảnh càng lớn càng nhiều patch, càng nhiều token</mark>. Cách tính cụ thể tùy nhà cung cấp và model (có nơi chia ảnh thành các ô cố định, có nơi tính theo số pixel), xem tài liệu chính thức.</li>
+    <li>Để thấy quy luật, giả sử mỗi patch là 32 × 32 pixel và mỗi patch thành một token: ảnh 1.024 × 768 có 32 × 24 = 768 token; ảnh 2.048 × 1.536 có 64 × 48 = 3.072 token, gấp 4 lần khi mỗi chiều gấp đôi. Đây là con số minh họa, không phải của model cụ thể nào.</li>
+    <li>Token ảnh tính vào context window và vào chi phí như token văn bản (<a href="#t-2-2">2.2</a>).</li>
+  </ul>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 760 180" role="img" aria-label="Ảnh hóa đơn được cắt thành patch, mỗi patch thành một token ảnh, vision model đọc token ảnh cùng prompt văn bản và trả JSON">
+      <g class="n" transform="translate(10,70)">
+        <rect width="100" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Ảnh</text>
+      </g>
+      <g class="n" transform="translate(140,70)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-table" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Cắt patch</text>
+      </g>
+      <g class="n" transform="translate(300,70)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-vector" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Token ảnh</text>
+        <text class="sub" x="44" y="42">1 vector mỗi patch</text>
+      </g>
+      <g class="n hl" transform="translate(480,70)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-model" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Vision model</text>
+      </g>
+      <g class="n" transform="translate(660,70)">
+        <rect width="90" height="52" rx="10"/>
+        <use href="#i-code" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">JSON</text>
+      </g>
+      <g class="n alt" transform="translate(480,6)">
+        <rect width="150" height="44" rx="10"/>
+        <use href="#i-chat" x="12" y="10" width="24" height="24"/>
+        <text x="44" y="27">Prompt chữ</text>
+      </g>
+      <path class="e" d="M110 96 H140" marker-end="url(#ah)"/>
+      <path class="e" d="M270 96 H300" marker-end="url(#ah)"/>
+      <path class="e hl" d="M450 96 H480" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M630 96 H660" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M555 50 V70" marker-end="url(#ah)"/>
+      <text class="tick" x="10" y="156">Ví dụ minh họa: patch 32 × 32 pixel, ảnh 1.024 × 768 thành 32 × 24 = 768 token ảnh.</text>
+      <text class="tick" x="10" y="174">Token ảnh tăng theo diện tích: mỗi chiều gấp đôi thì gấp 4 lần.</text>
+    </svg>
+    </div>
+    <figcaption>Ảnh đi vào model dưới dạng token: số token tỉ lệ với diện tích, và đầu ra JSON vẫn phải được kiểm tra chéo bằng code.</figcaption>
+  </figure>
+
+  <h4>OCR truyền thống so với model đọc thẳng ảnh</h4>
+  <p><b>OCR (optical character recognition)</b> như Tesseract chuyển ảnh thành văn bản (kèm vị trí chữ), chạy nhanh trên CPU, miễn phí, đầu ra xác định. Nó không hiểu nội dung: bảng thành một dãy chữ lộn xộn, không biết đâu là tổng tiền. VLM đọc cả bố cục và ý nghĩa, có thể trả thẳng JSON các trường bạn cần và chịu được ảnh xấu, chữ in nhiều kiểu. Đổi lại: đắt hơn, chậm hơn, và nó có thể <mark>"đọc" ra những con số nghe hợp lý nhưng sai</mark>, vì cũng là một model sinh văn bản (<a href="#t-2-3">2.3</a>). Với số tiền, mã số thuế, số đơn, một chữ số sai là lỗi nghiêm trọng; cần kiểm tra chéo.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Tiêu chí</th><th>OCR (Tesseract...)</th><th>VLM</th></tr></thead>
+    <tbody>
+      <tr><td>Chi phí</td><td>Gần như bằng 0 trên CPU</td><td>Tính theo token ảnh và văn bản, hoặc GPU</td></tr>
+      <tr><td>Hiểu bố cục, bảng</td><td>Yếu; phải tự dựng lại</td><td>Khá tốt, trả thẳng cấu trúc</td></tr>
+      <tr><td>Ảnh chụp xấu, nghiêng</td><td>Nhạy; cần tiền xử lý kỹ</td><td>Chịu được tốt hơn</td></tr>
+      <tr><td>Lỗi điển hình</td><td>Nhầm ký tự (0 và O, dấu tiếng Việt)</td><td>Bịa giá trị hợp lý, bỏ dòng</td></tr>
+      <tr><td>Tính xác định</td><td>Cao</td><td>Thấp hơn; cần kiểm tra</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>PDF: có lớp text hay là ảnh quét</h4>
+  <p>Hai loại PDF trông giống nhau nhưng khác hẳn bên trong. PDF sinh từ phần mềm (xuất từ Word, hệ thống kế toán) có <b>lớp text</b>: các chữ nằm sẵn trong file, trích ra bằng thư viện như <code>pypdf</code> hay <code>pymupdf</code> trong vài mili giây, chính xác tuyệt đối, miễn phí. PDF quét từ máy scan hay ảnh chụp thì mỗi trang chỉ là một bức ảnh, phải OCR hoặc dùng VLM. Kiểm tra nhanh: trích text từ trang; nếu số ký tự gần 0 thì đó là PDF quét. Một số file có lớp text sai hoặc thiếu (OCR cũ lưu kèm), nên kiểm tra chất lượng text chứ không chỉ độ dài. <mark>Luôn thử đường rẻ trước: có lớp text thì không cần dùng vision model</mark>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 300" role="img" aria-label="Router theo loại tài liệu: PDF có text đi qua trích text rồi LLM văn bản; ảnh và PDF quét qua tiền xử lý rồi vision model; cả hai ra JSON, kiểm tra tổng tiền và mã số thuế, lệch thì chuyển cho người">
+      <g class="n" transform="translate(20,80)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Tài liệu</text>
+        <text class="sub" x="44" y="42">PDF, ảnh</text>
+      </g>
+      <g class="n hl" transform="translate(180,80)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-branch" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Router</text>
+        <text class="sub" x="44" y="42">theo loại</text>
+      </g>
+      <g class="n" transform="translate(350,20)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-code" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Trích text</text>
+      </g>
+      <g class="n" transform="translate(530,20)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-model" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">LLM văn bản</text>
+        <text class="sub" x="44" y="42">text → JSON</text>
+      </g>
+      <g class="n" transform="translate(350,140)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-wrench" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Tiền xử lý ảnh</text>
+        <text class="sub" x="44" y="42">xoay, cắt, thu nhỏ</text>
+      </g>
+      <g class="n" transform="translate(550,140)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-model" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Vision model</text>
+        <text class="sub" x="44" y="42">ảnh → JSON</text>
+      </g>
+      <g class="n" transform="translate(530,230)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-test" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Kiểm tra chéo</text>
+        <text class="sub" x="44" y="42">tổng tiền, MST</text>
+      </g>
+      <g class="n alt" transform="translate(350,230)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-users" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Người kiểm tra</text>
+        <text class="sub" x="44" y="42">khi lệch</text>
+      </g>
+      <path class="e" d="M150 106 H180" marker-end="url(#ah)"/>
+      <path class="e hl" d="M310 96 L350 46" marker-end="url(#ah-hl)"/>
+      <text class="el" x="238" y="68">PDF có text</text>
+      <path class="e" d="M310 116 L350 166" marker-end="url(#ah)"/>
+      <text class="el" x="222" y="178">ảnh, PDF quét</text>
+      <path class="e hl" d="M500 46 H530" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M520 166 H550" marker-end="url(#ah)"/>
+      <path class="e" d="M700 46 H712 V256 H700" marker-end="url(#ah)"/>
+      <path class="e" d="M625 192 V230" marker-end="url(#ah)"/>
+      <path class="e dash" d="M530 256 H500" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Router theo loại tài liệu: PDF có text đi đường rẻ, ảnh và PDF quét đi qua vision model; mọi kết quả đều được kiểm tra chéo trước khi tin.</figcaption>
+  </figure>
+
+  <h4>Tiền xử lý ảnh, bảng và chữ viết tay</h4>
+  <ul>
+    <li><b>Xoay và nắn thẳng (deskew):</b> ảnh nghiêng hoặc ngược làm cả OCR lẫn VLM kém đi.</li>
+    <li><b>Cắt vùng cần đọc:</b> bỏ nền, viền, vùng trống; vừa giảm token vừa giảm nhiễu.</li>
+    <li><b>Độ phân giải hợp lý:</b> thấp quá thì số nhỏ (0, 6, 8) bị nhầm; cao quá thì tốn token vô ích. Khi render PDF thành ảnh thường chọn mức vài trăm DPI, rồi đo lỗi ở các con số nhỏ để chọn.</li>
+    <li><b>Bảng:</b> cả hai cách đều dễ sai cột khi bảng không có đường kẻ; yêu cầu đầu ra có cấu trúc (danh sách dòng hàng) và kiểm tra tổng các dòng với tổng ghi trên hóa đơn.</li>
+    <li><b>Chữ viết tay:</b> OCR truyền thống yếu; VLM tốt hơn nhưng vẫn sai nhiều. Nên coi là đầu vào cần người duyệt.</li>
+  </ul>
+
+  <h4>Giọng nói: speech-to-text và text-to-speech</h4>
+  <p><b>Speech-to-text (STT)</b> chuyển âm thanh thành văn bản; <b>text-to-speech (TTS)</b> làm ngược lại. Với tổng đài chăm sóc khách hàng, chuỗi thường là: STT, rồi LLM xử lý văn bản, rồi TTS. Chỉ số của STT là <b>WER (word error rate)</b> = (số từ thay + xóa + chèn) / số từ của bản đúng. Ví dụ bản đúng 10 từ, nhận dạng sai 1 từ và thiếu 1 từ: WER = 2/10 = 20%. Điểm riêng của tiếng Việt và tổng đài:</p>
+  <ul>
+    <li><b>Giọng vùng miền</b> (Bắc, Trung, Nam) và thanh điệu khiến model chuyên một giọng sai nhiều ở giọng khác; đo trên giọng khách hàng thật của bạn.</li>
+    <li><b>Từ chuyên ngành, tên riêng:</b> "inverter", "RT35", tên model sản phẩm hay bị nghe nhầm; nhiều hệ thống cho phép đưa danh sách từ gợi ý, hoặc sửa lại bằng bước LLM đối chiếu với danh mục sản phẩm.</li>
+    <li><b>Chất lượng đường truyền:</b> âm thanh điện thoại băng tần hẹp, nhiễu nền, nhiều người nói chồng nhau làm WER tăng.</li>
+    <li><b>Độ trễ:</b> đối thoại thời gian thực cần STT dạng stream và TTS bắt đầu nói sớm; tổng độ trễ là tổng của ba khâu.</li>
+    <li><b>Quyền riêng tư:</b> ghi âm cuộc gọi là dữ liệu cá nhân; cần thông báo và lưu trữ theo quy định (<a href="#t-8-4">8.4</a>).</li>
+  </ul>
+
+  <h4>Khi nào đa phương thức đáng tiền</h4>
+  <p>Hỏi ba câu: (1) Có đường rẻ chính xác hơn không (PDF có text, dữ liệu có sẵn dạng cấu trúc)? (2) Lỗi một chữ số hậu quả thế nào và có kiểm tra chéo được không? (3) Khối lượng là bao nhiêu để so tổng chi phí? <mark>Chỉ dùng vision model cho phần mà đường rẻ không làm được</mark>, và luôn kèm kiểm tra chéo bằng code. Bài toán trích xuất hóa đơn đầy đủ xem <a href="#t-9-3">9.3 Dự án: Trích xuất hóa đơn VAT</a>; xử lý tài liệu cho RAG xem <a href="#t-4-3">4.3</a>.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Mỗi tháng có 8.000 hóa đơn nhà cung cấp; 60% là PDF có text, 40% là ảnh chụp. Thiết kế đường xử lý: PDF có text đi đường rẻ, ảnh đi qua vision model; ước lượng số lần gọi model và chỗ cần người kiểm tra.</p>
+    <ol class="steps">
+      <li><b>Phân luồng:</b> PDF có text = 8.000 × 60% = 4.800; ảnh = 8.000 × 40% = 3.200.</li>
+      <li><b>Đường rẻ (4.800 file):</b> trích text bằng thư viện (không tốn model), gửi text cho LLM văn bản để ra JSON: 4.800 lần gọi, mỗi lần chỉ vài trăm đến vài nghìn token văn bản. Một số file có thể bị lớp text hỏng; nếu text rỗng hoặc quá ít thì chuyển sang đường ảnh.</li>
+      <li><b>Đường ảnh (3.200 file):</b> tiền xử lý, rồi vision model, mỗi hóa đơn một lần gọi, 3.200 lần; mỗi lần có thêm token ảnh (xem phần trên), nên đắt hơn mỗi lần gọi ở đường rẻ.</li>
+      <li><b>Tổng lần gọi:</b> 4.800 + 3.200 = 8.000, chưa kể retry. Chỉ 3.200 lần (40%) là lần gọi có ảnh, thay vì 8.000: nếu mọi hóa đơn đều đi qua vision model, số lần gọi đắt tăng thêm 8.000 / 3.200 = 2,5 lần.</li>
+      <li><b>Kiểm tra chéo:</b> tổng các dòng hàng cộng thuế phải bằng tổng ghi trên hóa đơn; mã số thuế đúng 10 hoặc 13 chữ số; ngày hợp lệ; số hóa đơn không trùng. Giả định tỉ lệ lệch sau kiểm tra (hãy đo thật): 2% ở đường text, 8% ở đường ảnh, thì cần người xem: 4.800 × 2% = 96 và 3.200 × 8% = 256, tổng 352 hóa đơn mỗi tháng, cỡ 16 mỗi ngày làm việc (22 ngày).</li>
+      <li><b>Đánh đổi:</b> hạ ngưỡng kiểm tra cho ít ca vào hàng người hơn thì lỗi lọt vào hệ thống kế toán nhiều hơn; chọn theo hậu quả của việc ghi sai tiền.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> định tuyến theo loại tài liệu giữ 60% khối lượng ở đường gần như miễn phí và xác định, giảm số lần gọi vision model 2,5 lần so với dùng cho mọi tài liệu (từ 8.000 xuống 3.200); kiểm tra chéo tự động thu hẹp phần người phải duyệt còn khoảng 4% (352 trên 8.000).</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: <code>uv add pillow pytesseract</code>; cài Tesseract kèm gói tiếng Việt (Ubuntu: <code>sudo apt install tesseract-ocr tesseract-ocr-vie</code>); Ollama với một vision model nhỏ từ thư viện Ollama (họ Qwen-VL, Gemma hoặc LLaVA, chọn bản nhỏ mới nhất vừa 16 GB RAM); <code>llm.py</code> từ <a href="#t-3-1">3.1</a>. Khoảng 60 phút. Hóa đơn tự tạo, không dùng tài liệu thật.</p>
+    <ol>
+      <li>Sinh 5 ảnh hóa đơn mẫu bằng <code>mkinv.py</code>:
+<pre><code>import json
+from PIL import Image, ImageDraw, ImageFont
+FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"   # đổi theo hệ điều hành của bạn
+rows = [("0001201", "12/03/2025", "0312345678", 4950000), ("0001202", "13/03/2025", "0312345678", 12300000),
+        ("0001203", "14/03/2025", "0109876543", 780000), ("0001204", "15/03/2025", "0109876543", 15990000),
+        ("0001205", "16/03/2025", "0312345678", 2450000)]
+truth = []
+for i, (no, day, mst, total) in enumerate(rows):
+    img = Image.new("RGB", (900, 600), "white"); d = ImageDraw.Draw(img)
+    f = ImageFont.truetype(FONT, 26)
+    for k, line in enumerate(["HÓA ĐƠN GTGT", f"Số: {no}", f"Ngày: {day}", "Nhà cung cấp: Công ty TNHH Điện Lạnh Minh Phát",
+                              f"Mã số thuế: {mst}", "Tủ lạnh Inverter x 1", f"Tổng cộng: {total:,} đồng".replace(",", ".")]):
+        d.text((40, 40 + k * 60), line, fill=(0, 0, 0), font=f)
+    if i == 4: img = img.rotate(4, expand=True, fillcolor=(255, 255, 255))      # một ảnh bị nghiêng
+    img.save(f"inv{i}.png"); truth.append({"file": f"inv{i}.png", "so": no, "ngay": day, "mst": mst, "tong": total})
+json.dump(truth, open("truth.json", "w"), ensure_ascii=False)</code></pre></li>
+      <li>OCR bằng Tesseract: <code>uv run python -c "import pytesseract; from PIL import Image; print(pytesseract.image_to_string(Image.open('inv0.png'), lang='vie'))"</code>. Làm cho cả 5 ảnh, lưu kết quả để so.</li>
+      <li>Dùng vision model qua <code>llm.chat</code>, ảnh gửi dưới dạng data URL:
+<pre><code>import base64, json, llm
+def read(path):
+    b64 = base64.b64encode(open(path, "rb").read()).decode()
+    msg = [{"role": "user", "content": [
+        {"type": "text", "text": "Đọc hóa đơn, trả JSON với các khóa so, ngay, mst, tong (số nguyên VND). Chỉ JSON."},
+        {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{b64}"}}]}]
+    return llm.chat(msg, model="TEN-VISION-MODEL", temperature=0, max_tokens=300).content
+for t in json.load(open("truth.json")): print(t["file"], read(t["file"]))</code></pre></li>
+      <li>So từng trường của OCR và VLM với <code>truth.json</code> (OCR thì dùng regex lấy số, ngày, MST, tổng từ text). Lập bảng 5 hóa đơn × 4 trường × 2 cách, ghi đúng hoặc sai, và ghi riêng hóa đơn bị nghiêng.</li>
+      <li><b>Kết quả mong đợi:</b> OCR đọc tốt ảnh sạch nhưng sai ở dấu tiếng Việt hoặc cả ảnh nghiêng, và cho văn bản phẳng chưa có cấu trúc; VLM trả JSON ngay nhưng có thể nhầm một chữ số hoặc thiếu trường, và chậm hơn nhiều trên CPU. Bạn thấy trường nào hay sai (thường là con số dài như MST và tổng tiền), và vì sao cần kiểm tra chéo. Kết quả cụ thể phụ thuộc model và ảnh của bạn.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Đưa mọi tài liệu qua vision model, kể cả PDF có sẵn text: tốn tiền và kém chính xác hơn.</li>
+      <li>Tin con số VLM đọc mà không kiểm tra chéo: một chữ số bịa vào sổ kế toán.</li>
+      <li>Gửi ảnh độ phân giải rất cao "cho rõ": token tăng theo diện tích và độ trễ tăng, nhưng không phải lúc nào cũng chính xác hơn.</li>
+      <li>Bỏ qua ảnh ngược hoặc nghiêng: lỗi hàng loạt không rõ nguyên nhân.</li>
+      <li>Dùng tài liệu và ghi âm thật của khách hàng để thử nghiệm mà chưa được phép.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không dùng VLM khi tài liệu có lớp text hoặc có dữ liệu cấu trúc sẵn (hóa đơn điện tử XML): đọc trực tiếp.</li>
+      <li>Không dùng VLM cho mẫu cố định hàng triệu trang nếu OCR kèm quy tắc đã đủ chính xác và rẻ.</li>
+      <li>Không dùng đầu ra VLM để ghi thẳng vào hệ thống tiền mà không có kiểm tra chéo và đường duyệt thủ công.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Ảnh thành token; chi phí tăng theo diện tích ảnh, cách tính tùy nhà cung cấp.</li>
+      <li>OCR rẻ và xác định nhưng không hiểu cấu trúc; VLM hiểu bố cục nhưng có thể bịa chữ số.</li>
+      <li>PDF có lớp text thì trích text; chỉ PDF quét và ảnh mới cần OCR hoặc VLM.</li>
+      <li>Tiền xử lý (xoay, cắt, độ phân giải) thường cải thiện hơn đổi model.</li>
+      <li>Luôn kiểm tra chéo số tiền và mã bằng code; đo WER trên giọng thật cho tổng đài.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Tài liệu chính thức của Tesseract (cải thiện chất lượng ảnh đầu vào); tài liệu về đầu vào ảnh của nhà cung cấp model bạn dùng; bài báo "Robust Speech Recognition via Large-Scale Weak Supervision" (Radford và cộng sự, 2022, bài báo Whisper).</p>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Làm sao biết một PDF có lớp text hay là ảnh quét?</p><details class="ans"><summary>Xem đáp án</summary><p>Trích text bằng thư viện (pypdf, pymupdf). Nếu số ký tự xấp xỉ 0 hoặc là chuỗi vô nghĩa thì là PDF quét hoặc lớp text hỏng, cần OCR hoặc VLM.</p></details></li>
+      <li><p>Ảnh 800 × 600 giảm còn 400 × 300. Số patch giảm mấy lần?</p><details class="ans"><summary>Xem đáp án</summary><p>Mỗi chiều giảm một nửa nên diện tích giảm 4 lần, số patch (và token ảnh) giảm khoảng 4 lần.</p></details></li>
+      <li><p>Bản đúng 20 từ, nhận dạng sai 2 từ, thiếu 1 từ, thừa 1 từ. WER?</p><details class="ans"><summary>Xem đáp án</summary><p>(2 + 1 + 1) / 20 = 20%.</p></details></li>
+      <li><p>Phỏng vấn: "VLM đọc hóa đơn thỉnh thoảng sai chữ số. Làm sao dùng an toàn?"</p><details class="ans"><summary>Xem đáp án</summary><p>Kiểm tra chéo bằng code (tổng dòng với tổng chứa, định dạng và checksum mã số thuế, ngày hợp lệ, trùng lặp), đo độ chính xác từng trường trên bộ có đáp án, chuyển ca lệch cho người duyệt, và dùng đường rẻ xác định (trích text) bất cứ khi nào có thể.</p></details></li>
+    </ol>
+  </details>
+</section>

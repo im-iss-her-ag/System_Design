@@ -1,0 +1,220 @@
+<section class="topic" id="t-7-3">
+  <header class="t-head">
+    <p class="t-num">7.3</p>
+    <h3>Observability, lineage và sự cố dữ liệu</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: theo dõi năm tín hiệu sức khỏe của dữ liệu, dùng lineage để đánh giá ảnh hưởng của một sự cố trong vài phút, và xử lý sự cố dữ liệu theo quy trình có thông báo, backfill và postmortem.</p>
+    <p class="t-meta"><span class="pill">75 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Test (7.2) trả lời "dữ liệu có đúng quy tắc không". Observability trả lời câu khác: "pipeline và bảng dữ liệu có đang khỏe không, và nếu hỏng thì hỏng ở đâu, ai bị ảnh hưởng". Không có nó, bạn biết dữ liệu hỏng khi giám đốc gọi điện lúc 8 giờ sáng.</p>
+
+  <h4>Năm tín hiệu sức khỏe của dữ liệu</h4>
+  <dl class="terms">
+    <dt>Độ tươi (freshness)</dt><dd>Lần cập nhật cuối của bảng cách bây giờ bao lâu, so với kỳ vọng. <mark>Tín hiệu rẻ nhất và bắt được nhiều sự cố nhất</mark>: job treo, nguồn ngừng đẩy.</dd>
+    <dt>Khối lượng (volume)</dt><dd>Số dòng mỗi lần nạp hoặc mỗi ngày so với bình thường. Giảm đột ngột nghĩa là mất dữ liệu; tăng đột ngột nghĩa là trùng lặp hoặc lỗi nguồn.</dd>
+    <dt>Schema</dt><dd>Cột thêm, bớt, đổi tên hoặc đổi kiểu. Thay đổi schema không báo trước là nguyên nhân phổ biến của job lỗi hoặc dữ liệu NULL hàng loạt.</dd>
+    <dt>Phân phối (distribution)</dt><dd>Hình dạng giá trị: tỉ lệ NULL, giá trị nhỏ nhất và lớn nhất, tỉ lệ từng nhóm. Bắt được lỗi "ngầm" như tỉ lệ đơn hủy rớt xuống 0%.</dd>
+    <dt>Lineage (dòng dữ liệu)</dt><dd>Bảng này từ đâu ra và ai dùng nó. Không phải một tín hiệu đo, mà là bản đồ giúp diễn giải bốn tín hiệu kia: ảnh hưởng của một sự cố lan tới đâu.</dd>
+  </dl>
+  <p>Bốn tín hiệu đầu có thể tự viết bằng SQL và một script chạy định kỳ (lab bên dưới), hoặc dùng công cụ chuyên dụng. <mark>Bắt đầu bằng độ tươi và khối lượng của 10 bảng quan trọng nhất</mark>, rồi mới mở rộng; theo dõi mọi thứ ngay từ đầu chỉ tạo ra hàng trăm cảnh báo không ai đọc. Mối quan hệ với giám sát hệ thống (log, metric, trace) nằm ở <a href="../system-design/index.html#t-5-3">System Design 5.3 Observability: logs, metrics, traces</a>; ở đây ta áp ý tưởng đó cho dữ liệu.</p>
+
+  <h4>SLA và SLO cho bảng dữ liệu</h4>
+  <p>Cũng như dịch vụ, bảng quan trọng cần cam kết đo được. Ví dụ cho <code>fct_orders</code>: <mark>SLO độ tươi: hoàn tất cập nhật trước 06:00 trong ít nhất 95% số ngày của 30 ngày gần nhất</mark>; SLO khối lượng: số dòng trong kho chênh không quá 0,1% so với nguồn. Với 30 ngày, 95% nghĩa là 28,5 ngày đạt, tức tối đa 1 ngày trễ; ngày trễ thứ hai làm SLO hỏng (93,3%). Phần error budget và cách dùng nó để thương lượng ưu tiên xem <a href="../devops/index.html#t-6-3">DevOps 6.3 Alerting và on-call</a>. SLO phải do người dùng bảng (kế toán, ban giám đốc) đồng ý, không do data engineer tự đặt.</p>
+
+  <h4>Lineage cấp bảng và cấp cột</h4>
+  <p>Lineage cấp bảng cho biết <code>mart_revenue</code> đọc từ <code>fct_orders</code>, và dashboard doanh thu đọc từ <code>mart_revenue</code>. Với dbt, đồ thị này tự sinh từ <code>ref()</code> và <code>source()</code> và xem được trong <code>dbt docs</code>. Lineage cấp cột trả lời câu chi tiết hơn: cột <code>net_revenue</code> được tạo từ những cột nguồn nào; nếu <code>status</code> đổi nghĩa thì cột nào ở hạ nguồn sai, và cột nào chứa dữ liệu cá nhân chảy tới đâu. Nó cần công cụ phân tích SQL chuyên biệt, không phải mọi nền tảng đều có.</p>
+  <p>OpenLineage là một chuẩn mở để công cụ chạy job (Airflow, Spark, dbt) phát ra sự kiện cho biết "job này, lần chạy này, đọc những dataset nào, ghi ra dataset nào, bắt đầu, xong hay lỗi". Một nơi thu thập (như dự án Marquez) gom các sự kiện thành đồ thị lineage xuyên công cụ. Ở mức khái niệm bạn chỉ cần biết: <mark>lineage tốt không phải do ai vẽ tay, nó là sản phẩm phụ của việc công cụ báo cáo đúng đầu vào và đầu ra.</mark></p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 760 392" role="img" aria-label="Đồ thị lineage: nguồn raw.orders bị treo làm lỗi lan xuống stg_orders, fct_orders, hai mart và sáu dashboard; nhánh payments không bị ảnh hưởng">
+      <g class="n bad" transform="translate(10,60)"><rect width="140" height="52" rx="10"/><use href="#i-db" x="12" y="14" width="24" height="24"/><text x="44" y="31">raw.orders</text></g>
+      <g class="n" transform="translate(10,150)"><rect width="140" height="52" rx="10"/><use href="#i-db" x="12" y="14" width="24" height="24"/><text x="44" y="31">raw.payments</text></g>
+      <g class="n bad" transform="translate(180,60)"><rect width="150" height="52" rx="10"/><use href="#i-layers" x="12" y="14" width="24" height="24"/><text x="44" y="31">stg_orders</text></g>
+      <g class="n" transform="translate(180,150)"><rect width="150" height="52" rx="10"/><use href="#i-layers" x="12" y="14" width="24" height="24"/><text x="44" y="31">stg_payments</text></g>
+      <g class="n bad" transform="translate(360,104)"><rect width="140" height="52" rx="10"/><use href="#i-table" x="12" y="14" width="24" height="24"/><text x="44" y="31">fct_orders</text></g>
+      <g class="n bad" transform="translate(530,53)"><rect width="150" height="52" rx="10"/><use href="#i-table" x="12" y="14" width="24" height="24"/><text x="44" y="31">mart_revenue</text></g>
+      <g class="n bad" transform="translate(530,158)"><rect width="150" height="52" rx="10"/><use href="#i-table" x="12" y="14" width="24" height="24"/><text x="44" y="31">mart_seller</text></g>
+      <g class="n bad" transform="translate(700,20)"><rect width="50" height="34" rx="8"/><text x="25" y="22" text-anchor="middle">D1</text></g>
+      <g class="n bad" transform="translate(700,62)"><rect width="50" height="34" rx="8"/><text x="25" y="22" text-anchor="middle">D2</text></g>
+      <g class="n bad" transform="translate(700,104)"><rect width="50" height="34" rx="8"/><text x="25" y="22" text-anchor="middle">D3</text></g>
+      <g class="n bad" transform="translate(700,146)"><rect width="50" height="34" rx="8"/><text x="25" y="22" text-anchor="middle">D4</text></g>
+      <g class="n bad" transform="translate(700,188)"><rect width="50" height="34" rx="8"/><text x="25" y="22" text-anchor="middle">D5</text></g>
+      <g class="n bad" transform="translate(700,230)"><rect width="50" height="34" rx="8"/><text x="25" y="22" text-anchor="middle">D6</text></g>
+
+      <path class="e bad" d="M150 86 H180" marker-end="url(#ah-bad)"/>
+      <path class="e" d="M150 176 H180" marker-end="url(#ah)"/>
+      <path class="e bad" d="M330 86 L360 118" marker-end="url(#ah-bad)"/>
+      <path class="e" d="M330 176 L360 142" marker-end="url(#ah)"/>
+      <path class="e bad" d="M500 118 L530 87" marker-end="url(#ah-bad)"/>
+      <path class="e bad" d="M500 142 L530 184" marker-end="url(#ah-bad)"/>
+      <path class="e bad" d="M680 79 L700 37" marker-end="url(#ah-bad)"/>
+      <path class="e bad" d="M680 79 L700 79" marker-end="url(#ah-bad)"/>
+      <path class="e bad" d="M680 79 L700 121" marker-end="url(#ah-bad)"/>
+      <path class="e bad" d="M680 184 L700 163" marker-end="url(#ah-bad)"/>
+      <path class="e bad" d="M680 184 L700 205" marker-end="url(#ah-bad)"/>
+      <path class="e bad" d="M430 156 V292 H686 V247 H700" marker-end="url(#ah-bad)"/>
+
+      <text class="sub" x="10" y="326">D1 Doanh thu theo giờ · D2 KPI ban giám đốc · D3 Báo cáo kế toán ngày</text>
+      <text class="sub" x="10" y="346">D4 Hiệu suất người bán · D5 Đơn hoàn và hủy · D6 Cohort giữ chân (đọc thẳng fct_orders)</text>
+      <text class="sub" x="10" y="370">Viền đỏ: bị ảnh hưởng. raw.payments và stg_payments vẫn bình thường.</text>
+    </svg>
+    </div>
+    <figcaption>Một nguồn treo lan xuống hai model và sáu dashboard; lineage cho thấy phạm vi ảnh hưởng chỉ bằng cách đi xuôi đồ thị.</figcaption>
+  </figure>
+
+  <h4>Quy trình xử lý sự cố dữ liệu</h4>
+  <ol>
+    <li><b>Phát hiện:</b> tốt nhất là cảnh báo tự động từ độ tươi hoặc khối lượng; tệ nhất là người dùng báo. Đo thời gian từ lúc lỗi tới lúc phát hiện (TTD).</li>
+    <li><b>Đánh giá ảnh hưởng:</b> đi xuôi lineage từ bảng lỗi: model nào, dashboard nào, người dùng nào, và họ cần dữ liệu lúc nào. <mark>Đây là bước lineage tiết kiệm nhiều thời gian nhất.</mark> Phân loại mức độ theo người bị ảnh hưởng và hạn chót họ cần.</li>
+    <li><b>Thông báo:</b> <mark>báo cho người dùng bị ảnh hưởng trước khi họ đưa ra quyết định dựa trên số sai.</mark> Dùng một kênh cố định và một mẫu ngắn (bên dưới). Trên dashboard bị ảnh hưởng, gắn biểu ngữ "dữ liệu đang cập nhật, không dùng số hôm nay" thay vì để số cũ trông như số đúng.</li>
+    <li><b>Sửa:</b> khắc phục nguyên nhân (job treo, nguồn lỗi). Ưu tiên dừng thiệt hại trước, tìm nguyên nhân gốc sau.</li>
+    <li><b>Backfill:</b> chạy lại phần dữ liệu bị thiếu hoặc sai, theo thứ tự lineage: nguồn tới model tới dashboard, ưu tiên đường phục vụ người cần gấp. Idempotent là điều kiện (xem <a href="#t-7-1">7.1 Điều phối pipeline: Airflow và Dagster</a>).</li>
+    <li><b>Đóng sự cố và postmortem:</b> thông báo đã xong, kiểm tra số liệu khớp, rồi viết postmortem không đổ lỗi: chuỗi nguyên nhân, điều làm tốt, hành động phòng ngừa có người và hạn. Khung đầy đủ ở <a href="../devops/index.html#t-6-4">DevOps 6.4 Xử lý sự cố và postmortem</a>.</li>
+  </ol>
+  <p>Mẫu thông báo sự cố ngắn gọn:</p>
+<pre><code>[SỰ CỐ DỮ LIỆU] fct_orders chưa cập nhật (dữ liệu dừng ở hết ngày hôm qua)
+Ảnh hưởng: 6 dashboard (doanh thu theo giờ, KPI ban giám đốc, báo cáo kế toán,
+           hiệu suất người bán, đơn hoàn và hủy, cohort giữ chân).
+Nguyên nhân sơ bộ: job ingest orders bị treo từ 02:10.
+Đang làm: chạy lại ingest và build lại các model phụ thuộc, dự kiến xong 08:55.
+Người dùng cần làm: chưa dùng số doanh thu hôm nay cho tới khi có thông báo xong.
+Cập nhật tiếp theo: 08:30. Người phụ trách: (tên).</code></pre>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 300" role="img" aria-label="Timeline xử lý sự cố từ 08:00 đến 09:00: hàng giao tiếp gồm đánh giá, thông báo, cập nhật, báo xong; hàng kỹ thuật gồm dừng job, ingest, fct_orders và hai mart chạy song song">
+      <text x="40" y="38">Giao tiếp</text>
+      <g class="n hl" transform="translate(40,46)"><rect width="110" height="40" rx="8"/><text x="55" y="25" text-anchor="middle">Đánh giá</text></g>
+      <g class="n" transform="translate(150,46)"><rect width="110" height="40" rx="8"/><text x="55" y="25" text-anchor="middle">Thông báo</text></g>
+      <g class="n" transform="translate(370,46)"><rect width="77" height="40" rx="8"/><text x="38" y="25" text-anchor="middle">Cập nhật</text></g>
+      <g class="n" transform="translate(634,46)"><rect width="66" height="40" rx="8"/><text x="33" y="25" text-anchor="middle">Báo xong</text></g>
+
+      <text x="40" y="118">Kỹ thuật</text>
+      <g class="n bad" transform="translate(40,126)"><rect width="77" height="40" rx="8"/><text x="38" y="25" text-anchor="middle">Dừng job</text></g>
+      <g class="n" transform="translate(117,126)"><rect width="165" height="40" rx="8"/><text x="82" y="25" text-anchor="middle">ingest lại 15'</text></g>
+      <g class="n" transform="translate(282,126)"><rect width="220" height="40" rx="8"/><text x="110" y="25" text-anchor="middle">fct_orders 20'</text></g>
+      <g class="n" transform="translate(502,126)"><rect width="110" height="40" rx="8"/><text x="55" y="25" text-anchor="middle">mart_revenue</text></g>
+      <g class="n" transform="translate(502,172)"><rect width="132" height="40" rx="8"/><text x="66" y="25" text-anchor="middle">mart_seller 12'</text></g>
+
+      <line class="axis" x1="40" y1="244" x2="700" y2="244"/>
+      <text class="tick" x="40" y="262" text-anchor="middle">08:00</text>
+      <text class="tick" x="150" y="262" text-anchor="middle">08:10</text>
+      <text class="tick" x="260" y="262" text-anchor="middle">08:20</text>
+      <text class="tick" x="370" y="262" text-anchor="middle">08:30</text>
+      <text class="tick" x="480" y="262" text-anchor="middle">08:40</text>
+      <text class="tick" x="590" y="262" text-anchor="middle">08:50</text>
+      <text class="tick" x="700" y="262" text-anchor="middle">09:00</text>
+      <text class="sub" x="40" y="288">Thông báo xong trước 08:20, trước khi người dùng mở dashboard; backfill xong 08:54.</text>
+    </svg>
+    </div>
+    <figcaption>Giao tiếp và sửa chạy song song: người dùng được báo trong 20 phút đầu, còn backfill đi theo đường phụ thuộc lineage.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Bảng <code>fct_orders</code> bình thường sẵn sàng lúc 03:00. Lúc 08:00 nó vẫn chưa cập nhật: trễ 5 giờ do job ingest <code>orders</code> treo. Dùng lineage ở sơ đồ trên để liệt kê ảnh hưởng, viết thông báo, chọn thứ tự backfill. Thời lượng: ingest orders 15 phút, <code>fct_orders</code> 20 phút, <code>mart_revenue</code> 10 phút, <code>mart_seller</code> 12 phút. Cuộc họp ban giám đốc lúc 09:00 cần D1 và D2.</p>
+    <ol class="steps">
+      <li><b>Ảnh hưởng:</b> đi xuôi từ <code>fct_orders</code>: 2 model (<code>mart_revenue</code>, <code>mart_seller</code>) và 6 dashboard: D1, D2, D3 qua <code>mart_revenue</code>; D4, D5 qua <code>mart_seller</code>; D6 đọc thẳng <code>fct_orders</code>. Nhánh payments và dashboard phễu sự kiện không bị ảnh hưởng.</li>
+      <li><b>Ưu tiên:</b> hạn chót gần nhất là 09:00 cho D1 và D2, cùng báo cáo kế toán D3, tất cả nằm trên <code>mart_revenue</code>. Đó là đường ưu tiên; <code>mart_seller</code> (D4, D5) và D6 có thể xong sau.</li>
+      <li><b>Tính thời gian:</b> dừng job treo và chẩn đoán 7 phút (08:07). Ingest lại 15 phút (08:22). <code>fct_orders</code> 20 phút (08:42). Hai mart chạy song song sau đó: 10 và 12 phút, xong ở 08:52 và 08:54. Tổng 7 + 15 + 20 + 12 = 54 phút, xong lúc 08:54, kịp họp 09:00 với 6 phút dư; đường doanh thu (D1 đến D3) xong ở 08:52. Không có dư địa cho lỗi lần hai, nên cần người theo dõi.</li>
+      <li><b>Thông báo:</b> gửi trước 08:20 theo mẫu ở trên, kèm biểu ngữ trên D1 đến D6; cập nhật lúc 08:30; báo xong lúc 08:54. Với ban giám đốc, thêm một dòng: "số doanh thu có lại trước 08:55; nếu cần sớm hơn, dùng số báo cáo hôm qua".</li>
+      <li><b>Phòng ngừa:</b> cảnh báo độ tươi lúc 06:00 (SLO) sẽ phát hiện sớm 2 giờ so với lúc người dùng phát hiện; thêm timeout cho task ingest (ví dụ gấp 3 lần thời lượng thường) để job treo tự lỗi và retry thay vì treo mãi.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> lineage cho đúng danh sách 2 model và 6 dashboard trong vài phút; backfill ưu tiên đường <code>mart_revenue</code>, tổng 54 phút. Cảnh báo SLO và timeout task là hai hành động phòng ngừa rẻ nhất.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: dự án dbt-duckdb từ 4.1 và Python 3.12 với <code>duckdb</code>. Khoảng 40 phút. Tên bảng và cột trong script là ví dụ, điều chỉnh theo dự án của bạn.</p>
+    <ol>
+      <li>Xem lineage xuôi bằng dbt. Liệt kê mọi thứ phụ thuộc vào <code>stg_orders</code>, rồi mở trang tài liệu có đồ thị:
+<pre><code>dbt ls --select stg_orders+
+dbt docs generate
+dbt docs serve</code></pre>
+Trong giao diện, mở model <code>stg_orders</code> và bấm biểu tượng lineage (góc dưới phải), ghi lại các model hạ nguồn.</li>
+      <li>Lưu <code>health_check.py</code>: kiểm tra độ tươi, khối lượng và schema của 5 bảng. Cảnh báo ra console, hoặc gửi webhook nếu đặt biến môi trường <code>ALERT_WEBHOOK</code>:
+<pre><code>import json, os, urllib.request
+from datetime import datetime
+import duckdb
+
+CHECKS = [  # (bảng, cột thời gian, tuổi tối đa tính bằng giờ)
+    ("stg_orders", "updated_at", 24), ("stg_payments", "updated_at", 24),
+    ("fct_orders", "updated_at", 24), ("fct_order_items", "created_at", 24),
+    ("dim_seller", "updated_at", 72),
+]
+con = duckdb.connect("shop.duckdb", read_only=True)
+snap_file = "schema_snapshot.json"
+snap = json.load(open(snap_file)) if os.path.exists(snap_file) else {}
+alerts = []
+for table, col, max_h in CHECKS:
+    last = con.execute(f"SELECT max({col}) FROM {table}").fetchone()[0]
+    age_h = (datetime.now() - last.replace(tzinfo=None)).total_seconds() / 3600
+    if age_h &gt; max_h:
+        alerts.append(f"{table}: cũ {age_h:.1f} giờ (ngưỡng {max_h})")
+    n = con.execute(f"SELECT CAST({col} AS DATE) d, count(*) n FROM {table} "
+                    f"WHERE CAST({col} AS DATE) &lt; current_date GROUP BY 1 "
+                    f"ORDER BY 1 DESC LIMIT 2").fetchall()
+    if len(n) == 2 and n[0][1] &lt; 0.7 * n[1][1]:
+        alerts.append(f"{table}: số dòng ngày {n[0][0]} chỉ bằng {n[0][1]/n[1][1]:.0%} ngày trước")
+    cols = [r[0] for r in con.execute(
+        "SELECT column_name FROM information_schema.columns WHERE table_name = ? "
+        "ORDER BY ordinal_position", [table]).fetchall()]
+    if table in snap and snap[table] != cols:
+        alerts.append(f"{table}: schema đổi {snap[table]} -&gt; {cols}")
+    snap[table] = cols
+json.dump(snap, open(snap_file, "w"))
+msg = "\n".join(alerts) or "OK: mọi bảng khỏe"
+hook = os.environ.get("ALERT_WEBHOOK")
+if hook and alerts:
+    req = urllib.request.Request(hook, json.dumps({"text": msg}).encode(),
+                                 {"Content-Type": "application/json"})
+    urllib.request.urlopen(req)
+print(msg)</code></pre></li>
+      <li>Chạy <code>python health_check.py</code> lần đầu: lưu snapshot schema và in kết quả. Nếu dữ liệu mẫu của bạn cũ hơn ngưỡng, bạn sẽ thấy cảnh báo độ tươi, đó là đúng; nới ngưỡng bằng cách tăng số giờ để thử các trường hợp còn lại.</li>
+      <li>Gây ba lỗi để thấy cảnh báo (chỉ trên DuckDB của bạn): xóa phần lớn đơn của ngày gần nhất để giảm khối lượng, thêm một cột vào <code>stg_orders</code> (<code>ALTER TABLE stg_orders ADD COLUMN note VARCHAR</code>) để đổi schema, và đặt ngưỡng tuổi của một bảng về 1 giờ để kích độ tươi.</li>
+      <li>Chạy lại và đọc đầu ra. Đặt script vào lịch (cron hoặc task Airflow ở 7.1) mỗi 30 phút.</li>
+      <li><b>Kết quả mong đợi:</b> lần chạy đầu in <code>OK</code> hoặc chỉ các cảnh báo độ tươi do dữ liệu mẫu cũ; sau khi gây lỗi, đầu ra có một dòng cho khối lượng (<code>chỉ bằng ...% ngày trước</code>), một dòng cho schema (hai danh sách cột khác nhau) và một dòng cho độ tươi. Danh sách <code>dbt ls --select stg_orders+</code> khớp với các model hạ nguồn thấy trong đồ thị docs.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Cảnh báo cho mọi bảng: sau một tuần ai cũng tắt thông báo. Chỉ đặt cho bảng có người dùng và hạn chót rõ.</li>
+      <li>Đo độ tươi bằng thời điểm job chạy thay vì thời điểm dữ liệu mới nhất: job chạy "thành công" trên dữ liệu cũ vẫn qua.</li>
+      <li>Phát hiện sự cố nhưng không thông báo cho người dùng: họ tiếp tục dùng số sai và sau đó mất niềm tin.</li>
+      <li>Backfill không theo thứ tự lineage: model hạ nguồn chạy trước khi model thượng nguồn xong, dữ liệu vẫn sai.</li>
+      <li>Postmortem chỉ ghi "đã sửa": không có hành động phòng ngừa, sự cố lặp lại.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Nền tảng nhỏ chỉ có vài bảng và một người dùng chính: một script độ tươi và khối lượng như ở lab đã đủ, chưa cần công cụ observability chuyên dụng.</li>
+      <li>Lineage cấp cột cho mọi thứ khi chưa ai hỏi: tốn công dựng, bắt đầu từ cột nhạy cảm và chỉ số tài chính.</li>
+      <li>SLO cho bảng thử nghiệm không ai dùng: chỉ làm cho bảng có người phụ thuộc.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Năm tín hiệu: độ tươi, khối lượng, schema, phân phối, lineage; bắt đầu từ độ tươi và khối lượng.</li>
+      <li>SLO cho bảng do người dùng bảng đồng ý; 95% trên 30 ngày chỉ cho phép một ngày trễ.</li>
+      <li>Lineage biến "ai bị ảnh hưởng" từ việc đoán thành việc đi xuôi đồ thị.</li>
+      <li>Quy trình: phát hiện, đánh giá, thông báo, sửa, backfill theo lineage, postmortem.</li>
+      <li>Báo cho người dùng trước khi họ dùng số sai, và gắn biểu ngữ trên dashboard.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>SLO "cập nhật trước 06:00 trong 98% số ngày của 30 ngày". Tối đa bao nhiêu ngày trễ?</p><details class="ans"><summary>Xem đáp án</summary><p>98% của 30 ngày là 29,4 ngày, nên chỉ cần 30 ngày đạt gần như trọn vẹn: tối đa 0 ngày trễ (1 ngày trễ cho 96,7%, dưới 98%). Với SLO chặt như vậy cần đo trên khoảng dài hơn hoặc nới mục tiêu.</p></details></li>
+      <li><p>Vì sao đo độ tươi bằng "thời điểm job chạy xong" không đủ?</p><details class="ans"><summary>Xem đáp án</summary><p>Job có thể chạy thành công trên dữ liệu nguồn cũ, nên thời điểm chạy mới nhưng dữ liệu vẫn cũ. Độ tươi nên đo trên giá trị lớn nhất của cột thời gian dữ liệu (ví dụ <code>max(updated_at)</code>).</p></details></li>
+      <li><p>Phỏng vấn: một bảng quan trọng bị trễ, bạn xử lý theo thứ tự nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Phát hiện và xác nhận; đi xuôi lineage để xác định model, dashboard và người dùng bị ảnh hưởng cùng hạn chót của họ; thông báo ngay kèm biểu ngữ trên dashboard; dừng thiệt hại và sửa nguyên nhân; backfill theo thứ tự lineage, ưu tiên đường có hạn chót gần; xác nhận số liệu khớp, báo xong; postmortem không đổ lỗi với hành động phòng ngừa có người và hạn.</p></details></li>
+      <li><p>Hai model cùng đọc <code>fct_orders</code>, mất 10 và 12 phút. Chạy tuần tự hay song song, mất bao lâu?</p><details class="ans"><summary>Xem đáp án</summary><p>Chạy song song vì chúng độc lập: mất 12 phút (thời lượng dài nhất) thay vì 22 phút tuần tự, miễn là tài nguyên cho phép.</p></details></li>
+    </ol>
+  </details>
+</section>

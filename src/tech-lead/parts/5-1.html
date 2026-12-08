@@ -1,0 +1,192 @@
+<section class="topic" id="t-5-1">
+  <header class="t-head">
+    <p class="t-num">5.1</p>
+    <h3>1-1 hiệu quả</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: chạy 1-1 như thời gian của người kia chứ không phải họp báo cáo, chọn nhịp cho từng người, nhận ra dấu hiệu sớm của chán việc hay muốn nghỉ, và quản lý ngược với sếp.</p>
+    <p class="t-meta"><span class="pill">75 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">1-1 là công cụ rẻ nhất và mạnh nhất của người dẫn dắt. Hầu hết lý do người giỏi nghỉ việc (bị ngó lơ, không thấy đường đi, mâu thuẫn không ai nghe) đều xuất hiện trong 1-1 từ rất lâu trước khi nộp đơn, nếu có ai hỏi đúng và nghe đúng. Nhưng một buổi 1-1 biến thành họp báo cáo tiến độ thì chỉ làm cả hai mất thời gian.</p>
+
+  <h4>1-1 là thời gian của người kia</h4>
+  <p>Báo cáo tiến độ đã có ở daily, bảng việc, và PR. <mark>1-1 là cuộc trò chuyện về người đó: công việc của họ có ổn không, họ đang học gì, điều gì cản họ, họ muốn đi đâu</mark>. Quy tắc phân chia thời gian: người kia nói khoảng 70%, bạn nói 30%, và người kia quyết agenda; bạn có phần riêng nhỏ ở cuối. <mark>Nếu cả buổi chỉ bàn ticket, bạn đã biến nó thành họp tiến độ.</mark></p>
+  <p>Về mặt mô hình chuẩn, 1-1 là việc của người quản lý trực tiếp. Ở nhiều công ty Việt Nam team nhỏ chưa có EM, nên TL thường làm luôn. Nếu công ty có EM, hỏi rõ chia vai: EM làm sự nghiệp, lương thưởng, vấn đề cá nhân; TL làm phát triển kỹ thuật, phản hồi về công việc, và truyền thông tin hai chiều. Mẫu thống nhất với sếp: "Em sẽ 1-1 hằng tuần về công việc và phát triển kỹ thuật; chuyện lương thưởng, hợp đồng em chuyển anh/chị EM. Em sẽ báo anh/chị nếu thấy ai có dấu hiệu nghỉ."</p>
+
+  <h4>Tần suất, độ dài và chọn nhịp</h4>
+  <p>Điểm xuất phát phổ biến: 30 phút mỗi tuần, hoặc 45 phút mỗi hai tuần. Nhịp tùy người và giai đoạn:</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Tình huống</th><th>Nhịp gợi ý</th><th>Lý do</th></tr></thead>
+    <tbody>
+      <tr><td>Người mới vào dưới 3 tháng</td><td>Mỗi tuần, 30 phút</td><td>Cần phản hồi sớm, xây lòng tin</td></tr>
+      <tr><td>Junior</td><td>Mỗi tuần, 30 phút</td><td>Học nhanh, hay kẹt mà ngại hỏi</td></tr>
+      <tr><td>Người có dấu hiệu chán hoặc quá tải</td><td>Mỗi tuần, 45 phút, trong 4 tuần</td><td>Cần thêm thời gian lắng nghe</td></tr>
+      <tr><td>Senior tự chủ</td><td>Hai tuần, 45 phút</td><td>Ít cần hướng dẫn, nhiều việc phát triển dài hạn</td></tr>
+      <tr><td>Mid ổn định</td><td>Hai tuần, 30 phút</td><td>Đủ để giữ liên lạc</td></tr>
+    </tbody>
+  </table></div>
+  <p>Nguyên tắc: không hủy 1-1 để họp khác; nếu phải hoán đổi, dời trong cùng tuần và báo sớm. Hủy nhiều lần gửi thông điệp "bạn không quan trọng bằng việc khác".</p>
+
+  <h4>Chuẩn bị và ghi chú chung</h4>
+  <p>Mỗi người có một tài liệu chung với bạn (Google Doc, Notion, tệp trong repo riêng tư), chứa agenda, ghi chú và cam kết theo từng buổi. Hai bên đều thêm mục trước buổi. Cấu trúc đơn giản:</p>
+<pre><code>1-1: &lt;tên&gt; và &lt;TL&gt;          (tài liệu chung, mới nhất ở trên cùng)
+
+## 2025-03-05
+Người kia muốn bàn:
+- ...
+TL muốn bàn (tối đa 2 mục):
+- ...
+Ghi chú:
+- ...
+Cam kết (ai, việc, hạn):
+- Tuấn: đọc tài liệu về idempotency, trao đổi lại ngày 12/3
+- TL: giới thiệu Tuấn với chị Hà bên Dữ liệu trước thứ Sáu
+Xem lại cam kết tuần trước: [x] ... [ ] ...</code></pre>
+
+  <h4>Câu hỏi mở và lắng nghe</h4>
+  <p>Câu hỏi đóng ("xong chưa?") cho câu trả lời đóng. Câu hỏi mở mở ra câu chuyện. 10 câu để bắt đầu, chọn 2 đến 3 mỗi buổi:</p>
+<pre><code>1. Tuần qua điều gì làm bạn thấy vui nhất, và điều gì làm bạn mệt nhất?
+2. Có việc gì đang chặn bạn mà mình chưa biết?
+3. Nếu có thể đổi một thứ trong cách team làm việc, bạn đổi gì?
+4. Việc gì bạn làm gần đây mà thấy học được nhiều nhất?
+5. Bạn thấy mình đang làm đúng thứ quan trọng nhất chưa?
+6. Có chỗ nào trong mã nguồn hoặc quy trình mà bạn không dám đụng vào?
+7. Phản hồi nào về bạn mà bạn muốn nghe nhưng chưa ai nói?
+8. Bạn muốn có thêm kinh nghiệm ở mảng nào trong 6 tháng tới?
+9. Mình có thể làm gì khác đi để giúp bạn làm việc tốt hơn?
+10. Còn điều gì bạn muốn nói mà mình chưa hỏi?</code></pre>
+  <p>Lắng nghe chủ động gồm bốn thói quen: <b>im lặng 5 giây</b> sau khi hỏi (đừng tự trả lời thay); <b>nhắc lại ý</b> ("mình hiểu là bạn thấy review chờ lâu làm bạn mất mạch, đúng không?"); <b>hỏi tiếp</b> ("còn gì nữa không?", "bạn nói thêm giúp mình"); <b>không vội sửa</b>: nhiều lần người ta chỉ cần được nghe, chưa cần giải pháp. Hỏi trước: "bạn muốn mình nghe hay muốn mình giúp tìm cách?".</p>
+
+  <h4>Dấu hiệu cần chú ý</h4>
+  <ul>
+    <li><b>Chán việc:</b> ít hỏi, ít đề xuất, làm đúng yêu cầu nhưng không thêm; nói "bình thường" cho mọi câu hỏi; tránh việc mới.</li>
+    <li><b>Quá tải:</b> trễ hơn thường lệ, lỗi vặt tăng, làm việc rất khuya, ít nói chuyện với đồng nghiệp, hay thở dài trong họp.</li>
+    <li><b>Muốn nghỉ:</b> cập nhật hồ sơ nghề nghiệp, hỏi về chính sách nghỉ phép, bắt đầu "bàn giao" tự nhiên, giảm gắn bó với kế hoạch dài hạn, hỏi về lương thưởng bất thường.</li>
+  </ul>
+  <p>Các dấu hiệu này không chắc chắn; chúng là lý do để hỏi thêm, không phải để kết luận. Hỏi nhẹ: "Mình thấy tuần này bạn ít nói hơn mọi khi. Mình hỏi thật lòng: có gì đang khiến bạn nặng lòng không?".</p>
+
+  <h4>Bối cảnh Việt Nam</h4>
+  <p>Nhiều người Việt ít nói về khó khăn với cấp trên: sợ bị coi là yếu, sợ làm mất lòng, hoặc coi đó là chuyện riêng. <mark>Xây lòng tin cần thời gian, thường vài tháng 1-1 đều đặn trước khi người ta nói thật.</mark> Vài cách cụ thể: hỏi gián tiếp ("đồng nghiệp bạn có thấy khó ở chỗ nào không?" thay vì "bạn có khó khăn không?"); chia sẻ khó khăn của chính bạn trước, vừa phải, để mở đường; đi cà phê hoặc đi bộ 30 phút thay vì ngồi phòng họp; cho phép trả lời bằng văn bản ("bạn viết vài dòng trước buổi sau cũng được"); và không phản ứng tiêu cực với điều khó nghe, nếu không lần sau họ sẽ không nói nữa. Với người ít tuổi hơn hoặc mới ra trường, nói rõ "buổi này là chỗ bạn nói thẳng, mình sẽ không đánh giá".</p>
+
+  <h4>Theo dõi cam kết, và 1-1 với sếp</h4>
+  <p>Giá trị của 1-1 nằm ở cam kết được giữ. Cuối buổi, ghi 1 đến 3 cam kết (của họ và của bạn), và <mark>đầu buổi sau, việc đầu tiên là xem lại cam kết của bạn</mark>. Nếu bạn hứa giới thiệu ai đó hoặc hỏi sếp một việc mà quên, người ta sẽ ngừng tin vào buổi 1-1.</p>
+  <p>1-1 với sếp của bạn (quản lý ngược) cũng cần chuẩn bị: bạn là người quyết agenda. Mẫu 3 phần cho 30 phút:</p>
+<pre><code>1. Quyết định bạn cần từ sếp (1-2 việc, kèm phương án và khuyến nghị của bạn)
+2. Rủi ro và tin xấu (nói sớm, kèm đề xuất): "dự án Trả góp có thể trễ 1 tuần vì ..."
+3. Hỗ trợ bạn cần (người, ngân sách, gỡ vướng với team khác) và 1 câu hỏi cho sự nghiệp:
+   "Anh/chị thấy điểm nào em cần cải thiện để làm tốt vai trò TL?"</code></pre>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Bạn là TL của team gồm bạn và 6 người khác; không có EM nên bạn làm 1-1 cho cả 6. Tính tổng thời gian mỗi tháng nếu 1-1 mỗi tuần 30 phút cho từng người, so với 2 tuần một lần 45 phút, rồi chọn nhịp riêng cho từng người dựa trên tình huống.</p>
+    <ol class="steps">
+      <li><b>Mỗi tuần 30 phút cho 6 người:</b> 6 × 30 = 180 phút = <b>3,0 giờ/tuần</b>; một tháng khoảng 4,33 tuần: 3,0 × 4,33 ≈ <b>13,0 giờ/tháng</b>.</li>
+      <li><b>Hai tuần một lần 45 phút cho 6 người:</b> mỗi tuần trung bình 6 × 45 ÷ 2 = 135 phút = <b>2,25 giờ/tuần</b>; một tháng ≈ <b>9,75 giờ</b>. Tiết kiệm 0,75 giờ/tuần, nhưng mỗi người chỉ gặp bạn một nửa số lần.</li>
+      <li><b>Tình huống cho sẵn:</b> Mai (mid mới vào 6 tuần); Tuấn (junior); Hùng (senior tự chủ); Lan (mid, 3 tuần gần đây ít nói, trễ hai việc, có hỏi về nghỉ phép dài); Nam (mid ổn định, năng suất đều); Phương (QA, ít được hỏi ý kiến vì ngồi tách).</li>
+      <li><b>Chọn nhịp:</b> Mai mỗi tuần 30 phút (0,5 giờ); Tuấn mỗi tuần 30 phút (0,5); Hùng hai tuần 45 phút (0,375); Lan mỗi tuần 45 phút trong 4 tuần (0,75); Nam hai tuần 30 phút (0,25); Phương hai tuần 45 phút (0,375), vì ít người hỏi ý kiến QA nên nhịp dài hơn.</li>
+      <li><b>Tổng thời gian trò chuyện:</b> 0,5 + 0,5 + 0,375 + 0,75 + 0,25 + 0,375 = <b>2,75 giờ/tuần</b>, khoảng 2,75 × 4,33 ≈ 11,9 giờ/tháng.</li>
+      <li><b>Chuẩn bị và ghi chú:</b> số buổi mỗi tuần = 1 + 1 + 0,5 + 1 + 0,5 + 0,5 = 4,5 buổi; mỗi buổi 10 phút chuẩn bị và ghi chú: 4,5 × 10 = 45 phút = 0,75 giờ. Tổng <b>3,5 giờ/tuần</b>, tức 3,5 ÷ 40 = 8,75% tuần làm việc.</li>
+      <li><b>Điều chỉnh:</b> sau 4 tuần xem lại Lan (đưa về hai tuần nếu ổn, hoặc chuyển sang nói chuyện với sếp nếu cần thay đổi lớn); sau 3 tháng xem lại Mai. Tổng không vượt khoảng 3,5 giờ/tuần.</li>
+      <li><b>Câu mở đầu với Lan:</b> "Mình thấy ba tuần nay bạn ít nói hơn. Mình không đánh giá gì cả, chỉ muốn nghe: có gì đang làm bạn thấy nặng không? Bạn muốn nói bây giờ hay để mình hẹn lại chiều mai?".</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> nhịp tùy người tốn khoảng 2,75 giờ trò chuyện và 3,5 giờ cả chuẩn bị mỗi tuần (khoảng 8,75% tuần làm việc), nằm giữa hai phương án đồng nhịp (3,0 và 2,25 giờ) nhưng phân bổ thời gian theo nhu cầu: nhiều hơn cho người mới và người có dấu hiệu, ít hơn cho người tự chủ.</p>
+  </div>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 240" role="img" aria-label="Chu trình 1-1: chuẩn bị tài liệu chung và câu hỏi, trò chuyện 30 phút trong đó người kia nói nhiều, chốt cam kết ở 5 phút cuối, theo dõi trong tuần rồi quay lại chuẩn bị cho buổi sau">
+      <g class="n" transform="translate(60,20)"><rect width="220" height="52" rx="10"/><use href="#i-doc" x="12" y="14" width="24" height="24"/><text x="44" y="27">Chuẩn bị</text><text class="sub" x="44" y="42">10 phút, tài liệu chung</text></g>
+      <g class="n hl" transform="translate(440,20)"><rect width="220" height="52" rx="10"/><use href="#i-chat" x="12" y="14" width="24" height="24"/><text x="44" y="27">Trò chuyện</text><text class="sub" x="44" y="42">người kia nói 70%</text></g>
+      <g class="n" transform="translate(440,150)"><rect width="220" height="52" rx="10"/><use href="#i-check" x="12" y="14" width="24" height="24"/><text x="44" y="27">Cam kết</text><text class="sub" x="44" y="42">5 phút cuối, ghi lại</text></g>
+      <g class="n" transform="translate(60,150)"><rect width="220" height="52" rx="10"/><use href="#i-calendar" x="12" y="14" width="24" height="24"/><text x="44" y="27">Theo dõi</text><text class="sub" x="44" y="42">trong tuần, xem lại đầu buổi</text></g>
+      <path class="e hl" d="M280 46 H440" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M550 72 V150" marker-end="url(#ah)"/>
+      <path class="e" d="M440 176 H280" marker-end="url(#ah)"/>
+      <path class="e dash" d="M170 150 V72" marker-end="url(#ah)"/>
+      <text x="360" y="118" text-anchor="middle">Mỗi chu kỳ một buổi 1-1</text>
+    </svg>
+    </div>
+    <figcaption>Chu trình 1-1: giá trị nằm ở vòng lặp, khi cam kết của buổi trước được xem lại ở đầu buổi sau.</figcaption>
+  </figure>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 250" role="img" aria-label="So sánh số giờ 1-1 mỗi tuần cho 6 người: đồng nhịp mỗi tuần 30 phút là 3,0 giờ, hai tuần 45 phút là 2,25 giờ, nhịp theo người là 2,75 giờ và 3,5 giờ khi tính cả chuẩn bị">
+      <text x="20" y="42">Mỗi tuần 30 phút</text>
+      <rect class="bar" x="250" y="24" width="300" height="26"/>
+      <text class="tick" x="558" y="42">3,0 giờ</text>
+      <text x="20" y="92">Hai tuần 45 phút</text>
+      <rect class="bar" x="250" y="74" width="225" height="26"/>
+      <text class="tick" x="483" y="92">2,25 giờ</text>
+      <text x="20" y="142">Nhịp theo người</text>
+      <rect class="bar hl" x="250" y="124" width="275" height="26"/>
+      <text class="tick" x="533" y="142">2,75 giờ</text>
+      <text x="20" y="192">Nhịp theo người, cả chuẩn bị</text>
+      <rect class="bar hl" x="250" y="174" width="350" height="26"/>
+      <text class="tick" x="608" y="192">3,5 giờ</text>
+      <line class="axis" x1="250" y1="214" x2="650" y2="214"/>
+      <text class="tick" x="250" y="232" text-anchor="middle">0</text>
+      <text class="tick" x="450" y="232" text-anchor="middle">2 giờ</text>
+      <text class="tick" x="650" y="232" text-anchor="middle">4 giờ</text>
+    </svg>
+    </div>
+    <figcaption>Tổng giờ 1-1 mỗi tuần cho 6 người: nhịp theo người không tốn hơn đồng nhịp mỗi tuần, nhưng dồn thời gian vào người cần nhiều nhất.</figcaption>
+  </figure>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Thực hành</p>
+    <p>Cần: hai người trong team (một người bạn đã quen, một người ít nói hơn), một tài liệu chung cho mỗi người, 30 phút cho mỗi buổi, hai buổi cách nhau 1 đến 2 tuần.</p>
+    <ol>
+      <li>Tạo tài liệu chung theo mẫu ở trên cho mỗi người; gửi trước và nói: "buổi này của bạn, bạn thêm điều muốn bàn vào đây; mình cũng sẽ thêm tối đa 2 mục".</li>
+      <li>Chọn 10 câu hỏi mở ở trên (hoặc viết câu của bạn); chọn trước 3 câu cho mỗi người dựa trên tình huống của họ.</li>
+      <li>Tổ chức buổi 1: để người kia nói trước, đo thời gian bạn nói (mục tiêu dưới 30%). Dùng ít nhất một lần "im lặng 5 giây" và một lần nhắc lại ý.</li>
+      <li>Ghi cam kết (một của họ, một của bạn) vào cuối buổi, kèm hạn. Giữ cam kết của bạn.</li>
+      <li>Buổi 2: mở đầu bằng xem lại cam kết cũ, hỏi một câu mới. Sau mỗi buổi, ghi 3 dòng cho mình: người kia nói gì mà mình bất ngờ, mình đã nói quá nhiều ở đâu, tuần tới mình làm gì khác.</li>
+      <li><b>Kết quả mong đợi:</b> hai tài liệu 1-1 chung với 2 buổi ghi chép, ít nhất 1 cam kết của bạn đã được thực hiện, và nhận xét của bạn về tỉ lệ ai nói nhiều.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>1-1 thành họp tiến độ: bạn hỏi ticket, người kia trả lời ticket, cuối buổi không ai nói điều gì mới.</li>
+      <li>Hủy hoặc dời liên tục vì "đang bận"; người kia hiểu mình không quan trọng.</li>
+      <li>Phản ứng tiêu cực (cau mày, bào chữa, giảng đạo) khi nghe điều khó chịu; lần sau họ không nói nữa.</li>
+      <li>Hứa mà không làm; hoặc chuyển nội dung 1-1 cho người khác khi chưa được phép (mất lòng tin ngay).</li>
+      <li>Quên người "không gây ồn": những người ít nói, QA, người ngồi từ xa dễ bị bỏ qua nhất.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không dùng 1-1 để phản hồi tiêu cực lần đầu về một lỗi lớn đột ngột; hãy nói sớm và riêng ngay khi sự việc xảy ra (xem <a href="#t-5-3">5.3</a>).</li>
+      <li>Không ghi chép chi tiết về chuyện cá nhân nhạy cảm vào tài liệu chung; hỏi người kia họ muốn ghi gì.</li>
+      <li>Không thay 1-1 bằng nhắn tin: văn bản thiếu giọng điệu và dễ bỏ qua điều chưa nói ra.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Camille Fournier, <i>The Manager's Path</i> (chương về 1-1 và quản lý người). Kim Scott, <i>Radical Candor</i> (quan tâm cá nhân và nói thẳng). Michael Lopp, <i>Managing Humans</i> (1-1 và nhận biết người sắp nghỉ). Liên quan: <a href="#t-5-3">5.3 Feedback</a>, <a href="#t-5-6">5.6 Động lực và giữ người</a>.</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>1-1 là thời gian của người kia; họ nói khoảng 70% và quyết agenda.</li>
+      <li>Chọn nhịp theo người và giai đoạn: người mới và junior mỗi tuần, senior tự chủ hai tuần.</li>
+      <li>Dùng tài liệu chung, câu hỏi mở, im lặng 5 giây và nhắc lại ý.</li>
+      <li>Chú ý dấu hiệu chán việc, quá tải, muốn nghỉ; dùng chúng để hỏi, không để kết luận.</li>
+      <li>Giữ cam kết: xem lại cam kết của bạn ở đầu buổi sau; quản lý ngược với sếp bằng agenda ba phần.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>8 người, mỗi người 1-1 hai tuần một lần 30 phút. Bao nhiêu giờ mỗi tuần?</p><details class="ans"><summary>Xem đáp án</summary><p>8 × 30 ÷ 2 = 120 phút = 2 giờ mỗi tuần (chưa kể chuẩn bị).</p></details></li>
+      <li><p>Vì sao nên hỏi "bạn muốn mình nghe hay giúp tìm cách?"</p><details class="ans"><summary>Xem đáp án</summary><p>Vì nhiều lúc người ta cần được nghe trước; nhảy vào giải pháp sớm làm họ thấy mình bị gạt đi hoặc bị giảng.</p></details></li>
+      <li><p>Ba dấu hiệu có thể báo trước việc một người muốn nghỉ?</p><details class="ans"><summary>Xem đáp án</summary><p>Cập nhật hồ sơ nghề nghiệp, hỏi về nghỉ phép hoặc lương thưởng bất thường, giảm gắn bó với kế hoạch dài hạn và bắt đầu tự bàn giao. Đây là lý do để hỏi thêm, không phải kết luận.</p></details></li>
+      <li><p>Phỏng vấn: "Một thành viên ít nói, anh/chị làm gì để biết họ đang gặp khó khăn gì?"</p><details class="ans"><summary>Xem đáp án</summary><p>1-1 đều đặn trong vài tháng để xây lòng tin; hỏi gián tiếp và bằng văn bản nếu họ thích; chia sẻ khó khăn của mình trước; không phản ứng tiêu cực với điều khó nghe; quan sát thay đổi trong hành vi và hỏi nhẹ nhàng, không đánh giá.</p></details></li>
+    </ol>
+  </details>
+</section>

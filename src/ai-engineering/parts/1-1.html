@@ -1,0 +1,267 @@
+<section class="topic" id="t-1-1">
+  <header class="t-head">
+    <p class="t-num">1.1</p>
+    <h3>AI engineer là ai và bản đồ nghề</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: phân biệt được các vai trò trong nghề AI, vẽ được ba tầng của một ứng dụng AI và biết mình sẽ học gì ở mỗi tầng của roadmap.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Phần lớn tính năng AI trong sản phẩm hôm nay không bắt đầu bằng việc huấn luyện model, mà bằng việc ghép một model có sẵn vào hệ thống. Hiểu rõ nghề này làm gì, và không làm gì, giúp bạn chọn đúng thứ để học và đúng việc để nhận.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <p>Trước 2020, muốn có một tính năng như "phân loại ticket tự động" bạn phải thu thập dữ liệu, gán nhãn, huấn luyện model riêng rồi mới triển khai. Việc đó cần cả một nhóm. Sau đó xuất hiện <b>foundation model (model nền)</b>: một model rất lớn đã được huấn luyện sẵn trên lượng văn bản khổng lồ, dùng được cho nhiều tác vụ chỉ bằng cách viết chỉ dẫn. <mark>Foundation model biến "huấn luyện model" thành "ghép model vào sản phẩm"</mark>, và đó là lý do nghề AI engineer tách ra khỏi ML engineer.</p>
+  <p>Cùng một chuỗi bán lẻ điện máy khoảng 120 cửa hàng, năm vai trò khác nhau sẽ nhìn bài toán theo năm cách:</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Vai trò</th><th>Làm gì</th><th>Đầu ra chính</th><th>Ví dụ ở chuỗi điện máy</th></tr></thead>
+    <tbody>
+      <tr><td>AI engineer</td><td>Ghép model có sẵn vào sản phẩm: prompt, RAG, agent, eval, vận hành</td><td>Tính năng chạy trên production, có đo chất lượng và chi phí</td><td>Trợ lý hỏi đáp chính sách bảo hành có trích dẫn</td></tr>
+      <tr><td>ML engineer</td><td>Huấn luyện, tối ưu và đưa model riêng lên production</td><td>Model và pipeline huấn luyện, serving</td><td>Model dự báo nhu cầu theo cửa hàng, chạy mỗi đêm</td></tr>
+      <tr><td>Data scientist</td><td>Phân tích dữ liệu, thử giả thuyết, dựng model thử nghiệm</td><td>Phân tích, báo cáo, prototype model</td><td>Phân tích vì sao tỉ lệ đổi trả tăng ở một dòng sản phẩm</td></tr>
+      <tr><td>Research scientist</td><td>Nghiên cứu phương pháp mới, huấn luyện model quy mô lớn</td><td>Bài báo, kiến trúc, kỹ thuật huấn luyện mới</td><td>Hiếm có ở công ty bán lẻ; thường ở phòng lab lớn</td></tr>
+      <tr><td>Data engineer</td><td>Xây pipeline đưa dữ liệu sạch và tin cậy tới nơi cần dùng</td><td>Kho dữ liệu, pipeline, chất lượng dữ liệu</td><td>Gom đơn hàng 120 cửa hàng về một kho dữ liệu chung</td></tr>
+    </tbody>
+  </table></div>
+  <p>Ranh giới không cứng, nhất là ở công ty nhỏ: một người có thể làm cả ba việc đầu. Nhưng khác biệt cốt lõi vẫn là: <mark>AI engineer tối ưu cho tốc độ đưa tính năng chạy được và đo được, không phải cho việc tạo ra model mới</mark>. Nếu bạn muốn đi sâu về dữ liệu, xem <a href="../data-engineering/index.html#t-1-1">Data Engineering 1.1</a>; nếu muốn đi đường dẫn dắt đội, xem <a href="../tech-lead/index.html#t-1-1">Tech Lead 1.1</a>.</p>
+
+  <h4>Ba tầng của một ứng dụng AI</h4>
+  <p>Khi nhìn một sản phẩm dùng LLM, hãy tách nó thành ba tầng. Mỗi tầng có người chịu trách nhiệm, rủi ro và công cụ khác nhau.</p>
+  <dl class="terms">
+    <dt>Tầng ứng dụng</dt><dd>Prompt, RAG (tìm tài liệu rồi đưa cho model), agent (model tự gọi công cụ), giao diện và trải nghiệm. Đây là nơi AI engineer dành phần lớn thời gian.</dd>
+    <dt>Tầng model</dt><dd>Chọn model, fine-tune (huấn luyện thêm), lượng tử hóa và serving (chạy model phục vụ request). Có thể là gọi API của nhà cung cấp, hoặc tự chạy model mở.</dd>
+    <dt>Tầng hạ tầng</dt><dd>GPU, lưu trữ dữ liệu và vector, hàng đợi, giám sát, kiểm soát chi phí. Phần lớn là kỹ năng backend và DevOps quen thuộc.</dd>
+  </dl>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 336" role="img" aria-label="Ba tầng của một ứng dụng AI: tầng ứng dụng gồm prompt, RAG, agent; tầng model gồm API hoặc model mở; tầng hạ tầng gồm GPU, dữ liệu, giám sát">
+      <rect class="zone" x="20" y="14" width="680" height="92" rx="14"/>
+      <text class="zl" x="36" y="36">Tầng ứng dụng</text>
+      <rect class="zone" x="20" y="120" width="680" height="92" rx="14"/>
+      <text class="zl" x="36" y="142">Tầng model</text>
+      <rect class="zone" x="20" y="226" width="680" height="92" rx="14"/>
+      <text class="zl" x="36" y="248">Tầng hạ tầng</text>
+
+      <g class="n hl" transform="translate(40,46)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-chat" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Prompt và UX</text>
+        <text class="sub" x="44" y="42">hội thoại, định dạng</text>
+      </g>
+      <g class="n hl" transform="translate(265,46)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-search" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">RAG</text>
+      </g>
+      <g class="n hl" transform="translate(490,46)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Agent và tool</text>
+      </g>
+
+      <g class="n" transform="translate(40,152)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-cloud" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Model qua API</text>
+        <text class="sub" x="44" y="42">nhà cung cấp lo GPU</text>
+      </g>
+      <g class="n" transform="translate(265,152)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-model" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Model mở</text>
+        <text class="sub" x="44" y="42">tự chạy, tự vận hành</text>
+      </g>
+      <g class="n" transform="translate(490,152)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-config" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Fine-tune</text>
+        <text class="sub" x="44" y="42">khi prompt chưa đủ</text>
+      </g>
+
+      <g class="n alt" transform="translate(40,258)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-chip" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">GPU, CPU</text>
+      </g>
+      <g class="n alt" transform="translate(265,258)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Dữ liệu, vector</text>
+        <text class="sub" x="44" y="42">PostgreSQL, kho</text>
+      </g>
+      <g class="n alt" transform="translate(490,258)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-eye" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Giám sát, chi phí</text>
+        <text class="sub" x="44" y="42">tracing, ngân sách</text>
+      </g>
+    </svg>
+    </div>
+    <figcaption>Ba tầng của ứng dụng AI: AI engineer làm việc nhiều nhất ở tầng trên cùng, nhưng chất lượng và chi phí phụ thuộc cả hai tầng dưới.</figcaption>
+  </figure>
+
+  <h4>Vòng làm việc: thử, đo, cải tiến, triển khai, giám sát</h4>
+  <p>Phần mềm truyền thống có thể kiểm chứng bằng unit test: cùng input, cùng output. Model thì không tất định và không có "đúng tuyệt đối". Vì vậy vòng làm việc của AI engineer xoay quanh <b>eval (đánh giá)</b>: một bộ câu hỏi mẫu có đáp án hoặc tiêu chí chấm, chạy lại sau mỗi thay đổi.</p>
+  <ol>
+    <li><b>Thử nhanh:</b> viết prompt, chạy vài chục ví dụ thật. Mục tiêu là biết có khả thi không, trong vài giờ, không phải vài tuần.</li>
+    <li><b>Đo:</b> lập bộ eval từ dữ liệu thật, đọc lỗi, đếm theo nhóm. Không có bước này, mọi cải tiến chỉ là cảm giác.</li>
+    <li><b>Cải tiến:</b> sửa prompt, thêm RAG, đổi model, rồi chạy lại eval. Giữ thay đổi nếu số đo tốt lên.</li>
+    <li><b>Đưa lên production:</b> đặt sau feature flag, giới hạn chi tiêu, có phương án khi model lỗi.</li>
+    <li><b>Giám sát:</b> theo dõi chất lượng, độ trễ, chi phí, phản hồi người dùng; câu lỗi thật quay về bộ eval.</li>
+  </ol>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 250" role="img" aria-label="Vòng lặp thử nhanh, đo bằng eval, cải tiến, đưa lên production, giám sát, và dữ liệu lỗi quay về bộ eval">
+      <g class="n" transform="translate(20,30)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-code" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Thử</text>
+      </g>
+      <g class="n hl" transform="translate(180,30)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-test" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Đo eval</text>
+      </g>
+      <g class="n" transform="translate(340,30)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-wrench" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Cải tiến</text>
+      </g>
+      <g class="n" transform="translate(520,30)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Production</text>
+      </g>
+      <g class="n" transform="translate(520,150)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-eye" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Giám sát</text>
+      </g>
+      <g class="n hl" transform="translate(180,150)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Golden set</text>
+        <text class="sub" x="44" y="42">bộ câu hỏi chuẩn</text>
+      </g>
+
+      <path class="e" d="M140 56 H180" marker-end="url(#ah)"/>
+      <path class="e hl" d="M300 56 H340" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M480 56 H520" marker-end="url(#ah)"/>
+      <path class="e" d="M610 82 V150" marker-end="url(#ah)"/>
+      <path class="e dash" d="M520 176 H370" marker-end="url(#ah)"/>
+      <text class="el" x="400" y="168">câu lỗi thật</text>
+      <path class="e dash" d="M240 150 V82" marker-end="url(#ah)"/>
+      <text class="el" x="250" y="122">chạy lại</text>
+      <path class="e" d="M410 82 V104 H80 V82" marker-end="url(#ah)"/>
+      <text class="el" x="252" y="98">lặp đến khi đạt mục tiêu</text>
+    </svg>
+    </div>
+    <figcaption>Eval ở trung tâm: mọi thay đổi đều chạy lại bộ câu hỏi chuẩn, và lỗi thật trên production được thêm vào bộ đó.</figcaption>
+  </figure>
+
+  <h4>Vì sao vẫn cần nền toán và ML</h4>
+  <p>Bạn có thể xây một tính năng chỉ với API và prompt. Nhưng sớm muộn sẽ gặp lúc cần hiểu bên dưới: tài liệu của model nói về "temperature" và "top-p", nhà cung cấp tính tiền theo token, model bỗng trả lời lạ với câu viết không dấu, hoặc cần quyết định có nên fine-tune. Khi đó nền tảng giúp bạn <mark>đọc được tài liệu, gỡ lỗi khi model hành xử lạ, và biết khi nào cần đi sâu xuống model</mark>. Roadmap này dạy nền tảng đủ dùng, trực giác trước, công thức sau.</p>
+
+  <h4>Bản đồ 9 tầng của roadmap</h4>
+  <ol>
+    <li><b>Nền tảng ngành:</b> toán, ML, deep learning, xử lý ngôn ngữ trước thời LLM.</li>
+    <li><b>Bên trong LLM:</b> transformer, token, cách huấn luyện, sampling, chọn model.</li>
+    <li><b>Xây ứng dụng với LLM API:</b> gọi API, prompt, structured output, đa phương thức, chi phí.</li>
+    <li><b>Retrieval và RAG:</b> embedding, vector search, xử lý tài liệu, hybrid search.</li>
+    <li><b>Agent và tool use:</b> vòng lặp agent, workflow, MCP, memory, multi-agent.</li>
+    <li><b>Đánh giá và chất lượng:</b> eval, LLM-as-judge, đo RAG và agent, eval trong CI.</li>
+    <li><b>Tùy biến và tự chạy model:</b> fine-tune, LoRA, distillation, serving.</li>
+    <li><b>Production:</b> kiến trúc, LLMOps, bảo mật, guardrail, trải nghiệm.</li>
+    <li><b>Dự án và nghề nghiệp:</b> bốn dự án và chuẩn bị phỏng vấn.</li>
+  </ol>
+  <p>Không cần học tuần tự mọi thứ. Nếu bạn đã vững ML, lướt tầng 1 và đi thẳng tầng 2. Nếu cần ra sản phẩm sớm, học tầng 3, 4, 6 trước rồi quay lại tầng 1, 2.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Ban giám đốc chuỗi điện máy muốn "làm chatbot AI". Đội chỉ có hai người trong quý này. Hãy chọn việc nên làm trước trong sáu ý tưởng: chatbot chính sách, tóm tắt ticket, phân loại ticket, trích xuất hóa đơn, gợi ý sản phẩm, viết mô tả sản phẩm.</p>
+    <ol class="steps">
+      <li><b>Làm rõ tiêu chí:</b> chấm mỗi ý tưởng theo ba trục, thang 1 đến 5: giá trị kinh doanh (cao là tốt), rủi ro khi model sai (cao là xấu), độ dễ đo chất lượng (cao là tốt). Điểm ưu tiên = giá trị + dễ đo - rủi ro.</li>
+      <li><b>Chấm điểm:</b>
+        <div class="scroll"><table>
+          <thead><tr><th>Ý tưởng</th><th>Giá trị</th><th>Rủi ro sai</th><th>Dễ đo</th><th>Điểm</th></tr></thead>
+          <tbody>
+            <tr><td>Phân loại ticket</td><td>4</td><td>2</td><td>5</td><td>4 + 5 - 2 = 7</td></tr>
+            <tr><td>Trích xuất hóa đơn</td><td>4</td><td>3</td><td>5</td><td>4 + 5 - 3 = 6</td></tr>
+            <tr><td>Tóm tắt ticket</td><td>3</td><td>2</td><td>3</td><td>3 + 3 - 2 = 4</td></tr>
+            <tr><td>Chatbot chính sách</td><td>4</td><td>4</td><td>3</td><td>4 + 3 - 4 = 3</td></tr>
+            <tr><td>Gợi ý sản phẩm</td><td>3</td><td>3</td><td>2</td><td>3 + 2 - 3 = 2</td></tr>
+            <tr><td>Viết mô tả sản phẩm</td><td>2</td><td>3</td><td>2</td><td>2 + 2 - 3 = 1</td></tr>
+          </tbody>
+        </table></div></li>
+      <li><b>Chọn:</b> phân loại ticket (7) và trích xuất hóa đơn (6). Cả hai đều có đáp án đúng rõ ràng (nhãn nhóm, các trường trên hóa đơn) nên đo được bằng code, và sai thì có người kiểm tra lại được.</li>
+      <li><b>Đánh đổi:</b> chatbot chính sách là thứ ban giám đốc muốn nhất nhưng rủi ro sai cao (trả lời sai về bảo hành là cam kết sai với khách) và khó đo hơn. Nó vẫn nằm trong kế hoạch, làm sau khi đội đã có hạ tầng eval và kinh nghiệm RAG từ hai việc đầu.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> <mark>chọn việc có đáp án kiểm chứng được và hậu quả sai nhỏ để học nhanh, rồi mới đến việc rủi ro cao</mark>. Điểm số chỉ là công cụ để cuộc thảo luận có cấu trúc; hãy thay trọng số cho hợp công ty bạn.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: máy Linux hoặc macOS (Windows dùng WSL2), kết nối Internet để tải model, 16 GB RAM, không cần GPU. Khoảng 30 phút.</p>
+    <ol>
+      <li>Cài <code>uv</code> (trình quản lý môi trường Python) và kiểm tra:
+<pre><code>curl -LsSf https://astral.sh/uv/install.sh | sh
+uv --version</code></pre></li>
+      <li>Cài Ollama theo hướng dẫn trên trang chính thức của Ollama (trên Linux có script cài một dòng), rồi tải một model nhỏ. Chọn họ Qwen, Llama hoặc Gemma, bản instruct mới nhất cỡ 1B đến 4B tham số cho vừa 16 GB. Ví dụ:
+<pre><code>ollama pull qwen2.5:3b
+ollama list</code></pre>
+      Nếu tên tag không còn, xem thư viện model trên trang Ollama và chọn bản tương đương.</li>
+      <li>Ollama tự mở một server ở <code>http://localhost:11434</code> có endpoint tương thích OpenAI. Gọi bằng <code>curl</code> và đo thời gian:
+<pre><code>time curl -s http://localhost:11434/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "qwen2.5:3b",
+    "messages": [
+      {"role": "user", "content": "Tóm tắt trong 1 câu: khách báo tủ lạnh không lạnh sau 3 ngày sử dụng, đơn 12345."}
+    ],
+    "max_tokens": 100
+  }' | tee resp.json</code></pre></li>
+      <li>Đọc số token từ response: <code>python3 -c "import json; print(json.load(open('resp.json'))['usage'])"</code>. Trường <code>usage</code> có <code>prompt_tokens</code> (token đầu vào) và <code>completion_tokens</code> (token đầu ra).</li>
+      <li>Chạy lại lần hai với cùng câu hỏi (model đã nằm trong RAM) và lần ba với câu hỏi dài gấp ba. Ghi vào bảng: thời gian, <code>prompt_tokens</code>, <code>completion_tokens</code>.</li>
+      <li><b>Kết quả mong đợi:</b> bạn nhận được JSON có <code>choices[0].message.content</code> và <code>usage</code>. Lần đầu chậm hơn vì phải nạp model vào RAM; các lần sau nhanh hơn rõ rệt. Câu hỏi dài hơn thì <code>prompt_tokens</code> tăng, thời gian tăng theo. Con số cụ thể phụ thuộc máy bạn; đây là bộ số đo gốc dùng lại ở các mục sau.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Bắt đầu từ "dùng framework nào" thay vì "đo cái gì". Không có eval thì không biết thay đổi nào tốt lên.</li>
+      <li>Chọn ý tưởng gây ấn tượng nhất (chatbot) làm dự án đầu tiên, rồi vướng vào rủi ro sai và không đo được.</li>
+      <li>Coi demo chạy được là xong. Demo đẹp trên 5 ví dụ chọn tay không nói gì về 5.000 ví dụ thật.</li>
+      <li>Tưởng nền toán là thừa vì "đã có API". Đến lúc gỡ lỗi hoặc tính chi phí bạn sẽ cần nó.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng LLM</p>
+    <ul>
+      <li>Bài toán có luật rõ ràng và đầy đủ (tính thuế, kiểm tra định dạng mã đơn): viết code, nhanh hơn, rẻ hơn, đúng 100%.</li>
+      <li>Sai là không chấp nhận được và không có người kiểm tra lại (tính tiền, quyết định pháp lý tự động).</li>
+      <li>Bạn chưa có cách đo chất lượng: chưa nên đưa lên production.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>AI engineer ghép model nền vào sản phẩm; ML engineer huấn luyện model riêng.</li>
+      <li>Ứng dụng AI có ba tầng: ứng dụng, model, hạ tầng.</li>
+      <li>Vòng làm việc xoay quanh eval: thử, đo, cải tiến, triển khai, giám sát.</li>
+      <li>Chọn dự án đầu theo giá trị, rủi ro sai và độ dễ đo.</li>
+      <li>Nền toán và ML giúp gỡ lỗi và biết khi nào đi sâu hơn.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao nghề AI engineer tách ra khỏi ML engineer?</p><details class="ans"><summary>Xem đáp án</summary><p>Vì foundation model cho phép làm nhiều tác vụ mà không cần huấn luyện model riêng. Công việc chuyển sang ghép model vào sản phẩm: prompt, RAG, agent, eval, vận hành.</p></details></li>
+      <li><p>Kể tên ba tầng của ứng dụng AI và cho một ví dụ mỗi tầng.</p><details class="ans"><summary>Xem đáp án</summary><p>Tầng ứng dụng (RAG, agent), tầng model (chọn model, fine-tune, serving), tầng hạ tầng (GPU, vector DB, giám sát chi phí).</p></details></li>
+      <li><p>Vì sao nên làm phân loại ticket trước chatbot chính sách?</p><details class="ans"><summary>Xem đáp án</summary><p>Phân loại có nhãn đúng rõ ràng nên đo được bằng code, và sai thì hậu quả nhỏ. Chatbot rủi ro sai cao và khó đo hơn, nên làm sau khi có hạ tầng eval.</p></details></li>
+      <li><p>Phỏng vấn: "Bạn có một demo chatbot chạy tốt. Cần làm gì trước khi đưa lên production?"</p><details class="ans"><summary>Xem đáp án</summary><p>Lập golden set từ dữ liệu thật, đo chất lượng và lỗi theo nhóm, đặt giới hạn chi phí và độ trễ, có phương án khi model lỗi, và giám sát sau khi ra mắt. Demo trên vài ví dụ chọn tay chưa chứng minh gì.</p></details></li>
+    </ol>
+  </details>
+</section>

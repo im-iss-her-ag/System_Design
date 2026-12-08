@@ -1,0 +1,195 @@
+<section class="topic" id="t-1-3">
+  <header class="t-head">
+    <p class="t-num">1.3</p>
+    <h3>Toán cần thiết: vector, ma trận, xác suất</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: tính được cosine similarity, đọc được shape của tensor, hiểu softmax và temperature, log-probability, cross-entropy và gradient descent, đủ để đọc tài liệu về embedding và LLM mà không bị lạc.</p>
+    <p class="t-meta"><span class="pill">120 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Embedding, attention, sampling, loss, fine-tune: tất cả là vài phép toán lặp đi lặp lại. Bạn không cần chứng minh gì, nhưng cần nhìn vào <code>(batch, seq_len, d_model)</code> hoặc "softmax với temperature 0,5" mà biết chuyện gì đang xảy ra. Mục này đi theo thứ tự: trực giác, rồi công thức, rồi một ví dụ số tính tay được.</p>
+
+  <h4>Vector: mũi tên và danh sách số</h4>
+  <p><b>Vector</b> là danh sách số có thứ tự, ví dụ <code>(3, 1)</code> hoặc <code>(0,2; 0,9; 0,1; 0,4)</code>. Hai cách nhìn cùng đúng: một điểm trong không gian, hoặc một mũi tên từ gốc tới điểm đó. Với embedding, mỗi chiều là một "đặc trưng" mà model tự học, và ý nghĩa của câu được mã hóa thành vị trí trong không gian nhiều chiều (hàng trăm đến hàng nghìn). Ta chỉ vẽ được 2 chiều, nhưng mọi công thức dưới đây đúng cho số chiều bất kỳ.</p>
+  <dl class="terms">
+    <dt>Độ dài (norm)</dt><dd>‖a‖ = căn của tổng bình phương các phần tử. Với a = (3, 4): √(9 + 16) = 5.</dd>
+    <dt>Tích vô hướng (dot product)</dt><dd>a·b = tổng của các tích từng cặp phần tử. Với a = (3, 1), b = (1, 3): 3×1 + 1×3 = 6. Hình học: a·b = ‖a‖ ‖b‖ cos θ, trong đó θ là góc giữa hai mũi tên.</dd>
+    <dt>Cosine similarity</dt><dd>cos θ = (a·b) / (‖a‖ ‖b‖). Chỉ đo hướng, bỏ qua độ dài. Bằng 1 khi cùng hướng, 0 khi vuông góc, -1 khi ngược hướng.</dd>
+  </dl>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 260" role="img" aria-label="Hai vector a=(3,1) và b=(1,3) từ gốc tọa độ, góc giữa chúng có cosine bằng 0,6, kèm cách tính">
+      <line class="axis" x1="60" y1="220" x2="320" y2="220"/>
+      <line class="axis" x1="60" y1="220" x2="60" y2="20"/>
+      <path class="e hl" d="M60 220 L180 180" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M60 220 L100 100" marker-end="url(#ah)"/>
+      <text x="190" y="178">a = (3, 1)</text>
+      <text x="110" y="96">b = (1, 3)</text>
+      <text class="tick" x="98" y="204">θ ≈ 53°</text>
+      <text class="tick" x="66" y="240">gốc (0, 0)</text>
+
+      <rect class="zone" x="380" y="30" width="320" height="190" rx="14"/>
+      <text class="zl" x="396" y="54">Tính cosine</text>
+      <text x="396" y="84">a·b = 3×1 + 1×3 = 6</text>
+      <text x="396" y="110">‖a‖ = √(9 + 1) = √10</text>
+      <text x="396" y="136">‖b‖ = √(1 + 9) = √10</text>
+      <text x="396" y="162">cos θ = 6 / (√10 × √10) = 6/10 = 0,6</text>
+      <text class="sub" x="396" y="196">Nếu đã chuẩn hóa độ dài về 1 thì a·b = cos θ</text>
+    </svg>
+    </div>
+    <figcaption>Cosine đo góc giữa hai vector: với a = (3, 1) và b = (1, 3), tích vô hướng 6 chia cho tích độ dài 10 cho 0,6.</figcaption>
+  </figure>
+
+  <p><mark>Nếu mọi vector đã được chuẩn hóa về độ dài 1 thì tích vô hướng bằng đúng cosine</mark>, và tính tích vô hướng nhanh hơn vì bỏ được hai phép chia. Nhiều embedding model trả vector đã chuẩn hóa, và nhiều vector database tối ưu cho tích vô hướng. Nếu vector chưa chuẩn hóa mà dùng tích vô hướng, đoạn dài (độ dài lớn) sẽ thắng chỉ vì dài. Cosine distance thường định nghĩa là 1 - cosine. Xem tiếp ở <a href="#t-4-1">4.1 Embedding và vector search</a>.</p>
+
+  <h4>Ma trận: một phép biến đổi</h4>
+  <p><b>Ma trận</b> là bảng số hai chiều. Nhân vector x (shape 1×3) với ma trận W (shape 3×2) cho vector 1×2: mỗi phần tử kết quả là tích vô hướng của x với một cột của W. Ví dụ x = (1, 2, 3) và W có hai cột (1, 0, 1) và (0, 1, 1): kết quả = (1×1 + 2×0 + 3×1, 1×0 + 2×1 + 3×1) = (4, 5). Quy tắc: shape (m×n) nhân (n×p) cho (m×p); số cột bên trái phải bằng số dòng bên phải.</p>
+  <p>Trực giác: <mark>mỗi lớp của mạng nơ-ron là một phép nhân ma trận, tức là một phép biến đổi vector từ không gian này sang không gian khác</mark> (đổi số chiều, xoay, kéo giãn), rồi tới một hàm phi tuyến. Huấn luyện là chọn các số trong W sao cho phép biến đổi làm tốt việc cần làm. Đó cũng là lý do GPU quan trọng: nó nhân ma trận song song rất giỏi (xem <a href="#t-1-5">1.5 Deep learning và mạng nơ-ron</a>).</p>
+  <h4>Đọc shape của tensor</h4>
+  <p><b>Tensor</b> là mảng nhiều chiều (vector là tensor 1 chiều, ma trận là tensor 2 chiều). Bạn sẽ gặp shape <code>(batch, seq_len, d_model)</code>, đọc là: một lô <code>batch</code> câu, mỗi câu có <code>seq_len</code> token, mỗi token là một vector <code>d_model</code> chiều. Ví dụ <code>(32, 128, 768)</code> nghĩa là 32 câu, mỗi câu 128 token, mỗi token 768 số, tổng 32 × 128 × 768 = 3.145.728 số. Khi gỡ lỗi, việc đầu tiên là in shape ở mỗi bước và đối chiếu với bạn mong đợi.</p>
+
+  <h4>Xác suất, phân phối, kỳ vọng</h4>
+  <p><b>Phân phối xác suất</b> trên một tập lựa chọn là các số không âm cộng lại bằng 1. LLM ở mỗi bước đưa ra một phân phối trên toàn bộ từ vựng (hàng chục nghìn token) rồi chọn một token. <b>Kỳ vọng</b> là trung bình có trọng số: nếu kết quả 1, 2, 3 có xác suất 0,2; 0,5; 0,3 thì kỳ vọng = 0,2×1 + 0,5×2 + 0,3×3 = 2,1.</p>
+
+  <h4>Softmax và temperature</h4>
+  <p>Mạng nơ-ron cho ra các điểm số thô gọi là <b>logit</b>, có thể âm, có thể lớn tùy ý. <b>Softmax</b> biến chúng thành phân phối: lấy e mũ của mỗi điểm rồi chia cho tổng. Điểm cao hơn thì xác suất cao hơn, và số lớn bị khuếch đại.</p>
+  <p>Với logit z = (2,0; 1,0; 0,1): e^2 = 7,389; e^1 = 2,718; e^0,1 = 1,105; tổng = 11,212. Xác suất = (0,659; 0,242; 0,099). <b>Temperature (nhiệt độ) T</b> chia logit trước khi softmax: softmax(z / T). <mark>T nhỏ làm phân phối nhọn hơn (model chắc chắn hơn, ít đa dạng); T lớn làm phân phối phẳng hơn (đa dạng, dễ lạc)</mark>. Với T = 0,5, logit thành (4; 2; 0,2): e^4 = 54,598; e^2 = 7,389; e^0,2 = 1,221; tổng = 63,208; xác suất = (0,864; 0,117; 0,019). T tiến tới 0 là luôn chọn điểm cao nhất (greedy), chủ đề của <a href="#t-2-4">2.4 Sinh văn bản</a>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 290" role="img" aria-label="Biểu đồ cột softmax của ba logit 2,0; 1,0; 0,1 ở temperature 1 và 0,5: ở nhiệt độ 0,5 cột đầu cao hơn và hai cột còn lại thấp hơn">
+      <text x="60" y="24">Temperature = 1</text>
+      <text x="400" y="24">Temperature = 0,5</text>
+      <line class="axis" x1="40" y1="240" x2="320" y2="240"/>
+      <line class="axis" x1="380" y1="240" x2="660" y2="240"/>
+
+      <rect class="bar hl" x="70" y="108" width="50" height="132"/>
+      <rect class="bar" x="150" y="192" width="50" height="48"/>
+      <rect class="bar" x="230" y="220" width="50" height="20"/>
+      <text class="tick" x="75" y="100">0,659</text>
+      <text class="tick" x="155" y="184">0,242</text>
+      <text class="tick" x="235" y="212">0,099</text>
+      <text class="tick" x="85" y="258">z=2,0</text>
+      <text class="tick" x="165" y="258">z=1,0</text>
+      <text class="tick" x="245" y="258">z=0,1</text>
+
+      <rect class="bar hl" x="410" y="67" width="50" height="173"/>
+      <rect class="bar" x="490" y="217" width="50" height="23"/>
+      <rect class="bar" x="570" y="236" width="50" height="4"/>
+      <text class="tick" x="415" y="59">0,864</text>
+      <text class="tick" x="495" y="209">0,117</text>
+      <text class="tick" x="575" y="228">0,019</text>
+      <text class="tick" x="425" y="258">z=2,0</text>
+      <text class="tick" x="505" y="258">z=1,0</text>
+      <text class="tick" x="585" y="258">z=0,1</text>
+    </svg>
+    </div>
+    <figcaption>Cùng ba logit, chia cho temperature nhỏ hơn thì xác suất dồn về lựa chọn có điểm cao nhất (0,659 lên 0,864); chiều cao cột vẽ cùng tỉ lệ 200 px cho xác suất 1.</figcaption>
+  </figure>
+
+  <h4>Log, log-probability và cross-entropy</h4>
+  <p>Xác suất của cả một câu là tích xác suất từng token. Với câu dài, tích của hàng trăm số nhỏ hơn 1 tiến sát 0 và máy tính làm tròn thành 0 (underflow). Giải pháp: dùng <b>log</b>. Vì log của tích bằng tổng các log, ta <mark>cộng log-probability thay vì nhân xác suất</mark>. Ví dụ ba token có xác suất 0,5; 0,4; 0,1: tích = 0,02; log tự nhiên = -0,693 + -0,916 + -2,303 = -3,912 = ln 0,02. Log-probability luôn ≤ 0; càng gần 0 thì model càng chắc.</p>
+  <p><b>Cross-entropy</b> là "độ ngạc nhiên" trung bình của model khi thấy đáp án thật: -ln(xác suất model gán cho đáp án đúng), lấy trung bình. Nếu model gán 0,659 cho token đúng thì độ ngạc nhiên là -ln 0,659 = 0,417; nếu chỉ gán 0,099 thì là 2,313. <mark>Loss khi huấn luyện LLM chính là cross-entropy của token tiếp theo</mark>: huấn luyện là làm giảm độ ngạc nhiên đó.</p>
+
+  <h4>Đạo hàm và gradient descent</h4>
+  <p><b>Đạo hàm</b> cho biết hàm tăng hay giảm nhanh thế nào khi bạn nhích một tham số. <b>Gradient</b> là vector các đạo hàm theo mọi tham số; nó chỉ hướng dốc lên nhanh nhất, nên đi ngược gradient là đi xuống. <b>Gradient descent</b> lặp: tham số mới = tham số cũ - (learning rate) × gradient. Ví dụ hàm loss f(w) = (w - 3)², đạo hàm 2(w - 3), bắt đầu w = 0, learning rate 0,1: bước 1: gradient -6, w = 0 + 0,6 = 0,6; bước 2: gradient -4,8, w = 0,6 + 0,48 = 1,08; cứ thế tiến dần tới 3. Learning rate quá lớn thì nhảy qua đáy và có thể phân kỳ; quá nhỏ thì chậm. Mục <a href="#t-1-5">1.5</a> áp dụng nó cho mạng nhiều lớp.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Hệ thống hỏi đáp của chuỗi điện máy biểu diễn mỗi đoạn chính sách và mỗi câu hỏi thành vector 4 chiều theo các chủ đề (bảo hành, đổi trả, giao hàng, trả góp). Cho ba đoạn: d1 = (3, 1, 0, 0) về bảo hành, d2 = (1, 3, 0, 1) về đổi trả, d3 = (0, 0, 3, 1) về giao hàng. Ba câu hỏi: q1 = (2, 1, 0, 0), q2 = (0, 2, 1, 0), q3 = (0, 0, 1, 2). Xếp hạng đoạn phù hợp nhất cho từng câu, rồi tính softmax cho điểm (2,0; 1,0; 0,1) ở T = 1 và T = 0,5.</p>
+    <ol class="steps">
+      <li><b>Độ dài:</b> ‖d1‖ = √10 = 3,162; ‖d2‖ = √11 = 3,317; ‖d3‖ = √10 = 3,162; mỗi câu hỏi có ‖q‖ = √5 = 2,236.</li>
+      <li><b>Cosine của q1:</b> q1·d1 = 6 + 1 = 7, cos = 7 / (√5 × √10) = 7 / 7,071 = 0,990. q1·d2 = 2 + 3 = 5, cos = 5 / (√5 × √11) = 5 / 7,416 = 0,674. q1·d3 = 0, cos = 0. Thứ hạng: d1, d2, d3.</li>
+      <li><b>Bảng đầy đủ:</b>
+        <div class="scroll"><table>
+          <thead><tr><th>Câu hỏi</th><th>cos với d1</th><th>cos với d2</th><th>cos với d3</th><th>Chọn</th></tr></thead>
+          <tbody>
+            <tr><td>q1 (bảo hành)</td><td>0,990</td><td>0,674</td><td>0,000</td><td>d1</td></tr>
+            <tr><td>q2 (đổi trả, giao)</td><td>0,283</td><td>0,809</td><td>0,424</td><td>d2</td></tr>
+            <tr><td>q3 (giao, trả góp)</td><td>0,000</td><td>0,270</td><td>0,707</td><td>d3</td></tr>
+          </tbody>
+        </table></div></li>
+      <li><b>Softmax:</b> ở T = 1 phân phối là (0,659; 0,242; 0,099); ở T = 0,5 là (0,864; 0,117; 0,019), như hình trên. Phần của lựa chọn đứng đầu tăng từ 65,9% lên 86,4%.</li>
+      <li><b>Đánh đổi:</b> dùng cosine thay vì tích vô hướng thô để một đoạn dài không thắng chỉ vì có nhiều từ. Nếu đã chuẩn hóa vector thì hai cách xếp hạng giống hệt nhau.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> cosine xếp đúng đoạn cho cả ba câu hỏi, và temperature thấp làm lựa chọn đứng đầu áp đảo hơn mà không đổi thứ hạng.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: <code>uv</code> và NumPy (<code>uv add numpy</code>). Khoảng 30 phút.</p>
+    <ol>
+      <li>Tạo file <code>maths.py</code> với ba hàm:
+<pre><code>import numpy as np
+
+def cosine(a, b):
+    return float(a @ b / (np.linalg.norm(a) * np.linalg.norm(b)))
+
+def softmax(z, T=1.0):
+    z = np.asarray(z, dtype=float) / T
+    z = z - z.max()              # trừ max: ổn định số học, kết quả không đổi
+    e = np.exp(z)
+    return e / e.sum()
+
+def cross_entropy(p, true_idx):
+    return float(-np.log(p[true_idx]))</code></pre></li>
+      <li>Kiểm tra với ví dụ tay:
+<pre><code>q1 = np.array([2, 1, 0, 0]); d1 = np.array([3, 1, 0, 0])
+d2 = np.array([1, 3, 0, 1])
+assert abs(cosine(q1, d1) - 0.990) &lt; 1e-3
+assert abs(cosine(q1, d2) - 0.674) &lt; 1e-3
+p1 = softmax([2.0, 1.0, 0.1])
+p05 = softmax([2.0, 1.0, 0.1], T=0.5)
+assert abs(p1[0] - 0.659) &lt; 1e-3 and abs(p05[0] - 0.864) &lt; 1e-3
+assert abs(cross_entropy(p1, 0) - 0.417) &lt; 1e-3
+print(p1.round(3), p05.round(3))</code></pre></li>
+      <li>Thử phá: <code>softmax([1000, 1001, 1002])</code> khi bỏ dòng trừ max sẽ ra <code>nan</code> vì <code>np.exp(1000)</code> tràn số; với dòng trừ max thì ra (0,090; 0,245; 0,665).</li>
+      <li>Thử shape: tạo <code>X = np.random.rand(32, 128, 768)</code> và <code>W = np.random.rand(768, 64)</code>, in <code>(X @ W).shape</code>, bạn sẽ thấy <code>(32, 128, 64)</code>: phép nhân áp cho từng token.</li>
+      <li><b>Kết quả mong đợi:</b> mọi <code>assert</code> qua, in ra hai phân phối khớp bảng tính tay, và hiểu vì sao cần "trừ max" trước khi lấy e mũ.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Dùng tích vô hướng trên vector chưa chuẩn hóa rồi gọi là "độ giống": đoạn có vector dài luôn thắng.</li>
+      <li>Cài softmax ngây thơ (<code>exp(z) / sum(exp(z))</code>): tràn số khi logit lớn. Luôn trừ max.</li>
+      <li>Nhầm cosine distance (nhỏ là giống) với cosine similarity (lớn là giống) khi cấu hình vector database.</li>
+      <li>Nhầm trục khi tính norm hay sum trên mảng nhiều chiều: kết quả vẫn chạy được nhưng sai. In shape sau mỗi phép.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không dùng cosine để so hai vector từ hai embedding model khác nhau: hai không gian không liên quan.</li>
+      <li>Không dùng cosine khi độ dài mang ý nghĩa (ví dụ đếm số lần xuất hiện) và bạn muốn giữ nó.</li>
+      <li>Không cần tự cài phép toán này trên production: dùng NumPy, PyTorch hoặc chính vector database. Cài tay chỉ để hiểu.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Cosine = tích vô hướng chia tích độ dài; chuẩn hóa rồi thì tích vô hướng = cosine.</li>
+      <li>Mỗi lớp mạng là phép nhân ma trận; luôn đọc shape ở mỗi bước.</li>
+      <li>Softmax biến logit thành phân phối; temperature thấp làm nó nhọn hơn.</li>
+      <li>Cộng log-probability thay vì nhân xác suất; loss của LLM là cross-entropy.</li>
+      <li>Gradient descent: đi ngược gradient một bước nhỏ, lặp lại.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Sách "Mathematics for Machine Learning" (Deisenroth, Faisal, Ong) cho đại số tuyến tính, giải tích và xác suất ở mức ML. Loạt video "Essence of Linear Algebra" của 3Blue1Brown cho trực giác hình học. Sách "Deep Learning" (Goodfellow, Bengio, Courville), các chương nền tảng toán, cho phần xác suất và lý thuyết thông tin.</p>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Tính cosine của a = (1, 0) và b = (1, 1).</p><details class="ans"><summary>Xem đáp án</summary><p>a·b = 1; ‖a‖ = 1; ‖b‖ = √2. cos = 1/√2 ≈ 0,707 (góc 45 độ).</p></details></li>
+      <li><p>Shape <code>(8, 50, 256)</code> nhân với ma trận <code>(256, 512)</code> cho shape nào?</p><details class="ans"><summary>Xem đáp án</summary><p>(8, 50, 512). Chiều cuối 256 khớp số dòng của ma trận và được thay bằng 512.</p></details></li>
+      <li><p>Logit (1, 0) ở T = 1 cho xác suất bao nhiêu cho lựa chọn đầu?</p><details class="ans"><summary>Xem đáp án</summary><p>e / (e + 1) = 2,718 / 3,718 = 0,731. Ở T = 0,5 logit thành (2, 0): 7,389 / 8,389 = 0,881.</p></details></li>
+      <li><p>Phỏng vấn: "Vì sao tính log-probability của câu bằng cách cộng thay vì nhân?"</p><details class="ans"><summary>Xem đáp án</summary><p>Tích của nhiều xác suất nhỏ tiến sát 0 và bị làm tròn thành 0 (underflow). Log biến tích thành tổng, ổn định về số học và dễ tính gradient.</p></details></li>
+    </ol>
+  </details>
+</section>

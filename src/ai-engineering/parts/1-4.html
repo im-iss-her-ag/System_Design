@@ -1,0 +1,216 @@
+<section class="topic" id="t-1-4">
+  <header class="t-head">
+    <p class="t-num">1.4</p>
+    <h3>Machine learning căn bản</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: chia dữ liệu đúng cách, đọc được precision, recall, F1 và ma trận nhầm lẫn, nhận ra overfitting và data leakage, và dựng được baseline TF-IDF cộng logistic regression bằng scikit-learn.</p>
+    <p class="t-meta"><span class="pill">120 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Mọi cách đo chất lượng của một hệ thống AI, kể cả hệ thống dùng LLM, thừa hưởng từ machine learning cổ điển: tập dữ liệu để đo, metric, baseline, cảnh giác với rò rỉ dữ liệu. Người không nắm những thứ này thường tuyên bố "chạy tốt 95%" mà không biết con số đó vô nghĩa.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <p><b>Machine learning (học máy)</b> là cách để máy tìm ra quy tắc từ ví dụ thay vì ta viết quy tắc bằng tay. Hai họ chính:</p>
+  <ul>
+    <li><b>Học có giám sát (supervised):</b> mỗi ví dụ có đáp án. Phân loại (ticket thuộc nhóm nào) và hồi quy (dự báo số máy giặt bán ra) là hai dạng.</li>
+    <li><b>Học không giám sát (unsupervised):</b> không có đáp án; model tự tìm cấu trúc, ví dụ gom ticket thành cụm theo chủ đề.</li>
+  </ul>
+  <dl class="terms">
+    <dt>Feature (đặc trưng)</dt><dd>Thông tin đầu vào của model, ví dụ vector TF-IDF của câu ticket.</dd>
+    <dt>Label (nhãn)</dt><dd>Đáp án đúng cho ví dụ, ví dụ "đổi trả".</dd>
+    <dt>Model</dt><dd>Hàm biến feature thành dự đoán, có các tham số được học từ dữ liệu.</dd>
+    <dt>Loss (hàm mất mát)</dt><dd>Con số đo dự đoán sai bao nhiêu; huấn luyện là giảm loss (xem gradient descent ở <a href="#t-1-3">1.3 Toán cần thiết</a>).</dd>
+  </dl>
+
+  <h4>Train, validation, test</h4>
+  <p>Một model luôn làm tốt trên dữ liệu nó đã thấy. Điều ta cần là nó làm tốt trên dữ liệu <i>chưa thấy</i>. Vì vậy chia dữ liệu thành ba phần:</p>
+  <ul>
+    <li><b>Train:</b> để học tham số.</li>
+    <li><b>Validation:</b> để so các lựa chọn (siêu tham số, loại model, ngưỡng) và quyết định khi nào dừng.</li>
+    <li><b>Test:</b> chỉ dùng một lần ở cuối để báo cáo con số cuối cùng. <mark>Nếu bạn nhìn kết quả test rồi quay lại chỉnh model, test đã trở thành validation và con số không còn đáng tin</mark>.</li>
+  </ul>
+  <p>Tỉ lệ thường dùng 70/15/15 hoặc 80/10/10. Với lớp hiếm, chia <b>phân tầng (stratified)</b>: mỗi phần giữ nguyên tỉ lệ các lớp, nếu không tập test có thể không có ví dụ nào của lớp 4%. Khi dữ liệu ít, dùng <b>cross-validation (kiểm định chéo)</b>: chia train thành k phần, luân phiên lấy một phần làm validation, huấn luyện k lần, lấy trung bình.</p>
+
+  <h4>Overfitting và underfitting</h4>
+  <p><b>Underfitting</b>: model quá đơn giản, sai cả trên train. <b>Overfitting</b>: model nhớ thuộc train kể cả nhiễu, loss train rất thấp nhưng loss validation cao. Dấu hiệu nhận biết là hai đường loss tách nhau.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 260" role="img" aria-label="Đường loss theo epoch: loss train giảm đều, loss validation giảm rồi tăng trở lại khi bắt đầu overfit">
+      <line class="axis" x1="60" y1="220" x2="640" y2="220"/>
+      <line class="axis" x1="60" y1="220" x2="60" y2="30"/>
+      <polyline class="line" points="60,60 140,110 220,150 300,175 380,190 460,198 540,203 620,206"/>
+      <polyline class="line hl" points="60,62 140,115 220,150 300,165 380,160 460,148 540,132 620,112"/>
+      <line class="axis" x1="300" y1="40" x2="300" y2="220"/>
+      <text class="tick" x="306" y="52">validation bắt đầu tăng: nên dừng</text>
+      <text x="628" y="106">validation</text>
+      <text x="628" y="206">train</text>
+      <text class="tick" x="20" y="40">loss</text>
+      <text class="tick" x="600" y="238">epoch (lượt qua dữ liệu)</text>
+    </svg>
+    </div>
+    <figcaption>Overfitting: loss train tiếp tục giảm nhưng loss validation đã quay đầu tăng; điểm hai đường tách nhau là lúc nên dừng hoặc tăng regularization.</figcaption>
+  </figure>
+
+  <p><b>Regularization (điều chuẩn)</b> là mọi kỹ thuật làm model khó nhớ thuộc: phạt trọng số quá lớn (trong logistic regression của scikit-learn, tham số <code>C</code> nhỏ nghĩa là phạt mạnh), dừng sớm, thêm dữ liệu, giảm độ phức tạp của model. Mức trực giác đủ dùng: <mark>model càng phức tạp hơn lượng dữ liệu cho phép thì càng dễ overfit</mark>.</p>
+
+  <h4>Baseline trước khi phức tạp hóa</h4>
+  <p><b>Baseline</b> là phương án đơn giản nhất đã đủ làm tham chiếu: luật từ khóa, model tuyến tính trên TF-IDF, hoặc "luôn đoán lớp phổ biến nhất". Mọi giải pháp phức tạp hơn (kể cả LLM) phải thắng baseline đủ lớn để bù thêm chi phí và rủi ro. Nhiều dự án AI đã dừng ở bước nhận ra baseline đã đủ tốt. Baseline của mục này sẽ được đem ra so với LLM ở <a href="#t-9-4">9.4 Dự án: Phân loại ticket tiếng Việt</a>.</p>
+
+  <h4>Metric phân loại</h4>
+  <p>Với một lớp quan tâm (gọi là "dương", ví dụ ticket khiếu nại gấp), mỗi dự đoán rơi vào một trong bốn ô của <b>ma trận nhầm lẫn (confusion matrix)</b>: TP (đoán gấp, thật là gấp), FP (đoán gấp, thật không), FN (đoán không gấp, thật là gấp), TN (đoán không gấp, thật không).</p>
+  <dl class="terms">
+    <dt>Accuracy</dt><dd>(TP + TN) / tổng. Tỉ lệ đoán đúng.</dd>
+    <dt>Precision</dt><dd>TP / (TP + FP). Trong số ca model báo "gấp", bao nhiêu phần là gấp thật. Thấp nghĩa là báo động giả nhiều.</dd>
+    <dt>Recall</dt><dd>TP / (TP + FN). Trong số ca gấp thật, model bắt được bao nhiêu phần. Thấp nghĩa là bỏ sót nhiều.</dd>
+    <dt>F1</dt><dd>Trung bình điều hòa của precision và recall: 2PR / (P + R) = 2TP / (2TP + FP + FN). Thấp nếu một trong hai thấp.</dd>
+  </dl>
+  <p><mark>Accuracy đánh lừa khi các lớp lệch</mark>: nếu chỉ 4% ticket là khiếu nại gấp, model "luôn đoán không gấp" đạt accuracy 96% mà không bắt được ca nào. Khi lớp lệch hãy nhìn precision, recall, F1 của từng lớp. Với nhiều lớp, <b>macro-F1</b> là trung bình F1 các lớp (mọi lớp nặng như nhau), còn <b>weighted</b> thì theo số lượng. Với hồi quy, <b>MAE</b> (sai số tuyệt đối trung bình) dễ hiểu nhất: dự báo (3, 5, 10) so với thật (4, 5, 7) cho sai số (1, 0, 3), MAE = 4/3 = 1,33.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Ma trận nhầm lẫn cho lớp khiếu nại gấp trên 10.000 ticket: TP 120, FN 280, FP 220, TN 9.380">
+      <text class="zl" x="300" y="22">Model dự đoán</text>
+      <text x="250" y="52" text-anchor="middle">gấp</text>
+      <text x="410" y="52" text-anchor="middle">không gấp</text>
+      <text x="90" y="112" text-anchor="middle">Thật: gấp</text>
+      <text x="90" y="202" text-anchor="middle">Thật: không gấp</text>
+
+      <g class="n hl" transform="translate(170,66)">
+        <rect width="160" height="80" rx="10"/>
+        <text x="80" y="36" text-anchor="middle">TP = 120</text>
+        <text class="sub" x="80" y="56" text-anchor="middle">bắt đúng</text>
+      </g>
+      <g class="n bad" transform="translate(340,66)">
+        <rect width="160" height="80" rx="10"/>
+        <text x="80" y="36" text-anchor="middle">FN = 280</text>
+        <text class="sub" x="80" y="56" text-anchor="middle">bỏ sót</text>
+      </g>
+      <g class="n" transform="translate(170,156)">
+        <rect width="160" height="80" rx="10"/>
+        <text x="80" y="36" text-anchor="middle">FP = 220</text>
+        <text class="sub" x="80" y="56" text-anchor="middle">báo động giả</text>
+      </g>
+      <g class="n alt" transform="translate(340,156)">
+        <rect width="160" height="80" rx="10"/>
+        <text x="80" y="36" text-anchor="middle">TN = 9.380</text>
+        <text class="sub" x="80" y="56" text-anchor="middle">đúng, không gấp</text>
+      </g>
+      <text x="530" y="108">recall = 120 / 400 = 0,30</text>
+      <text x="530" y="198">precision = 120 / 340 = 0,35</text>
+    </svg>
+    </div>
+    <figcaption>Ma trận nhầm lẫn của model "accuracy 95%": ô FN lớn hơn hẳn ô TP, tức là bỏ sót phần lớn ca gấp.</figcaption>
+  </figure>
+
+  <h4>Data leakage: kẻ thù thầm lặng</h4>
+  <p><b>Data leakage (rò rỉ dữ liệu)</b> là khi thông tin của tập test lọt vào lúc huấn luyện, làm điểm đánh giá đẹp giả tạo. Ba dạng hay gặp: <mark>câu trùng hoặc gần trùng nằm ở cả train và test</mark> (ticket được khách gửi lặp lại); feature chứa đáp án hoặc thông tin chỉ có sau sự kiện (ví dụ cột "trạng thái đóng ticket" khi đang dự đoán nhóm); và xử lý dữ liệu trên toàn bộ trước khi chia (fit bộ chuẩn hóa hay TF-IDF trên cả test). Cách phòng: chia dữ liệu trước hết, loại trùng trước khi chia, và đặt mọi bước tiền xử lý trong một <code>Pipeline</code> chỉ fit trên train.</p>
+
+  <h4>scikit-learn với TF-IDF và logistic regression</h4>
+  <p><b>TF-IDF</b> biến mỗi câu thành vector: mỗi chiều là một từ, giá trị cao nếu từ xuất hiện nhiều trong câu nhưng hiếm trong cả kho (chi tiết ở <a href="#t-1-6">1.6 Xử lý ngôn ngữ và embedding trước thời LLM</a>). <b>Logistic regression</b> là model tuyến tính: cộng có trọng số các feature thành điểm cho mỗi lớp rồi qua softmax. Cả hai nhanh, chạy được trên CPU trong giây, và là baseline đáng tin cho phân loại văn bản.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Phân loại ticket thành 5 nhóm; nhóm "khiếu nại gấp" chỉ chiếm 4%. Trên tập test 10.000 ticket, model đạt accuracy 95% nhưng recall nhóm gấp chỉ 30%. Tính precision và recall, giải thích vì sao model "tốt" mà vô dụng, và đề xuất cách sửa.</p>
+    <ol class="steps">
+      <li><b>Dựng ma trận:</b> nhóm gấp có 10.000 × 4% = 400 ca. Recall 30% nghĩa là TP = 120, FN = 280. Accuracy 95% nghĩa là đúng 9.500 ca, nên TN = 9.500 - 120 = 9.380. Số ca không gấp là 9.600, nên FP = 9.600 - 9.380 = 220.</li>
+      <li><b>Metric:</b> precision = 120 / (120 + 220) = 0,353; recall = 120 / 400 = 0,30; F1 = 2 × 120 / (2 × 120 + 220 + 280) = 240 / 740 = 0,324.</li>
+      <li><b>Vì sao vô dụng:</b> model luôn đoán "không gấp" đã có accuracy 96%, cao hơn 95% của model này. Model chỉ bắt 3 trong 10 ca gấp, và 220 báo động giả làm nhân viên mất niềm tin. 280 khách đang bực nhất bị xếp vào hàng đợi thường.</li>
+      <li><b>Cách sửa:</b> (a) đặt trọng số lớp (<code>class_weight="balanced"</code>) để sai ở lớp hiếm bị phạt nặng hơn; (b) hạ ngưỡng quyết định cho lớp gấp từ 0,5 xuống thấp hơn, đo trên validation. Giả sử ngưỡng mới cho recall 70% với FP = 600: TP = 280, FN = 120, precision = 280 / 880 = 0,318, và accuracy giảm còn (280 + 9.000) / 10.000 = 92,8%.</li>
+      <li><b>Đánh đổi:</b> accuracy giảm từ 95% xuống 92,8% nhưng bắt được 280 thay vì 120 ca gấp. Chọn ngưỡng theo chi phí: bỏ sót một ca gấp đắt hơn nhiều so với một báo động giả mà nhân viên xem lướt 30 giây.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> với lớp lệch, chọn metric theo lớp quan trọng (recall nhóm gấp, F1) và chọn ngưỡng theo chi phí sai; accuracy tổng thể không phản ánh được điều đó.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: <code>uv</code>, <code>uv add scikit-learn pandas</code>. Khoảng 40 phút. Dữ liệu tự sinh, không dùng dữ liệu khách hàng thật.</p>
+    <ol>
+      <li>Sinh khoảng 2.000 ticket tiếng Việt có nhãn, trộn câu có dấu và không dấu, nhiễu nhãn 5%, lớp "khiếu nại gấp" khoảng 4%. Lưu thành <code>gen.py</code>:
+<pre><code>import json, random, unicodedata
+random.seed(7)
+SP = ["tủ lạnh", "máy giặt", "máy lạnh", "tivi", "nồi chiên", "quạt đứng"]
+T = {
+  "bao_hanh": ["{} còn bảo hành không, mua hôm trước", "cho hỏi bảo hành {} mấy năm", "{} hỏng thì mang đi đâu bảo hành"],
+  "doi_tra": ["tôi muốn đổi {} vì không vừa ý", "{} mua 5 ngày, trả lại được không", "thủ tục đổi trả {} thế nào"],
+  "giao_hang": ["khi nào giao {} tới nhà", "đơn {} giao trễ rồi", "đổi địa chỉ giao {} được không"],
+  "thanh_toan": ["xuất hóa đơn VAT cho {}", "trả góp {} lãi bao nhiêu", "thanh toán {} bị trừ tiền hai lần"],
+  "khieu_nai_gap": ["{} vừa chập cháy, cần xử lý ngay", "{} hỏng ba lần, tôi sẽ báo báo chí", "nhân viên thái độ tệ, đòi hoàn tiền {} hôm nay"],
+}
+P = {"bao_hanh": .3, "doi_tra": .25, "giao_hang": .2, "thanh_toan": .21, "khieu_nai_gap": .04}
+def strip(s):
+    s = unicodedata.normalize("NFD", s).replace("đ", "d")
+    return "".join(c for c in s if unicodedata.category(c) != "Mn")
+with open("tickets_vi.jsonl", "w", encoding="utf-8") as f:
+    for i in range(2000):
+        lab = random.choices(list(P), weights=P.values())[0]
+        text = random.choice(T[lab]).format(random.choice(SP))
+        if random.random() &lt; 0.3: text = strip(text)
+        if random.random() &lt; 0.05: lab = random.choice(list(P))
+        f.write(json.dumps({"id": i, "text": text, "label": lab}, ensure_ascii=False) + "\n")</code></pre></li>
+      <li>Huấn luyện baseline và in báo cáo (<code>train.py</code>):
+<pre><code>import pandas as pd
+from sklearn.model_selection import train_test_split, cross_val_score
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import make_pipeline
+from sklearn.metrics import classification_report
+
+df = pd.read_json("tickets_vi.jsonl", lines=True)
+Xtr, Xte, ytr, yte = train_test_split(
+    df.text, df.label, test_size=0.2, stratify=df.label, random_state=0)
+clf = make_pipeline(TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True),
+                    LogisticRegression(max_iter=1000, class_weight="balanced"))
+print(cross_val_score(clf, Xtr, ytr, cv=5, scoring="f1_macro").mean())
+clf.fit(Xtr, ytr)
+print(classification_report(yte, clf.predict(Xte)))</code></pre></li>
+      <li>Bỏ <code>class_weight="balanced"</code> và chạy lại; so recall của <code>khieu_nai_gap</code>. Rồi đổi <code>C</code> trong <code>LogisticRegression</code> (ví dụ 0,1 và 10) và xem F1 trên cross-validation thay đổi ra sao. Chỉ nhìn tập test một lần sau khi đã chọn xong.</li>
+      <li>Thử gây leakage: tạo một cột chứa nhãn rồi thêm vào text, hoặc chia train/test sau khi nhân đôi mọi dòng; thấy điểm vọt lên gần 1,0.</li>
+      <li><b>Kết quả mong đợi:</b> bảng precision, recall, F1 từng lớp và macro-F1 cao (dữ liệu mẫu dễ, chỉ nhiễu nhãn kéo điểm xuống), lớp <code>khieu_nai_gap</code> có ít mẫu nhất và kém ổn định nhất; điểm vọt gần 1,0 ở bước leakage. Lưu lại báo cáo này làm baseline cho 9.4.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Báo cáo accuracy cho dữ liệu lệch lớp mà không nói tỉ lệ lớp.</li>
+      <li>Chỉnh model nhiều lần theo điểm trên test: test thành validation, con số đẹp giả.</li>
+      <li>Chia ngẫu nhiên khi dữ liệu có thứ tự thời gian: nên chia theo thời gian (train trên quá khứ, test trên tương lai), nếu không rò rỉ thông tin tương lai.</li>
+      <li>Câu trùng nằm ở cả train và test: loại trùng trước khi chia.</li>
+      <li>Tập test quá nhỏ cho lớp hiếm: 80 ca gấp thì một ca đổi cũng làm recall nhích hơn một điểm phần trăm.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không dùng ML cổ điển khi không có nhãn và không thể có: lúc đó prompt LLM với vài ví dụ là điểm bắt đầu nhanh hơn.</li>
+      <li>Không dùng TF-IDF khi nghĩa nằm ở ngữ cảnh và diễn đạt đa dạng (câu hỏi mở); embedding hoặc LLM phù hợp hơn.</li>
+      <li>Không dùng F1 trung bình thay cho việc đọc từng lớp khi một lớp có chi phí sai cao hơn hẳn.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Chia train, validation, test; test chỉ nhìn một lần.</li>
+      <li>Loss train giảm mà loss validation tăng là overfitting.</li>
+      <li>Luôn dựng baseline đơn giản trước và so với nó.</li>
+      <li>Dữ liệu lệch lớp: nhìn precision, recall, F1 từng lớp, không nhìn mỗi accuracy.</li>
+      <li>Loại trùng và chia dữ liệu trước mọi bước tiền xử lý để tránh leakage.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Phần "Model evaluation" trong User Guide của scikit-learn; sách "Hands-On Machine Learning with Scikit-Learn, Keras and TensorFlow" (Aurélien Géron); khóa "Machine Learning Crash Course" của Google.</p>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Một model có TP = 40, FP = 10, FN = 60. Tính precision, recall, F1.</p><details class="ans"><summary>Xem đáp án</summary><p>Precision = 40/50 = 0,80. Recall = 40/100 = 0,40. F1 = 80/(80 + 10 + 60) = 80/150 = 0,533.</p></details></li>
+      <li><p>Vì sao không được chỉnh model theo điểm trên tập test?</p><details class="ans"><summary>Xem đáp án</summary><p>Mỗi lần chỉnh theo test là làm model khớp với test, nên test không còn đại diện cho dữ liệu chưa thấy; điểm cuối bị lạc quan. Dùng validation để chỉnh, test để báo cáo một lần.</p></details></li>
+      <li><p>Nêu một ví dụ data leakage trong bài toán phân loại ticket.</p><details class="ans"><summary>Xem đáp án</summary><p>Ticket trùng hay gần trùng ở cả train và test; hoặc dùng feature chỉ có sau khi ticket đã được xử lý (ví dụ nhóm xử lý cuối cùng); hoặc fit TF-IDF trên cả tập test.</p></details></li>
+      <li><p>Phỏng vấn: "Model fraud đạt accuracy 99,5%, vui không?"</p><details class="ans"><summary>Xem đáp án</summary><p>Chưa. Hỏi tỉ lệ gian lận; nếu chỉ 0,5% thì luôn đoán "không gian lận" cũng đạt 99,5%. Phải xem recall và precision của lớp gian lận, so với baseline, và chi phí của bỏ sót so với báo nhầm.</p></details></li>
+    </ol>
+  </details>
+</section>

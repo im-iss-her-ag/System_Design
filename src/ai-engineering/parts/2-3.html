@@ -1,0 +1,212 @@
+<section class="topic" id="t-2-3">
+  <header class="t-head">
+    <p class="t-num">2.3</p>
+    <h3>LLM được huấn luyện thế nào</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: mô tả được các giai đoạn tạo ra một chat model, giải thích vì sao model có knowledge cutoff và hay "ảo giác", và đọc được chat template của một model.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Mọi hành vi lạ của LLM đều có gốc từ cách nó được huấn luyện: vì sao nó tự tin nói sai, vì sao không biết chính sách mới ban hành tuần trước, vì sao cùng một model có bản "base" và bản "instruct". Hiểu pipeline huấn luyện giúp bạn chọn đúng cách sửa: prompt, RAG hay fine-tune.</p>
+
+  <h4>Giai đoạn 1: pretraining (tiền huấn luyện)</h4>
+  <p>Model được cho đọc một lượng văn bản khổng lồ (theo công bố của các hãng, các model gần đây là cỡ nghìn tỉ token từ web, sách, mã nguồn và nhiều nguồn khác) và học một nhiệm vụ duy nhất: <b>dự đoán token tiếp theo</b>. Loss là cross-entropy của token kế tiếp (<a href="#t-1-3">1.3 Toán cần thiết</a>), kiến trúc là transformer (<a href="#t-2-1">2.1</a>). Không ai gán nhãn: văn bản tự cung cấp đáp án, nên gọi là học tự giám sát (self-supervised).</p>
+  <p>Để dự đoán tốt, model buộc phải học ngữ pháp, kiến thức thế giới, một phần khả năng suy luận và cả cách viết mã. Kết quả là <b>base model</b>. <mark>Base model chỉ biết "viết tiếp" văn bản, không biết "trả lời" bạn</mark>: nếu bạn nhập "Tủ lạnh bảo hành mấy năm?", nó có thể viết tiếp thêm các câu hỏi khác như đang ở trong một danh sách FAQ, vì đó là kiểu văn bản trông hợp lý nhất. Pretraining là giai đoạn tốn kém nhất (rất nhiều GPU, nhiều tuần), nên gần như chỉ các hãng lớn làm.</p>
+
+  <h4>Giai đoạn 2: supervised fine-tuning (SFT)</h4>
+  <p><b>SFT</b> huấn luyện tiếp base model trên một tập ví dụ (chỉ dẫn, câu trả lời mẫu) do người viết hoặc được lọc kỹ, vẫn bằng loss dự đoán token nhưng chỉ tính trên phần câu trả lời. Sau SFT, model học định dạng hội thoại và làm theo chỉ dẫn. Lượng dữ liệu nhỏ hơn pretraining rất nhiều: SFT dạy <i>cách cư xử</i>, hầu như không dạy kiến thức mới.</p>
+
+  <h4>Giai đoạn 3: học theo ưu tiên của người</h4>
+  <p>SFT cho model biết "một câu trả lời tốt trông thế nào", nhưng chưa phân biệt tốt hơn và kém hơn. Giai đoạn này dùng dữ liệu so sánh: với cùng một câu hỏi, người chọn câu trả lời A tốt hơn B. Hai họ phương pháp, ở mức ý tưởng:</p>
+  <ul>
+    <li><b>RLHF (reinforcement learning from human feedback):</b> huấn luyện một reward model dự đoán điểm người sẽ chấm, rồi dùng học tăng cường để model sinh câu trả lời được điểm cao.</li>
+    <li><b>DPO (direct preference optimization):</b> bỏ reward model và học trực tiếp từ các cặp (câu được chọn, câu bị loại), làm tăng khả năng câu được chọn so với câu bị loại. Đơn giản hơn để huấn luyện.</li>
+  </ul>
+  <p>Giai đoạn này làm câu trả lời hữu ích, lịch sự, an toàn hơn, và cũng có thể làm model thiên về câu nghe tự tin, dài dòng (xem hallucination ở dưới).</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 200" role="img" aria-label="Các giai đoạn huấn luyện LLM: dữ liệu thô qua pretraining ra base model, SFT, học theo ưu tiên ra chat model, thêm huấn luyện suy luận ra reasoning model">
+      <g class="n" transform="translate(10,50)">
+        <rect width="110" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Văn bản</text>
+        <text class="sub" x="44" y="42">dữ liệu thô</text>
+      </g>
+      <g class="n" transform="translate(150,50)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-chip" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Pretraining</text>
+        <text class="sub" x="44" y="42">token kế tiếp</text>
+      </g>
+      <g class="n alt" transform="translate(310,50)">
+        <rect width="110" height="52" rx="10"/>
+        <use href="#i-model" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Base</text>
+        <text class="sub" x="44" y="42">viết tiếp</text>
+      </g>
+      <g class="n" transform="translate(450,50)">
+        <rect width="110" height="52" rx="10"/>
+        <use href="#i-users" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">SFT</text>
+        <text class="sub" x="44" y="42">làm theo chỉ dẫn</text>
+      </g>
+      <g class="n" transform="translate(590,50)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-check" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">RLHF / DPO</text>
+        <text class="sub" x="44" y="42">ưu tiên của người</text>
+      </g>
+      <g class="n hl" transform="translate(450,140)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-chat" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Chat model</text>
+        <text class="sub" x="44" y="42">bản instruct</text>
+      </g>
+      <g class="n" transform="translate(610,140)">
+        <rect width="100" height="52" rx="10"/>
+        <use href="#i-bulb" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Suy luận</text>
+        <text class="sub" x="44" y="42">RL, nghĩ trước</text>
+      </g>
+      <path class="e" d="M120 76 H150" marker-end="url(#ah)"/>
+      <path class="e" d="M280 76 H310" marker-end="url(#ah)"/>
+      <path class="e" d="M420 76 H450" marker-end="url(#ah)"/>
+      <path class="e" d="M560 76 H590" marker-end="url(#ah)"/>
+      <path class="e hl" d="M650 102 V120 H515 V140" marker-end="url(#ah-hl)"/>
+      <path class="e dash" d="M580 166 H610" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Từ dữ liệu thô tới chat model: pretraining tạo kiến thức, SFT và học theo ưu tiên tạo hành vi; model suy luận thêm một giai đoạn huấn luyện nữa.</figcaption>
+  </figure>
+
+  <h4>Reasoning model</h4>
+  <p><b>Reasoning model (model suy luận)</b> được huấn luyện thêm, thường bằng học tăng cường trên các bài có đáp án kiểm tra được (toán, mã), để sinh ra một chuỗi suy nghĩ dài trước câu trả lời cuối. Chuỗi này giúp giải bài nhiều bước tốt hơn, nhưng <mark>đánh đổi bằng token và độ trễ: model "nghĩ" bằng cách sinh thêm token, và bạn trả tiền, chờ thời gian cho chúng</mark> (cách tính tiền và hiển thị chuỗi nghĩ tùy nhà cung cấp, xem tài liệu chính thức). Chúng đáng dùng cho việc khó; câu hỏi tra cứu đơn giản thì thường lãng phí. Xem thêm <a href="#t-2-5">2.5 Chọn model</a>.</p>
+
+  <h4>Knowledge cutoff và hallucination</h4>
+  <p>Pretraining dừng ở một thời điểm; <b>knowledge cutoff</b> là ngày dữ liệu huấn luyện kết thúc. Mọi thứ xảy ra sau đó (chính sách bảo hành ban hành tháng trước) model không biết, và dữ liệu nội bộ của công ty (giá, tồn kho, quy trình) thì chưa bao giờ nằm trong đó.</p>
+  <p><b>Hallucination (ảo giác)</b> là khi model sinh thông tin sai nhưng nghe hợp lý. Nguyên nhân gốc: <mark>model được tối ưu để sinh văn bản có xác suất cao, tức nghe hợp lý, chứ không phải để kiểm chứng sự thật</mark>. Khi thiếu thông tin, "không biết" là một câu hiếm trong dữ liệu huấn luyện, còn một câu trả lời trôi chảy luôn có xác suất cao hơn. Mục <a href="#t-2-4">2.4</a> bàn các loại hallucination và cách giảm.</p>
+
+  <h4>Chat template và special token</h4>
+  <p>Model không "thấy" hội thoại có cấu trúc; nó chỉ thấy một chuỗi token phẳng. <b>Chat template</b> là quy tắc biến danh sách message (system, user, assistant) thành chuỗi phẳng đó, chèn các <b>special token</b> đánh dấu ranh giới lượt nói và vai trò (ví dụ họ Qwen dùng cặp <code>&lt;|im_start|&gt;</code> và <code>&lt;|im_end|&gt;</code>; mỗi họ model một kiểu). Model được SFT với đúng template của nó. Dùng sai template (hoặc tự ghép chuỗi bằng tay) làm chất lượng giảm rõ rệt, nên khi tự chạy model mở hãy dùng <code>apply_chat_template</code> của tokenizer. Khi gọi qua API tương thích OpenAI, server đã làm việc này cho bạn.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 230" role="img" aria-label="So sánh base model và chat model với cùng câu nhập: base model viết tiếp thêm các câu hỏi giống danh sách FAQ, chat model trả lời trực tiếp (minh họa)">
+      <rect class="zone" x="20" y="20" width="330" height="190" rx="14"/>
+      <text class="zl" x="36" y="42">Base model</text>
+      <rect class="zone" x="370" y="20" width="330" height="190" rx="14"/>
+      <text class="zl" x="386" y="42">Chat model</text>
+      <text x="36" y="72">Nhập: Tủ lạnh bảo hành mấy năm?</text>
+      <text class="sub" x="36" y="100">Viết tiếp (minh họa):</text>
+      <text x="36" y="124">Máy giặt bảo hành mấy năm?</text>
+      <text x="36" y="146">Tivi bảo hành mấy năm?</text>
+      <text x="36" y="168">Điều hòa bảo hành mấy năm?</text>
+      <text class="sub" x="36" y="194">Tiếp tục dạng danh sách, không trả lời</text>
+      <text x="386" y="72">Nhập: Tủ lạnh bảo hành mấy năm?</text>
+      <text class="sub" x="386" y="100">Trả lời (minh họa):</text>
+      <text x="386" y="124">Thời hạn bảo hành tùy hãng và dòng</text>
+      <text x="386" y="146">sản phẩm. Bạn cho mình biết model</text>
+      <text x="386" y="168">hoặc mã máy để mình tra giúp nhé.</text>
+      <text class="sub" x="386" y="194">Làm theo chỉ dẫn, đúng vai trợ lý</text>
+    </svg>
+    </div>
+    <figcaption>Cùng một câu nhập: base model viết tiếp như văn bản trên web, chat model đã qua SFT và học theo ưu tiên nên trả lời; nội dung chỉ là minh họa, kết quả thật khác nhau theo model.</figcaption>
+  </figure>
+
+  <h4>Hệ quả thực tế cho AI engineer</h4>
+  <ul>
+    <li>Đừng kỳ vọng model biết chính sách hoặc dữ liệu riêng: đưa vào context (prompt, RAG).</li>
+    <li>Kiến thức nằm trong tham số, hành vi nằm trong SFT: fine-tune hợp để đổi giọng văn, định dạng, tác vụ hẹp, không hợp để "nạp kiến thức mới hay đổi liên tục" (<a href="#t-7-1">7.1</a>).</li>
+    <li>Luôn kiểm tra: câu trả lời tự tin không phải bằng chứng đúng.</li>
+    <li>Biết model có cutoff và hỏi nhà cung cấp về nó; ngày hiện tại cần được đưa vào prompt nếu câu trả lời phụ thuộc thời gian.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Chatbot trả lời sai chính sách bảo hành mới ban hành tháng trước, và rất tự tin. Phân tích nguyên nhân, so ba cách sửa (viết prompt dặn kỹ, RAG, fine-tune) và chọn cách phù hợp.</p>
+    <ol class="steps">
+      <li><b>Nguyên nhân:</b> (1) chính sách mới ra sau knowledge cutoff nên model chưa từng thấy; (2) chính sách nội bộ của công ty vốn không nằm trong dữ liệu huấn luyện công khai; (3) khi thiếu thông tin model vẫn sinh câu nghe hợp lý dựa trên chính sách tương tự của nơi khác, tức hallucination.</li>
+      <li><b>Cách 1, prompt dặn kỹ:</b> "hãy trả lời chính xác" không đưa thêm thông tin; model không có cái để trả lời đúng. Chỉ giúp nếu dán nội dung chính sách vào prompt, tức đã thành một dạng RAG thủ công, và chỉ khả thi khi chính sách ngắn.</li>
+      <li><b>Cách 2, RAG:</b> lưu chính sách vào kho tài liệu, truy hồi đoạn liên quan theo từng câu hỏi và đưa vào prompt, yêu cầu trích dẫn. Khi chính sách đổi chỉ cần cập nhật tài liệu, trong vài phút, không huấn luyện lại. Có trích dẫn nên kiểm tra được.</li>
+      <li><b>Cách 3, fine-tune:</b> nhồi chính sách vào tham số. Tốn công chuẩn bị dữ liệu và huấn luyện lại mỗi lần chính sách đổi; model có thể vẫn nhớ sai hoặc trộn với phiên bản cũ; không có trích dẫn. Phù hợp hơn cho giọng văn và định dạng, không phải cho kiến thức hay đổi.</li>
+      <li><b>Chọn:</b> RAG, kết hợp prompt dặn "chỉ trả lời dựa trên tài liệu, nói không biết nếu thiếu" và đo bằng eval (<a href="#t-4-2">4.2 RAG cơ bản</a>, <a href="#t-6-1">6.1</a>). Fine-tune để sau, nếu cần giọng văn riêng.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> <mark>kiến thức riêng và hay đổi thì đưa vào context bằng RAG; hành vi và định dạng ổn định mới là chỗ của fine-tune</mark>. Prompt dặn kỹ chỉ bổ trợ.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: <code>uv add torch transformers</code>, kết nối Internet để tải hai model nhỏ (khoảng 1 GB mỗi cái). Chạy trên CPU, khoảng 40 phút. Model nhỏ nói tiếng Việt chưa tốt; điều cần quan sát là sự khác nhau giữa base và instruct, không phải chất lượng nội dung.</p>
+    <ol>
+      <li>Viết <code>cmp.py</code> chạy cùng một prompt trên bản base và bản instruct của cùng một họ model nhỏ (dưới đây dùng họ Qwen; có thể thay bằng Llama hoặc Gemma cỡ nhỏ):
+<pre><code>from transformers import AutoTokenizer, AutoModelForCausalLM
+
+def gen(name, text, chat):
+    tok = AutoTokenizer.from_pretrained(name)
+    m = AutoModelForCausalLM.from_pretrained(name)
+    if chat:
+        msgs = [{"role": "user", "content": text}]
+        text = tok.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True)
+    x = tok(text, return_tensors="pt")
+    y = m.generate(**x, max_new_tokens=60, do_sample=False)
+    return tok.decode(y[0][x.input_ids.shape[1]:], skip_special_tokens=True)
+
+q = "Tủ lạnh bảo hành mấy năm?"
+print("BASE:", gen("Qwen/Qwen2.5-0.5B", q, chat=False))
+print("INSTRUCT:", gen("Qwen/Qwen2.5-0.5B-Instruct", q, chat=True))</code></pre></li>
+      <li>Chạy <code>uv run python cmp.py</code>. Ghi lại hai đầu ra. Thử thêm câu "Viết email xin lỗi khách vì giao trễ" và câu hỏi về một chính sách bạn tự bịa ra ("Chính sách bảo hành Zorbix 2031 là gì?") để thấy mức tự tin khi bịa.</li>
+      <li>In chat template:
+<pre><code>tok = AutoTokenizer.from_pretrained("Qwen/Qwen2.5-0.5B-Instruct")
+msgs = [{"role": "system", "content": "Bạn là trợ lý của chuỗi điện máy."},
+        {"role": "user", "content": "Tủ lạnh bảo hành mấy năm?"}]
+print(tok.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True))</code></pre>
+      Tìm các special token đánh dấu vai trò, và phần mở đầu của lượt trợ lý ở cuối chuỗi.</li>
+      <li><b>Kết quả mong đợi:</b> bản base viết tiếp văn bản (lặp câu hỏi, thêm câu tương tự, hoặc rời đề tài) thay vì trả lời; bản instruct trả lời theo vai trợ lý, có thể sai nội dung. Với chính sách bịa, model thường vẫn sinh câu trả lời nghe có vẻ chắc chắn thay vì nói không biết. Template cho thấy cuộc hội thoại chỉ là một chuỗi có ký hiệu đặc biệt. Kết quả chính xác phụ thuộc phiên bản model.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Dùng bản base cho chat, hoặc tự ghép prompt sai template khi chạy model mở: chất lượng tệ mà tưởng model dở.</li>
+      <li>Coi "model biết nhiều" là "model biết chuyện của công ty bạn".</li>
+      <li>Tin ngày hiện tại hoặc thông tin mới nhất do model tự nói: nó chỉ biết đến cutoff.</li>
+      <li>Fine-tune để dạy kiến thức rồi ngạc nhiên khi model vẫn bịa và không cập nhật được.</li>
+      <li>Dùng reasoning model cho mọi request: tốn token và chậm không cần thiết.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không dùng base model làm trợ lý trả lời; chỉ dùng khi bạn định tự fine-tune hoặc cần viết tiếp văn bản thuần.</li>
+      <li>Không dùng reasoning model cho tra cứu, phân loại đơn giản, nơi model thường đã đủ.</li>
+      <li>Không dùng kiến thức nội tại của model làm nguồn sự thật cho chính sách, giá, pháp lý.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Pretraining dạy dự đoán token tiếp theo; base model chỉ viết tiếp.</li>
+      <li>SFT dạy làm theo chỉ dẫn; RLHF hoặc DPO dạy ưu tiên của người.</li>
+      <li>Reasoning model nghĩ bằng token, đổi token và độ trễ lấy chất lượng cho việc khó.</li>
+      <li>Có cutoff và không có dữ liệu nội bộ; hallucination vì tối ưu cho "nghe hợp lý".</li>
+      <li>Chat template phải đúng với model; kiến thức riêng đưa vào context.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Bài báo "Training language models to follow instructions with human feedback" (Ouyang và cộng sự, 2022, bài báo InstructGPT); bài báo "Direct Preference Optimization" (Rafailov và cộng sự, 2023); tài liệu Hugging Face về chat templates.</p>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao base model không "trả lời" câu hỏi?</p><details class="ans"><summary>Xem đáp án</summary><p>Vì chỉ được huấn luyện để viết tiếp văn bản; nó chưa học định dạng hỏi đáp và làm theo chỉ dẫn, thứ do SFT mang lại.</p></details></li>
+      <li><p>SFT và RLHF/DPO khác nhau thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>SFT học từ ví dụ câu trả lời mẫu; RLHF/DPO học từ so sánh hai câu trả lời (cái nào được người ưa hơn), tinh chỉnh chất lượng và độ an toàn.</p></details></li>
+      <li><p>Chính sách đổi mỗi quý, nên fine-tune hay RAG?</p><details class="ans"><summary>Xem đáp án</summary><p>RAG: cập nhật tài liệu là xong, có trích dẫn. Fine-tune phải huấn luyện lại mỗi lần đổi, dễ lẫn bản cũ và không trích dẫn được.</p></details></li>
+      <li><p>Phỏng vấn: "Vì sao LLM hallucinate?"</p><details class="ans"><summary>Xem đáp án</summary><p>Mục tiêu huấn luyện là dự đoán token hợp lý, không phải đúng sự thật; thiếu thông tin thì vẫn sinh văn bản trôi chảy. Thêm vào đó có cutoff, thiếu dữ liệu riêng, và huấn luyện ưu tiên có thể thưởng câu trả lời tự tin. Giảm ở tầng ứng dụng bằng RAG, trích dẫn, cho phép nói không biết, và eval.</p></details></li>
+    </ol>
+  </details>
+</section>

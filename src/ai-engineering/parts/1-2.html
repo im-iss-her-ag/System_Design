@@ -1,0 +1,239 @@
+<section class="topic" id="t-1-2">
+  <header class="t-head">
+    <p class="t-num">1.2</p>
+    <h3>Python cho AI engineer</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: dựng dự án Python tái lập được bằng uv, validate dữ liệu bằng Pydantic, xử lý mảng bằng NumPy, và gọi nhiều request LLM song song có giới hạn, có thể chạy lại khi lỗi.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Gần như mọi thư viện AI đều là Python. Bạn đã biết lập trình, nên mục này không dạy cú pháp mà chỉ chọn năm thói quen làm khác biệt giữa script chạy được trên máy bạn và mã chạy được trên production: môi trường tái lập, kiểu dữ liệu rõ, vector hóa, bất đồng bộ có kiểm soát, và xử lý dữ liệu theo dòng.</p>
+
+  <h4>Dự án với uv</h4>
+  <p><b>uv</b> là trình quản lý gói và môi trường Python, thay cho <code>pip</code> cộng <code>venv</code>. Nó đọc <code>pyproject.toml</code> (khai báo dự án và phụ thuộc), tạo môi trường ảo trong <code>.venv</code>, và ghi phiên bản đã giải quyết chính xác vào <code>uv.lock</code>. <mark>Commit cả <code>pyproject.toml</code> và <code>uv.lock</code>: người khác chạy <code>uv sync</code> sẽ có đúng cùng phiên bản thư viện</mark>. Điều này quan trọng với AI vì các thư viện thay đổi nhanh và một phiên bản khác có thể cho kết quả khác.</p>
+<pre><code>uv init ai-lab --python 3.12
+cd ai-lab
+uv add httpx pydantic numpy pandas
+uv run python main.py        # chạy trong môi trường của dự án
+uv sync                      # trên máy khác: dựng lại đúng môi trường</code></pre>
+
+  <h4>Type hint và Pydantic</h4>
+  <p>Dữ liệu vào và ra của model là chuỗi hoặc JSON, rất dễ sai hình dạng. <b>Type hint</b> (chú thích kiểu) giúp editor và công cụ như <code>mypy</code> bắt lỗi sớm, nhưng Python không kiểm tra chúng lúc chạy. <b>Pydantic</b> thì kiểm tra thật: bạn khai báo một lớp, đưa dữ liệu vào, nó ép kiểu hoặc báo lỗi rõ ràng. Mục <a href="#t-3-3">3.3 Structured output và function calling</a> dùng nó để validate đầu ra model.</p>
+<pre><code>from pydantic import BaseModel, Field
+
+class Ticket(BaseModel):
+    id: int
+    text: str = Field(min_length=1)
+    label: str | None = None
+
+t = Ticket.model_validate({"id": "7", "text": "may lanh ko mat"})
+print(t.id, type(t.id))     # 7 &lt;class 'int'&gt;  ("7" được ép sang int)
+# Ticket.model_validate({"id": 1, "text": ""}) -&gt; ValidationError</code></pre>
+
+  <h4>NumPy: array, shape, broadcasting</h4>
+  <p>Mọi thứ trong AI là mảng số: embedding là vector, một lô embedding là ma trận. <b>NumPy</b> lưu mảng liên tục trong bộ nhớ và chạy phép tính bằng code C, nhanh hơn vòng <code>for</code> thuần Python hàng chục đến hàng trăm lần (tùy phép tính). Ba khái niệm cần chắc:</p>
+  <dl class="terms">
+    <dt>shape (hình dạng)</dt><dd>Bộ số chiều của mảng. Ma trận 3 dòng 4 cột có <code>shape == (3, 4)</code>. Sai shape là lỗi phổ biến số một khi làm việc với model.</dd>
+    <dt>broadcasting</dt><dd>Quy tắc tự "kéo giãn" mảng nhỏ để khớp mảng lớn khi tính. Hai shape khớp nếu, khi so từ chiều cuối về đầu, mỗi cặp chiều bằng nhau hoặc một trong hai bằng 1.</dd>
+    <dt>vectorize (vector hóa)</dt><dd>Viết phép tính trên cả mảng thay vì từng phần tử. <mark>Nếu thấy vòng <code>for</code> duyệt từng số trong mảng NumPy, gần như chắc chắn có cách vector hóa nhanh hơn</mark>.</dd>
+  </dl>
+<pre><code>import numpy as np
+E = np.array([[1.0, 2.0, 2.0], [0.0, 3.0, 4.0]])   # shape (2, 3): 2 vector, 3 chiều
+norms = np.linalg.norm(E, axis=1, keepdims=True)   # shape (2, 1): [[3.], [5.]]
+En = E / norms                                     # broadcasting (2,3) / (2,1)
+print(En)   # [[0.333 0.667 0.667], [0. 0.6 0.8]]  mỗi dòng có độ dài 1</code></pre>
+  <p>Ở ví dụ trên không có vòng <code>for</code> nào, và phép chia kéo cột <code>(2, 1)</code> ra thành <code>(2, 3)</code> để chia từng dòng cho độ dài của nó. Đây chính là bước chuẩn hóa vector sẽ gặp lại ở <a href="#t-1-3">1.3 Toán cần thiết</a>.</p>
+
+  <h4>pandas hoặc Polars</h4>
+  <p>Dữ liệu dạng bảng (ticket, kết quả eval) thường đọc bằng <b>pandas</b> hoặc <b>Polars</b>. Cả hai đọc CSV, JSONL, Parquet, lọc, nhóm, thống kê. Pandas phổ biến nhất và là thứ gần như mọi ví dụ dùng. Polars mới hơn, nhanh hơn và dùng ít bộ nhớ hơn trên dữ liệu lớn, cú pháp gần với SQL. Chọn cái đội bạn đã biết; với vài chục nghìn dòng ticket thì không có khác biệt đáng kể.</p>
+<pre><code>import pandas as pd
+df = pd.read_json("tickets.jsonl", lines=True)
+urgent = df[df["label"] == "khieu_nai_gap"]
+print(df["label"].value_counts())</code></pre>
+
+  <h4>asyncio và httpx: gọi song song có giới hạn</h4>
+  <p>Gọi LLM là việc <b>I/O-bound</b> (chờ mạng): một request mất khoảng 2 giây phần lớn là chờ. Nếu gọi tuần tự, CPU nhàn rỗi gần hết. <b>asyncio</b> cho phép một luồng chờ nhiều request cùng lúc; <b>httpx</b> có client bất đồng bộ. Nhưng gọi không giới hạn sẽ bị nhà cung cấp trả lỗi 429 (vượt giới hạn). Công cụ để giới hạn là <b>Semaphore</b>: một bộ đếm cho phép tối đa N tác vụ vào đoạn code cùng lúc.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 300" role="img" aria-label="Thời gian gọi 8 request, mỗi request 2 giây: tuần tự mất 16 giây, song song với semaphore bằng 4 mất 4 giây">
+      <text x="20" y="22">Tuần tự: 8 request × 2 s = 16 s</text>
+      <line class="axis" x1="20" y1="132" x2="700" y2="132"/>
+      <rect class="bar" x="20" y="34" width="80" height="14" rx="3"/>
+      <rect class="bar" x="100" y="34" width="80" height="14" rx="3"/>
+      <rect class="bar" x="180" y="34" width="80" height="14" rx="3"/>
+      <rect class="bar" x="260" y="34" width="80" height="14" rx="3"/>
+      <rect class="bar" x="340" y="34" width="80" height="14" rx="3"/>
+      <rect class="bar" x="420" y="34" width="80" height="14" rx="3"/>
+      <rect class="bar" x="500" y="34" width="80" height="14" rx="3"/>
+      <rect class="bar" x="580" y="34" width="80" height="14" rx="3"/>
+      <text class="tick" x="20" y="148">0 s</text>
+      <text class="tick" x="340" y="148">8 s</text>
+      <text class="tick" x="660" y="148">16 s</text>
+
+      <text x="20" y="182">Song song, Semaphore(4): 2 đợt × 2 s = 4 s</text>
+      <rect class="bar hl" x="20" y="194" width="80" height="14" rx="3"/>
+      <rect class="bar hl" x="20" y="214" width="80" height="14" rx="3"/>
+      <rect class="bar hl" x="20" y="234" width="80" height="14" rx="3"/>
+      <rect class="bar hl" x="20" y="254" width="80" height="14" rx="3"/>
+      <rect class="bar" x="100" y="194" width="80" height="14" rx="3"/>
+      <rect class="bar" x="100" y="214" width="80" height="14" rx="3"/>
+      <rect class="bar" x="100" y="234" width="80" height="14" rx="3"/>
+      <rect class="bar" x="100" y="254" width="80" height="14" rx="3"/>
+      <text class="tick" x="200" y="208">đợt 1: 4 request cùng lúc</text>
+      <text class="tick" x="200" y="248">đợt 2 chờ có chỗ trống</text>
+      <text class="tick" x="20" y="288">0 s</text>
+      <text class="tick" x="100" y="288">2 s</text>
+      <text class="tick" x="180" y="288">4 s</text>
+    </svg>
+    </div>
+    <figcaption>Cùng 8 request, mỗi request 2 giây: Semaphore(4) cho 4 request chạy đồng thời nên tổng thời gian chia 4; trục thời gian hai phần dùng cùng tỉ lệ 40 px cho 1 giây.</figcaption>
+  </figure>
+
+<pre><code>import asyncio, json, httpx
+
+URL = "http://localhost:11434/v1/chat/completions"
+sem = asyncio.Semaphore(4)
+
+async def classify(client, i, text):
+    body = {"model": "qwen2.5:3b", "max_tokens": 20,
+            "messages": [{"role": "user", "content": f"Phân loại ticket: {text}"}]}
+    async with sem:
+        for attempt in range(3):
+            try:
+                r = await client.post(URL, json=body, timeout=120)
+                r.raise_for_status()
+                return {"id": i, "out": r.json()["choices"][0]["message"]["content"]}
+            except httpx.HTTPError:
+                await asyncio.sleep(2 ** attempt)
+    return {"id": i, "error": True}
+
+async def main(items):
+    async with httpx.AsyncClient() as client:
+        return await asyncio.gather(*(classify(client, i, t) for i, t in items))</code></pre>
+  <p>Retry ở đây rất sơ sài (chờ 1, 2, 4 giây). Cách làm đúng, có jitter và chỉ retry lỗi tạm thời, nằm ở <a href="#t-3-1">3.1 Gọi LLM trong production</a>; sang phần backend, xem <a href="../backend/index.html#t-1-3">Backend 1.3</a>.</p>
+
+  <h4>Generator, JSONL và chạy lại được</h4>
+  <p>File 50.000 ticket vẫn đọc được vào RAM, nhưng 5 triệu thì không, và quan trọng hơn là nếu chạy 80 phút rồi lỗi ở phút 79 thì mất hết. Hai kỹ thuật giải quyết cả hai:</p>
+  <ul>
+    <li><b>Generator:</b> hàm dùng <code>yield</code> trả từng phần tử khi cần, không nạp cả file. Đọc JSONL (mỗi dòng một JSON) bằng <code>for line in f</code> đã là generator.</li>
+    <li><b>Ghi từng phần, bỏ qua phần đã xong:</b> mỗi kết quả ghi ngay một dòng vào file đầu ra (<code>open(..., "a")</code>). Khi chạy lại, đọc file đầu ra, lấy tập <code>id</code> đã có và bỏ qua. <mark>Công việc chạy lâu phải idempotent: chạy lại lần hai không làm lại phần đã xong</mark>.</li>
+  </ul>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 210" role="img" aria-label="Luồng chạy lại được: đọc file đầu vào, bỏ qua id đã có trong file kết quả, gọi model có semaphore, ghi từng dòng kết quả vào file JSONL">
+      <g class="n" transform="translate(20,50)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">tickets</text>
+        <text class="sub" x="44" y="42">.jsonl</text>
+      </g>
+      <g class="n" transform="translate(200,50)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-check" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Bỏ qua id</text>
+        <text class="sub" x="44" y="42">đã xong</text>
+      </g>
+      <g class="n hl" transform="translate(390,50)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-model" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Gọi model</text>
+        <text class="sub" x="44" y="42">Semaphore(N)</text>
+      </g>
+      <g class="n" transform="translate(570,50)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">results</text>
+        <text class="sub" x="44" y="42">.jsonl</text>
+      </g>
+      <path class="e" d="M160 76 H200" marker-end="url(#ah)"/>
+      <path class="e" d="M350 76 H390" marker-end="url(#ah)"/>
+      <path class="e hl" d="M540 76 H570" marker-end="url(#ah-hl)"/>
+      <path class="e dash" d="M635 102 V160 H275 V102" marker-end="url(#ah)"/>
+      <text class="el" x="360" y="154">lần chạy sau đọc lại tập id đã có</text>
+    </svg>
+    </div>
+    <figcaption>Mỗi kết quả được ghi ngay; lần chạy sau đọc file kết quả để biết id nào đã xong, nên lỗi giữa chừng không phải làm lại từ đầu.</figcaption>
+  </figure>
+
+  <h4>Notebook, script và cấu hình</h4>
+  <p><b>Notebook</b> (Jupyter) hợp để khám phá: xem dữ liệu, thử prompt, vẽ biểu đồ. Nhưng thứ nằm trong notebook khó test, khó review, thứ tự chạy ô dễ gây kết quả không tái lập. Quy tắc: khám phá trong notebook, khi ý tưởng ổn thì chuyển thành hàm trong module <code>.py</code> có test, và chạy thật bằng script. Cấu hình (API key, URL, tên model) đọc từ <b>biến môi trường</b> (<code>os.environ["OPENAI_API_KEY"]</code>), đặt trong file <code>.env</code> nạp khi phát triển. <mark>Không bao giờ commit API key</mark>: thêm <code>.env</code> vào <code>.gitignore</code> trước commit đầu tiên.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Cần gọi LLM phân loại 50.000 ticket cũ, mỗi lần gọi khoảng 2 giây. Nhà cung cấp giới hạn 20 request đồng thời. Tính thời gian chạy tuần tự và song song, rồi thiết kế vòng lặp để lỗi giữa chừng không mất công.</p>
+    <ol class="steps">
+      <li><b>Tuần tự:</b> 50.000 × 2 s = 100.000 s, tức 100.000 / 3.600 = 27,8 giờ, khoảng một ngày rưỡi chạy liên tục.</li>
+      <li><b>Song song 20 luồng:</b> 50.000 / 20 = 2.500 đợt, mỗi đợt 2 s, tổng 5.000 s, khoảng 83 phút (1 giờ 23 phút). Đây là cận dưới lý tưởng; thực tế chậm hơn vì có request lâu hơn 2 s và có lỗi retry. Nên cho Semaphore thấp hơn giới hạn một chút (ví dụ 16) để chừa chỗ cho retry.</li>
+      <li><b>Thiết kế:</b> đọc ticket bằng generator; bỏ qua id đã có trong <code>results.jsonl</code>; gọi qua Semaphore; retry tối đa 3 lần với backoff; mỗi kết quả ghi ngay một dòng (gồm cả dòng lỗi có <code>error</code>); cuối cùng chạy lại một lượt chỉ cho các id lỗi.</li>
+      <li><b>Đánh đổi:</b> tăng Semaphore làm nhanh hơn nhưng dễ dính 429 và tốn tiền nhanh nếu có bug. Chạy thử 100 ticket trước, nhân lên để ước chi phí rồi mới chạy thật.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> song song hóa cắt thời gian từ khoảng 28 giờ xuống khoảng 83 phút, và ghi từng phần biến một lần chạy dài thành việc có thể dừng và tiếp tục an toàn.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: <code>uv</code>, Python 3.12, Ollama có model nhỏ từ mục <a href="#t-1-1">1.1</a>. Khoảng 40 phút.</p>
+    <ol>
+      <li>Tạo dự án: <code>uv init ai-lab --python 3.12 &amp;&amp; cd ai-lab &amp;&amp; uv add httpx</code>.</li>
+      <li>Sinh 200 câu mẫu bằng <code>gen.py</code>:
+<pre><code>import json, random
+random.seed(1)
+a = ["tủ lạnh", "máy giặt", "máy lạnh", "tivi", "nồi chiên"]
+b = ["không hoạt động", "kêu to", "rò nước", "muốn đổi trả", "hỏi bảo hành"]
+with open("tickets.jsonl", "w", encoding="utf-8") as f:
+    for i in range(200):
+        text = f"{random.choice(a)} {random.choice(b)}, đơn {10000 + i}"
+        f.write(json.dumps({"id": i, "text": text}, ensure_ascii=False) + "\n")</code></pre></li>
+      <li>Viết <code>run.py</code> từ đoạn mã asyncio ở trên: đọc <code>tickets.jsonl</code>, nhận giới hạn từ đối số dòng lệnh (<code>sys.argv[1]</code>), đo thời gian bằng <code>time.perf_counter()</code>, ghi mỗi kết quả thành một dòng vào <code>out_N.jsonl</code> và bỏ qua id đã có.</li>
+      <li>Chạy ba lần: <code>uv run python run.py 1</code>, <code>uv run python run.py 4</code>, <code>uv run python run.py 8</code> (xóa file kết quả giữa các lần). Ghi tổng thời gian mỗi lần.</li>
+      <li>Ngắt lần chạy bằng Ctrl+C khi đang ở giữa, chạy lại, và kiểm tra bằng <code>wc -l out_4.jsonl</code> rằng nó tiếp tục chứ không làm lại từ đầu.</li>
+      <li><b>Kết quả mong đợi:</b> thời gian giảm khi tăng giới hạn từ 1 lên 4, nhưng mức giảm phụ thuộc server: Ollama chỉ xử lý song song tối đa số request cấu hình trong <code>OLLAMA_NUM_PARALLEL</code>, và trên CPU chia chung tài nguyên, nên không thể mong tăng gấp 4 hay 8. Nếu từ 4 lên 8 không nhanh hơn, request đang xếp hàng ở server. Đó là điều cần thấy để hiểu giới hạn song song hóa.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Gọi <code>requests</code> đồng bộ trong hàm <code>async</code>: chặn cả event loop, mất hết lợi ích song song.</li>
+      <li>Dùng <code>asyncio.gather</code> với 50.000 tác vụ mà không có Semaphore: bùng nổ kết nối và dính 429.</li>
+      <li>Không cố định phiên bản thư viện (thiếu <code>uv.lock</code>): kết quả đổi theo ngày cài.</li>
+      <li>Commit file <code>.env</code> chứa API key lên Git. Key lộ là phải thu hồi ngay.</li>
+      <li>Sửa mảng NumPy "tại chỗ" khi hai biến cùng trỏ một mảng: dữ liệu gốc bị đổi âm thầm. Dùng <code>.copy()</code> khi cần.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không cần asyncio khi chỉ gọi vài request: mã đồng bộ đơn giản hơn và đủ nhanh.</li>
+      <li>Không cần Polars hay Spark cho vài chục nghìn dòng; pandas là đủ. Chỉ chuyển khi dữ liệu không vừa RAM.</li>
+      <li>Không đưa logic quan trọng vào notebook mà không chuyển thành module có test.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Commit <code>pyproject.toml</code> và <code>uv.lock</code>; key chỉ nằm ở biến môi trường.</li>
+      <li>Pydantic validate thật lúc chạy; type hint thì không.</li>
+      <li>Vector hóa bằng NumPy; đọc shape trước khi đọc giá trị.</li>
+      <li>Gọi LLM là I/O-bound: dùng asyncio với Semaphore, thời gian gần bằng tổng chia cho số luồng.</li>
+      <li>Việc chạy lâu phải ghi từng phần và bỏ qua phần đã xong.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Tài liệu chính thức của uv (Astral), tài liệu chính thức của Pydantic về validation, và tài liệu thư viện chuẩn Python về mô-đun <code>asyncio</code> (phần Synchronization Primitives nói về Semaphore).</p>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao gọi LLM nên dùng asyncio thay vì thêm thread tính toán?</p><details class="ans"><summary>Xem đáp án</summary><p>Vì thời gian chủ yếu là chờ mạng (I/O-bound), không dùng CPU. asyncio cho một luồng chờ nhiều request cùng lúc với chi phí thấp.</p></details></li>
+      <li><p>Mảng A shape (5, 3) chia cho mảng B shape (5, 1): có broadcasting được không, kết quả shape gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Được. So từ chiều cuối: 3 với 1 (một bên bằng 1) và 5 với 5 (bằng nhau). Kết quả shape (5, 3).</p></details></li>
+      <li><p>Có 12.000 ticket, mỗi lần gọi 3 giây, Semaphore 10. Thời gian lý tưởng?</p><details class="ans"><summary>Xem đáp án</summary><p>12.000 / 10 = 1.200 đợt × 3 s = 3.600 s = 1 giờ.</p></details></li>
+      <li><p>Phỏng vấn: "Job phân loại chạy 2 giờ thì chết ở phút 110. Thiết kế thế nào để không mất công?"</p><details class="ans"><summary>Xem đáp án</summary><p>Ghi mỗi kết quả ngay khi có (JSONL, hoặc bảng DB có khóa id), khi chạy lại bỏ qua id đã có (idempotent), retry riêng cho các id lỗi, và log tiến độ.</p></details></li>
+    </ol>
+  </details>
+</section>

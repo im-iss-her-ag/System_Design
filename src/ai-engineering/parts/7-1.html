@@ -1,0 +1,252 @@
+<section class="topic" id="t-7-1">
+  <header class="t-head">
+    <p class="t-num">7.1</p>
+    <h3>Khi nào fine-tune và chuẩn bị dữ liệu</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: quyết định có nên fine-tune hay không bằng bằng chứng từ eval, biết fine-tune làm tốt và làm kém việc gì, và chuẩn bị được bộ dữ liệu hội thoại sạch, không trùng, không rò rỉ sang tập eval.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Fine-tune là cách đắt nhất và khó đảo ngược nhất để sửa một model. Phần lớn đội làm sớm vì "nghe chuyên nghiệp", rồi phát hiện vấn đề nằm ở prompt hoặc dữ liệu. Mục này giúp bạn làm đúng thứ tự, và khi đã làm thì làm trên dữ liệu đáng tin.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <p>Fine-tune (tinh chỉnh) là huấn luyện tiếp một model đã có trên bộ dữ liệu nhỏ của bạn để thay đổi hành vi của nó. Trọng số của model thay đổi, khác với prompt hay RAG chỉ đổi thứ đưa vào lúc chạy. Hậu quả quan trọng: kiến thức và hành vi học được "dính" vào model, muốn đổi phải huấn luyện lại.</p>
+  <p>Thứ tự thử luôn là: <mark>prompt rõ ràng, rồi few-shot, rồi RAG, rồi mới fine-tune</mark>. Mỗi bước tốn công hơn bước trước, nên chỉ đi tiếp khi eval ở <a href="#t-6-1">6.1 Eval là nền móng</a> cho thấy lỗi thuộc loại mà bước sau mới sửa được. Nếu bạn chưa có eval thì chưa nên fine-tune: bạn sẽ không biết nó có tốt hơn hay không.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 230" role="img" aria-label="Thang bốn bước prompt, few-shot, RAG, fine-tune; chỉ đi sang bước tiếp theo khi eval cho thấy bước hiện tại chưa đủ">
+      <g class="n" transform="translate(12,40)">
+        <rect width="144" height="52" rx="10"/>
+        <use href="#i-chat" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Prompt</text>
+      </g>
+      <g class="n" transform="translate(196,40)">
+        <rect width="144" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Few-shot</text>
+      </g>
+      <g class="n" transform="translate(380,40)">
+        <rect width="144" height="52" rx="10"/>
+        <use href="#i-search" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">RAG</text>
+      </g>
+      <g class="n hl" transform="translate(564,40)">
+        <rect width="144" height="52" rx="10"/>
+        <use href="#i-model" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Fine-tune</text>
+      </g>
+      <path class="e" d="M156 66 H196" marker-end="url(#ah)"/>
+      <path class="e" d="M340 66 H380" marker-end="url(#ah)"/>
+      <path class="e" d="M524 66 H564" marker-end="url(#ah)"/>
+      <text class="el" x="176" y="34" text-anchor="middle">chưa đủ</text>
+      <text class="el" x="360" y="34" text-anchor="middle">chưa đủ</text>
+      <text class="el" x="544" y="34" text-anchor="middle">chưa đủ</text>
+
+      <text class="sub" x="84" y="120" text-anchor="middle">Sửa: vai trò, ràng buộc,</text>
+      <text class="sub" x="84" y="136" text-anchor="middle">định dạng đầu ra</text>
+      <text class="sub" x="268" y="120" text-anchor="middle">Sửa: model hiểu sai</text>
+      <text class="sub" x="268" y="136" text-anchor="middle">kiểu nhãn, giọng văn</text>
+      <text class="sub" x="452" y="120" text-anchor="middle">Sửa: thiếu kiến thức</text>
+      <text class="sub" x="452" y="136" text-anchor="middle">riêng hoặc hay đổi</text>
+      <text class="sub" x="636" y="120" text-anchor="middle">Sửa: hành vi lặp lại,</text>
+      <text class="sub" x="636" y="136" text-anchor="middle">chi phí và độ trễ</text>
+
+      <rect class="zone" x="12" y="164" width="696" height="52" rx="14"/>
+      <text class="zl" x="28" y="184">Công sức và độ khó đảo ngược tăng dần từ trái sang phải</text>
+      <text class="sub" x="28" y="204">Mỗi lần chuyển bước đều cần chạy lại eval trên cùng bộ câu hỏi để biết có tiến bộ thật không</text>
+    </svg>
+    </div>
+    <figcaption>Thang bốn bước: chỉ leo lên bước đắt hơn khi eval chứng minh bước rẻ hơn đã hết cách.</figcaption>
+  </figure>
+
+  <h4>Fine-tune làm tốt và làm kém việc gì</h4>
+  <dl class="terms">
+    <dt>Làm tốt: định dạng và giọng văn</dt><dd>Model luôn trả đúng cấu trúc, đúng giọng thương hiệu, đúng bộ nhãn của bạn, mà không cần dán 10 ví dụ vào mỗi prompt.</dd>
+    <dt>Làm tốt: tác vụ hẹp, lặp lại hàng nghìn lần</dt><dd>Phân loại ticket, trích xuất trường, định tuyến. Ở đây model nhỏ đã fine-tune có thể ngang model lớn dùng prompt, với chi phí và độ trễ thấp hơn nhiều.</dd>
+    <dt>Làm tốt: rút gọn prompt</dt><dd>Hành vi nằm trong trọng số nên prompt chỉ còn vài chục token thay vì cả trang chỉ dẫn và ví dụ. Với volume lớn, đây là khoản tiết kiệm chính.</dd>
+    <dt>Làm kém: nạp kiến thức mới</dt><dd><mark>Fine-tune dạy model cách làm, không phải dạy nó sự kiện.</mark> Chính sách bảo hành thay đổi hằng quý sẽ không "ở lại" đáng tin trong trọng số; model còn có thể trả lời tự tin nhưng sai. Việc này thuộc về RAG, xem <a href="#t-4-2">4.2 RAG cơ bản</a>.</dd>
+    <dt>Làm kém: sửa lỗi suy luận sâu</dt><dd>Nếu model lớn qua prompt vẫn không làm được, một model nhỏ fine-tune với vài nghìn mẫu hiếm khi làm được.</dd>
+  </dl>
+
+  <p>Về kỹ thuật có hai họ. <b>Full fine-tune</b> cập nhật mọi trọng số: tốn bộ nhớ gấp nhiều lần bản thân model (xem tính toán ở <a href="#t-1-5">1.5 Deep learning và mạng nơ-ron</a>) và mỗi tác vụ cần một bản sao đầy đủ. <b>PEFT (parameter-efficient fine-tuning, tinh chỉnh tiết kiệm tham số)</b> chỉ học một phần nhỏ tham số thêm vào; phổ biến nhất là LoRA, sẽ làm ở <a href="#t-7-2">7.2 Fine-tune bằng LoRA và QLoRA</a>. Với đa số đội sản phẩm, PEFT là mặc định.</p>
+
+  <div class="scroll"><table>
+    <thead><tr><th>Triệu chứng đo được</th><th>Việc thử trước</th><th>Fine-tune có giúp không</th></tr></thead>
+    <tbody>
+      <tr><td>Trả lời sai định dạng, lan man</td><td>Prompt có cấu trúc, structured output (<a href="#t-3-3">3.3</a>)</td><td>Hiếm khi cần</td></tr>
+      <tr><td>Nhầm nhãn ở vài ca đặc thù</td><td>Few-shot với ca khó</td><td>Có, nếu có vài trăm mẫu mỗi nhãn</td></tr>
+      <tr><td>Sai vì thiếu thông tin công ty</td><td>RAG</td><td>Không, đừng làm</td></tr>
+      <tr><td>Đúng nhưng đắt hoặc chậm</td><td>Model nhỏ hơn, cache (<a href="#t-3-5">3.5</a>)</td><td>Có: chưng cất hành vi vào model nhỏ</td></tr>
+      <tr><td>Cần giữ dữ liệu trong công ty</td><td>Model mở chạy sẵn</td><td>Có, nếu model mở chưa đủ tốt</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Chuẩn bị dữ liệu</h4>
+  <p>Phần lớn công sức fine-tune là dữ liệu. Nguyên tắc nền: <mark>vài trăm đến vài nghìn mẫu sạch và đa dạng thắng hàng chục nghìn mẫu nhiễu</mark>. Cụ thể:</p>
+  <ul>
+    <li><b>Định dạng hội thoại.</b> Dữ liệu SFT (supervised fine-tuning, tinh chỉnh có giám sát) thường là JSONL, mỗi dòng một danh sách <code>messages</code> gồm system, user, assistant, đúng với chat template của model (xem <a href="#t-2-3">2.3 LLM được huấn luyện thế nào</a>). Prompt lúc huấn luyện phải giống prompt lúc chạy thật, nếu không model học một thứ và bị hỏi một thứ khác.</li>
+    <li><b>Chất lượng nhãn.</b> Nhãn sai là bài học sai. Trước khi huấn luyện, đọc ngẫu nhiên 50 đến 100 mẫu; nếu bạn thấy nhiều hơn vài mẫu sai thì sửa dữ liệu trước. Mẫu mà hai người gán khác nhau là mẫu mơ hồ, nên xử lý riêng.</li>
+    <li><b>Đa dạng.</b> Phủ cả câu không dấu, viết tắt, lẫn tiếng Anh, câu cực ngắn, câu dài nhiều ý. Nếu train toàn câu sạch thì model gãy ngay khi gặp câu thật.</li>
+    <li><b>Loại trùng.</b> Trùng và gần trùng làm model nhớ vẹt, và còn nguy hiểm hơn: nếu cùng một câu nằm ở cả train và eval, điểm eval đẹp giả tạo.</li>
+    <li><b>Cân bằng có kiểm soát.</b> Nhóm hiếm cần đủ mẫu để học. Nhân bản mẫu hiếm không thay được mẫu mới (xem <a href="#t-7-3">7.3 Distillation và dữ liệu tổng hợp</a>).</li>
+    <li><b>Chia tập và không rò rỉ.</b> Chia train, validation, test, phân tầng theo nhãn. <mark>Tập test chỉ dùng một lần ở cuối</mark>; mọi quyết định (chọn siêu tham số, dừng sớm) dùng validation. Chia trước khi làm giàu hay sinh thêm dữ liệu.</li>
+    <li><b>Dữ liệu cá nhân.</b> Số điện thoại, CCCD, email, địa chỉ phải được che hoặc thay bằng token giả trước khi vào bất kỳ file huấn luyện nào. Trọng số có thể ghi nhớ và nhả lại nguyên văn chuỗi hiếm. Xem thêm <a href="#t-8-4">8.4 Guardrail và dữ liệu cá nhân</a>.</li>
+  </ul>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 210" role="img" aria-label="Pipeline chuẩn bị dữ liệu: ticket thô, che PII, loại trùng, kiểm nhãn, chia train val test phân tầng, xuất JSONL hội thoại">
+      <g class="n" transform="translate(10,30)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Ticket thô</text>
+      </g>
+      <g class="n" transform="translate(265,30)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-shield" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Che PII</text>
+        <text class="sub" x="44" y="42">SĐT, CCCD, email</text>
+      </g>
+      <g class="n" transform="translate(520,30)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-layers" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Loại trùng</text>
+      </g>
+      <g class="n" transform="translate(10,130)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-check" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Kiểm nhãn</text>
+        <text class="sub" x="44" y="42">đọc mẫu 50 đến 100</text>
+      </g>
+      <g class="n hl" transform="translate(265,130)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-branch" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Chia 80/10/10</text>
+        <text class="sub" x="44" y="42">phân tầng theo nhãn</text>
+      </g>
+      <g class="n" transform="translate(520,130)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-package" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">JSONL</text>
+        <text class="sub" x="44" y="42">system, user, assistant</text>
+      </g>
+      <path class="e" d="M200 56 H265" marker-end="url(#ah)"/>
+      <path class="e" d="M455 56 H520" marker-end="url(#ah)"/>
+      <path class="e" d="M615 82 V106 H105 V130" marker-end="url(#ah)"/>
+      <path class="e" d="M200 156 H265" marker-end="url(#ah)"/>
+      <path class="e hl" d="M455 156 H520" marker-end="url(#ah-hl)"/>
+    </svg>
+    </div>
+    <figcaption>Chuẩn bị dữ liệu theo thứ tự: che dữ liệu nhạy cảm, loại trùng, kiểm nhãn, rồi mới chia tập để không rò rỉ sang test.</figcaption>
+  </figure>
+
+  <h4>Fine-tune qua API hay tự chạy</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Tiêu chí</th><th>Qua API của nhà cung cấp</th><th>Tự fine-tune model mở</th></tr></thead>
+    <tbody>
+      <tr><td>Công sức</td><td>Tải file lên, chờ job; cách làm và định dạng tùy nhà cung cấp, xem tài liệu chính thức</td><td>Cần GPU, thư viện, theo dõi huấn luyện</td></tr>
+      <tr><td>Quyền kiểm soát</td><td>Thấp: model và siêu tham số do nhà cung cấp quyết định</td><td>Cao: bạn giữ trọng số và adapter</td></tr>
+      <tr><td>Dữ liệu</td><td>Dữ liệu huấn luyện rời công ty; đọc điều khoản lưu giữ</td><td>Dữ liệu ở lại hạ tầng của bạn</td></tr>
+      <tr><td>Vận hành sau đó</td><td>Gọi như model thường, nhưng bị khóa vào nhà cung cấp</td><td>Phải tự phục vụ model, xem <a href="#t-7-4">7.4</a></td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Phân loại ticket 5 nhóm bằng model lớn qua prompt few-shot đạt F1 macro 0,86 trên bộ kiểm tra, nhưng chi phí cao. Bạn muốn một model nhỏ tự chạy. Có 3.000 ticket đã gán nhãn, trong đó nhóm "khiếu nại gấp" chiếm 4%. Hệ thống xử lý khoảng 30.000 ticket mỗi ngày. Lập kế hoạch.</p>
+    <ol class="steps">
+      <li><b>Chia dữ liệu:</b> 80/10/10 phân tầng: train 2.400, validation 300, test 300. Nhóm gấp: 3.000 x 4% = 120 ticket, chia ra 96, 12, 12. Vấn đề: test chỉ có 12 ticket gấp, một ticket sai làm recall đổi 1/12, khoảng 8,3 điểm phần trăm. Với 100 mẫu thì sai số chuẩn của một tỉ lệ khoảng 0,8 là căn(0,8 x 0,2 / 100) = 0,04, tức khoảng 4 điểm, và khoảng tin cậy 95% xấp xỉ cộng trừ 8 điểm. Kết luận: gán thêm riêng ticket gấp cho tập test cho tới khoảng 100 mẫu, hoặc báo cáo kèm khoảng sai số và không kết luận từ chênh lệch vài điểm.</li>
+      <li><b>Baseline:</b> đo model lớn (đã có, F1 0,86) và TF-IDF cộng logistic regression (<a href="#t-1-4">1.4</a>) trên đúng tập test. Nếu baseline rẻ đã đạt 0,84 thì lợi ích của fine-tune rất nhỏ.</li>
+      <li><b>Tiêu chí thành công (viết trước khi huấn luyện):</b> F1 macro trên test không thấp hơn 0,86 trừ 0,02, recall nhóm gấp không thấp hơn model lớn, độ trễ p95 thấp hơn model lớn.</li>
+      <li><b>Chi phí tương đối:</b> model lớn: system prompt và few-shot khoảng 900 token vào, 20 token ra. Model nhỏ fine-tune: khoảng 120 token vào, 20 ra. Mỗi ngày: 30.000 x 920 = 27,6 triệu token so với 30.000 x 140 = 4,2 triệu token, ít hơn khoảng 6,6 lần. Chi phí API mỗi tháng là 30 x 30.000 x (900 x P_in + 20 x P_out) với giá P tùy nhà cung cấp. Tự chạy là chi phí GPU cố định mỗi tháng cộng công vận hành. Hòa vốn khi chi phí API vượt tổng hai khoản đó.</li>
+      <li><b>Quyết định:</b> chỉ fine-tune nếu model nhỏ đạt tiêu chí và hòa vốn trong thời gian chấp nhận được; nếu không, giữ model lớn kèm cache và routing (<a href="#t-3-5">3.5</a>).</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> kế hoạch hợp lý gồm bộ test đủ lớn cho nhóm hiếm, hai baseline, tiêu chí viết trước, và so chi phí bằng công thức. Fine-tune là kết quả của phép đo, không phải điểm xuất phát.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Python 3.12, <code>uv</code>, thư viện <code>pandas</code> và <code>scikit-learn</code>; file <code>tickets_vi.jsonl</code> (trường <code>text</code>, <code>label</code>) sinh ở lab của <a href="#t-1-4">1.4</a>, hoặc file <code>tickets.csv</code> 3.000 dòng của dự án <a href="#t-9-4">9.4</a> (khi đó đổi dòng đọc thành <code>pd.read_csv</code>). Khoảng 40 phút, chạy trên CPU.</p>
+    <ol>
+      <li>Cài thư viện: <code>uv add pandas scikit-learn</code>. Mở file <code>prep.py</code>, chép đoạn sau:
+<pre><code>import json, re, unicodedata
+import pandas as pd
+from sklearn.model_selection import train_test_split
+
+PHONE = re.compile(r"(?&lt;!\d)(?:\+84|0)(?:[\s.-]?\d){9}(?!\d)")
+SYSTEM = "Phân loại ticket chăm sóc khách hàng. Chỉ trả về tên nhóm."
+
+df = pd.read_json("tickets_vi.jsonl", lines=True)
+df = pd.concat([df, df.sample(50, random_state=1)])  # cố ý thêm 50 dòng trùng
+n0 = len(df)
+df["text"] = df["text"].map(lambda s: unicodedata.normalize("NFC", str(s)).strip())
+df["text"] = df["text"].map(lambda s: PHONE.sub("[SDT]", s))
+df["key"] = df["text"].str.lower().str.replace(r"\W+", " ", regex=True)
+df = df.drop_duplicates("key")
+print("loại trùng:", n0, "->", len(df))</code></pre></li>
+      <li>Thêm phần chia và xuất file, nối tiếp trong cùng <code>prep.py</code>:
+<pre><code>tr, rest = train_test_split(df, test_size=0.2, stratify=df["label"], random_state=42)
+va, te = train_test_split(rest, test_size=0.5, stratify=rest["label"], random_state=42)
+
+def row(r):
+    return {"messages": [
+        {"role": "system", "content": SYSTEM},
+        {"role": "user", "content": r.text},
+        {"role": "assistant", "content": r.label}]}
+
+for name, part in [("train", tr), ("val", va), ("test", te)]:
+    with open(f"{name}.jsonl", "w", encoding="utf-8") as f:
+        for r in part.itertuples():
+            f.write(json.dumps(row(r), ensure_ascii=False) + "\n")
+    print(name, len(part), part["label"].value_counts(normalize=True).round(3).to_dict())</code></pre></li>
+      <li>Chạy <code>uv run prep.py</code>. Kiểm tra tay: <code>head -n 2 train.jsonl</code> và <code>grep -c "SDT" train.jsonl</code>. Thêm vào file tickets một dòng có số <code>0912 345 678</code> và <code>+84912345678</code> rồi chạy lại để xác nhận cả hai bị che.</li>
+      <li>Kiểm tra rò rỉ: viết vài dòng Python đọc ba file, tạo tập các <code>content</code> của user và in giao giữa train với test. Giao phải rỗng.</li>
+      <li><b>Kết quả mong đợi:</b> dòng "loại trùng" cho thấy bị loại ít nhất 50 dòng; ba file có kích thước xấp xỉ 80/10/10; tỉ lệ nhãn của ba tập gần như bằng nhau nhờ phân tầng; giao train và test rỗng; số điện thoại trong file đã thành <code>[SDT]</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Chia tập sau khi nhân bản hoặc sinh thêm dữ liệu: bản sao của cùng một mẫu rơi vào cả train và test.</li>
+      <li>Chỉnh siêu tham số theo điểm test, rồi báo điểm test đó như kết quả cuối. Tập test lúc đó đã bị dùng như validation.</li>
+      <li>Prompt lúc huấn luyện khác prompt lúc chạy (khác system prompt, khác thứ tự): điểm trên eval tốt nhưng production kém.</li>
+      <li>Đưa dữ liệu khách hàng thật chưa che vào file huấn luyện rồi gửi cho nhà cung cấp.</li>
+      <li>Nhãn lấy từ chính model lớn mà không kiểm: model nhỏ sẽ học luôn lỗi của model lớn.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Khi chưa có eval: bạn không đo được kết quả.</li>
+      <li>Khi vấn đề là thiếu kiến thức hoặc kiến thức hay đổi: dùng RAG.</li>
+      <li>Khi volume thấp: vài nghìn request mỗi ngày với model lớn thường rẻ hơn công sức dựng và vận hành model riêng.</li>
+      <li>Khi nhãn hay định nghĩa tác vụ còn thay đổi hằng tuần: mỗi lần đổi là một lần huấn luyện lại.</li>
+    </ul>
+  </div>
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Bài báo "LoRA: Low-Rank Adaptation of Large Language Models" (Hu và cộng sự); bài báo "LIMA: Less Is More for Alignment" (Zhou và cộng sự) về việc ít dữ liệu chất lượng cao có thể đủ; tài liệu chính thức của thư viện TRL của Hugging Face về định dạng dữ liệu hội thoại cho SFT.</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Thang thử: prompt, few-shot, RAG, fine-tune; chỉ leo khi eval chứng minh cần.</li>
+      <li>Fine-tune dạy hành vi và định dạng, không dạy kiến thức mới.</li>
+      <li>Ít mẫu sạch, đa dạng, không trùng thắng nhiều mẫu nhiễu.</li>
+      <li>Chia tập trước khi làm giàu dữ liệu; test chỉ dùng một lần; che dữ liệu cá nhân từ đầu.</li>
+      <li>Viết tiêu chí thành công và công thức chi phí trước khi huấn luyện.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao fine-tune không phải cách tốt để dạy model chính sách bảo hành mới?</p><details class="ans"><summary>Xem đáp án</summary><p>Fine-tune thay đổi hành vi chứ không lưu sự kiện một cách đáng tin; chính sách đổi thì phải huấn luyện lại; model vẫn có thể bịa. RAG cập nhật bằng cách đổi tài liệu, có trích dẫn, không đụng trọng số.</p></details></li>
+      <li><p>Test có 12 mẫu của một nhóm hiếm. Recall tăng từ 0,75 lên 0,83. Kết luận gì?</p><details class="ans"><summary>Xem đáp án</summary><p>0,75 là 9/12, 0,83 là 10/12: chỉ hơn một mẫu. Đó là nhiễu, không phải bằng chứng. Cần thêm mẫu test cho nhóm đó hoặc báo cáo kèm khoảng sai số.</p></details></li>
+      <li><p>Phỏng vấn: team muốn fine-tune để chatbot biết chính sách đổi trả. Bạn hỏi lại những gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Eval hiện tại ra sao và lỗi thuộc loại nào; đã thử RAG chưa; chính sách có đổi thường không; mục tiêu là kiến thức hay giọng văn và định dạng. Nếu là kiến thức hay đổi thì đề xuất RAG, chỉ fine-tune phần hành vi nếu eval cho thấy cần.</p></details></li>
+      <li><p>Vì sao phải chia train, validation, test trước khi sinh thêm dữ liệu tổng hợp?</p><details class="ans"><summary>Xem đáp án</summary><p>Dữ liệu sinh từ mẫu trong test sẽ mang thông tin của test vào train, làm điểm eval đẹp giả tạo. Chia trước, chỉ sinh từ train.</p></details></li>
+    </ol>
+  </details>
+</section>

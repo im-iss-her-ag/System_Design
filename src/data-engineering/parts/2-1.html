@@ -1,0 +1,260 @@
+<section class="topic" id="t-2-1">
+  <header class="t-head">
+    <p class="t-num">2.1</p>
+    <h3>OLTP, OLAP và kiến trúc kho dữ liệu</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: giải thích vì sao báo cáo nặng không chạy trên database production, phân biệt warehouse, data lake và lakehouse, và chọn được kiến trúc cho năm đầu của một nền tảng dữ liệu.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Mọi quyết định sau này (mô hình hóa, công cụ, chi phí) đều bắt đầu từ việc chọn nơi đặt dữ liệu phân tích. Chọn quá nhẹ thì báo cáo làm chậm cả sàn vào giờ cao điểm. Chọn quá nặng thì đội 2 người phải vận hành một cluster mà chỉ có 30 người dùng.</p>
+
+  <h4>OLTP và OLAP</h4>
+  <p>Hai loại tải này khác nhau đến mức người ta thiết kế database riêng cho từng loại. <b>OLTP (online transaction processing, xử lý giao dịch trực tuyến)</b> là việc của hệ nguồn: tạo đơn, ghi thanh toán, cập nhật tồn kho. <b>OLAP (online analytical processing, xử lý phân tích trực tuyến)</b> là việc của nền tảng dữ liệu: tổng hợp doanh thu theo tháng, phễu chuyển đổi, cohort.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Tiêu chí</th><th>OLTP (PostgreSQL đơn hàng)</th><th>OLAP (kho dữ liệu)</th></tr></thead>
+    <tbody>
+      <tr><td>Mẫu truy vấn</td><td>Đọc, ghi một vài dòng theo khóa</td><td>Quét hàng triệu đến hàng tỉ dòng, tổng hợp</td></tr>
+      <tr><td>Cột đọc</td><td>Gần như cả dòng</td><td>3 đến 5 trong số hàng chục cột</td></tr>
+      <tr><td>Độ trễ mong muốn</td><td>Vài mili giây</td><td>Vài giây đến vài phút</td></tr>
+      <tr><td>Đồng thời</td><td>Hàng nghìn kết nối ngắn</td><td>Vài chục truy vấn dài</td></tr>
+      <tr><td>Lưu trữ</td><td>Theo hàng, index B-tree</td><td>Theo cột, nén, không cần nhiều index</td></tr>
+      <tr><td>Dữ liệu</td><td>Trạng thái hiện tại</td><td>Lịch sử nhiều năm</td></tr>
+    </tbody>
+  </table></div>
+  <p><mark>Báo cáo nặng không nên chạy trên database production</mark> vì ba lý do: một truy vấn quét lớn tranh I/O và cache với giao dịch của khách; nó giữ snapshot lâu nên cản dọn dẹp dữ liệu cũ (vacuum trong PostgreSQL); và schema nguồn tối ưu cho ghi nên phải join rất nhiều bảng chuẩn hóa. Dùng read replica (xem <a href="../system-design/index.html#t-1-6">System Design 1.6 Replication</a>) giảm vấn đề thứ nhất nhưng không giải quyết hai vấn đề còn lại.</p>
+
+  <h4>Warehouse, lake và lakehouse</h4>
+  <dl class="terms">
+    <dt>Data warehouse (kho dữ liệu)</dt><dd>Hệ thống chuyên cho phân tích: lưu theo cột, nén tốt, chạy truy vấn song song trên nhiều node (MPP, massively parallel processing). Dịch vụ cloud hiện đại thường <mark>tách lưu trữ khỏi tính toán</mark>, nên bạn tăng giảm sức tính độc lập với dung lượng. Dữ liệu nằm trong định dạng riêng của hệ thống.</dd>
+    <dt>Data lake (hồ dữ liệu)</dt><dd>File thô (CSV, JSON, Parquet) trên object storage. Rẻ, nhận mọi loại dữ liệu, nhưng chỉ là các file: không có giao dịch, không sửa được một dòng, không ai ngăn hai job ghi đè nhau. Thiếu kỷ luật thì thành "data swamp" (đầm lầy).</dd>
+    <dt>Lakehouse</dt><dd>Thêm một lớp <b>table format</b> (Iceberg, Delta, Hudi; xem <a href="#t-5-2">5.2 Table format</a>) lên file trên lake để có giao dịch, schema, time travel. <mark>Lakehouse cố gắng cho cả hai điều: giá và độ mở của lake, độ tin cậy của warehouse.</mark> Nhiều engine (Spark, Trino, DuckDB) cùng đọc một bảng.</dd>
+    <dt>Data mart</dt><dd>Một tập con của kho phục vụ một nhóm: mart Marketing, mart Tài chính. Là tầng phục vụ, không phải một công nghệ riêng.</dd>
+  </dl>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="So sánh ba kiến trúc: warehouse lưu bảng nội bộ với engine MPP, data lake là file trên object storage, lakehouse thêm table format cho nhiều engine cùng đọc">
+      <rect class="zone" x="10" y="20" width="225" height="230" rx="14"/>
+      <text class="zl" x="26" y="44">Warehouse</text>
+      <rect class="zone" x="247" y="20" width="225" height="230" rx="14"/>
+      <text class="zl" x="263" y="44">Data lake</text>
+      <rect class="zone" x="485" y="20" width="225" height="230" rx="14"/>
+      <text class="zl" x="501" y="44">Lakehouse</text>
+
+      <g class="n" transform="translate(25,60)">
+        <rect width="195" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Engine MPP</text>
+        <text class="sub" x="44" y="42">SQL, song song</text>
+      </g>
+      <g class="n hl" transform="translate(25,120)">
+        <rect width="195" height="52" rx="10"/>
+        <use href="#i-warehouse" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Bảng nội bộ</text>
+        <text class="sub" x="44" y="42">cột, nén, ACID</text>
+      </g>
+      <g class="n alt" transform="translate(25,180)">
+        <rect width="195" height="52" rx="10"/>
+        <use href="#i-lock" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Định dạng riêng</text>
+        <text class="sub" x="44" y="42">khó đọc từ ngoài</text>
+      </g>
+
+      <g class="n" transform="translate(262,60)">
+        <rect width="195" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Engine tùy chọn</text>
+        <text class="sub" x="44" y="42">Spark, Trino</text>
+      </g>
+      <g class="n" transform="translate(262,120)">
+        <rect width="195" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">File Parquet/CSV</text>
+        <text class="sub" x="44" y="42">không giao dịch</text>
+      </g>
+      <g class="n alt" transform="translate(262,180)">
+        <rect width="195" height="52" rx="10"/>
+        <use href="#i-storage" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Object storage</text>
+        <text class="sub" x="44" y="42">rẻ, mở</text>
+      </g>
+
+      <g class="n" transform="translate(500,60)">
+        <rect width="195" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Nhiều engine</text>
+        <text class="sub" x="44" y="42">cùng đọc một bảng</text>
+      </g>
+      <g class="n hl" transform="translate(500,120)">
+        <rect width="195" height="52" rx="10"/>
+        <use href="#i-layers" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Table format</text>
+        <text class="sub" x="44" y="42">snapshot, schema</text>
+      </g>
+      <g class="n alt" transform="translate(500,180)">
+        <rect width="195" height="52" rx="10"/>
+        <use href="#i-storage" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Object storage</text>
+        <text class="sub" x="44" y="42">file Parquet</text>
+      </g>
+    </svg>
+    </div>
+    <figcaption>Warehouse gói gọn mọi thứ trong một hệ thống; lake chỉ có file; lakehouse đặt một lớp table format lên file để lấy lại giao dịch mà vẫn mở.</figcaption>
+  </figure>
+
+  <h4>ETL và ELT</h4>
+  <p><b>ETL</b> (extract, transform, load): biến đổi dữ liệu trước khi nạp vào kho, bằng một server riêng. Thời kỳ kho đắt và yếu, đây là cách duy nhất. <b>ELT</b> (extract, load, transform): nạp dữ liệu thô vào kho trước, rồi biến đổi bằng SQL ngay trong kho. <mark>ELT phổ biến vì sức tính của kho hiện đại rẻ và co giãn, còn dữ liệu thô được giữ lại để tính lại khi logic đổi.</mark> Công cụ điển hình là dbt (xem <a href="#t-4-1">4.1 ELT với dbt</a>). ETL vẫn hợp lý khi phải che dữ liệu nhạy cảm trước khi nó rời hệ nguồn.</p>
+
+  <h4>Kiến trúc tham chiếu</h4>
+  <p>Dù chọn công nghệ nào, nền tảng dữ liệu hầu như luôn có năm khối, cộng các mối lo chạy xuyên suốt. Giữ sơ đồ này trong đầu khi đọc các tầng sau của roadmap.</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 200" role="img" aria-label="Kiến trúc tham chiếu: nguồn, ingestion, lưu trữ thô, biến đổi, phục vụ; bên dưới là các mối lo xuyên suốt gồm điều phối, chất lượng, bảo mật và chi phí">
+      <g class="n" transform="translate(5,30)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Nguồn</text>
+        <text class="sub" x="44" y="42">Postgres, API</text>
+      </g>
+      <g class="n" transform="translate(150,30)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-pipeline" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Ingestion</text>
+        <text class="sub" x="44" y="42">batch, CDC</text>
+      </g>
+      <g class="n" transform="translate(295,30)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-storage" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Tầng thô</text>
+        <text class="sub" x="44" y="42">Parquet, S3</text>
+      </g>
+      <g class="n hl" transform="translate(440,30)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Biến đổi</text>
+        <text class="sub" x="44" y="42">dbt, Spark</text>
+      </g>
+      <g class="n" transform="translate(585,30)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-chart" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Phục vụ</text>
+        <text class="sub" x="44" y="42">BI, AI</text>
+      </g>
+      <path class="e" d="M135 56 H150" marker-end="url(#ah)"/>
+      <path class="e" d="M280 56 H295" marker-end="url(#ah)"/>
+      <path class="e hl" d="M425 56 H440" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M570 56 H585" marker-end="url(#ah)"/>
+      <rect class="zone" x="5" y="110" width="710" height="70" rx="14"/>
+      <text class="zl" x="21" y="134">Xuyên suốt</text>
+      <text x="21" y="162">Điều phối · chất lượng dữ liệu · bảo mật và quản trị · chi phí</text>
+    </svg>
+    </div>
+    <figcaption>Năm khối từ nguồn tới người dùng; biến đổi là nơi giá trị được tạo ra, còn điều phối, chất lượng, bảo mật và chi phí phủ lên tất cả.</figcaption>
+  </figure>
+  <p>Hai điều hay bị hiểu sai. Thứ nhất, tầng thô nên giữ nguyên dữ liệu như hệ nguồn trả về (bất biến, thêm vào chứ không sửa) để có thể dựng lại mọi thứ phía sau. Thứ hai, <mark>kho không thay thế hệ nguồn</mark>: dữ liệu đúng nhất vẫn ở OLTP, kho là bản sao đã biến đổi để phân tích.</p>
+
+  <h4>Chọn kiến trúc</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Lựa chọn</th><th>Ưu</th><th>Nhược</th><th>Hợp khi</th></tr></thead>
+    <tbody>
+      <tr><td>PostgreSQL hoặc DuckDB, một máy</td><td>Rẻ nhất, một công cụ quen thuộc</td><td>Giới hạn ở một máy, tranh tài nguyên nếu dùng chung</td><td>Dữ liệu dưới vài trăm GB, ít người dùng</td></tr>
+      <tr><td>Warehouse cloud</td><td>Ít vận hành, co giãn nhanh, SQL quen</td><td>Chi phí theo dữ liệu quét, bị khóa vào nhà cung cấp</td><td>Đội nhỏ, cần giá trị sớm</td></tr>
+      <tr><td>Lakehouse mã nguồn mở</td><td>Mở, rẻ ở quy mô lớn, nhiều engine</td><td>Nhiều bộ phận để tự vận hành (catalog, bảo trì file)</td><td>Dữ liệu lớn, đội có kỹ năng hạ tầng</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Sàn thương mại điện tử có 6 nguồn dữ liệu, 30 người dùng phân tích, dữ liệu tăng khoảng 2 TB mỗi năm sau nén. Đội dữ liệu có 2 người. Chọn kiến trúc cho năm đầu.</p>
+    <ol class="steps">
+      <li><b>Làm rõ yêu cầu:</b> 2 TB mỗi năm chủ yếu là clickstream: 50 triệu sự kiện mỗi ngày x 400 byte (JSON) = 20 GB/ngày, x 365 = khoảng 7,3 TB/năm, nén Parquet khoảng 3,6 lần còn khoảng 2 TB. Đơn hàng chỉ 2 triệu đơn/tháng x 12 = 24 triệu dòng/năm, vài chục GB: rất nhỏ.</li>
+      <li><b>Ước lượng truy vấn nặng nhất:</b> quét 3 trong 25 cột của sự kiện cả năm. Nếu các cột cùng cỡ, Parquet đọc khoảng 2 TB x 3/25 = 240 GB. Với 8 worker, mỗi worker đọc khoảng 0,5 GB/s (giả định), tổng 4 GB/s, mất khoảng 60 giây. Trên PostgreSQL một node lưu theo hàng, mức nén thấp hơn nên bảng khoảng 5 đến 7 TB (giả định), đọc cả dòng ở khoảng 1 GB/s mất 5.000 đến 7.000 giây, tức hơn một giờ.</li>
+      <li><b>So ba phương án:</b> PostgreSQL replica: rẻ nhất để bắt đầu, nhưng truy vấn clickstream không chịu nổi và tranh tài nguyên với đọc đơn hàng. Warehouse cloud: đáp ứng 60 giây, 2 người vận hành được, chi phí tỉ lệ với dữ liệu quét (công thức: TB quét x số truy vấn x đơn giá). Lakehouse tự vận hành: rẻ hơn ở quy mô lớn nhưng cần catalog, bảo trì file, giám sát: quá nhiều việc cho 2 người.</li>
+      <li><b>Đánh đổi:</b> chọn warehouse cloud cho năm đầu, nhưng ghi dữ liệu thô dưới dạng Parquet trên object storage để giữ đường di chuyển sang lakehouse khi dữ liệu và đội lớn hơn.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> warehouse cloud cộng tầng thô Parquet trên object storage. Đơn hàng nhỏ có thể nằm chung; clickstream mới là thứ quyết định kiến trúc. Xem lại khi dữ liệu vượt vài chục TB hoặc chi phí quét tăng nhanh (<a href="#t-7-5">7.5 Chi phí và hiệu năng</a>).</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker, Python 3.12 với <code>pip install duckdb</code>. Dữ liệu 5 triệu dòng, khoảng 15 đến 20 phút.</p>
+    <ol>
+      <li>Chạy PostgreSQL:
+<pre><code>docker run -d --name pg-lab -e POSTGRES_PASSWORD=dev -p 5432:5432 postgres:16
+docker exec -it pg-lab psql -U postgres</code></pre></li>
+      <li>Trong <code>psql</code>, tạo bảng 5 triệu dòng và đo thời gian:
+<pre><code>CREATE TABLE orders (order_id bigint, user_id int, seller_id int,
+  status text, total_vnd bigint, created_at timestamp);
+INSERT INTO orders
+SELECT g, 1 + (random()*500000)::int, 1 + (random()*40000)::int,
+  (ARRAY['paid','paid','paid','shipped','cancelled'])[1 + (random()*4)::int],
+  50000 + (random()*5000000)::bigint,
+  timestamp '2024-01-01' + random() * interval '730 days'
+FROM generate_series(1, 5000000) g;
+ANALYZE orders;
+\timing on
+SELECT date_trunc('month', created_at) AS m, sum(total_vnd)
+FROM orders WHERE status &lt;&gt; 'cancelled' GROUP BY 1 ORDER BY 1;</code></pre>
+      Chạy câu truy vấn ba lần và ghi lại thời gian lần nhanh nhất.</li>
+      <li>Xuất ra CSV:
+<pre><code>COPY orders TO '/tmp/orders.csv' CSV HEADER;</code></pre>
+      Thoát <code>psql</code>, rồi chạy <code>docker cp pg-lab:/tmp/orders.csv .</code></li>
+      <li>Chạy cùng truy vấn trên DuckDB:
+<pre><code>import duckdb, time
+con = duckdb.connect()
+con.sql("CREATE TABLE orders AS SELECT * FROM read_csv('orders.csv')")
+q = """SELECT date_trunc('month', created_at) AS m, sum(total_vnd)
+       FROM orders WHERE status &lt;&gt; 'cancelled' GROUP BY 1 ORDER BY 1"""
+for _ in range(3):
+    t = time.time(); con.sql(q).fetchall(); print(round(time.time() - t, 3), "s")</code></pre></li>
+      <li><b>Kết quả mong đợi:</b> hai bên trả cùng 24 dòng (24 tháng). DuckDB thường nhanh hơn PostgreSQL vài lần đến vài chục lần trên truy vấn tổng hợp này, vì chỉ đọc 3 cột và xử lý theo lô. Con số chính xác phụ thuộc máy; hãy ghi cả hai vào ghi chú của bạn. Thử thêm: <code>CREATE INDEX ON orders (order_id);</code> rồi <code>SELECT * FROM orders WHERE order_id = 123456;</code> trong PostgreSQL và so với cùng câu trong DuckDB: tra một dòng theo khóa là sở trường của OLTP.</li>
+    </ol>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <ul>
+      <li>The Data Warehouse Toolkit (Ralph Kimball, Margy Ross): nền tảng của mô hình hóa kho dữ liệu.</li>
+      <li>Designing Data-Intensive Applications (Martin Kleppmann), chương về lưu trữ và truy xuất, về xử lý theo lô.</li>
+      <li>Bài báo "Lakehouse: A New Generation of Open Platforms that Unify Data Warehousing and Advanced Analytics" (Armbrust và cộng sự, CIDR 2021).</li>
+    </ul>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Cho BI trỏ thẳng vào database production "tạm thời". Tạm thời trở thành vĩnh viễn, và một dashboard lỡ tay quét bảng lớn làm chậm checkout.</li>
+      <li>Đổ mọi thứ vào lake mà không có quy ước đặt tên, schema, chủ sở hữu: sau một năm không ai biết file nào còn đúng.</li>
+      <li>Chọn công nghệ theo hội nghị thay vì theo quy mô và kỹ năng của đội. Cluster 20 node cho 100 GB là phí.</li>
+      <li>Quên rằng ELT lưu cả dữ liệu thô nhạy cảm trong kho: cần phân quyền và che dữ liệu ngay từ tầng thô (<a href="#t-7-4">7.4 Quản trị dữ liệu</a>).</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không cần kho riêng nếu dữ liệu chỉ vài GB và vài báo cáo: một read replica PostgreSQL hoặc DuckDB là đủ.</li>
+      <li>Không dùng kho cho việc phục vụ ứng dụng cần độ trễ mili giây theo khóa: đó là việc của OLTP hoặc cache (xem <a href="../system-design/index.html#t-4-6">System Design 4.6 Xử lý dữ liệu: batch, stream, OLTP và OLAP</a>).</li>
+      <li>Không bắt đầu bằng lakehouse tự vận hành khi đội dưới 3 người và chưa có nhu cầu đa engine.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>OLTP tối ưu cho ghi và đọc ít dòng; OLAP tối ưu cho quét nhiều dòng, ít cột.</li>
+      <li>Warehouse là hệ thống trọn gói; lake là file rẻ; lakehouse là file cộng table format.</li>
+      <li>ELT nạp thô rồi biến đổi trong kho; tầng thô bất biến để dựng lại được.</li>
+      <li>Chọn theo quy mô dữ liệu, số người dùng và kỹ năng của đội, không theo xu hướng.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Nêu ba lý do không chạy báo cáo nặng trên database production.</p><details class="ans"><summary>Xem đáp án</summary><p>Tranh I/O và cache với giao dịch; snapshot dài cản dọn dẹp dữ liệu cũ; schema chuẩn hóa cho ghi nên truy vấn phân tích phải join nhiều bảng và quét cả dòng.</p></details></li>
+      <li><p>Lakehouse khác data lake ở điểm nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Lakehouse thêm lớp table format (Iceberg, Delta, Hudi) lên file Parquet, cho giao dịch ACID, schema có kiểm soát và time travel, nên nhiều engine ghi và đọc cùng một bảng an toàn. Lake thuần chỉ là tập file.</p></details></li>
+      <li><p>Tính: 80 triệu sự kiện mỗi ngày, 400 byte mỗi dòng JSON, nén Parquet 4 lần. Dung lượng mỗi năm?</p><details class="ans"><summary>Xem đáp án</summary><p>80.000.000 x 400 = 32 GB mỗi ngày; x 365 = 11,68 TB JSON; chia 4 khoảng 2,9 TB Parquet mỗi năm.</p></details></li>
+      <li><p>Phỏng vấn: vì sao nhiều đội chuyển từ ETL sang ELT?</p><details class="ans"><summary>Xem đáp án</summary><p>Sức tính của warehouse và lakehouse rẻ và co giãn, nên biến đổi bằng SQL ngay trong kho đơn giản hơn server ETL riêng; dữ liệu thô được giữ lại nên đổi logic thì tính lại được. Ngoại lệ: dữ liệu nhạy cảm phải che trước khi nạp.</p></details></li>
+    </ol>
+  </details>
+</section>

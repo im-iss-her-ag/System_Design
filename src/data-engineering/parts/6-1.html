@@ -1,0 +1,256 @@
+<section class="topic" id="t-6-1">
+  <header class="t-head">
+    <p class="t-num">6.1</p>
+    <h3>Kafka cho data engineer</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: dùng Kafka như một log phân tán có thể phát lại, chọn khóa, acks, số partition, quản lý consumer group và lag, và tính được dung lượng đĩa cùng throughput cho một luồng sự kiện thật.</p>
+    <p class="t-meta"><span class="pill">100 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Kafka là xương sống của hầu hết nền tảng dữ liệu thời gian thực: clickstream, CDC, log đều đi qua nó. Hiểu offset, partition và consumer group quyết định bạn có một pipeline không mất, không trùng, đọc lại được, hay một hệ thống thỉnh thoảng "ăn" mất sự kiện mà không ai biết.</p>
+
+  <h4>Kafka là một log phân tán</h4>
+  <p>Khác với message queue truyền thống (xóa tin sau khi consumer đọc), Kafka lưu sự kiện vào log chỉ ghi thêm (append-only) và giữ theo thời gian hoặc dung lượng, bất kể đã có ai đọc hay chưa. Nhiều consumer đọc độc lập, mỗi bên tự nhớ vị trí của mình, và có thể đọc lại từ đầu. Phần so sánh với queue và kiến trúc tổng quan nằm ở <a href="../system-design/index.html#t-3-3">System Design 3.3 Message queue và event streaming</a>; ở đây ta tập trung vào những gì data engineer quyết định hằng ngày.</p>
+  <dl class="terms">
+    <dt>Topic</dt><dd>Tên một luồng sự kiện, ví dụ <code>events</code> hay <code>shop.public.orders</code>.</dd>
+    <dt>Partition</dt><dd>Mỗi topic chia thành nhiều partition; mỗi partition là một log có thứ tự, đặt trên một broker (cùng các bản sao). Partition là đơn vị song song hóa.</dd>
+    <dt>Offset</dt><dd>Số thứ tự của một bản ghi trong một partition, tăng dần từ 0. Vị trí đọc của consumer là một offset.</dd>
+    <dt>Retention</dt><dd>Thời gian hoặc dung lượng giữ bản ghi (cấu hình topic <code>retention.ms</code>, <code>retention.bytes</code>). Hết hạn thì bản ghi bị xóa, không phụ thuộc đã đọc hay chưa.</dd>
+    <dt>Replication factor</dt><dd>Số bản sao của mỗi partition trên các broker khác nhau. Một bản là leader, các bản còn lại là follower.</dd>
+  </dl>
+  <p><mark>Kafka chỉ đảm bảo thứ tự trong một partition, không đảm bảo giữa các partition.</mark> Muốn mọi sự kiện của một đơn hàng đến đúng thứ tự thì chúng phải cùng một partition, tức cùng khóa.</p>
+
+  <h4>Producer: khóa, acks, idempotence</h4>
+  <p>Producer chọn partition bằng khóa (key): cùng key thì băm ra cùng partition (nếu số partition không đổi). Không đặt key thì producer rải đều. Chọn key là quyết định thiết kế: <code>user_id</code> giữ thứ tự theo người dùng, <code>order_id</code> giữ thứ tự theo đơn. Key lệch (một người bán chiếm quá nhiều sự kiện) làm một partition quá tải, giống skew ở <a href="#t-1-6">1.6 Hệ phân tán cho người làm dữ liệu</a>.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Cấu hình</th><th>Ý nghĩa</th><th>Đánh đổi</th></tr></thead>
+    <tbody>
+      <tr><td><code>acks=0</code></td><td>Không chờ broker xác nhận</td><td>Nhanh nhất, mất tin không biết</td></tr>
+      <tr><td><code>acks=1</code></td><td>Chờ leader ghi xong</td><td>Leader chết trước khi follower kịp sao chép thì mất tin</td></tr>
+      <tr><td><code>acks=all</code></td><td>Chờ các bản sao đồng bộ (in-sync replicas) xác nhận; kết hợp <code>min.insync.replicas</code> của topic</td><td>Chậm hơn chút, an toàn nhất; chọn cho dữ liệu quan trọng</td></tr>
+      <tr><td><code>enable.idempotence=true</code></td><td>Broker loại bản ghi trùng do producer gửi lại sau lỗi mạng (trong một phiên producer)</td><td>Gần như miễn phí; nên bật</td></tr>
+    </tbody>
+  </table></div>
+  <p>Hai tham số tăng throughput: <code>linger.ms</code> (đợi vài mili giây để gom lô) và <code>compression.type</code> (nén lô). <mark>Producer idempotent chỉ khử trùng do retry của chính nó</mark>; nó không chống việc ứng dụng của bạn gửi cùng một sự kiện hai lần, vì vậy sự kiện vẫn cần <code>event_id</code> để khử trùng ở đích (xem <a href="#t-3-4">3.4 Tracking sự kiện và clickstream</a>).</p>
+
+  <h4>Consumer, group và offset</h4>
+  <p>Các consumer cùng <code>group.id</code> chia nhau partition: mỗi partition thuộc đúng một consumer trong group tại một thời điểm. Hệ quả: <mark>số consumer hữu ích trong một group không vượt quá số partition</mark>; consumer thứ 7 trong topic 6 partition ngồi không. Group khác nhau đọc độc lập cùng topic, ví dụ một group nạp vào lake, một group tính realtime.</p>
+  <p>Consumer định kỳ commit offset (lưu vào topic nội bộ của Kafka) để biết khởi động lại thì đọc tiếp từ đâu. Quy tắc chọn: commit sau khi xử lý xong thì nếu chết giữa chừng sẽ xử lý lại một số bản ghi (at-least-once); commit trước khi xử lý thì có thể mất (at-most-once). Thực tế dùng at-least-once và làm đích idempotent, như đã nói ở <a href="#t-1-6">1.6</a> và sẽ làm ở <a href="#t-6-3">6.3 Exactly-once, dữ liệu trễ và streaming vào lakehouse</a>. Khi consumer vào hoặc rời group, Kafka rebalance (phân lại partition); trong lúc đó việc đọc có thể dừng ngắn, nên đừng để consumer xử lý một lô quá lâu giữa hai lần poll.</p>
+  <p>Cấu hình hay đặt: <code>auto.offset.reset</code> (<code>earliest</code> hoặc <code>latest</code>) quyết định group mới bắt đầu từ đâu; <code>enable.auto.commit</code> nên tắt khi bạn muốn tự quyết định lúc commit.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 330" role="img" aria-label="Topic events có 6 partition; producer gửi theo khóa user_id; một consumer group có hai consumer, mỗi consumer đọc ba partition">
+      <g class="n" transform="translate(20,138)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-client" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Producer</text>
+        <text class="sub" x="44" y="42">key = user_id</text>
+      </g>
+      <rect class="zone" x="230" y="14" width="200" height="300" rx="14"/>
+      <text class="zl" x="246" y="38">Topic events</text>
+      <g class="n" transform="translate(250,52)"><rect width="160" height="34" rx="8"/><text x="80" y="22" text-anchor="middle">partition 0</text></g>
+      <g class="n" transform="translate(250,94)"><rect width="160" height="34" rx="8"/><text x="80" y="22" text-anchor="middle">partition 1</text></g>
+      <g class="n" transform="translate(250,136)"><rect width="160" height="34" rx="8"/><text x="80" y="22" text-anchor="middle">partition 2</text></g>
+      <g class="n" transform="translate(250,178)"><rect width="160" height="34" rx="8"/><text x="80" y="22" text-anchor="middle">partition 3</text></g>
+      <g class="n" transform="translate(250,220)"><rect width="160" height="34" rx="8"/><text x="80" y="22" text-anchor="middle">partition 4</text></g>
+      <g class="n" transform="translate(250,262)"><rect width="160" height="34" rx="8"/><text x="80" y="22" text-anchor="middle">partition 5</text></g>
+
+      <rect class="zone" x="480" y="14" width="220" height="300" rx="14"/>
+      <text class="zl" x="496" y="38">Consumer group "nap-lake"</text>
+      <g class="n hl" transform="translate(500,84)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Consumer 1</text>
+        <text class="sub" x="44" y="42">partition 0, 1, 2</text>
+      </g>
+      <g class="n hl" transform="translate(500,206)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Consumer 2</text>
+        <text class="sub" x="44" y="42">partition 3, 4, 5</text>
+      </g>
+      <path class="e hl" d="M170 164 H228" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M410 69 L500 100" marker-end="url(#ah)"/>
+      <path class="e" d="M410 111 L500 112" marker-end="url(#ah)"/>
+      <path class="e" d="M410 153 L500 124" marker-end="url(#ah)"/>
+      <path class="e" d="M410 195 L500 220" marker-end="url(#ah)"/>
+      <path class="e" d="M410 237 L500 232" marker-end="url(#ah)"/>
+      <path class="e" d="M410 279 L500 244" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Cùng user_id luôn vào cùng partition nên giữ thứ tự theo người dùng; trong một group, mỗi partition chỉ thuộc một consumer.</figcaption>
+  </figure>
+
+  <h4>Chọn số partition</h4>
+  <p>Số partition giới hạn mức song song tối đa của consumer và throughput của topic. Cách tính thực dụng: partition ≥ (throughput đỉnh cần xử lý) / (throughput một consumer xử lý được), rồi nhân hệ số dự phòng tăng trưởng. Đừng đặt quá cao: mỗi partition tốn file handle, bộ nhớ và thời gian bầu leader khi broker chết. <mark>Tăng số partition sau này làm đổi ánh xạ key sang partition</mark> nên thứ tự theo key bị gián đoạn qua thời điểm đổi; hãy chọn dư từ đầu một cách có căn cứ.</p>
+
+  <h4>Compacted topic và Schema Registry</h4>
+  <p>Topic compacted (<code>cleanup.policy=compact</code>) không xóa theo thời gian mà giữ bản ghi mới nhất cho mỗi key, bản ghi có giá trị rỗng (tombstone) đánh dấu xóa key. Dùng cho trạng thái hiện tại: hồ sơ người bán, bảng tra cứu, topic changelog CDC. Nó là cách "bảng" sống trong Kafka.</p>
+  <p>Schema Registry lưu schema (Avro, Protobuf hoặc JSON Schema) của từng topic và kiểm tra tương thích khi producer đổi schema. Producer gửi kèm ID schema nhỏ thay vì cả schema. Các chế độ tương thích thường gặp: BACKWARD (consumer dùng schema mới đọc được dữ liệu cũ), FORWARD, FULL. <mark>Quy tắc an toàn: thêm trường có giá trị mặc định thì tương thích; đổi kiểu hoặc xóa trường bắt buộc thì không.</mark> Đây là công cụ thực thi data contract ở <a href="#t-7-2">7.2 Chất lượng dữ liệu và data contract</a>.</p>
+
+  <h4>Kafka Connect</h4>
+  <p>Kafka Connect là khung chạy các connector đưa dữ liệu vào Kafka (source, như Debezium ở <a href="#t-3-2">3.2 Change Data Capture</a>) hoặc ra khỏi Kafka (sink, như ghi vào S3, Iceberg, PostgreSQL). Bạn khai báo connector bằng cấu hình JSON qua REST API thay vì viết code consumer, và Connect lo chia task, offset và retry. Hãy dùng connector có sẵn trước khi tự viết consumer.</p>
+
+  <h4>Giám sát consumer lag</h4>
+  <p>Consumer lag của một partition là (offset cuối của log) trừ (offset đã commit của group). Lag tăng đều nghĩa là consumer xử lý chậm hơn tốc độ sự kiện đến; lag cao nhưng đứng yên có thể là consumer đã chết. <mark>Lag là chỉ số sức khỏe số một của pipeline streaming</mark>; đặt cảnh báo theo xu hướng (lag tăng liên tục trong 10 phút) hơn là một ngưỡng cố định.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 230" role="img" aria-label="Một partition với 12 bản ghi từ offset 0 đến 11; group đã commit offset 7 và cuối log là 12, nên lag bằng 5">
+      <g class="n alt" transform="translate(40,60)"><rect width="44" height="44" rx="6"/><text x="22" y="28" text-anchor="middle">0</text></g>
+      <g class="n alt" transform="translate(90,60)"><rect width="44" height="44" rx="6"/><text x="22" y="28" text-anchor="middle">1</text></g>
+      <g class="n alt" transform="translate(140,60)"><rect width="44" height="44" rx="6"/><text x="22" y="28" text-anchor="middle">2</text></g>
+      <g class="n alt" transform="translate(190,60)"><rect width="44" height="44" rx="6"/><text x="22" y="28" text-anchor="middle">3</text></g>
+      <g class="n alt" transform="translate(240,60)"><rect width="44" height="44" rx="6"/><text x="22" y="28" text-anchor="middle">4</text></g>
+      <g class="n alt" transform="translate(290,60)"><rect width="44" height="44" rx="6"/><text x="22" y="28" text-anchor="middle">5</text></g>
+      <g class="n alt" transform="translate(340,60)"><rect width="44" height="44" rx="6"/><text x="22" y="28" text-anchor="middle">6</text></g>
+      <g class="n hl" transform="translate(390,60)"><rect width="44" height="44" rx="6"/><text x="22" y="28" text-anchor="middle">7</text></g>
+      <g class="n" transform="translate(440,60)"><rect width="44" height="44" rx="6"/><text x="22" y="28" text-anchor="middle">8</text></g>
+      <g class="n" transform="translate(490,60)"><rect width="44" height="44" rx="6"/><text x="22" y="28" text-anchor="middle">9</text></g>
+      <g class="n" transform="translate(540,60)"><rect width="44" height="44" rx="6"/><text x="22" y="28" text-anchor="middle">10</text></g>
+      <g class="n" transform="translate(590,60)"><rect width="44" height="44" rx="6"/><text x="22" y="28" text-anchor="middle">11</text></g>
+      <text class="tick" x="40" y="48">đã xử lý (offset 0 đến 6)</text>
+      <path class="e hl" d="M412 150 V108" marker-end="url(#ah-hl)"/>
+      <text x="412" y="170" text-anchor="middle">offset đã commit = 7</text>
+      <text class="sub" x="412" y="186" text-anchor="middle">bản ghi kế tiếp sẽ đọc</text>
+      <path class="e" d="M660 150 V108" marker-end="url(#ah)"/>
+      <text x="660" y="170" text-anchor="middle">cuối log = 12</text>
+      <text class="sub" x="660" y="186" text-anchor="middle">chỗ ghi kế tiếp</text>
+      <text class="tick" x="440" y="48">chưa xử lý: lag = 12 - 7 = 5</text>
+    </svg>
+    </div>
+    <figcaption>Lag của một partition là cuối log trừ offset đã commit; ở đây còn 5 bản ghi chưa xử lý.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Clickstream 50 triệu sự kiện mỗi ngày, đỉnh gấp 4 lần trung bình, mỗi sự kiện 1 KB (coi 1 KB = 1.000 byte), giữ 7 ngày, replication factor 3, chưa tính nén. Mỗi consumer xử lý 5.000 sự kiện/s. Tính throughput đỉnh, dung lượng đĩa toàn cụm và số partition.</p>
+    <ol class="steps">
+      <li><b>Trung bình:</b> 50.000.000 / 86.400 = khoảng 579 sự kiện/s. Đỉnh = 4 × 579 = khoảng 2.315 sự kiện/s.</li>
+      <li><b>Throughput đỉnh:</b> 2.315 × 1 KB = khoảng 2,3 MB/s vào producer. Với replication factor 3, mạng giữa các broker thêm 2 × 2,3 = 4,6 MB/s cho hai bản follower; cụm ghi tổng khoảng 6,9 MB/s, rất nhỏ so với khả năng của một broker.</li>
+      <li><b>Dung lượng:</b> mỗi ngày 50.000.000 × 1 KB = 50 GB; 7 ngày = 350 GB; nhân 3 bản sao = 1.050 GB (khoảng 1,05 TB). Không nên dùng đĩa quá 70%, nên cần khoảng 1.050 / 0,7 = 1.500 GB, ví dụ 3 broker mỗi broker khoảng 500 GB đĩa. Nén lô sẽ giảm số này; hãy đo trên dữ liệu thật.</li>
+      <li><b>Số partition tối thiểu:</b> 2.315 / 5.000 = 0,46, tức 1 consumer đủ cho tải hiện tại.</li>
+      <li><b>Chọn:</b> 6 partition. Cho phép tới 6 consumer × 5.000 = 30.000 sự kiện/s, gấp khoảng 13 lần đỉnh hiện tại; đủ chỗ cho tăng trưởng và cho một consumer chậm; vẫn ít để quản lý. Key là <code>user_id</code> để giữ thứ tự theo người dùng.</li>
+      <li><b>Đánh đổi:</b> nếu một nhóm bot gây một user_id chiếm 20% lưu lượng, một partition nhận khoảng 20% tổng; đo skew và cân nhắc key khác (hoặc không dùng key) cho topic không cần thứ tự theo người dùng.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> khoảng 2,3 MB/s đỉnh, khoảng 1,05 TB đĩa toàn cụm cho 7 ngày với RF 3 (cấp khoảng 1,5 TB), 6 partition. Dung lượng đĩa là ràng buộc chính, không phải throughput.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker Compose, Python 3.12 với <code>confluent-kafka</code> (<code>pip install confluent-kafka</code>), 3 terminal. Khoảng 45 phút, RAM khoảng 1,5 GB. Dùng Redpanda (tương thích giao thức Kafka, một tiến trình); các lệnh <code>rpk</code> có tương đương trong <code>kafka-topics.sh</code> và <code>kafka-consumer-groups.sh</code> của Kafka.</p>
+    <ol>
+      <li>Lưu <code>docker-compose.yml</code> và chạy <code>docker compose up -d</code>:
+<pre><code>services:
+  redpanda:
+    image: redpandadata/redpanda
+    container_name: redpanda
+    command:
+      - redpanda start
+      - --smp 1
+      - --memory 1G
+      - --overprovisioned
+      - --node-id 0
+      - --kafka-addr internal://0.0.0.0:29092,external://0.0.0.0:9092
+      - --advertise-kafka-addr internal://redpanda:29092,external://localhost:9092
+    ports: ["9092:9092"]</code></pre></li>
+      <li>Tạo topic 6 partition:
+<pre><code>docker exec -it redpanda rpk topic create events -p 6 -r 1
+docker exec -it redpanda rpk topic describe events</code></pre></li>
+      <li>Lưu <code>consumer.py</code>, chạy ở hai terminal với tên khác nhau (<code>python consumer.py c1</code>, <code>python consumer.py c2</code>):
+<pre><code>import sys
+from collections import Counter
+from confluent_kafka import Consumer
+
+c = Consumer({"bootstrap.servers": "localhost:9092", "group.id": "demo",
+              "auto.offset.reset": "earliest", "enable.auto.commit": False})
+c.subscribe(["events"])
+seen, n = Counter(), 0
+try:
+    while True:
+        m = c.poll(1.0)
+        if m is None:
+            continue
+        if m.error():
+            print(m.error())
+            continue
+        seen[m.partition()] += 1
+        n += 1
+        if n % 100 == 0:
+            c.commit(asynchronous=False)
+            print(sys.argv[1], dict(sorted(seen.items())))
+except KeyboardInterrupt:
+    pass
+finally:
+    c.close()</code></pre></li>
+      <li>Lưu <code>producer.py</code> và chạy ở terminal thứ ba. 3.000 sự kiện, khóa là <code>user_id</code> từ 1 đến 20:
+<pre><code>import json, random
+from confluent_kafka import Producer
+
+p = Producer({"bootstrap.servers": "localhost:9092",
+              "enable.idempotence": True, "acks": "all", "linger.ms": 20})
+
+def on_delivery(err, msg):
+    if err:
+        print("LỖI:", err)
+
+for i in range(3000):
+    uid = random.randint(1, 20)
+    ev = {"event_id": i, "user_id": uid,
+          "type": random.choice(["page_view", "add_to_cart", "checkout"])}
+    p.produce("events", key=str(uid), value=json.dumps(ev), on_delivery=on_delivery)
+    p.poll(0)
+p.flush()</code></pre></li>
+      <li>Quan sát: mỗi consumer chỉ in các partition mình giữ. Kiểm tra khóa và partition, rồi tắt consumer c2 bằng Ctrl-C và gửi thêm 3.000 sự kiện để xem c1 nhận cả 6 partition sau rebalance:
+<pre><code>docker exec -it redpanda rpk topic consume events -n 30 -f '%k partition=%p offset=%o\n'
+docker exec -it redpanda rpk group describe demo</code></pre></li>
+      <li>Tạo lag: tắt cả hai consumer, chạy lại <code>producer.py</code>, rồi chạy <code>rpk group describe demo</code>.</li>
+      <li><b>Kết quả mong đợi:</b> khi c1 và c2 cùng chạy, mỗi bên giữ 3 partition (tổng số đếm của hai bên là 3.000) và <code>rpk group describe demo</code> liệt kê hai member, mỗi member ba partition; lag có thể hiện vài chục vì consumer chỉ commit mỗi 100 bản ghi; mỗi <code>user_id</code> luôn xuất hiện ở một partition duy nhất trong lệnh <code>consume</code>; sau khi tắt c2, c1 nhận cả 6 partition; khi không còn consumer nào, <code>rpk group describe demo</code> báo cột lag tổng khoảng 3.000 (cộng thêm vài chục đến vài trăm bản ghi chưa kịp commit lúc tắt consumer), và về 0 khi bạn chạy lại một consumer. Dọn dẹp: <code>docker compose down -v</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Coi Kafka là database: retention hết hạn là mất; nguồn dữ liệu gốc phải ở nơi khác hoặc được ghi vào lake.</li>
+      <li>Để <code>enable.auto.commit</code> bật rồi xử lý bất đồng bộ: offset được commit trước khi xử lý xong, mất bản ghi khi consumer chết.</li>
+      <li>Poll lâu giữa hai lần gọi (xử lý lô nặng): consumer bị coi là chết và gây rebalance liên tục.</li>
+      <li>Dùng key có phân bố lệch (null hoặc một giá trị chiếm đa số): một partition quá tải.</li>
+      <li>Đổi schema không qua Schema Registry: consumer phía sau lỗi hàng loạt khi gặp trường mới hoặc kiểu mới.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Vài trăm sự kiện mỗi giờ, một consumer: một bảng PostgreSQL hoặc hàng đợi nhẹ đơn giản hơn nhiều.</li>
+      <li>Cần xử lý tác vụ có độ ưu tiên, delay riêng từng tin, hoặc request-reply: queue truyền thống phù hợp hơn (xem <a href="../system-design/index.html#t-3-3">System Design 3.3</a>).</li>
+      <li>Đội chưa có người vận hành: cân nhắc dịch vụ Kafka quản lý thay vì tự chạy cụm.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Tài liệu chính thức Apache Kafka (phần Design, Producer Configs, Consumer Configs); sách "Kafka: The Definitive Guide" của Gwen Shapira, Todd Palino, Rajini Sivaram và Krit Petty; bài "The Log: What every software engineer should know about real-time data's unifying abstraction" của Jay Kreps.</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Kafka là log chỉ ghi thêm giữ theo retention; consumer tự nhớ offset và đọc lại được.</li>
+      <li>Thứ tự chỉ trong một partition; chọn key để các sự kiện cần thứ tự rơi vào cùng partition.</li>
+      <li>Dữ liệu quan trọng: <code>acks=all</code>, bật idempotence, commit offset sau khi xử lý; đích vẫn cần idempotent.</li>
+      <li>Số consumer hữu ích trong group không vượt số partition; theo dõi consumer lag.</li>
+      <li>Dung lượng đĩa = dữ liệu mỗi ngày × số ngày giữ × replication factor, cộng dự phòng.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Topic có 4 partition và một group có 6 consumer. Điều gì xảy ra?</p><details class="ans"><summary>Xem đáp án</summary><p>Mỗi partition thuộc đúng một consumer, nên chỉ 4 consumer có việc; 2 consumer còn lại rảnh. Muốn dùng hết cần tăng partition (có hệ quả với thứ tự theo key) hoặc giảm consumer.</p></details></li>
+      <li><p>Tính dung lượng đĩa: 20 triệu sự kiện/ngày, 500 byte mỗi sự kiện, giữ 14 ngày, RF 3.</p><details class="ans"><summary>Xem đáp án</summary><p>20.000.000 × 500 byte = 10 GB mỗi ngày; 14 ngày = 140 GB; RF 3 = 420 GB. Cộng dự phòng 30% (chia 0,7) khoảng 600 GB.</p></details></li>
+      <li><p>Phỏng vấn: làm sao đảm bảo không mất và không xử lý trùng sự kiện từ Kafka vào database?</p><details class="ans"><summary>Xem đáp án</summary><p>Producer <code>acks=all</code> cộng idempotence để không mất và không trùng do retry; consumer commit offset sau khi ghi xong (at-least-once); đích idempotent bằng upsert theo khóa nghiệp vụ hoặc <code>event_id</code> để việc xử lý lại không tạo bản ghi thứ hai. "Exactly-once" thực tế là at-least-once cộng đích idempotent.</p></details></li>
+      <li><p>Lag của một group tăng đều từ 0 lên 400.000 trong 10 phút. Bạn kiểm tra gì?</p><details class="ans"><summary>Xem đáp án</summary><p>So tốc độ đến và tốc độ xử lý; xem consumer có bị rebalance liên tục không; partition nào lag nhiều nhất (skew key); đích (database, API) có chậm lại không; tăng số consumer nếu còn partition trống, hoặc tối ưu xử lý và ghi theo lô.</p></details></li>
+    </ol>
+  </details>
+</section>

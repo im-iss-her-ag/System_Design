@@ -1,0 +1,253 @@
+<section class="topic" id="t-1-2">
+  <header class="t-head">
+    <p class="t-num">1.2</p>
+    <h3>SQL phân tích nâng cao</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: viết được window function, CTE đệ quy, ROLLUP, khử trùng lặp, phễu, cohort và sessionization bằng SQL, xử lý đúng NULL và chia cho 0, và đọc được plan truy vấn ở mức cơ bản.</p>
+    <p class="t-meta"><span class="pill">120 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">SQL là ngôn ngữ chính của data engineer. Phần lớn logic nghiệp vụ trong kho dữ liệu là SQL phân tích: xếp hạng, so với kỳ trước, phễu, cohort. Người chỉ biết <code>GROUP BY</code> và <code>JOIN</code> thường viết vòng lặp Python cho những việc mà một window function làm gọn và nhanh hơn nhiều lần.</p>
+
+  <h4>Window function: tính trên nhóm mà không gộp dòng</h4>
+  <p><code>GROUP BY</code> gộp nhiều dòng thành một. <mark>Window function giữ nguyên số dòng và thêm một cột tính trên "cửa sổ" các dòng liên quan</mark>. Cú pháp chung: <code>hàm(...) OVER (PARTITION BY ... ORDER BY ... khung)</code>. <code>PARTITION BY</code> chia nhóm, <code>ORDER BY</code> sắp trong nhóm, phần "khung" (frame) chọn các dòng nằm trong cửa sổ của dòng hiện tại.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Hàm</th><th>Làm gì</th><th>Ví dụ dùng</th></tr></thead>
+    <tbody>
+      <tr><td><code>ROW_NUMBER()</code></td><td>Đánh số 1, 2, 3 trong nhóm, không bao giờ trùng</td><td>Lấy bản ghi mới nhất mỗi đơn</td></tr>
+      <tr><td><code>RANK()</code>, <code>DENSE_RANK()</code></td><td>Xếp hạng; đồng hạng thì cùng số. RANK nhảy số sau đồng hạng, DENSE_RANK thì không</td><td>Top 3 người bán theo ngành hàng</td></tr>
+      <tr><td><code>LAG(x, n)</code>, <code>LEAD(x, n)</code></td><td>Giá trị n dòng trước hoặc sau trong thứ tự</td><td>Doanh thu so với hôm qua; khoảng cách giữa hai sự kiện</td></tr>
+      <tr><td><code>SUM(x) OVER (...)</code></td><td>Tổng tích lũy hoặc trượt theo khung</td><td>Doanh thu lũy kế tháng, trung bình trượt 7 ngày</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Khung ROWS và RANGE</h4>
+  <p>Khung xác định cửa sổ gồm những dòng nào. <code>ROWS BETWEEN 6 PRECEDING AND CURRENT ROW</code> lấy đúng 7 dòng vật lý (6 dòng trước và dòng hiện tại). <code>RANGE</code> lấy theo giá trị của cột <code>ORDER BY</code>. Hai cách cho kết quả khác nhau khi dữ liệu thiếu ngày:</p>
+<pre><code>-- bảng daily(d DATE, revenue BIGINT), có thể thiếu một số ngày
+SELECT d, revenue,
+  AVG(revenue) OVER (ORDER BY d ROWS  BETWEEN 6 PRECEDING AND CURRENT ROW) AS ma7_rows,
+  AVG(revenue) OVER (ORDER BY d RANGE BETWEEN INTERVAL 6 DAY PRECEDING AND CURRENT ROW) AS ma7_range
+FROM daily;</code></pre>
+  <p>Nếu thiếu 3 ngày trong tuần, <code>ROWS</code> vẫn lấy 7 dòng nên cửa sổ thực tế kéo dài hơn 7 ngày. <mark>Dùng RANGE theo khoảng thời gian khi dữ liệu có lỗ, ROWS khi mỗi dòng là một bước đều</mark>. Cú pháp khung kiểu <code>RANGE ... INTERVAL</code> được DuckDB và PostgreSQL hỗ trợ; engine khác có thể khác, hãy xem tài liệu của engine bạn dùng. Khi có <code>ORDER BY</code> mà không khai báo khung, khung mặc định là <code>RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW</code>, và các dòng cùng giá trị sắp xếp sẽ được tính chung: đây là nguồn của nhiều tổng lũy kế "sai một chút".</p>
+
+  <h4>CTE, CTE đệ quy và các phép gộp nhiều mức</h4>
+  <p>CTE (<code>WITH ten AS (...)</code>) đặt tên cho một truy vấn con, giúp đọc từ trên xuống thay vì lồng nhau. Với dữ liệu dạng cây, như danh mục sản phẩm có danh mục cha, dùng CTE đệ quy:</p>
+<pre><code>WITH RECURSIVE tree AS (
+  SELECT category_id, parent_id, name, 1 AS depth
+  FROM categories WHERE parent_id IS NULL
+  UNION ALL
+  SELECT c.category_id, c.parent_id, c.name, t.depth + 1
+  FROM categories c JOIN tree t ON c.parent_id = t.category_id
+)
+SELECT * FROM tree ORDER BY depth;</code></pre>
+  <p>Phần đầu là điểm xuất phát, phần sau lặp lại cho tới khi không sinh thêm dòng. Nếu dữ liệu có chu trình (A cha của B, B cha của A) truy vấn sẽ không dừng, nên cần giới hạn độ sâu.</p>
+  <p><code>GROUPING SETS</code>, <code>ROLLUP</code> và <code>CUBE</code> cho nhiều mức gộp trong một lần quét. <code>GROUP BY ROLLUP (platform, event_type)</code> trả về tổng theo từng cặp, tổng theo nền tảng và tổng toàn bộ. <code>CUBE</code> thêm mọi tổ hợp. Dòng tổng có giá trị NULL ở cột bị gộp; dùng hàm <code>GROUPING(cot)</code> để phân biệt "NULL do gộp" với "NULL có thật trong dữ liệu".</p>
+
+  <h4>Khử trùng lặp và QUALIFY</h4>
+  <p>Dữ liệu từ CDC hoặc từ nhiều lần nạp thường có nhiều phiên bản của cùng một bản ghi. Mẫu chuẩn để lấy bản mới nhất:</p>
+<pre><code>SELECT *
+FROM orders_cdc
+QUALIFY ROW_NUMBER() OVER (PARTITION BY order_id ORDER BY updated_at DESC) = 1;</code></pre>
+  <p><code>QUALIFY</code> lọc theo kết quả window function, có trong DuckDB, Snowflake, BigQuery và một số engine khác nhưng <mark>không có trong PostgreSQL</mark>. Ở PostgreSQL bạn bọc trong truy vấn con: tính <code>ROW_NUMBER()</code> ở trong rồi <code>WHERE rn = 1</code> ở ngoài. Luôn thêm một cột phá hòa vào <code>ORDER BY</code> (ví dụ <code>updated_at DESC, offset DESC</code>) để kết quả tất định khi hai dòng cùng thời điểm.</p>
+
+  <h4>Ba bài phân tích kinh điển</h4>
+  <dl class="terms">
+    <dt>Phễu (funnel)</dt><dd>Đếm số người qua từng bước: xem sản phẩm, thêm giỏ, thanh toán. Đếm theo người dùng phân biệt (<code>COUNT(DISTINCT user_id)</code>), không đếm theo sự kiện, nếu không một người xem 10 lần sẽ làm phễu phồng lên.</dd>
+    <dt>Cohort (nhóm theo thời điểm bắt đầu)</dt><dd>Nhóm khách theo tháng mua lần đầu, rồi đo bao nhiêu phần trăm quay lại mua ở tháng kế tiếp. Kết quả là bảng hình tam giác vì cohort mới chưa đủ thời gian để quan sát.</dd>
+    <dt>Sessionization</dt><dd>Gom dãy sự kiện của một người thành phiên. Quy ước phổ biến: nghỉ quá 30 phút thì mở phiên mới. Cách làm: dùng <code>LAG</code> để tính khoảng nghỉ, đánh dấu 1 khi khoảng nghỉ lớn hơn 30 phút, rồi cộng dồn bằng <code>SUM</code> để có số thứ tự phiên.</dd>
+  </dl>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 220" role="img" aria-label="Sessionization trên trục thời gian: sáu sự kiện của một người dùng chia thành ba phiên vì hai khoảng nghỉ 38 phút và 62 phút đều lớn hơn 30 phút">
+      <rect class="zone" x="30" y="30" width="100" height="100" rx="12"/>
+      <text class="zl" x="38" y="52">Phiên 1</text>
+      <rect class="zone" x="270" y="30" width="90" height="100" rx="12"/>
+      <text class="zl" x="278" y="52">Phiên 2</text>
+      <rect class="zone" x="600" y="30" width="80" height="100" rx="12"/>
+      <text class="zl" x="608" y="52">Phiên 3</text>
+
+      <rect class="bar" x="37" y="70" width="6" height="30" rx="2"/>
+      <rect class="bar" x="62" y="70" width="6" height="30" rx="2"/>
+      <rect class="bar" x="97" y="70" width="6" height="30" rx="2"/>
+      <rect class="bar hl" x="287" y="70" width="6" height="30" rx="2"/>
+      <rect class="bar" x="327" y="70" width="6" height="30" rx="2"/>
+      <rect class="bar" x="637" y="70" width="6" height="30" rx="2"/>
+
+      <path class="e dash" d="M134 100 H266" marker-end="url(#ah)"/>
+      <text class="el" x="200" y="92" text-anchor="middle">nghỉ 38 phút</text>
+      <path class="e dash" d="M364 100 H596" marker-end="url(#ah)"/>
+      <text class="el" x="480" y="92" text-anchor="middle">nghỉ 62 phút</text>
+
+      <line class="axis" x1="30" y1="150" x2="690" y2="150"/>
+      <text class="tick" x="40" y="172" text-anchor="middle">0 phút</text>
+      <text class="tick" x="190" y="172" text-anchor="middle">30</text>
+      <text class="tick" x="340" y="172" text-anchor="middle">60</text>
+      <text class="tick" x="490" y="172" text-anchor="middle">90</text>
+      <text class="tick" x="640" y="172" text-anchor="middle">120</text>
+      <text x="360" y="204" text-anchor="middle">Khoảng nghỉ lớn hơn 30 phút thì mở phiên mới.</text>
+    </svg>
+    </div>
+    <figcaption>Sáu sự kiện lúc phút 0, 5, 12, 50, 58 và 120 chia thành ba phiên: LAG cho biết khoảng nghỉ, khoảng nghỉ lớn hơn 30 phút đánh dấu điểm cắt.</figcaption>
+  </figure>
+
+<pre><code>WITH flagged AS (
+  SELECT user_id, event_ts,
+    CASE WHEN event_ts - LAG(event_ts) OVER w > INTERVAL 30 MINUTE THEN 1 ELSE 0 END AS is_new
+  FROM events
+  WINDOW w AS (PARTITION BY user_id ORDER BY event_ts)
+), numbered AS (
+  SELECT *, SUM(is_new) OVER (PARTITION BY user_id ORDER BY event_ts
+                              ROWS UNBOUNDED PRECEDING) AS session_no
+  FROM flagged
+)
+SELECT user_id, session_no, MIN(event_ts) AS started, COUNT(*) AS n_events
+FROM numbered GROUP BY user_id, session_no;</code></pre>
+  <p>Sự kiện đầu tiên của mỗi người có <code>LAG</code> là NULL, phép so sánh cho NULL nên rơi vào <code>ELSE 0</code>: phiên đầu mang số 0. Mệnh đề <code>WINDOW w AS (...)</code> đặt tên cho cửa sổ để dùng lại; DuckDB và PostgreSQL đều hỗ trợ.</p>
+
+  <h4>NULL, chia cho 0 và đọc plan</h4>
+  <ul>
+    <li><b>NULL không bằng gì cả</b>, kể cả chính nó. <code>x = NULL</code> luôn cho NULL, hãy dùng <code>IS NULL</code>. <code>COUNT(cot)</code> bỏ qua NULL còn <code>COUNT(*)</code> thì không. <mark><code>NOT IN</code> với tập con có NULL trả về rỗng</mark>, hãy dùng <code>NOT EXISTS</code>.</li>
+    <li><b>Chia cho 0:</b> viết <code>a / NULLIF(b, 0)</code> để ra NULL thay vì lỗi, rồi quyết định hiển thị NULL hay <code>COALESCE(..., 0)</code>. Chọn 0 hay NULL là quyết định nghiệp vụ: tỉ lệ chuyển đổi của sản phẩm chưa có lượt xem là "không có dữ liệu" chứ không phải 0%.</li>
+    <li><b>Đọc plan:</b> <code>EXPLAIN</code> cho plan dự kiến, <code>EXPLAIN ANALYZE</code> chạy thật và ghi thời gian, số dòng từng toán tử. Nhìn ba thứ: bảng nào được quét và có lọc sớm (filter pushdown) không, kiểu join (hash join là bình thường), và chỗ số dòng bùng nổ so với dự đoán. Chi tiết tối ưu ở <a href="#t-4-2">4.2 Tối ưu truy vấn trên warehouse</a>.</li>
+  </ul>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 220" role="img" aria-label="Bảng cohort hình tam giác: ba cohort theo tháng mua lần đầu, cohort tháng 1 có tỉ lệ giữ chân 100 phần trăm, 23 phần trăm và 19 phần trăm; cohort mới hơn có ít cột hơn">
+      <text class="tick" x="235" y="36" text-anchor="middle">Tháng 0</text>
+      <text class="tick" x="355" y="36" text-anchor="middle">Tháng 1</text>
+      <text class="tick" x="475" y="36" text-anchor="middle">Tháng 2</text>
+
+      <text x="20" y="78">Cohort tháng 1</text>
+      <g class="n" transform="translate(180,50)"><rect width="110" height="44" rx="8"/><text x="55" y="27" text-anchor="middle">100%</text></g>
+      <g class="n hl" transform="translate(300,50)"><rect width="110" height="44" rx="8"/><text x="55" y="27" text-anchor="middle">23%</text></g>
+      <g class="n" transform="translate(420,50)"><rect width="110" height="44" rx="8"/><text x="55" y="27" text-anchor="middle">19%</text></g>
+
+      <text x="20" y="132">Cohort tháng 2</text>
+      <g class="n" transform="translate(180,104)"><rect width="110" height="44" rx="8"/><text x="55" y="27" text-anchor="middle">100%</text></g>
+      <g class="n" transform="translate(300,104)"><rect width="110" height="44" rx="8"/><text x="55" y="27" text-anchor="middle">21%</text></g>
+
+      <text x="20" y="186">Cohort tháng 3</text>
+      <g class="n" transform="translate(180,158)"><rect width="110" height="44" rx="8"/><text x="55" y="27" text-anchor="middle">100%</text></g>
+
+      <text x="560" y="96">Cohort càng mới</text>
+      <text x="560" y="114">càng ít ô: chưa đủ</text>
+      <text x="560" y="132">tháng để quan sát.</text>
+    </svg>
+    </div>
+    <figcaption>Bảng cohort có hình tam giác; ô vàng là tỉ lệ giữ chân tháng 1 của cohort đầu tiên (số minh họa).</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Bảng <code>events(event_id, user_id, event_type, platform, event_ts)</code> nhận khoảng 50 triệu dòng mỗi ngày. Tính (a) phễu <code>page_view</code> → <code>add_to_cart</code> → <code>checkout</code> theo ngày và nền tảng; (b) tỉ lệ giữ chân tháng 1 và tháng 2 của cohort khách mua lần đầu.</p>
+    <ol class="steps">
+      <li><b>Làm rõ yêu cầu:</b> phễu đếm người dùng phân biệt mỗi ngày, mỗi bước độc lập (không ép thứ tự thời gian trong phiên bản đơn giản). "Mua lần đầu" là sự kiện <code>checkout</code> đầu tiên của người dùng; "giữ chân tháng 1" là có ít nhất một <code>checkout</code> trong tháng kế sau tháng mua lần đầu.</li>
+      <li><b>Ước lượng:</b> 50 triệu dòng x 400 byte JSON khoảng 20 GB mỗi ngày; ở dạng cột như <a href="#t-1-5">1.5 Định dạng file và lưu trữ cột</a>, truy vấn chỉ cần 4 cột (<code>user_id</code>, <code>event_type</code>, <code>platform</code>, <code>event_ts</code>) nên chỉ đọc một phần nhỏ.</li>
+      <li><b>Phễu:</b>
+<pre><code>SELECT CAST(event_ts AS DATE) AS d, platform,
+  COUNT(DISTINCT user_id) FILTER (WHERE event_type = 'page_view')   AS viewers,
+  COUNT(DISTINCT user_id) FILTER (WHERE event_type = 'add_to_cart') AS carters,
+  COUNT(DISTINCT user_id) FILTER (WHERE event_type = 'checkout')    AS buyers,
+  COUNT(DISTINCT user_id) FILTER (WHERE event_type = 'add_to_cart')
+    / NULLIF(COUNT(DISTINCT user_id) FILTER (WHERE event_type = 'page_view'), 0) AS view_to_cart
+FROM events GROUP BY 1, 2 ORDER BY 1, 2;</code></pre>
+      Nếu một ngày có 4.000.000 người xem, 520.000 người thêm giỏ và 130.000 người thanh toán, tỉ lệ bước một là 520.000 / 4.000.000 = 13%, bước hai 130.000 / 520.000 = 25%, toàn phễu 130.000 / 4.000.000 = 3,25%.</li>
+      <li><b>Cohort:</b>
+<pre><code>WITH purchases AS (
+  SELECT DISTINCT user_id, date_trunc('month', event_ts) AS m
+  FROM events WHERE event_type = 'checkout'
+), firsts AS (
+  SELECT user_id, MIN(m) AS cohort FROM purchases GROUP BY user_id
+)
+SELECT f.cohort, COUNT(DISTINCT f.user_id) AS size,
+  COUNT(DISTINCT p.user_id) FILTER (WHERE p.m = f.cohort + INTERVAL 1 MONTH) AS m1,
+  COUNT(DISTINCT p.user_id) FILTER (WHERE p.m = f.cohort + INTERVAL 2 MONTH) AS m2
+FROM firsts f JOIN purchases p ON p.user_id = f.user_id
+GROUP BY f.cohort ORDER BY f.cohort;</code></pre>
+      Nếu cohort tháng 1 có 40.000 khách, 9.200 người mua lại ở tháng 2 và 7.600 người ở tháng 3, tỉ lệ giữ chân là 9.200 / 40.000 = 23% và 7.600 / 40.000 = 19%.</li>
+      <li><b>Đánh đổi:</b> <code>COUNT(DISTINCT)</code> trên 50 triệu dòng mỗi ngày tốn bộ nhớ; ở quy mô lớn người ta dựng bảng tổng hợp theo ngày hoặc dùng đếm xấp xỉ (xem <a href="#t-4-2">4.2</a>).</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> phễu dùng <code>FILTER</code> để tính nhiều bước trong một lần quét, cohort dùng hai bước <code>MIN</code> rồi nối lại, và cả hai chỉ đọc vài cột nên rẻ nếu dữ liệu lưu dạng cột.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Python 3.12 với <code>uv</code>, và DuckDB CLI (xem hướng dẫn cài trong tài liệu DuckDB). Khoảng 40 phút, file Parquet khoảng vài chục MB.</p>
+    <ol>
+      <li>Tạo <code>gen.py</code> sinh 5 triệu sự kiện: mỗi "lượt ghé" gồm 5 sự kiện liên tiếp của một người, cách nhau dưới 10 phút, để có phiên thật:
+<pre><code>import duckdb
+duckdb.sql("""
+COPY (
+  SELECT i AS event_id,
+    1 + (hash(i // 5) % 500000)::INT AS user_id,
+    CASE WHEN (hash(i) % 1000) &lt; 800 THEN 'page_view'
+         WHEN (hash(i) % 1000) &lt; 950 THEN 'add_to_cart' ELSE 'checkout' END AS event_type,
+    CASE WHEN (hash(i // 5 + 3) % 10) &lt; 5 THEN 'android'
+         WHEN (hash(i // 5 + 3) % 10) &lt; 8 THEN 'ios' ELSE 'web' END AS platform,
+    TIMESTAMP '2025-01-01 00:00:00'
+      + INTERVAL (((hash(i // 5 + 1) % 10000000) + (i % 5) * (hash(i + 2) % 600))::INT) SECOND AS event_ts
+  FROM range(5000000) t(i)
+) TO 'events.parquet' (FORMAT parquet, COMPRESSION zstd)
+""")</code></pre>
+      Chạy <code>uv run --with duckdb python gen.py</code>.</li>
+      <li>Mở <code>duckdb</code>, bật đo giờ và tạo view:
+<pre><code>.timer on
+CREATE VIEW events AS SELECT * FROM read_parquet('events.parquet');
+SELECT count(*), min(event_ts), max(event_ts) FROM events;</code></pre></li>
+      <li>Chạy truy vấn phễu và truy vấn cohort ở phần Bài toán (đã dùng đúng tên cột).</li>
+      <li>Chạy truy vấn sessionization ở trên, rồi thêm <code>SELECT count(*), avg(n_events) FROM (...)</code> để thống kê số phiên.</li>
+      <li>Chạy <code>EXPLAIN ANALYZE</code> trước truy vấn phễu, tìm toán tử quét Parquet và số cột nó đọc.</li>
+      <li><b>Kết quả mong đợi:</b> bảng phễu có khoảng 350 dòng (116 ngày x 3 nền tảng) với <code>viewers</code> lớn hơn <code>carters</code> lớn hơn <code>buyers</code>; số phiên khoảng 1,01 triệu và mỗi phiên trung bình khoảng 4,95 sự kiện; mỗi truy vấn chạy trong vài giây trên laptop (hãy ghi lại số đo của bạn). Dữ liệu sinh ngẫu nhiên nên tỉ lệ giữ chân thấp hơn nhiều so với dữ liệu thật.</li>
+    </ol>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <ul>
+      <li>Tài liệu chính thức của DuckDB: các trang Window Functions, QUALIFY và Grouping Sets.</li>
+      <li>Tài liệu PostgreSQL: chương "Window Functions" trong phần hướng dẫn và mục "Window Function Processing".</li>
+      <li>Trang "Modern SQL" của Markus Winand, tổng hợp tính năng SQL chuẩn và mức hỗ trợ theo từng engine.</li>
+    </ul>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Quên <code>PARTITION BY</code> nên cửa sổ trải qua mọi người dùng, số phiên hoặc xếp hạng sai.</li>
+      <li>Dùng <code>ROWS</code> thay cho <code>RANGE</code> trên chuỗi ngày thiếu dòng, trung bình "7 ngày" thật ra là 7 dòng.</li>
+      <li>Đếm phễu theo số sự kiện thay vì người dùng phân biệt.</li>
+      <li>Nhóm theo ngày trên timestamp UTC khi báo cáo theo giờ Việt Nam.</li>
+      <li>Copy code có <code>QUALIFY</code> sang PostgreSQL và gặp lỗi cú pháp.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Logic có nhiều nhánh trạng thái phức tạp theo từng người (máy trạng thái): SQL lồng sâu khó đọc, hãy xử lý bằng Python hoặc stream processing.</li>
+      <li>Window function trên bảng hàng tỉ dòng không có <code>PARTITION BY</code> hợp lý: cả bảng phải sắp xếp trên một node. Tính trước theo ngày rồi mới gộp.</li>
+      <li>CTE đệ quy cho đồ thị lớn hoặc có chu trình: dùng công cụ đồ thị hoặc xử lý ngoài SQL.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Window function giữ nguyên số dòng; PARTITION BY chia nhóm, ORDER BY và khung chọn cửa sổ.</li>
+      <li>ROWS đếm dòng, RANGE theo giá trị; chọn đúng khi dữ liệu thiếu ngày.</li>
+      <li>Khử trùng lặp: ROW_NUMBER theo khóa, sắp theo thời gian giảm dần, lấy 1.</li>
+      <li>Sessionization là LAG, đánh dấu khoảng nghỉ lớn, rồi SUM cộng dồn.</li>
+      <li>NULLIF tránh chia cho 0; NOT IN gặp NULL là bẫy.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Điểm khác nhau giữa <code>RANK()</code> và <code>DENSE_RANK()</code> khi có hai người đồng hạng nhất?</p><details class="ans"><summary>Xem đáp án</summary><p>RANK cho hạng 1, 1, 3: nhảy số sau đồng hạng. DENSE_RANK cho 1, 1, 2: không bỏ số.</p></details></li>
+      <li><p>Một chuỗi doanh thu theo ngày thiếu 2 ngày trong tuần. <code>ROWS BETWEEN 6 PRECEDING AND CURRENT ROW</code> khác <code>RANGE BETWEEN INTERVAL 6 DAY PRECEDING AND CURRENT ROW</code> thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>ROWS lấy 7 dòng vật lý nên cửa sổ trải dài hơn 7 ngày lịch vì thiếu ngày. RANGE lấy mọi dòng trong khoảng 6 ngày trước, nên chỉ còn 5 dòng và đúng nghĩa "7 ngày".</p></details></li>
+      <li><p>Cohort tháng 1 có 25.000 khách, 6.000 người mua lại ở tháng 2. Tỉ lệ giữ chân tháng 1?</p><details class="ans"><summary>Xem đáp án</summary><p>6.000 / 25.000 = 24%.</p></details></li>
+      <li><p>Phỏng vấn: Bảng có nhiều dòng cho cùng <code>order_id</code> (mỗi lần cập nhật một dòng). Viết truy vấn lấy trạng thái hiện tại và nói điều cần cẩn thận.</p><details class="ans"><summary>Xem đáp án</summary><p>Dùng <code>ROW_NUMBER() OVER (PARTITION BY order_id ORDER BY updated_at DESC) = 1</code> (QUALIFY hoặc truy vấn con). Cẩn thận: hai dòng cùng <code>updated_at</code> làm kết quả không tất định, nên thêm cột phá hòa; và bản ghi bị xóa phải được xử lý riêng.</p></details></li>
+    </ol>
+  </details>
+</section>

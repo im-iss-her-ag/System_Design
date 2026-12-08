@@ -1,0 +1,207 @@
+<section class="topic" id="t-4-3">
+  <header class="t-head">
+    <p class="t-num">4.3</p>
+    <h3>Quản lý rủi ro và phụ thuộc giữa các team</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: lập RAID log, chạy pre-mortem, xếp ưu tiên rủi ro bằng điểm, tìm đường găng của dự án và quản lý phụ thuộc vào team khác bằng báo động sớm.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Phần lớn dự án trễ không phải vì code khó mà vì chờ: chờ team khác, chờ đối tác, chờ quyết định, chờ một người đang nghỉ phép. Những thứ này đều biết trước ở mức nào đó, nhưng không ai ghi lại và không ai sở hữu. Quản lý rủi ro tốt chỉ là thói quen nói ra điều có thể hỏng khi còn rẻ để sửa.</p>
+
+  <h4>RAID log</h4>
+  <p>RAID là bốn loại thứ cần theo dõi, ghi trong một bảng chung:</p>
+  <dl class="terms">
+    <dt>Risk (rủi ro)</dt><dd>Điều có thể xảy ra và gây hại: "ngân hàng có thể trễ cấp môi trường thử". Có xác suất và tác động.</dd>
+    <dt>Assumption (giả định)</dt><dd>Điều ta coi là đúng khi lập kế hoạch: "đối tác dùng chuẩn API đã công bố". Giả định sai biến thành rủi ro hoặc vấn đề.</dd>
+    <dt>Issue (vấn đề)</dt><dd>Rủi ro đã xảy ra, cần xử lý ngay: "sandbox chưa có, đã trễ 3 ngày".</dd>
+    <dt>Dependency (phụ thuộc)</dt><dd>Việc cần người hoặc team khác làm: "Mobile cần hoàn thành màn hình thanh toán trước ngày 20".</dd>
+  </dl>
+  <p>Mỗi dòng có: mô tả, chủ sở hữu (một người, không phải "cả team"), ngày xem lại, trạng thái, hành động. <mark>Một rủi ro không có người sở hữu và ngày xem lại thì chỉ là lo lắng</mark>. Xem lại RAID mỗi tuần trong 10 phút ở họp team.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>ID</th><th>Loại</th><th>Mô tả</th><th>Chủ</th><th>Hành động, ngày xem lại</th></tr></thead>
+    <tbody>
+      <tr><td>R1</td><td>Rủi ro</td><td>Ngân hàng trễ cấp sandbox</td><td>Lan (TL)</td><td>Gửi yêu cầu chính thức ngay tuần này; hẹn gọi 15 phút thứ Sáu</td></tr>
+      <tr><td>A1</td><td>Giả định</td><td>Mobile có 2 dev từ tuần 3</td><td>Minh (PM)</td><td>Xác nhận bằng văn bản với trưởng Mobile trước ngày 10</td></tr>
+      <tr><td>D1</td><td>Phụ thuộc</td><td>Team Dữ liệu cung cấp bảng đối soát trước ngày 25</td><td>Hùng</td><td>Mốc trung gian: sơ đồ bảng ngày 15</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Pre-mortem</h4>
+  <p>Pre-mortem (do Gary Klein đề xuất) là buổi họp tưởng tượng dự án đã <i>thất bại</i> rồi tìm lý do. Khác với hỏi "có rủi ro gì không?" (mọi người thường im lặng hoặc nói chung chung), pre-mortem cho phép mọi người nói ra lo ngại một cách tự nhiên, vì họ đang "giải thích quá khứ" chứ không phải chê dự án. Đây cũng là cách tốt để người ít nói và người ít tuổi lên tiếng. Mẫu dẫn dắt cho buổi 30 phút:</p>
+<pre><code>0-3   Mở đầu: "Giả sử hôm nay là 3 tháng sau ngày ra mắt dự án Trả góp.
+      Dự án đã thất bại thảm hại: trễ 2 tháng và khách phàn nàn.
+      Mỗi người hãy viết ra 3 lý do có thể khiến chuyện đó xảy ra."
+3-10  Mỗi người viết im lặng (giấy dán hoặc form ẩn danh). Không bàn.
+10-18 Mỗi người đọc 1 lý do, vòng tròn; người dẫn gom nhóm các lý do giống nhau.
+18-25 Bỏ phiếu: mỗi người 3 chấm cho các lý do đáng lo nhất.
+25-30 Chọn 5 lý do nhiều phiếu: gán chủ sở hữu và hành động đầu tiên cho từng lý do;
+      ghi vào RAID log.</code></pre>
+
+  <h4>Xác suất, tác động và làm rủi ro nhất trước</h4>
+  <p>Cho mỗi rủi ro điểm xác suất (1 đến 5) và tác động (1 đến 5); <b>điểm rủi ro = xác suất × tác động</b>. Đây là thang xếp hạng tương đối để chọn, không phải xác suất thật. Rủi ro đáng ưu tiên là điểm cao, hoặc điểm vừa nhưng có thể xảy ra sớm. Nguyên tắc: <mark>làm phần rủi ro nhất trước</mark>. Nếu có một việc chưa chắc làm được (tích hợp với hệ thống lạ, hiệu năng chưa thử), làm một bản thử nhỏ ở tuần đầu, thay vì để đến tuần thứ 8 mới biết.</p>
+
+  <h4>Đường găng</h4>
+  <p>Đường găng (critical path) là chuỗi việc phụ thuộc nhau dài nhất; <mark>độ dài của nó là thời gian ngắn nhất để xong dự án, và việc trễ trên đường găng làm cả dự án trễ</mark>. Việc không nằm trên đường găng có "độ chùng" (slack): có thể trễ đến một mức mà không ảnh hưởng ngày xong. Cách tính: với mỗi việc, ngày bắt đầu sớm nhất = ngày xong sớm nhất lớn nhất của các việc nó phụ thuộc; ngày xong sớm nhất = ngày bắt đầu + thời gian. Việc xong cuối cùng cho thời gian dự án; lần ngược để thấy chuỗi tạo ra nó.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 300" role="img" aria-label="Đồ thị phụ thuộc của 9 việc dự án trả góp; đường găng A, C, D, F, H, I dài 37 ngày được tô vàng; B và E có độ chùng 4 ngày; G có độ chùng 14 ngày">
+      <g class="n hl" transform="translate(8,130)"><rect width="96" height="46" rx="8"/><text x="48" y="20" text-anchor="middle">A Thiết kế</text><text class="sub" x="48" y="36" text-anchor="middle">5 ngày</text></g>
+      <g class="n" transform="translate(128,20)"><rect width="96" height="46" rx="8"/><text x="48" y="20" text-anchor="middle">B Sandbox</text><text class="sub" x="48" y="36" text-anchor="middle">10 ngày</text></g>
+      <g class="n hl" transform="translate(128,130)"><rect width="96" height="46" rx="8"/><text x="48" y="20" text-anchor="middle">C Lịch trả</text><text class="sub" x="48" y="36" text-anchor="middle">8 ngày</text></g>
+      <g class="n hl" transform="translate(248,130)"><rect width="96" height="46" rx="8"/><text x="48" y="20" text-anchor="middle">D API</text><text class="sub" x="48" y="36" text-anchor="middle">7 ngày</text></g>
+      <g class="n" transform="translate(248,20)"><rect width="96" height="46" rx="8"/><text x="48" y="20" text-anchor="middle">E Ngân hàng</text><text class="sub" x="48" y="36" text-anchor="middle">9 ngày</text></g>
+      <g class="n alt" transform="translate(248,240)"><rect width="96" height="46" rx="8"/><text x="48" y="20" text-anchor="middle">G Đối soát</text><text class="sub" x="48" y="36" text-anchor="middle">6 ngày</text></g>
+      <g class="n hl" transform="translate(368,130)"><rect width="96" height="46" rx="8"/><text x="48" y="20" text-anchor="middle">F Mobile</text><text class="sub" x="48" y="36" text-anchor="middle">8 ngày</text></g>
+      <g class="n hl" transform="translate(488,130)"><rect width="96" height="46" rx="8"/><text x="48" y="20" text-anchor="middle">H Test E2E</text><text class="sub" x="48" y="36" text-anchor="middle">5 ngày</text></g>
+      <g class="n hl" transform="translate(608,130)"><rect width="96" height="46" rx="8"/><text x="48" y="20" text-anchor="middle">I Ra mắt</text><text class="sub" x="48" y="36" text-anchor="middle">4 ngày</text></g>
+
+      <path class="e hl" d="M104 153 H128" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M224 153 H248" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M344 153 H368" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M464 153 H488" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M584 153 H608" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M56 130 V43 H128" marker-end="url(#ah)"/>
+      <path class="e" d="M224 43 H248" marker-end="url(#ah)"/>
+      <path class="e" d="M200 130 V100 H290 V66" marker-end="url(#ah)"/>
+      <path class="e" d="M344 43 H536 V130" marker-end="url(#ah)"/>
+      <path class="e" d="M176 176 V263 H248" marker-end="url(#ah)"/>
+      <path class="e" d="M344 263 H656 V176" marker-end="url(#ah)"/>
+      <text class="el" x="370" y="36">chùng 4 ngày</text>
+      <text class="el" x="470" y="256">chùng 14 ngày</text>
+    </svg>
+    </div>
+    <figcaption>Đường găng A, C, D, F, H, I dài 5 + 8 + 7 + 8 + 5 + 4 = 37 ngày; nhánh B, E có độ chùng 4 ngày, nhánh G chùng 14 ngày.</figcaption>
+  </figure>
+
+  <h4>Phụ thuộc vào team khác</h4>
+  <p>Phụ thuộc là chỗ dự án dễ trượt nhất vì bạn không kiểm soát được lịch của người khác. Năm việc cụ thể:</p>
+  <ol>
+    <li><b>Thỏa thuận sớm:</b> đừng chờ đến tuần cần mới nhờ. Gặp trưởng team kia ngay khi lập kế hoạch, nói rõ cần gì, bao giờ, lý do, và nghe họ nói về giới hạn.</li>
+    <li><b>Một đầu mối mỗi bên:</b> một người bên họ và một người bên bạn; tên ghi vào RAID log.</li>
+    <li><b>Mốc trung gian:</b> thay vì "xong trước ngày 25", hẹn "bản thiết kế ngày 10, bản chạy được trên staging ngày 18". Mốc sớm cho báo động sớm.</li>
+    <li><b>Phương án dự phòng:</b> nếu họ trễ thì sao? Có thể giả lập phía họ (mock), làm bản tối giản, hoặc tự làm phần nhỏ?</li>
+    <li><b>Nói bằng ưu tiên của họ:</b> "việc này giúp team Hạ tầng giảm 15 cảnh báo mỗi tuần" dễ được nhận hơn "bên em cần gấp". Xem thêm <a href="#t-6-3">6.3 Stakeholder và ảnh hưởng không cần quyền lực</a>.</li>
+  </ol>
+  <p>Báo động sớm thay vì giấu tới khi đỏ. Dùng ba mức: xanh (đúng kế hoạch), vàng (có rủi ro trễ, chưa chắc, đang xử lý), đỏ (đã trễ hoặc chắc chắn trễ). <mark>Báo vàng sớm giúp người khác kịp hỗ trợ; báo đỏ bất ngờ làm mất lòng tin</mark>. Mẫu tin nhắn đèn vàng:</p>
+<pre><code>[VÀNG] Dự án Trả góp: sandbox ngân hàng
+Tình hình: ngân hàng hẹn cấp sandbox ngày 12, hiện chưa nhận được thông tin đăng nhập.
+Ảnh hưởng nếu trễ thêm 5 ngày: tích hợp ngân hàng (việc E) lùi, ra mắt lùi khoảng 1 tuần.
+Em đang làm: gọi lại đầu mối ngân hàng hôm nay; chuẩn bị mock để việc E không dừng.
+Cần: chị Minh hỏi giúp quản lý quan hệ đối tác nếu thứ Năm vẫn chưa có.
+Em cập nhật lại sáng thứ Sáu.</code></pre>
+  <p>Khi nhiều team cùng tham gia, tổ chức họp đồng bộ 15 phút mỗi tuần: mỗi team trả lời ba câu (xong gì, sắp làm gì, cần gì từ team khác), chỉ nói chuyện phụ thuộc, không báo cáo chi tiết. Việc nào cần thảo luận thì hẹn riêng sau họp.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Tính năng thanh toán trả góp cần team Mobile, team Dữ liệu và một ngân hàng đối tác. Danh sách 8 rủi ro (xác suất và tác động theo thang 1 đến 5) và đồ thị 9 việc có phụ thuộc cho sẵn. Tính điểm, xếp ưu tiên, chọn 3 rủi ro cần hành động ngay và tìm đường găng.</p>
+    <div class="scroll"><table>
+      <thead><tr><th>ID</th><th>Rủi ro</th><th>Xác suất</th><th>Tác động</th><th>Điểm</th></tr></thead>
+      <tbody>
+        <tr><td>R1</td><td>Ngân hàng trễ cấp sandbox</td><td>4</td><td>5</td><td>20</td></tr>
+        <tr><td>R2</td><td>Mobile thiếu người tuần 3 đến 6</td><td>3</td><td>4</td><td>12</td></tr>
+        <tr><td>R3</td><td>Dữ liệu chưa xong bảng đối soát</td><td>3</td><td>3</td><td>9</td></tr>
+        <tr><td>R4</td><td>Quy định hoặc hợp đồng đổi (lãi suất)</td><td>2</td><td>5</td><td>10</td></tr>
+        <tr><td>R5</td><td>Truy vấn lịch trả chậm khi tải cao</td><td>2</td><td>3</td><td>6</td></tr>
+        <tr><td>R6</td><td>Dev chủ chốt nghỉ giữa dự án</td><td>1</td><td>5</td><td>5</td></tr>
+        <tr><td>R7</td><td>Ngân hàng đổi đặc tả API giữa chừng</td><td>2</td><td>4</td><td>8</td></tr>
+        <tr><td>R8</td><td>Lỗi làm tròn tiền khi chia kỳ</td><td>3</td><td>5</td><td>15</td></tr>
+      </tbody>
+    </table></div>
+    <ol class="steps">
+      <li><b>Điểm đã tính:</b> mỗi dòng là xác suất × tác động (ví dụ R1: 4 × 5 = 20). Tổng điểm 20 + 12 + 9 + 10 + 6 + 5 + 8 + 15 = <b>85</b>.</li>
+      <li><b>Xếp hạng:</b> R1 (20), R8 (15), R2 (12), R4 (10), R3 (9), R7 (8), R5 (6), R6 (5).</li>
+      <li><b>Chọn 3 cần hành động ngay:</b> R1, R8, R2. Tổng điểm 20 + 15 + 12 = 47, chiếm 47 ÷ 85 ≈ 55% tổng điểm rủi ro. Hành động: R1: gửi yêu cầu chính thức, chốt đầu mối, và chuẩn bị mock; R8: viết bộ test làm tròn tiền trước khi viết giao diện (làm phần nguy hiểm nhất trước) và dùng kiểu số nguyên đơn vị nhỏ nhất thay vì số thực; R2: xác nhận người của Mobile bằng văn bản trước tuần 3, hoặc dời mốc.</li>
+      <li><b>Tính đường găng (ngày làm việc):</b> A = 5. B = 5 + 10 = 15. C = 5 + 8 = 13. D = 13 + 7 = 20. E bắt đầu khi cả B (15) và C (13) xong, nên bắt đầu ngày 15, xong 15 + 9 = 24. F = 20 + 8 = 28. G = 13 + 6 = 19. H bắt đầu khi cả E (24) và F (28) xong: bắt đầu 28, xong 33. I bắt đầu khi H (33) và G (19) xong: bắt đầu 33, xong <b>37</b>.</li>
+      <li><b>Đường găng:</b> A → C → D → F → H → I = 5 + 8 + 7 + 8 + 5 + 4 = 37 ngày. Nhánh A → B → E → H → I = 5 + 10 + 9 + 5 + 4 = 33 ngày, nên B và E chùng 4 ngày. Nhánh qua G chùng nhiều: G xong ngày 19 nhưng I chỉ bắt đầu ngày 33, nên G có thể trễ 14 ngày mà không ảnh hưởng.</li>
+      <li><b>Liên hệ rủi ro:</b> R1 (sandbox trễ) ảnh hưởng việc B; nếu trễ 10 ngày thì B xong ngày 25, E xong ngày 34, H bắt đầu 34 thay vì 28, I xong 43 thay vì 37. Trễ 10 ngày ở B chỉ làm dự án trễ 6 ngày vì B có chùng 4. Trễ 4 ngày hoặc ít hơn không ảnh hưởng ngày xong. Vì vậy cần xin sandbox sớm hơn kế hoạch ít nhất 1 tuần.</li>
+      <li><b>Hành động theo đường găng:</b> bất kỳ ngày trễ nào của A, C, D, F, H, I là một ngày trễ của dự án. Việc F (Mobile) 8 ngày nằm trên đường găng và phụ thuộc team khác: thỏa thuận mốc trung gian và đầu mối ngay.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> dự án mất ít nhất 37 ngày làm việc; ba rủi ro cần xử lý ngay (R1, R8, R2) chiếm 55% tổng điểm; sandbox ngân hàng cần được xin sớm vì B chỉ có chùng 4 ngày. Báo cho PM bằng câu: "37 ngày nếu không trễ trên đường găng; sandbox ngân hàng là điểm yếu nhất và em đã xin sớm".</p>
+  </div>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 330" role="img" aria-label="Ma trận xác suất và tác động của 8 rủi ro: góc xác suất cao và tác động cao chứa R1, R8, R2 cần hành động ngay; các rủi ro còn lại ở các ô theo dõi hoặc chấp nhận">
+      <rect class="zone" x="70" y="14" width="300" height="140" rx="10"/>
+      <rect class="zone" x="380" y="14" width="300" height="140" rx="10"/>
+      <rect class="zone" x="70" y="164" width="300" height="140" rx="10"/>
+      <rect class="zone" x="380" y="164" width="300" height="140" rx="10"/>
+      <text class="zl" x="84" y="38">Tác động cao, xác suất thấp: theo dõi</text>
+      <text class="zl" x="394" y="38">Tác động cao, xác suất cao: hành động</text>
+      <text class="zl" x="84" y="188">Tác động thấp, xác suất thấp: chấp nhận</text>
+      <text class="zl" x="394" y="188">Tác động thấp, xác suất cao: giảm dần</text>
+      <g class="n" transform="translate(90,56)"><rect width="110" height="40" rx="8"/><text x="55" y="25" text-anchor="middle">R4 (10)</text></g>
+      <g class="n" transform="translate(210,56)"><rect width="110" height="40" rx="8"/><text x="55" y="25" text-anchor="middle">R7 (8)</text></g>
+      <g class="n" transform="translate(90,104)"><rect width="110" height="40" rx="8"/><text x="55" y="25" text-anchor="middle">R6 (5)</text></g>
+      <g class="n hl" transform="translate(400,56)"><rect width="110" height="40" rx="8"/><text x="55" y="25" text-anchor="middle">R1 (20)</text></g>
+      <g class="n hl" transform="translate(520,56)"><rect width="110" height="40" rx="8"/><text x="55" y="25" text-anchor="middle">R8 (15)</text></g>
+      <g class="n hl" transform="translate(400,104)"><rect width="110" height="40" rx="8"/><text x="55" y="25" text-anchor="middle">R2 (12)</text></g>
+      <g class="n" transform="translate(90,206)"><rect width="110" height="40" rx="8"/><text x="55" y="25" text-anchor="middle">R5 (6)</text></g>
+      <g class="n" transform="translate(400,206)"><rect width="110" height="40" rx="8"/><text x="55" y="25" text-anchor="middle">R3 (9)</text></g>
+      <line class="axis" x1="70" y1="316" x2="680" y2="316"/>
+      <text class="tick" x="70" y="328">xác suất thấp (1-2)</text>
+      <text class="tick" x="680" y="328" text-anchor="end">xác suất cao (3-5)</text>
+    </svg>
+    </div>
+    <figcaption>Ma trận xác suất và tác động: ba rủi ro vàng cần hành động ngay; ngưỡng là xác suất từ 3 trở lên và tác động từ 4 trở lên.</figcaption>
+  </figure>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Thực hành</p>
+    <p>Cần: một dự án sắp bắt đầu hoặc đang chạy của team, 4 đến 8 người tham gia (kể cả PM), một phòng họp hoặc cuộc gọi 30 phút, giấy dán hoặc bảng chung, thêm 30 phút lập RAID log.</p>
+    <ol>
+      <li>Đặt lịch 30 phút, gửi trước tên dự án và câu "Giả sử dự án đã thất bại; mỗi người nghĩ sẵn 3 lý do".</li>
+      <li>Dẫn buổi pre-mortem theo mẫu ở trên: viết im lặng 7 phút, đọc vòng tròn, bỏ phiếu 3 chấm. Bạn nói sau cùng và không phản biện lý do nào trong buổi này.</li>
+      <li>Chọn 5 lý do nhiều phiếu nhất; chấm xác suất và tác động theo thang 1 đến 5, tính điểm.</li>
+      <li>Lập RAID log (bảng mẫu ở trên) với các dòng rủi ro, 2 đến 3 giả định quan trọng, và mọi phụ thuộc vào team khác. Mỗi dòng có chủ sở hữu và ngày xem lại.</li>
+      <li>Vẽ đồ thị phụ thuộc cho 8 đến 10 việc chính và tính đường găng như ví dụ. Ghi việc nào có chùng.</li>
+      <li><b>Kết quả mong đợi:</b> danh sách 5 rủi ro đã có điểm và hành động, RAID log có chủ sở hữu cho mọi dòng, đường găng của dự án và ngày xem lại RAID trong 1 tuần.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>RAID log viết một lần rồi bỏ; hãy xem lại hằng tuần hoặc đừng lập.</li>
+      <li>Rủi ro ghi chung chung ("có thể trễ") không có hành động; mỗi rủi ro cần việc cụ thể làm tuần này.</li>
+      <li>Đổ mọi trễ cho team khác thay vì chủ động thỏa thuận mốc; bạn mất uy tín và vẫn trễ.</li>
+      <li>Giấu đèn vàng cho tới khi đỏ vì "không muốn lo lắng lãnh đạo"; lãnh đạo ghét bất ngờ hơn ghét tin xấu.</li>
+      <li>Tính điểm rủi ro như khoa học chính xác; chỉ là thang tương đối để chọn.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Việc nhỏ dưới 1 tuần, không phụ thuộc ai: không cần RAID log hay pre-mortem.</li>
+      <li>Không dùng pre-mortem khi team đang căng thẳng hoặc đang trong khủng hoảng; thử thời điểm bình tĩnh hơn.</li>
+      <li>Không cố tính đường găng cho dự án đang thay đổi phạm vi từng ngày; ổn định phạm vi trước.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Gary Klein, bài "Performing a Project Premortem" (Harvard Business Review). Tom DeMarco và Timothy Lister, <i>Waltzing with Bears</i> (quản lý rủi ro cho dự án phần mềm). Eliyahu Goldratt, <i>Critical Chain</i> (đường găng và bộ đệm). Tiếp theo: <a href="#t-4-4">4.4 Phạm vi, ngày hạn và nói "không"</a>.</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>RAID log: rủi ro, giả định, vấn đề, phụ thuộc; mỗi dòng có chủ sở hữu và ngày xem lại.</li>
+      <li>Pre-mortem: tưởng tượng đã thất bại để mọi người dám nói ra lo ngại.</li>
+      <li>Điểm rủi ro = xác suất × tác động; làm phần rủi ro nhất trước.</li>
+      <li>Đường găng là chuỗi dài nhất; trễ trên đường găng là dự án trễ.</li>
+      <li>Phụ thuộc: thỏa thuận sớm, đầu mối, mốc trung gian, dự phòng; báo đèn vàng sớm.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao pre-mortem khai thác được nhiều lo ngại hơn câu hỏi "có rủi ro gì không?"</p><details class="ans"><summary>Xem đáp án</summary><p>Vì tưởng tượng thất bại đã xảy ra giúp người ta nói về nguyên nhân như đang kể chuyện quá khứ, giảm ngại bị coi là bi quan hoặc chê dự án; viết im lặng trước giúp người ít nói và cấp thấp có tiếng nói.</p></details></li>
+      <li><p>Trong bài toán, nếu B trễ 4 ngày, ngày xong dự án có đổi không?</p><details class="ans"><summary>Xem đáp án</summary><p>Không: B có độ chùng 4 ngày (nhánh qua B dài 33 so với đường găng 37). Chỉ khi trễ hơn 4 ngày mới làm dự án trễ.</p></details></li>
+      <li><p>Một rủi ro có xác suất 4, tác động 3, và một rủi ro khác xác suất 2, tác động 5. Điểm và nên làm gì trước?</p><details class="ans"><summary>Xem đáp án</summary><p>12 và 10. Điểm gần nhau nên xem xét cả hai; ưu tiên rủi ro nào có thể xảy ra sớm hơn hoặc rẻ hơn để giảm, và luôn xét tác động 5 (mất dữ liệu, sự cố lớn) kỹ hơn dù xác suất thấp.</p></details></li>
+      <li><p>Phỏng vấn: "Team khác trễ phần của họ làm dự án của anh/chị trễ. Anh/chị xử lý thế nào?"</p><details class="ans"><summary>Xem đáp án</summary><p>Hỏi nguyên nhân và ưu tiên của họ, tìm phương án giúp (mock, bản tối giản, nhờ người hỗ trợ), báo đèn vàng sớm cho PM và lãnh đạo kèm tác động và phương án, chỉ escalate khi đã thử các bước trên, không đổ lỗi. Về sau thỏa thuận mốc trung gian ngay từ đầu.</p></details></li>
+    </ol>
+  </details>
+</section>

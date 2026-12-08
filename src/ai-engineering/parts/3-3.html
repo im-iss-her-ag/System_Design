@@ -1,0 +1,233 @@
+<section class="topic" id="t-3-3">
+  <header class="t-head">
+    <p class="t-num">3.3</p>
+    <h3>Structured output và function calling</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: ép LLM trả dữ liệu có cấu trúc, định nghĩa schema bằng Pydantic, validate và sửa lỗi có giới hạn, và thiết kế đường xử lý cho những ca model không trả đúng định dạng.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Phần mềm không đọc văn xuôi. Khi kết quả của model phải đi vào database, hàng đợi hay một API khác, bạn cần JSON đúng schema, và cần biết phải làm gì mỗi khi nó sai. Đây là chỗ biến một demo hội thoại thành một thành phần của hệ thống.</p>
+
+  <h4>Vì sao cần JSON, và ba mức ép</h4>
+  <p>Giả sử phân loại ticket ra "đổi trả, gấp, đơn 45123". Nếu model trả "Ticket này có vẻ là yêu cầu đổi trả khá gấp nhé", bạn phải viết regex đoán ý, và nó hỏng ngay khi model đổi cách diễn đạt. Ba mức ràng buộc, từ lỏng đến chặt:</p>
+  <ol>
+    <li><b>Dặn trong prompt:</b> "Chỉ trả JSON theo mẫu sau". Hoạt động khá tốt với model mạnh, nhưng không có gì đảm bảo: model có thể thêm lời dẫn, bọc trong dấu rào markdown, hoặc sai tên trường.</li>
+    <li><b>JSON mode:</b> tham số kiểu <code>response_format={"type": "json_object"}</code>, bảo đảm đầu ra là JSON hợp lệ về cú pháp, nhưng <i>không</i> bảo đảm đúng các trường bạn muốn.</li>
+    <li><b>Structured output theo JSON Schema:</b> bạn đưa schema, server ràng buộc việc sinh token để đầu ra tuân theo schema. Chặt nhất, nhưng <mark>cách bật và mức đảm bảo khác nhau giữa các nhà cung cấp và server tự chạy, xem tài liệu chính thức</mark>.</li>
+  </ol>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Ba mức ràng buộc đầu ra: dặn trong prompt không đảm bảo JSON hợp lệ cũng không đảm bảo đúng schema; JSON mode đảm bảo hợp lệ nhưng không đảm bảo schema; structured output theo schema đảm bảo cả hai nhưng không đảm bảo nội dung đúng">
+      <text class="tick" x="330" y="32">JSON hợp lệ</text>
+      <text class="tick" x="470" y="32">Đúng schema</text>
+      <text class="tick" x="600" y="32">Nội dung đúng</text>
+      <g class="n" transform="translate(20,50)">
+        <rect width="240" height="52" rx="10"/>
+        <use href="#i-chat" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">1. Dặn trong prompt</text>
+        <text class="sub" x="44" y="42">linh hoạt, không đảm bảo</text>
+      </g>
+      <g class="n" transform="translate(20,120)">
+        <rect width="240" height="52" rx="10"/>
+        <use href="#i-code" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">2. JSON mode</text>
+        <text class="sub" x="44" y="42">response_format json_object</text>
+      </g>
+      <g class="n hl" transform="translate(20,190)">
+        <rect width="240" height="52" rx="10"/>
+        <use href="#i-config" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">3. Theo JSON Schema</text>
+        <text class="sub" x="44" y="42">tùy nhà cung cấp</text>
+      </g>
+      <use href="#i-x" x="342" y="64" width="24" height="24"/>
+      <use href="#i-x" x="482" y="64" width="24" height="24"/>
+      <use href="#i-x" x="622" y="64" width="24" height="24"/>
+      <use href="#i-check" x="342" y="134" width="24" height="24"/>
+      <use href="#i-x" x="482" y="134" width="24" height="24"/>
+      <use href="#i-x" x="622" y="134" width="24" height="24"/>
+      <use href="#i-check" x="342" y="204" width="24" height="24"/>
+      <use href="#i-check" x="482" y="204" width="24" height="24"/>
+      <use href="#i-x" x="622" y="204" width="24" height="24"/>
+      <text class="tick" x="20" y="262">Dấu x ở cột cuối: mọi mức đều phải đo nội dung bằng eval và kiểm tra bằng code.</text>
+    </svg>
+    </div>
+    <figcaption>Ba mức ép định dạng: mức càng chặt càng bảo đảm hình dạng của đầu ra, nhưng không mức nào bảo đảm nội dung đúng.</figcaption>
+  </figure>
+
+  <h4>Schema bằng Pydantic</h4>
+  <p>Cách gọn nhất để định nghĩa schema trong Python là một lớp Pydantic (<a href="#t-1-2">1.2</a>). Từ lớp đó bạn có cả schema JSON để gửi cho model (<code>model_json_schema()</code>) lẫn bộ validate cho đầu ra (<code>model_validate_json()</code>). Một vài nguyên tắc thiết kế schema:</p>
+  <ul>
+    <li><b>Enum để ép nhãn:</b> <code>category</code> chỉ nhận một trong 5 giá trị; model không thể bịa nhãn thứ sáu mà vẫn hợp lệ.</li>
+    <li><b>Cho phép "không xác định":</b> trường như <code>order_id</code> nên nhận <code>null</code>; thêm giá trị "khác" vào enum nếu có ca ngoài danh mục. Nếu không có lối ra, model buộc phải bịa.</li>
+    <li><b>Mô tả từng trường</b> bằng <code>Field(description=...)</code>: model đọc phần mô tả này.</li>
+    <li><b>Thứ tự trường có ý nghĩa.</b> Model sinh từng token từ trái sang phải; <mark>đặt trường "lý do" trước trường "kết luận" cho model chỗ để suy luận trước khi chọn nhãn</mark>, còn nếu kết luận đứng trước thì phần lý do chỉ là biện minh sau khi đã chọn.</li>
+    <li><b>Giữ schema nhỏ và phẳng.</b> Schema lồng sâu và nhiều trường làm tăng tỉ lệ lỗi và token.</li>
+  </ul>
+<pre><code>from enum import Enum
+from pydantic import BaseModel, Field
+
+class Category(str, Enum):
+    bao_hanh = "bao_hanh"; doi_tra = "doi_tra"; giao_hang = "giao_hang"
+    thanh_toan = "thanh_toan"; khac = "khac"
+
+class Urgency(str, Enum):
+    thap = "thap"; vua = "vua"; cao = "cao"
+
+class Triage(BaseModel):
+    reason: str = Field(description="Lý do ngắn gọn cho nhãn, một câu")
+    category: Category
+    urgency: Urgency
+    order_id: str | None = Field(None, description="Số đơn 5 chữ số nếu ticket có, nếu không thì null")</code></pre>
+
+  <h4>Validate và sửa lỗi</h4>
+  <p>Luôn validate đầu ra, kể cả khi đã dùng chế độ chặt: <mark>schema đúng chưa chắc giá trị hợp lý (ví dụ số đơn có định dạng đúng nhưng không tồn tại trong hệ thống; kiểm tra thêm bằng code)</mark>. Khi validate thất bại có ba lựa chọn: bỏ, thử lại nguyên văn (vì lấy mẫu có ngẫu nhiên nên có thể ra kết quả khác), hoặc <b>gửi lại lỗi cho model</b>: thêm vào hội thoại câu trả lời lỗi và một message mô tả lỗi validation, yêu cầu sửa. Cách thứ ba thường hiệu quả nhất. <mark>Luôn giới hạn số lần sửa (thường 1 đến 2)</mark>, nếu không một ca khó sẽ lặp mãi và tốn tiền. Hết giới hạn mà vẫn lỗi thì đưa ca đó vào hàng chờ cho người xử lý.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 240" role="img" aria-label="Luồng xử lý: gọi model, validate bằng Pydantic, nếu hợp lệ lưu kết quả, nếu lỗi thì gửi lại lỗi cho model tối đa hai lần, quá giới hạn thì đưa vào hàng chờ người xử lý">
+      <g class="n" transform="translate(20,40)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Ticket</text>
+      </g>
+      <g class="n" transform="translate(190,40)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-model" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Gọi model</text>
+      </g>
+      <g class="n hl" transform="translate(360,40)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-test" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Validate</text>
+        <text class="sub" x="44" y="42">Pydantic + luật</text>
+      </g>
+      <g class="n" transform="translate(550,40)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Lưu kết quả</text>
+      </g>
+      <g class="n" transform="translate(190,150)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-wrench" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Gửi lại lỗi cho model</text>
+        <text class="sub" x="44" y="42">tối đa 2 lần</text>
+      </g>
+      <g class="n alt" transform="translate(470,150)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-users" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Hàng chờ người</text>
+        <text class="sub" x="44" y="42">xử lý thủ công</text>
+      </g>
+      <path class="e" d="M150 66 H190" marker-end="url(#ah)"/>
+      <path class="e" d="M320 66 H360" marker-end="url(#ah)"/>
+      <path class="e hl" d="M510 66 H550" marker-end="url(#ah-hl)"/>
+      <text class="el" x="516" y="58">hợp lệ</text>
+      <path class="e bad" d="M410 92 V120 H285 V150" marker-end="url(#ah-bad)"/>
+      <text class="el" x="300" y="114">lỗi</text>
+      <path class="e dash" d="M215 150 V92" marker-end="url(#ah)"/>
+      <text class="el" x="163" y="128">thử lại</text>
+      <path class="e bad" d="M380 176 H470" marker-end="url(#ah-bad)"/>
+      <text class="el" x="388" y="168">quá giới hạn</text>
+    </svg>
+    </div>
+    <figcaption>Đường xử lý ticket: ca hợp lệ đi thẳng vào hệ thống, ca lỗi được sửa có giới hạn, và ca vẫn lỗi rơi vào hàng chờ cho người.</figcaption>
+  </figure>
+
+  <h4>Function calling: structured output có tên hàm</h4>
+  <p>Với <b>function calling</b> (hay tool calling) bạn truyền danh sách "hàm" qua tham số <code>tools</code>, mỗi hàm có tên, mô tả và <code>parameters</code> là JSON Schema. Model có thể trả về <code>tool_calls</code> với tên hàm và chuỗi JSON đối số, thay vì văn bản. Về bản chất nó là structured output có thêm tên để chọn giữa nhiều lựa chọn; ứng dụng chạy hàm, không phải model. Bạn có thể dùng nó như cách ép schema khi nhà cung cấp chưa có structured output. Mục <a href="#t-5-1">5.1 Tool use từ đầu</a> dùng cùng cơ chế này để xây agent. Lưu ý một số model nhỏ chạy local hỗ trợ tool calling kém hoặc không hỗ trợ.</p>
+  <p>Thư viện như <b>Instructor</b> bọc việc này: bạn đưa lớp Pydantic và nhận về đối tượng đã validate, có tự retry. Biết ở mức đó là đủ; hiểu vòng lặp bên dưới (bên trên) giúp bạn gỡ lỗi khi thư viện không như ý. Phần validation và hợp đồng API phía backend xem <a href="../backend/index.html#t-3-2">Backend 3.2</a> và JSON trong database <a href="../backend/index.html#t-5-1">Backend 5.1</a>.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Phân loại ticket vào 5 nhóm, gán mức gấp và trích số đơn hàng. Hệ thống xử lý 50.000 ticket mỗi ngày. Thiết kế schema, tính số ticket lỗi định dạng khi tỉ lệ lỗi 0,5%, và đường xử lý cho ticket lỗi.</p>
+    <ol class="steps">
+      <li><b>Schema:</b> như lớp <code>Triage</code> ở trên: <code>reason</code> (trước), <code>category</code> (5 giá trị, có "khac"), <code>urgency</code> (3 mức), <code>order_id</code> (null nếu không có). Thứ tự đặt lý do trước, enum ép nhãn, null cho phép "không xác định".</li>
+      <li><b>Số ca lỗi:</b> 50.000 × 0,5% = 250 ticket mỗi ngày không qua được validate lần đầu. Nếu tỉ lệ lỗi là 2% thì 1.000 ticket.</li>
+      <li><b>Sửa tự động:</b> gửi lại lỗi cho model tối đa 2 lần. Giả sử mỗi lần sửa thành công 80% số ca còn lỗi (hãy đo con số thật trên bộ của bạn): lần 1 sửa 200 ca, còn 50; lần 2 sửa thêm 40, còn 10. Chi phí thêm: 250 + 50 = 300 lần gọi, khoảng 0,6% lượng gọi ban đầu.</li>
+      <li><b>Hàng chờ người:</b> 10 ca mỗi ngày (0,02%) vào hàng chờ, nhân viên xử lý thủ công; với 1 phút mỗi ca là 10 phút công mỗi ngày. Ghi lại nguyên nhân lỗi để cải thiện prompt hoặc schema.</li>
+      <li><b>Validate ngữ nghĩa:</b> kiểm tra <code>order_id</code> có tồn tại trong hệ thống đơn hàng không; nếu không tồn tại thì coi là "không có số đơn" và đánh dấu cho người xem. Schema đúng không đảm bảo dữ liệu đúng.</li>
+      <li><b>Đánh đổi:</b> cho phép sửa nhiều lần giảm ca vào hàng chờ nhưng tăng chi phí và độ trễ; hai lần là điểm cân bằng thường dùng. Nếu tỉ lệ lỗi lần đầu cao hơn 3% thì sửa prompt, schema hoặc đổi model thay vì dựa vào retry.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> với 0,5% lỗi và hai lần sửa, hàng chờ người chỉ cỡ 10 ca mỗi ngày trên 50.000 ticket; thiết kế quan trọng không phải tránh mọi lỗi mà là biết lỗi đi đâu.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: <code>llm.py</code> từ <a href="#t-3-1">3.1</a>, <code>uv add pydantic</code>, file <code>tickets_vi.jsonl</code> từ lab <a href="#t-1-4">1.4</a>. Khoảng 50 phút.</p>
+    <ol>
+      <li>Đặt lớp <code>Triage</code> (đoạn mã ở trên) vào <code>schema.py</code>.</li>
+      <li>Viết <code>triage.py</code> với validate và sửa lỗi:
+<pre><code>import json
+import llm
+from pydantic import ValidationError
+from schema import Triage
+
+SYSTEM = ("Phân loại ticket của chuỗi điện máy. Chỉ trả về MỘT đối tượng JSON, không thêm chữ nào khác, "
+          "theo JSON Schema sau:\n" + json.dumps(Triage.model_json_schema(), ensure_ascii=False))
+
+def triage(text, max_fix=2, json_mode=True):
+    msgs = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": text}]
+    opts = {"response_format": {"type": "json_object"}} if json_mode else {}
+    for i in range(max_fix + 1):
+        raw = llm.chat(msgs, temperature=0, max_tokens=300, **opts).content
+        try:
+            return Triage.model_validate_json(raw), i
+        except ValidationError as e:
+            msgs += [{"role": "assistant", "content": raw},
+                     {"role": "user", "content": f"JSON chưa hợp lệ: {str(e)[:300]}. Sửa lại, chỉ trả JSON."}]
+    return None, max_fix + 1</code></pre>
+      Nếu server của bạn từ chối <code>response_format</code>, đặt <code>json_mode=False</code>.</li>
+      <li>Chạy trên 100 ticket (<code>rows = [json.loads(l) for l in open("tickets_vi.jsonl", encoding="utf-8")][:100]</code>) ở ba chế độ: (a) <code>json_mode=False, max_fix=0</code>; (b) <code>json_mode=True, max_fix=0</code>; (c) <code>json_mode=True, max_fix=2</code>. Đếm số kết quả khác <code>None</code> và số lần phải sửa.</li>
+      <li>Bổ sung kiểm tra ngữ nghĩa: nếu <code>order_id</code> không khớp mẫu 5 chữ số thì coi là lỗi. In ra 3 ví dụ ca lỗi để xem model sai kiểu gì (bọc rào markdown, thiếu trường, nhãn ngoài enum).</li>
+      <li>(Tùy chọn) Thử với <code>tools=[{"type": "function", "function": {"name": "classify_ticket", "description": "Phân loại ticket", "parameters": Triage.model_json_schema()}}]</code> và đọc <code>result.message.tool_calls[0].function.arguments</code>; bỏ qua nếu model local của bạn không hỗ trợ tools.</li>
+      <li><b>Kết quả mong đợi:</b> chế độ (a) có tỉ lệ hợp lệ thấp nhất (model nhỏ hay thêm lời dẫn hoặc rào markdown), (b) cao hơn, (c) cao nhất nhờ sửa lỗi; bạn có ba tỉ lệ cụ thể trên 100 ticket để so và biết bao nhiêu ca cần vào hàng chờ. Tỉ lệ chính xác tùy model và phiên bản.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Parse bằng regex hoặc <code>json.loads</code> trần mà không validate schema: dữ liệu sai hình dạng chui vào database.</li>
+      <li>Retry vô hạn khi validate lỗi: tốn tiền, và có thể đọng cả hệ thống.</li>
+      <li>Bỏ qua ca lỗi thay vì đưa vào hàng chờ: ticket của khách biến mất lặng lẽ.</li>
+      <li>Enum không có "khác" hay trường không cho null: model bị ép bịa.</li>
+      <li>Tin rằng schema đúng nghĩa là nội dung đúng: số đơn có thể đúng định dạng nhưng không tồn tại.</li>
+      <li>Dùng schema quá lớn hoặc lồng sâu: tăng lỗi và tốn token.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không ép JSON khi đầu ra dành cho người đọc (tóm tắt, email trả lời): văn xuôi tự nhiên hơn. Nếu cần cả hai, để model trả văn xuôi trong một trường của JSON.</li>
+      <li>Không dùng LLM nếu quy tắc đủ rõ để viết bằng code (ví dụ lấy số đơn bằng regex <code>\b\d{5}\b</code>); dùng LLM cho phần cần hiểu ngôn ngữ.</li>
+      <li>Không dùng function calling để "gọi hàm" khi chỉ cần một bước trích xuất; structured output đơn giản hơn.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Ba mức ép định dạng: dặn trong prompt, JSON mode, theo schema; không mức nào bảo đảm nội dung đúng.</li>
+      <li>Định nghĩa schema bằng Pydantic: enum, null cho "không xác định", lý do trước kết luận.</li>
+      <li>Luôn validate; gửi lại lỗi cho model có giới hạn số lần.</li>
+      <li>Ca vẫn lỗi phải rơi vào hàng chờ người, không bị bỏ mất.</li>
+      <li>Function calling là structured output có tên hàm; ứng dụng mới là bên chạy hàm.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Tài liệu chính thức của nhà cung cấp bạn dùng về structured outputs và function calling; tài liệu Pydantic về JSON Schema và validation; tài liệu của thư viện Instructor.</p>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>JSON mode khác structured output theo schema ở điểm nào?</p><details class="ans"><summary>Xem đáp án</summary><p>JSON mode chỉ bảo đảm cú pháp JSON hợp lệ; structured output theo schema còn ràng buộc tên trường và kiểu giá trị theo schema bạn đưa (tùy nhà cung cấp).</p></details></li>
+      <li><p>Vì sao đặt trường <code>reason</code> trước <code>category</code>?</p><details class="ans"><summary>Xem đáp án</summary><p>Model sinh tuần tự; viết lý do trước cho nó một bước suy luận trước khi chốt nhãn, thường cải thiện độ chính xác. Đặt sau thì lý do chỉ biện minh cho nhãn đã chọn.</p></details></li>
+      <li><p>100.000 ticket mỗi ngày, lỗi định dạng 0,3%, mỗi lần sửa thành công 70% ca còn lỗi, tối đa 2 lần. Còn bao nhiêu ca vào hàng chờ?</p><details class="ans"><summary>Xem đáp án</summary><p>Lỗi ban đầu 300. Sau lần 1 còn 300 × 0,3 = 90; sau lần 2 còn 90 × 0,3 = 27 ca vào hàng chờ.</p></details></li>
+      <li><p>Phỏng vấn: "Schema đã chặt mà vẫn có dữ liệu sai trong DB. Vì sao và xử lý thế nào?"</p><details class="ans"><summary>Xem đáp án</summary><p>Schema chỉ bảo đảm hình dạng, không bảo đảm sự thật. Thêm kiểm tra ngữ nghĩa bằng code (đối chiếu số đơn với hệ thống), enum có giá trị "không xác định", đo độ chính xác nội dung bằng eval và theo dõi ca sai trên production.</p></details></li>
+    </ol>
+  </details>
+</section>

@@ -1,0 +1,177 @@
+<section class="topic" id="t-8-4">
+  <header class="t-head">
+    <p class="t-num">8.4</p>
+    <h3>Case: Sự cố mất dữ liệu và postmortem</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: dẫn dắt một sự cố mất dữ liệu từ phút phát hiện tới khôi phục và đối soát, giao tiếp với khách và lãnh đạo, viết postmortem không đổ lỗi đầy đủ, biến nguyên nhân thành hành động phòng ngừa có người và hạn, và chăm sóc người gây ra lỗi.</p>
+    <p class="t-meta"><span class="pill">120 phút</span><span class="pill case">Thực chiến</span></p>
+  </header>
+
+  <p class="why">Mất dữ liệu là loại sự cố đáng sợ nhất vì có thể không đảo ngược. Cách bạn xử lý giờ đầu, nói với khách, và viết postmortem sẽ định hình cả văn hóa của team. Case này dùng một tình huống giả định nhưng có thật về cấu trúc; số liệu là minh họa dựng lại để học.</p>
+
+  <h4>Tình huống</h4>
+  <p>Chiều thứ Ba, một kỹ sư (gọi là An) chạy script migration dữ liệu để chuyển đơn hàng của 1.200 cửa hàng sang cấu trúc đa tenant mới. Script có hai bước: INSERT các đơn sang bảng mới, rồi DELETE bản cũ. Bước INSERT lỗi một phần (lỗi bị nuốt), bước DELETE thành công, và hai bước không nằm trong cùng một transaction. Kết quả: đơn của sáu giờ gần nhất (từ 09:30 đến 15:30) của 1.200 cửa hàng biến mất khỏi hệ thống. Bạn có backup, nhưng đó là bản dump đầy đủ lúc 02:00 hằng đêm, chưa bao giờ thử khôi phục, và không có nhật ký WAL để khôi phục đến một thời điểm bất kỳ. Dữ liệu bị mất tạo ra sau 02:00 nên backup không chứa nó.</p>
+  <p>Quy mô: 1.200 cửa hàng, mỗi cửa hàng khoảng 40 đơn mỗi ngày, trong đó khoảng 35% rơi vào sáu giờ đó: 1.200 × 40 × 0,35 = 16.800 đơn, mỗi đơn trung bình 2,44 dòng hàng nên khoảng 41.000 dòng hàng. Giá trị đơn trung bình 420.000 đồng: 16.800 × 420.000 = khoảng 7,06 tỷ đồng giá trị đơn bị che khuất, dù tiền đã thu qua cổng thanh toán vẫn còn nguyên.</p>
+
+  <h4>Dòng thời gian từng phút</h4>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 300" role="img" aria-label="Timeline sự cố từ 15:00 đến 23:00: dữ liệu bị xóa 15:24, phát hiện 15:42, điều tra đến 16:30, chuẩn bị replay đến 18:30, replay đến 20:54, đối soát đến 23:00">
+      <line class="axis" x1="40" y1="130" x2="700" y2="130"/>
+      <text class="tick" x="40" y="148" text-anchor="middle">15:00</text>
+      <text class="tick" x="204" y="148" text-anchor="middle">17:00</text>
+      <text class="tick" x="368" y="148" text-anchor="middle">19:00</text>
+      <text class="tick" x="532" y="148" text-anchor="middle">21:00</text>
+      <text class="tick" x="696" y="148" text-anchor="middle">23:00</text>
+      <rect class="bar" x="73" y="60" width="25" height="26" rx="3"/>
+      <rect class="bar hl" x="98" y="60" width="65" height="26" rx="3"/>
+      <rect class="bar" x="163" y="60" width="164" height="26" rx="3"/>
+      <rect class="bar hl" x="327" y="60" width="197" height="26" rx="3"/>
+      <rect class="bar" x="524" y="60" width="172" height="26" rx="3"/>
+      <g class="badge" transform="translate(85,44)"><circle r="11"/><text y="4">1</text></g>
+      <g class="badge" transform="translate(130,44)"><circle r="11"/><text y="4">2</text></g>
+      <g class="badge" transform="translate(245,44)"><circle r="11"/><text y="4">3</text></g>
+      <g class="badge" transform="translate(425,44)"><circle r="11"/><text y="4">4</text></g>
+      <g class="badge" transform="translate(610,44)"><circle r="11"/><text y="4">5</text></g>
+      <text x="40" y="182">1  15:24 đến 15:42: dữ liệu mất, chưa ai biết (18 phút)</text>
+      <text x="40" y="202">2  15:42 đến 16:30: có ticket đầu tiên, lập sự cố, điều tra, chọn phương án</text>
+      <text x="40" y="222">3  16:30 đến 18:30: viết và thử script replay (3 cửa hàng), thông báo cửa hàng lúc 17:00</text>
+      <text x="40" y="242">4  18:30 đến 20:54: replay 12 lô, mỗi lô 100 cửa hàng, 12 phút mỗi lô</text>
+      <text x="40" y="262">5  20:54 đến 23:00: đối soát với cổng thanh toán, xử lý 134 đơn còn thiếu</text>
+    </svg>
+    </div>
+    <figcaption>Phát hiện mất 18 phút, khôi phục phần lớn mất khoảng 5,5 giờ từ lúc mất (15:24 đến 20:54), đối soát hoàn tất lúc 23:00.</figcaption>
+  </figure>
+
+  <h4>Giờ đầu: những quyết định quan trọng</h4>
+  <ol>
+    <li><b>Lập sự cố và phân vai (15:50).</b> Bạn làm chỉ huy, không gõ lệnh (<a href="#t-7-3">7.3 Dẫn dắt trong khủng hoảng</a>). An vẫn trong phòng sự cố nhưng không phải người duy nhất chẩn đoán; senior B dẫn phần kỹ thuật. Người liên lạc viết cập nhật mỗi 30 phút.</li>
+    <li><b>Dừng thiệt hại.</b> Tạm dừng mọi job migration, đóng băng mọi script chạy trên cùng bảng, chụp snapshot ổ đĩa của database ngay (để không mất thêm bằng chứng nếu có tiến trình dọn dẹp). <mark>Đừng sửa nóng khi chưa biết phạm vi.</mark></li>
+    <li><b>Xác định phạm vi (đến 16:10).</b> Đếm bằng truy vấn: số cửa hàng, khoảng thời gian, số đơn. Kết quả: 1.200 cửa hàng, 09:30 đến 15:30, 16.800 đơn. Không đoán số.</li>
+    <li><b>Chọn đường khôi phục (16:30).</b> Backup 02:00 không chứa dữ liệu của sáu giờ đó nên không dùng được để lấy lại chúng; thử khôi phục nó vào máy tạm là việc song song (nhánh này thất bại lần đầu vì thiếu một extension, mất khoảng 2 giờ để phát hiện, và là bài học riêng). Nguồn thực sự có dữ liệu là bus sự kiện đã lưu 7 ngày: mỗi lần tạo đơn phát ra sự kiện (outbox), nên có thể phát lại để tạo lại đơn. Cổng thanh toán là nguồn thứ hai cho đơn đã thanh toán.</li>
+    <li><b>Thử trước khi chạy thật (17:45).</b> Chạy script replay ở chế độ dry-run trên 3 cửa hàng với bản sao, so tổng đơn và tổng tiền với cổng thanh toán, rồi mới chạy thật theo lô.</li>
+  </ol>
+
+  <h4>Giao tiếp với khách và lãnh đạo</h4>
+  <p>Cửa hàng nhìn thấy đơn biến mất là lo mất tiền. <mark>Thông báo sớm (17:00), nói rõ đã biết gì, chưa biết gì, tiền không mất, khi nào cập nhật tiếp</mark> (xem <a href="#t-7-3">7.3</a>). Mẫu thông báo trong app và email:</p>
+<pre><code>Một số đơn hàng hôm nay (từ 09:30 đến 15:30) tạm thời không hiển thị trên cửa hàng của bạn.
+Tiền thanh toán của khách vẫn an toàn và không bị ảnh hưởng.
+Chúng tôi đang khôi phục dữ liệu; dự kiến hoàn tất trước 21:30 hôm nay.
+Cập nhật tiếp theo lúc 17:30. Nếu bạn có khách đang chờ giao đơn hôm nay, vui lòng liên hệ (kênh hỗ trợ).</code></pre>
+  <p>Với lãnh đạo: một trang mỗi 30 phút trong 4 giờ đầu: ảnh hưởng (cửa hàng, đơn, giá trị), tiến độ khôi phục, rủi ro còn lại, cần họ quyết định gì. Với cửa hàng lớn: người phụ trách khách hàng gọi trực tiếp. Sau khi xong, thông báo kết quả bằng số: "đã khôi phục 16.666 trên 16.800 đơn; 134 đơn còn lại đã đối soát với cổng thanh toán hoặc xác nhận với cửa hàng".</p>
+
+  <h4>Khôi phục và đối soát</h4>
+  <p>Replay phát lại sự kiện theo thứ tự, idempotent theo mã sự kiện để chạy lại không trùng. Kết quả: 99,2% đơn có sự kiện: 16.800 × 0,992 = khoảng 16.666 đơn. 134 đơn (0,8%) không có sự kiện (đơn tạo qua một đường cũ chưa phát sự kiện); 91 đơn khôi phục từ cổng thanh toán (đơn đã thanh toán), 43 đơn xác nhận với cửa hàng (91 + 43 = 134). Đối soát cuối: tổng tiền đơn đã thanh toán trong sáu giờ khớp báo cáo cổng; số đơn khớp số đơn trước sự cố ghi trong log tạo đơn; spot-check 20 cửa hàng cùng chủ cửa hàng.</p>
+
+  <h4>Postmortem không đổ lỗi</h4>
+  <p><mark>Postmortem tốt trả lời "hệ thống nào cho phép điều này xảy ra", không phải "ai làm".</mark> <mark>Hỏi "vì sao quy trình cho phép một người, một script, một bước xóa gây ra điều này"</mark> thay vì "vì sao An không cẩn thận". Cây nguyên nhân (năm câu hỏi "tại sao"):</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 300" role="img" aria-label="Cây nguyên nhân: 16.800 đơn biến mất do script xóa trước khi xác minh bản sao, không có đường khôi phục tốt và phát hiện chậm; mỗi nhánh có các nguyên nhân gốc về transaction, review, backup và cảnh báo">
+      <g class="n bad" transform="translate(255,16)"><rect width="210" height="52" rx="10"/><use href="#i-x" x="12" y="14" width="24" height="24"/><text x="44" y="27">16.800 đơn biến mất</text><text class="sub" x="44" y="42">tác động: 7,06 tỷ đồng</text></g>
+      <g class="n" transform="translate(20,116)"><rect width="200" height="52" rx="10"/><text x="100" y="27" text-anchor="middle">Xóa trước khi xác minh</text><text class="sub" x="100" y="42" text-anchor="middle">INSERT lỗi, DELETE vẫn chạy</text></g>
+      <g class="n" transform="translate(260,116)"><rect width="200" height="52" rx="10"/><text x="100" y="27" text-anchor="middle">Khôi phục khó</text><text class="sub" x="100" y="42" text-anchor="middle">chỉ backup đêm, chưa thử</text></g>
+      <g class="n" transform="translate(500,116)"><rect width="200" height="52" rx="10"/><text x="100" y="27" text-anchor="middle">Phát hiện chậm</text><text class="sub" x="100" y="42" text-anchor="middle">18 phút, nhờ CSKH</text></g>
+      <g class="n alt" transform="translate(20,226)"><rect width="200" height="52" rx="10"/><text x="100" y="27" text-anchor="middle">Không transaction, review</text><text class="sub" x="100" y="42" text-anchor="middle">không kiểm số dòng, dry-run</text></g>
+      <g class="n alt" transform="translate(260,226)"><rect width="200" height="52" rx="10"/><text x="100" y="27" text-anchor="middle">Không PITR</text><text class="sub" x="100" y="42" text-anchor="middle">RPO tối đa 24 giờ</text></g>
+      <g class="n alt" transform="translate(500,226)"><rect width="200" height="52" rx="10"/><text x="100" y="27" text-anchor="middle">Không cảnh báo bất thường</text><text class="sub" x="100" y="42" text-anchor="middle">đơn/giờ theo cửa hàng</text></g>
+      <path class="e bad" d="M330 68 L120 116" marker-end="url(#ah-bad)"/>
+      <path class="e bad" d="M360 68 V116" marker-end="url(#ah-bad)"/>
+      <path class="e bad" d="M390 68 L600 116" marker-end="url(#ah-bad)"/>
+      <path class="e" d="M120 168 V226" marker-end="url(#ah)"/>
+      <path class="e" d="M360 168 V226" marker-end="url(#ah)"/>
+      <path class="e" d="M600 168 V226" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Mỗi nhánh dẫn tới một thiếu sót của hệ thống, không phải một cá nhân; mỗi thiếu sót sẽ thành một hành động phòng ngừa có người nhận.</figcaption>
+  </figure>
+<pre><code>POSTMORTEM: Mất dữ liệu đơn hàng của 1.200 cửa hàng (thứ Ba)
+Tóm tắt: script migration xóa đơn 09:30-15:30 của 1.200 cửa hàng sau khi bước sao chép lỗi.
+Tác động: 16.800 đơn (khoảng 41.000 dòng hàng, giá trị 7,06 tỷ đồng) không hiển thị trong khoảng
+5,5 giờ; không mất tiền; 134 đơn (0,8%) phải khôi phục từ cổng thanh toán hoặc xác nhận thủ công.
+Phát hiện: 15:42, từ ticket CSKH (18 phút sau khi mất). Không có cảnh báo tự động.
+Dòng thời gian: (xem sơ đồ) 15:24 mất; 15:50 lập sự cố; 17:00 thông báo cửa hàng; 18:30-20:54 replay;
+23:00 đối soát xong.
+Nguyên nhân gốc: (1) bước xóa chạy dù bước sao chép lỗi, không nằm trong transaction; (2) script chạy
+trực tiếp trên production, không review hai người, không dry-run; (3) backup chỉ hằng đêm và chưa
+từng thử khôi phục.
+Yếu tố góp phần: áp lực hạn chót cuối quý; không có quy trình migration dữ liệu chuẩn.
+Điều làm tốt: phân vai nhanh; thông báo cửa hàng sớm; dry-run trước khi replay; outbox giữ 7 ngày.
+Điều chưa tốt: phát hiện bằng ticket; backup chưa thử; nhánh khôi phục backup mất 2 giờ.
+May mắn: bus sự kiện giữ đủ 7 ngày và gần như đủ sự kiện; cổng thanh toán có dữ liệu đối chiếu.
+Hành động: xem bảng (mỗi hành động có người chịu trách nhiệm, hạn, cách kiểm tra đã xong).</code></pre>
+
+  <h4>Chăm sóc người gây ra lỗi</h4>
+  <p>An đã làm một việc mà bất kỳ ai trong team cũng có thể làm với quy trình hiện tại. Cách đối xử sẽ quyết định team còn dám báo lỗi hay không (xem <a href="#t-7-4">7.4 Bảo mật, tuân thủ và rủi ro ở cấp team</a> về văn hóa báo lỗi và <a href="#t-5-6">5.6 Động lực, tâm lý an toàn và giữ người</a>). Trong sự cố: không chê, không hỏi "vì sao" theo nghĩa trách móc; giao cho An việc có ích (giúp viết script replay vì anh ấy hiểu dữ liệu nhất) nếu anh ấy muốn và đủ tỉnh táo. Sau sự cố: 1-1 trong 24 giờ, hỏi anh ấy cần gì, nói rõ lỗi này là lỗi quy trình, không thay đổi lịch on-call hay giao việc của anh ấy như một hình phạt ngầm, và cho anh ấy trình bày bài học ở buổi chia sẻ nếu muốn. Nói với cả team: "mục tiêu là sửa hệ thống để lần sau người giỏi nhất của team làm điều tương tự vẫn không gây ra thảm họa".</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán mở rộng: viết lại 5 hành động phòng ngừa</h4>
+    <p class="ask">Biên bản nháp có 5 hành động mơ hồ: "cẩn thận hơn khi chạy migration", "thêm backup", "review script", "tập huấn", "thêm cảnh báo". Hãy viết lại thành hành động cụ thể, xếp theo tác động, mỗi cái có người chịu trách nhiệm, hạn và cách kiểm tra xong.</p>
+    <ol class="steps">
+      <li><b>Quy tắc viết hành động:</b> động từ cụ thể, kết quả kiểm tra được, người nhận (một người, không phải "team"), hạn, và số đo tác động. "Cẩn thận hơn" không kiểm tra được nên không phải hành động.</li>
+      <li><b>1. Khôi phục đến thời điểm (PITR) và thử khôi phục hằng tháng.</b> Bật lưu nhật ký WAL liên tục và khôi phục thử một bản vào môi trường tạm mỗi tháng, đo thời gian. Người nhận: trưởng hạ tầng, hạn 30 ngày, kiểm tra: tài liệu thời gian khôi phục thực tế. Tác động: mức mất dữ liệu tối đa (RPO) từ 24 giờ xuống dưới 5 phút. Xếp hạng 1: giải quyết nguyên nhân gốc lớn nhất của rủi ro mất dữ liệu.</li>
+      <li><b>2. Quy trình migration dữ liệu có checklist.</b> Bắt buộc: một transaction, kiểm tra số dòng sao chép bằng số dòng nguồn trước khi xóa, dry-run trên bản sao, review của người thứ hai, thời điểm chạy ngoài giờ cao điểm. Người nhận: tech lead, hạn 14 ngày, kiểm tra: checklist trong repo và PR mẫu. Xếp hạng 2.</li>
+      <li><b>3. Hạn chế quyền xóa.</b> Tài khoản chạy migration không có quyền DELETE trực tiếp trên bảng đơn hàng; xóa mềm (cột <code>deleted_at</code>) cho bảng đơn. Người nhận: senior B, hạn 45 ngày, kiểm tra: thử DELETE bằng tài khoản migration bị từ chối. Xếp hạng 3: giảm bán kính thiệt hại.</li>
+      <li><b>4. Công cụ replay có test và giữ sự kiện 30 ngày.</b> Biến script replay đêm đó thành công cụ có test tự động, đối soát tích hợp, tăng thời gian giữ bus sự kiện từ 7 lên 30 ngày. Người nhận: senior A, hạn 30 ngày, kiểm tra: diễn tập replay một cửa hàng mỗi quý. Xếp hạng 4.</li>
+      <li><b>5. Cảnh báo bất thường đơn mỗi giờ theo cửa hàng.</b> Cảnh báo khi số đơn một nhóm cửa hàng giảm quá 50% so với cùng giờ tuần trước (xem ngưỡng và nhiễu ở <a href="../data-engineering/index.html#t-9-3">Data Engineering 9.3</a>). Người nhận: QA, hạn 21 ngày, kiểm tra: diễn tập xóa dữ liệu trên staging kích hoạt cảnh báo dưới 5 phút. Tác động: phát hiện từ 18 phút xuống dưới 5 phút. Xếp hạng 5 vì chỉ rút ngắn phát hiện, không ngăn mất.</li>
+      <li><b>Thứ tự và lý do:</b> xếp theo "giảm khả năng mất không đảo ngược" trước, rồi "ngăn lỗi", rồi "giảm bán kính", rồi "khôi phục nhanh", cuối cùng "phát hiện nhanh". Theo dõi hành động hằng tuần tới khi xong (xem <a href="#t-3-3">3.3 Độ tin cậy, on-call và văn hóa postmortem</a>), báo lại lãnh đạo khi hoàn tất.</li>
+    </ol>
+    <p class="result"><b>Kết luận mong đợi:</b> năm hành động đo được, có người và hạn, xếp theo tác động; RPO từ 24 giờ xuống dưới 5 phút và phát hiện từ 18 phút xuống dưới 5 phút là hai con số thành công của postmortem.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Thực hành</p>
+    <p>Cần: 90 phút và một sự cố thật, hoặc sự cố nhỏ gần đây của team (chậm, lỗi nhỏ cũng được), kèm log và chat của lúc đó.</p>
+    <ol>
+      <li>Dựng dòng thời gian từ chat và log: mỗi mốc gồm giờ, sự kiện, ai làm. Đừng thêm đánh giá.</li>
+      <li>Viết postmortem theo mẫu đầy đủ ở trên (tóm tắt, tác động bằng số, phát hiện, dòng thời gian, nguyên nhân gốc, yếu tố góp phần, điều làm tốt, điều chưa tốt, may mắn, hành động).</li>
+      <li>Hỏi "tại sao" 5 lần cho mỗi nguyên nhân chính và dừng khi đến một thiếu sót của quy trình hoặc hệ thống, không phải một cá nhân.</li>
+      <li>Viết 3 đến 5 hành động theo quy tắc: động từ cụ thể, người, hạn, cách kiểm tra, số đo tác động; xếp thứ tự.</li>
+      <li>Chia sẻ với team trong một buổi 30 phút; hỏi "chỗ nào nghe như đổ lỗi?" và sửa.</li>
+      <li><b>Kết quả mong đợi:</b> một postmortem trong thư mục của team, mỗi hành động đã có người nhận trong công cụ theo dõi việc, và một lần xem lại trạng thái hành động sau 2 tuần.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Có backup nhưng chưa từng khôi phục thử: khi cần mới biết backup không dùng được hoặc không chứa dữ liệu bạn cần. <mark>Một backup chưa thử khôi phục chưa phải backup.</mark></li>
+      <li>Sửa nóng khi chưa xác định phạm vi: làm sự cố to hơn.</li>
+      <li>Chỉ định một người "chịu trách nhiệm" trong postmortem: lần sau không ai báo lỗi.</li>
+      <li>Hành động mơ hồ ("cẩn thận hơn"), không người nhận, không hạn: sự cố lặp lại.</li>
+      <li>Xong sự cố là quên: không theo dõi hành động tới khi xong.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Postmortem đầy đủ cho mọi lỗi nhỏ: dùng mẫu rút gọn; mẫu đầy đủ dành cho sự cố ảnh hưởng khách, tiền hoặc dữ liệu.</li>
+      <li>Replay sự kiện làm cách khôi phục chính khi bus sự kiện không đủ độ tin cậy: cần PITR và backup đã thử, đừng dựa vào may mắn.</li>
+      <li>Công khai tên người trong báo cáo cho lãnh đạo: ghi vai trò; tên người chỉ nằm trong dòng thời gian nội bộ nếu họ đồng ý.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Sách "Site Reliability Engineering" và "The Site Reliability Workbook" (Google), chương về postmortem và quản lý sự cố; bài "Blameless PostMortems and a Just Culture" của John Allspaw; sách "Incident Management for Operations" của Rob Schnepp, Ron Vidal và Chris Hawley.</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Giờ đầu: lập sự cố, phân vai, dừng thiệt hại, xác định phạm vi bằng số, chọn đường khôi phục và thử trước khi chạy thật.</li>
+      <li>Thông báo khách sớm và thật thà, cập nhật mỗi 30 phút; báo kết quả bằng số.</li>
+      <li>Postmortem không đổ lỗi hỏi hệ thống nào cho phép lỗi; hành động có động từ, người, hạn, cách kiểm tra.</li>
+      <li>Backup chưa thử khôi phục chưa phải backup; PITR giảm mức mất tối đa; chăm sóc người gây lỗi để team còn dám báo lỗi.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>500 cửa hàng, mỗi cửa hàng 30 đơn mỗi ngày, 40% đơn rơi vào khung 5 giờ bị mất. Số đơn và, với giá trị 350.000 đồng, giá trị đơn?</p><details class="ans"><summary>Xem đáp án</summary><p>500 × 30 × 0,4 = 6.000 đơn; 6.000 × 350.000 = 2,1 tỷ đồng.</p></details></li>
+      <li><p>Sự kiện phát lại phủ 98,5% trong 12.000 đơn mất. Bao nhiêu đơn cần nguồn khác?</p><details class="ans"><summary>Xem đáp án</summary><p>12.000 × 0,015 = 180 đơn (1,5%) cần đối soát từ cổng thanh toán hoặc cửa hàng.</p></details></li>
+      <li><p>Phỏng vấn: mô tả sự cố nghiêm trọng nhất bạn đã xử lý và bài học.</p><details class="ans"><summary>Xem đáp án</summary><p>Theo STAR: tình huống và tác động bằng số; vai trò (chỉ huy hay xử lý); quyết định giờ đầu (dừng thiệt hại, phạm vi, đường khôi phục, thử trước khi chạy); giao tiếp; kết quả (thời gian, số liệu khôi phục); postmortem không đổ lỗi và các hành động đo được; cách chăm sóc người liên quan.</p></details></li>
+      <li><p>Vì sao "cẩn thận hơn" không phải là hành động phòng ngừa?</p><details class="ans"><summary>Xem đáp án</summary><p>Không có người nhận, không có hạn, không kiểm tra được xong hay chưa, và dựa vào con người không mắc lỗi. Hành động tốt thay đổi hệ thống (checklist bắt buộc, quyền hạn chế, kiểm tra tự động, PITR) và có kiểm tra khách quan.</p></details></li>
+    </ol>
+  </details>
+</section>

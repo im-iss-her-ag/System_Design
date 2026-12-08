@@ -1,0 +1,210 @@
+<section class="topic" id="t-7-6">
+  <header class="t-head">
+    <p class="t-num">7.6</p>
+    <h3>CI/CD và kiểm thử cho pipeline dữ liệu</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: dựng quy trình dev, staging, prod cho dữ liệu, viết unit test cho model dbt, cấu hình CI chạy trên tập con dữ liệu và so sánh trước sau, và triển khai bảng theo kiểu blue-green.</p>
+    <p class="t-meta"><span class="pill">75 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Một thay đổi SQL nhỏ có thể làm doanh thu lệch vài phần trăm mà không lỗi dòng nào. Với code ứng dụng, CI bắt lỗi biên dịch và test; với pipeline dữ liệu, "đúng" còn phụ thuộc dữ liệu, nên CI phải kiểm cả logic lẫn kết quả.</p>
+
+  <h4>Môi trường cho dữ liệu</h4>
+  <p>Khác với ứng dụng, môi trường dữ liệu mang theo cả dữ liệu, nên "dev giống prod" khó và đắt:</p>
+  <ul>
+    <li><b>Dev:</b> mỗi kỹ sư có schema riêng (ví dụ <code>dev_ten</code>) trên cùng warehouse hoặc một file DuckDB trên laptop, chạy trên dữ liệu mẫu nhỏ. Không bao giờ ghi vào bảng prod.</li>
+    <li><b>Staging / CI:</b> môi trường tự động dựng cho mỗi pull request, dùng dữ liệu mẫu hoặc bản sao rút gọn của prod, xóa sau khi merge.</li>
+    <li><b>Prod:</b> <mark>chỉ được thay đổi qua pipeline triển khai, không ai chạy tay.</mark></li>
+  </ul>
+  <p>Dữ liệu mẫu phải giữ được các quan hệ: <mark>lấy mẫu theo khóa chứ không theo dòng ngẫu nhiên</mark>. Ví dụ giữ 1% đơn hàng bằng điều kiện <code>hash(order_id) % 100 = 0</code> áp dụng cho cả <code>orders</code>, <code>order_items</code>, <code>payments</code>, nên mọi dòng hàng vẫn có đơn tương ứng. Lấy ngẫu nhiên từng bảng sẽ làm join trống và test thất bại vì lý do sai. Dữ liệu mẫu cũng cần cố ý chứa các ca khó: đơn hủy, voucher, hoàn tiền, NULL, múi giờ.</p>
+
+  <h4>Hai tầng test</h4>
+  <p><b>Unit test cho logic biến đổi:</b> cho đầu vào nhỏ do bạn viết tay, kiểm tra đầu ra đúng như mong đợi, không phụ thuộc dữ liệu thật. Với hàm Python là pytest như ở <a href="#t-1-3">1.3 Python cho data engineer</a>; với model dbt (từ dbt 1.8) là <code>unit_tests</code> khai báo trong YAML với phần <code>given</code> (dữ liệu giả cho từng input) và <code>expect</code> (dòng kết quả). Unit test chạy nhanh vì không đọc bảng thật và bắt được lỗi logic như làm tròn, chia cho 0, xử lý NULL, ranh giới ngày.</p>
+  <p><b>Test dữ liệu:</b> các test unique, not_null, accepted_values, relationships và test tự viết của <a href="#t-7-2">7.2 Chất lượng dữ liệu và data contract</a> chạy trên dữ liệu thật hoặc mẫu. Chúng bắt lỗi dữ liệu và bất biến nghiệp vụ (ví dụ tổng voucher phân bổ phải bằng voucher của đơn). Hai tầng bổ sung nhau: <mark>unit test nói logic của bạn đúng với ca đã nghĩ tới, test dữ liệu nói dữ liệu thật không vi phạm bất biến</mark>.</p>
+
+  <h4>CI cho dự án dbt</h4>
+  <p>Mỗi pull request tự động chạy: kiểm tra định dạng SQL (ví dụ sqlfluff), biên dịch dự án, unit test, rồi <code>dbt build</code> trên dữ liệu mẫu vào một schema riêng của PR. Để CI nhanh, dùng <b>slim CI</b>: chỉ build các model đã đổi và những model phụ thuộc chúng. Với dbt, bạn lưu <code>manifest.json</code> của lần chạy prod gần nhất làm trạng thái so sánh, rồi chạy <code>dbt build --select state:modified+ --defer --state đường_dẫn</code>; phần <code>--defer</code> cho các model không đổi đọc thẳng từ prod thay vì build lại. Xem kỹ cú pháp và điều kiện dùng trong tài liệu dbt về state và defer.</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 250" role="img" aria-label="Pipeline CI cho dự án dbt: pull request, lint SQL, unit test, build trên 1 phần trăm dữ liệu, data diff với prod, merge và deploy">
+      <g class="n" transform="translate(10,20)"><rect width="210" height="52" rx="10"/><use href="#i-branch" x="12" y="14" width="24" height="24"/><text x="44" y="27">Pull request</text><text class="sub" x="44" y="42">đổi logic voucher</text></g>
+      <g class="n" transform="translate(255,20)"><rect width="210" height="52" rx="10"/><use href="#i-code" x="12" y="14" width="24" height="24"/><text x="44" y="27">Lint SQL</text><text class="sub" x="44" y="42">sqlfluff, quy ước tên</text></g>
+      <g class="n" transform="translate(500,20)"><rect width="210" height="52" rx="10"/><use href="#i-test" x="12" y="14" width="24" height="24"/><text x="44" y="27">Unit test dbt</text><text class="sub" x="44" y="42">given / expect</text></g>
+      <g class="n" transform="translate(500,160)"><rect width="210" height="52" rx="10"/><use href="#i-pipeline" x="12" y="14" width="24" height="24"/><text x="44" y="27">Build trên 1%</text><text class="sub" x="44" y="42">seed, model đổi, test</text></g>
+      <g class="n hl" transform="translate(255,160)"><rect width="210" height="52" rx="10"/><use href="#i-chart" x="12" y="14" width="24" height="24"/><text x="44" y="27">Data diff với prod</text><text class="sub" x="44" y="42">doanh thu lệch tối đa 0,1%</text></g>
+      <g class="n" transform="translate(10,160)"><rect width="210" height="52" rx="10"/><use href="#i-check" x="12" y="14" width="24" height="24"/><text x="44" y="27">Merge và deploy</text><text class="sub" x="44" y="42">blue-green cho bảng</text></g>
+      <path class="e" d="M220 46 H255" marker-end="url(#ah)"/>
+      <path class="e" d="M465 46 H500" marker-end="url(#ah)"/>
+      <path class="e" d="M605 72 V160" marker-end="url(#ah)"/>
+      <path class="e hl" d="M500 186 H465" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M255 186 H220" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>CI cho dbt theo hình rắn: kiểm tra rẻ chạy trước, build trên mẫu và data diff chạy sau; chỉ khi mọi bước qua mới merge.</figcaption>
+  </figure>
+
+  <h4>Data diff: so sánh trước và sau</h4>
+  <p><mark>Test đạt chưa chắc thay đổi vô hại.</mark> Data diff chạy phiên bản mới và phiên bản prod trên cùng một tập dữ liệu rồi so kết quả: số dòng, tổng các cột tiền, số dòng khác nhau theo khóa. Ví dụ PR đổi cách phân bổ voucher nên dòng hàng thay đổi nhưng tổng doanh thu theo đơn không được đổi. Gói <code>dbt-audit-helper</code> có macro so sánh hai quan hệ và so sánh giá trị từng cột; cũng có thể tự viết một truy vấn tổng hợp đặt trong CI. Đặt ngưỡng rõ (ví dụ tổng doanh thu lệch tối đa 0,1%) và để người review xem kết quả diff trong PR.</p>
+
+  <h4>Triển khai blue-green cho bảng</h4>
+  <p>Xây lại bảng lớn ngay tại chỗ nghĩa là trong lúc chạy người dùng thấy bảng thiếu hoặc nửa cũ nửa mới, và nếu logic sai thì khó quay lại. <mark>Blue-green: xây phiên bản mới thành một bảng khác, kiểm tra xong mới đổi một con trỏ (view hoặc tên) sang bảng mới</mark>, giữ bản cũ vài ngày để quay lại.</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 280" role="img" aria-label="Triển khai blue-green: xây bảng v2, kiểm tra, đổi view fct_orders từ v1 sang v2; dashboard luôn đọc qua view; rollback là trỏ lại v1">
+      <g class="n" transform="translate(20,64)"><rect width="150" height="52" rx="10"/><use href="#i-pipeline" x="12" y="14" width="24" height="24"/><text x="44" y="27">Build</text><text class="sub" x="44" y="42">dbt build</text></g>
+      <g class="n hl" transform="translate(230,26)"><rect width="170" height="52" rx="10"/><use href="#i-table" x="12" y="14" width="24" height="24"/><text x="44" y="27">fct_orders_v2</text><text class="sub" x="44" y="42">mới xây, đã test</text></g>
+      <g class="n alt" transform="translate(230,116)"><rect width="170" height="52" rx="10"/><use href="#i-table" x="12" y="14" width="24" height="24"/><text x="44" y="27">fct_orders_v1</text><text class="sub" x="44" y="42">đang phục vụ</text></g>
+      <g class="n" transform="translate(470,71)"><rect width="200" height="52" rx="10"/><use href="#i-layers" x="12" y="14" width="24" height="24"/><text x="44" y="27">fct_orders (view)</text><text class="sub" x="44" y="42">trỏ tới một phiên bản</text></g>
+      <path class="e hl" d="M170 82 L230 56" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M400 56 L470 88" marker-end="url(#ah-hl)"/>
+      <path class="e dash" d="M400 142 L470 108" marker-end="url(#ah)"/>
+      <text class="el" x="418" y="64">swap</text>
+      <text class="el" x="412" y="152">trước đó</text>
+      <text class="sub" x="20" y="212">1  Xây v2 song song, người dùng vẫn đọc v1 qua view.</text>
+      <text class="sub" x="20" y="232">2  Chạy test và data diff trên v2.</text>
+      <text class="sub" x="20" y="252">3  Đổi view sang v2 bằng một câu lệnh; rollback là trỏ lại v1.</text>
+    </svg>
+    </div>
+    <figcaption>Người dùng đọc qua view nên việc chuyển từ v1 sang v2 gần như tức thời, và quay lại cũng chỉ là đổi con trỏ.</figcaption>
+  </figure>
+<pre><code>-- swap: nguyên tử, người dùng không thấy bảng trống
+CREATE OR REPLACE VIEW analytics.fct_orders AS SELECT * FROM analytics.fct_orders_v2;
+-- rollback khi phát hiện lỗi
+CREATE OR REPLACE VIEW analytics.fct_orders AS SELECT * FROM analytics.fct_orders_v1;</code></pre>
+  <p>Hạ tầng dữ liệu (bucket, quyền, cụm, warehouse) cũng nên là mã: khai báo bằng Terraform, thay đổi qua PR có <code>terraform plan</code> để review, như ở <a href="../devops/index.html#t-5-3">DevOps 5.3 Infrastructure as Code với Terraform</a>. CI/CD chung xem <a href="../devops/index.html#t-3-1">DevOps 3.1 Continuous Integration</a>.</p>
+
+  <h4>Review SQL</h4>
+  <p>Review SQL không chỉ là đọc cú pháp. Checklist ngắn: grain của model có thay đổi không và có được ghi rõ; khóa join có duy nhất ở phía "một" (tránh nhân dòng); xử lý NULL và chia cho 0; khóa và lookback của model incremental; test hoặc unit test mới cho logic mới; tên cột theo quy ước; ảnh hưởng tới model hạ nguồn (xem lineage ở <a href="#t-7-3">7.3 Observability, lineage và sự cố dữ liệu</a>). Yêu cầu PR đính kèm kết quả data diff để người review nhìn số thay vì đoán.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Một PR đổi logic phân bổ voucher cấp đơn xuống dòng hàng trong <code>fct_order_items</code>. Thiết kế CI để phát hiện thay đổi doanh thu bất thường trước khi merge, và ước lượng thời gian CI khi chạy trên 1% dữ liệu. <code>dbt build</code> đầy đủ trên prod mất 40 phút, trong đó khoảng 3 phút là chi phí cố định (cài đặt, biên dịch, seed) và 37 phút tỉ lệ với lượng dữ liệu.</p>
+    <ol class="steps">
+      <li><b>Điều cần bảo vệ:</b> phân bổ chỉ đổi cách chia voucher giữa các dòng, nên tổng voucher phân bổ theo đơn phải bằng voucher của đơn, và doanh thu thuần theo đơn không được đổi. Ví dụ đơn có 2 dòng 300.000 và 100.000, voucher 60.000: phân bổ theo giá trị là 45.000 và 15.000, tổng 60.000.</li>
+      <li><b>Unit test:</b> ca 2 dòng như trên; ca 3 dòng bằng nhau 100.000 với voucher 100.000 để kiểm tra làm tròn: 100.000 chia ba không chẵn, mỗi dòng ra 33.333 (tổng 99.999) và dòng cuối phải nhận phần dư thành 33.334.</li>
+      <li><b>Test dữ liệu:</b> test tự viết "tổng voucher phân bổ bằng voucher của đơn" chạy trên dữ liệu mẫu và mọi đơn phải thỏa.</li>
+      <li><b>Data diff:</b> build phiên bản PR và so với prod trên cùng mẫu 1%: tổng doanh thu thuần phải bằng nhau (ngưỡng 0,1%), số dòng bằng nhau, và liệt kê số dòng hàng có <code>allocated_voucher_vnd</code> khác prod để người review xem mẫu. Nếu tổng doanh thu lệch hơn 0,1% thì CI đỏ.</li>
+      <li><b>Thời gian CI:</b> 3 phút cố định + 37 × 1% = 3 + 0,37 = khoảng 3,4 phút cho build; cộng lint và unit test khoảng 1 phút, tổng khoảng 4 đến 5 phút. Với 10% dữ liệu: 3 + 3,7 = 6,7 phút. Với slim CI chỉ build model đổi và hạ nguồn, thời gian còn thấp hơn.</li>
+      <li><b>Lấy mẫu đúng:</b> mẫu 1% theo <code>hash(order_id) % 100 = 0</code> cho mọi bảng của đơn. Cố ý nhét vào mẫu các đơn có voucher, đơn hủy, đơn 1 dòng để khỏi lấy một mẫu không có ca khó.</li>
+      <li><b>Hạn chế:</b> mẫu 1% có thể bỏ sót ca hiếm (đơn 50 dòng, voucher lớn hơn tổng đơn). Bổ sung bằng unit test cho các ca đó, và chạy data diff đầy đủ trên prod sau khi deploy (blue-green) trước khi đổi view.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> hai unit test, một test bất biến, một data diff với ngưỡng 0,1% và build trên 1% chạy trong khoảng 4 đến 5 phút; thay đổi chỉ được merge khi doanh thu thuần không đổi.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: dự án dbt-duckdb từ 4.1 (dbt 1.8 trở lên) có model <code>stg_order_items</code> với cột <code>order_id, item_id, qty, unit_price_vnd, order_voucher_vnd</code> (đổi tên theo dự án của bạn), repo Git và tài khoản GitHub để thử workflow. Khoảng 45 phút.</p>
+    <ol>
+      <li>Viết model phân bổ voucher <code>models/marts/fct_order_items.sql</code>. Mỗi dòng nhận phần voucher theo tỉ lệ giá trị, phần dư dồn vào dòng có <code>item_id</code> lớn nhất (<code>//</code> là chia nguyên của DuckDB; ép sang <code>bigint</code> vì nhân hai số 100.000 tràn kiểu 32 bit):
+<pre><code>with lines as (
+  select order_id, item_id, cast(order_voucher_vnd as bigint) as order_voucher_vnd,
+         cast(qty as bigint) * cast(unit_price_vnd as bigint) as line_vnd,
+         sum(cast(qty as bigint) * cast(unit_price_vnd as bigint))
+           over (partition by order_id) as order_vnd,
+         row_number() over (partition by order_id order by item_id desc) as rn
+  from {{ ref('stg_order_items') }}
+), base as (
+  select *, order_voucher_vnd * line_vnd // order_vnd as base_alloc from lines
+)
+select order_id, item_id, line_vnd, order_voucher_vnd,
+       base_alloc + case when rn = 1
+         then order_voucher_vnd - sum(base_alloc) over (partition by order_id)
+         else 0 end as allocated_voucher_vnd
+from base</code></pre></li>
+      <li>Viết unit test hai ca ở <code>models/marts/fct_order_items.yml</code>:
+<pre><code>unit_tests:
+  - name: voucher_theo_ty_le_gia_tri
+    model: fct_order_items
+    given:
+      - input: ref('stg_order_items')
+        rows:
+          - {order_id: 1, item_id: 1, qty: 1, unit_price_vnd: 300000, order_voucher_vnd: 60000}
+          - {order_id: 1, item_id: 2, qty: 1, unit_price_vnd: 100000, order_voucher_vnd: 60000}
+    expect:
+      rows:
+        - {order_id: 1, item_id: 1, allocated_voucher_vnd: 45000}
+        - {order_id: 1, item_id: 2, allocated_voucher_vnd: 15000}
+  - name: voucher_phan_du_don_vao_dong_cuoi
+    model: fct_order_items
+    given:
+      - input: ref('stg_order_items')
+        rows:
+          - {order_id: 2, item_id: 1, qty: 1, unit_price_vnd: 100000, order_voucher_vnd: 100000}
+          - {order_id: 2, item_id: 2, qty: 1, unit_price_vnd: 100000, order_voucher_vnd: 100000}
+          - {order_id: 2, item_id: 3, qty: 1, unit_price_vnd: 100000, order_voucher_vnd: 100000}
+    expect:
+      rows:
+        - {order_id: 2, item_id: 1, allocated_voucher_vnd: 33333}
+        - {order_id: 2, item_id: 2, allocated_voucher_vnd: 33333}
+        - {order_id: 2, item_id: 3, allocated_voucher_vnd: 33334}</code></pre>
+Nếu phiên bản dbt của bạn đòi đủ cột trong <code>expect</code>, thêm <code>line_vnd</code> và <code>order_voucher_vnd</code>. Thêm test bất biến <code>tests/assert_voucher_fully_allocated.sql</code>, lỗi nếu có đơn mà tổng phân bổ khác voucher của đơn:
+<pre><code>select order_id
+from {{ ref('fct_order_items') }}
+group by order_id
+having sum(allocated_voucher_vnd) != max(order_voucher_vnd)</code></pre></li>
+      <li>Chạy <code>dbt build --select fct_order_items</code>. Rồi phá logic để thấy test bắt lỗi: xóa khối <code>case when rn = 1 ... end</code> (thay bằng <code>0</code>) và chạy lại.</li>
+      <li>Thêm <code>ci</code> vào <code>profiles.yml</code> (đặt trong thư mục dự án dbt) và workflow <code>.github/workflows/dbt-ci.yml</code>:
+<pre><code>shop:
+  target: ci
+  outputs:
+    ci:
+      type: duckdb
+      path: ci.duckdb
+      threads: 4</code></pre>
+<pre><code>name: dbt-ci
+on:
+  pull_request:
+    paths: ["dbt/**"]
+jobs:
+  dbt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install dbt-duckdb
+      - run: cd dbt &amp;&amp; dbt build --target ci</code></pre>
+Dữ liệu cho CI lấy từ <code>seeds/</code> (vài trăm dòng CSV có đơn voucher, đơn hủy, đơn một dòng). Kiểm tra cục bộ trước bằng <code>cd dbt &amp;&amp; dbt build --target ci</code>.</li>
+      <li>Đẩy nhánh, mở pull request và xem tab Checks. Rồi cố ý đẩy một commit phá logic và quan sát CI đỏ.</li>
+      <li><b>Kết quả mong đợi:</b> bước 3 lần đầu: cả hai unit test và test bất biến đều qua. Sau khi xóa khối phần dư, <code>dbt build</code> dừng ở unit test <code>voucher_phan_du_don_vao_dong_cuoi</code> với bảng so sánh cho thấy dòng 3 thực tế 33.333 so với mong đợi 33.334, các bước sau bị bỏ qua (SKIP). Chạy <code>dbt build --exclude "test_type:unit"</code> để bỏ unit test: khi đó test bất biến bắt cùng lỗi, báo đơn 2 (tổng phân bổ 99.999 khác 100.000). Trên GitHub, check <code>dbt-ci</code> xanh khi code đúng và đỏ khi phá logic, với thời gian chạy ngắn vì dữ liệu seed nhỏ.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Lấy mẫu ngẫu nhiên từng bảng: join trống, test đỏ hoặc xanh vì lý do sai.</li>
+      <li>CI chạy trên dữ liệu prod thật và ghi vào schema prod: PR có thể làm hỏng dữ liệu thật. Luôn dùng schema riêng của PR và xóa sau.</li>
+      <li>Mẫu dữ liệu không có ca khó: test xanh nhưng bỏ sót đơn hủy, voucher, NULL.</li>
+      <li>Tin slim CI mà không cập nhật manifest của prod: state cũ làm CI bỏ sót model đã đổi.</li>
+      <li>Bỏ qua data diff vì "test đã qua": logic sai nhưng không vi phạm test nào vẫn đổi doanh thu.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Dự án vài model, một người làm: unit test cho vài logic quan trọng và <code>dbt build</code> cục bộ trước khi đẩy là đủ; chưa cần dựng staging đầy đủ.</li>
+      <li>Blue-green cho bảng nhỏ build trong vài giây: trực tiếp thay thế bảng trong một giao dịch đơn giản hơn.</li>
+      <li>Data diff đầy đủ trên toàn bộ prod cho mọi PR: quá đắt; dùng mẫu trong CI và chỉ chạy diff đầy đủ cho thay đổi rủi ro cao.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Dev, CI và prod tách schema; không ai ghi tay vào prod; mẫu dữ liệu lấy theo khóa và chứa ca khó.</li>
+      <li>Unit test cho logic, test dữ liệu cho bất biến, data diff cho tác động thật lên con số.</li>
+      <li>Slim CI chỉ build model đổi và hạ nguồn bằng state và defer.</li>
+      <li>Blue-green: xây v2, kiểm, đổi view, giữ v1 để rollback.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Voucher 100 đồng chia cho 3 dòng bằng nhau bằng chia nguyên. Mỗi dòng nhận bao nhiêu và phần dư xử lý thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Mỗi dòng 100 // 3 = 33, tổng 99, dư 1; phần dư cộng vào một dòng cố định (ví dụ dòng cuối) để tổng đúng 100.</p></details></li>
+      <li><p>Build đầy đủ 40 phút, trong đó 3 phút cố định. Chạy CI trên 5% dữ liệu mất khoảng bao lâu?</p><details class="ans"><summary>Xem đáp án</summary><p>3 + 37 × 0,05 = 3 + 1,85 = khoảng 4,9 phút.</p></details></li>
+      <li><p>Phỏng vấn: làm sao bạn bảo đảm một PR đổi logic doanh thu không làm sai số liệu?</p><details class="ans"><summary>Xem đáp án</summary><p>Unit test cho các ca logic, test bất biến trên dữ liệu mẫu có ca khó, data diff giữa phiên bản PR và prod trên cùng dữ liệu với ngưỡng rõ, review SQL theo checklist (grain, join, NULL), và triển khai blue-green để quay lại được.</p></details></li>
+      <li><p>Vì sao nên lấy mẫu theo <code>hash(order_id)</code> thay vì <code>ORDER BY random() LIMIT</code> từng bảng?</p><details class="ans"><summary>Xem đáp án</summary><p>Lấy theo hash của khóa cho cùng tập đơn ở mọi bảng, nên quan hệ giữa đơn, dòng hàng, thanh toán được giữ; lấy ngẫu nhiên từng bảng làm các join thiếu dòng, và tập mẫu khác nhau giữa các lần chạy.</p></details></li>
+    </ol>
+  </details>
+</section>

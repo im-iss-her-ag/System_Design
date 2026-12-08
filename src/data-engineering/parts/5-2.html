@@ -1,0 +1,293 @@
+<section class="topic" id="t-5-2">
+  <header class="t-head">
+    <p class="t-num">5.2</p>
+    <h3>Table format: Iceberg, Delta và Hudi</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: giải thích Iceberg biến một đống file Parquet thành bảng có giao dịch như thế nào, dùng time travel và schema evolution, và chọn giữa copy-on-write và merge-on-read bằng phép tính.</p>
+    <p class="t-meta"><span class="pill">120 phút</span><span class="pill adv">Nâng cao</span></p>
+  </header>
+
+  <p class="why">Ở <a href="#t-5-1">5.1 Object storage và data lake</a> bạn thấy lake thuần thiếu giao dịch, thiếu schema và không sửa được từng dòng. Table format là lớp metadata đặt trên file Parquet để giải quyết đúng các điểm đó, và là thứ biến "data lake" thành "lakehouse".</p>
+
+  <h4>Table format là gì</h4>
+  <p>Một bảng trên lake không phải một thư mục. <mark>Table format là đặc tả cách ghi lại danh sách file nào thuộc bảng ở mỗi thời điểm, kèm schema, partition và thống kê</mark>, để mọi engine cùng hiểu một bảng giống nhau. Không còn "bảng là kết quả LIST của một prefix" mà là "bảng là những file được metadata liệt kê". Ba format phổ biến: Apache Iceberg, Delta Lake và Apache Hudi. Mục này đi sâu vào Iceberg vì nó được nhiều engine hỗ trợ nhất, rồi so sánh ngắn với hai cái còn lại.</p>
+
+  <h4>Cấu trúc metadata của Iceberg</h4>
+  <p>Iceberg là một cây bốn tầng; đọc bảng là đi từ gốc xuống lá:</p>
+  <dl class="terms">
+    <dt>Catalog</dt><dd>Nơi lưu <mark>một con trỏ duy nhất tới file metadata hiện tại của mỗi bảng</mark>. Đổi con trỏ này là thao tác nguyên tử, và là cách Iceberg có giao dịch. Chi tiết ở <a href="#t-5-3">5.3 Catalog, query engine và bảo trì lakehouse</a>.</dd>
+    <dt>Metadata file (JSON)</dt><dd>Ghi schema, đặc tả partition, các thuộc tính và danh sách snapshot, kèm snapshot hiện tại.</dd>
+    <dt>Snapshot và manifest list</dt><dd>Mỗi lần ghi thành công tạo một snapshot bất biến, trỏ tới một manifest list: danh sách các manifest tạo nên bảng ở thời điểm đó.</dd>
+    <dt>Manifest</dt><dd>Danh sách data file (và delete file), mỗi dòng kèm số dòng, kích thước, giá trị partition và thống kê min/max từng cột. Engine dùng thống kê này để bỏ qua file không cần đọc mà không mở chúng.</dd>
+    <dt>Data file</dt><dd>File Parquet (hoặc ORC, Avro) chứa dữ liệu thật.</dd>
+  </dl>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 400" role="img" aria-label="Cây metadata Iceberg từ catalog qua metadata file, manifest list, manifest tới data file; mỗi tầng có chú thích vai trò">
+      <g class="n hl" transform="translate(40,20)">
+        <rect width="230" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Catalog</text>
+        <text class="sub" x="44" y="42">orders → v3.metadata.json</text>
+      </g>
+      <g class="n" transform="translate(40,98)">
+        <rect width="230" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Metadata file</text>
+        <text class="sub" x="44" y="42">schema, partition, snapshot</text>
+      </g>
+      <g class="n" transform="translate(40,176)">
+        <rect width="230" height="52" rx="10"/>
+        <use href="#i-layers" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Manifest list</text>
+        <text class="sub" x="44" y="42">một snapshot = một danh sách</text>
+      </g>
+      <g class="n" transform="translate(40,254)">
+        <rect width="230" height="52" rx="10"/>
+        <use href="#i-table" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Manifest</text>
+        <text class="sub" x="44" y="42">file, số dòng, min/max</text>
+      </g>
+      <g class="n alt" transform="translate(40,332)">
+        <rect width="230" height="52" rx="10"/>
+        <use href="#i-storage" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Data file</text>
+        <text class="sub" x="44" y="42">Parquet trên MinIO hoặc S3</text>
+      </g>
+      <path class="e hl" d="M155 72 V98" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M155 150 V176" marker-end="url(#ah)"/>
+      <path class="e" d="M155 228 V254" marker-end="url(#ah)"/>
+      <path class="e" d="M155 306 V332" marker-end="url(#ah)"/>
+
+      <text x="310" y="40">Con trỏ duy nhất, đổi nguyên tử</text>
+      <text class="sub" x="310" y="58">commit = chuyển con trỏ từ v3 sang v4</text>
+      <text x="310" y="118">Mỗi commit sinh một metadata file mới</text>
+      <text class="sub" x="310" y="136">file cũ vẫn còn, cho time travel</text>
+      <text x="310" y="196">Snapshot bất biến, có thể đọc lại</text>
+      <text class="sub" x="310" y="214">operation: append, overwrite, delete, replace</text>
+      <text x="310" y="274">Thống kê cho phép bỏ qua file khi lập kế hoạch</text>
+      <text class="sub" x="310" y="292">dùng lại giữa nhiều snapshot nếu không đổi</text>
+      <text x="310" y="352">Chỉ file này chứa dữ liệu; mọi thứ trên là metadata</text>
+    </svg>
+    </div>
+    <figcaption>Cây metadata Iceberg: engine chỉ cần hỏi catalog một lần, sau đó đi theo con trỏ, không phải LIST thư mục.</figcaption>
+  </figure>
+
+  <h4>Giao dịch ACID bằng thay con trỏ</h4>
+  <p>Khi ghi, writer làm theo thứ tự: (1) ghi các data file mới lên object storage (chưa ai thấy vì chưa có metadata nào trỏ tới), (2) ghi manifest và manifest list mới, (3) ghi metadata file mới liệt kê snapshot mới, (4) nhờ catalog đổi con trỏ từ metadata cũ sang mới bằng thao tác so sánh-và-đổi (compare-and-swap). <mark>Chỉ bước 4 làm thay đổi cái người đọc thấy; nếu job chết trước bước 4 thì bảng không đổi</mark>, chỉ còn vài file mồ côi cần dọn (xem 5.3). Người đọc luôn thấy một snapshot hoàn chỉnh, không bao giờ thấy "120 trên 200 file".</p>
+  <p>Hai writer đồng thời dùng optimistic concurrency (kiểm soát đồng thời lạc quan): mỗi bên đọc metadata phiên bản n, làm việc, rồi thử đổi n sang n+1. Bên đến sau thấy con trỏ đã đổi, kiểm tra xem thay đổi của người kia có xung đột với mình không (ví dụ cùng sửa một file), nếu không thì áp lại trên phiên bản mới và thử lại; nếu có thì commit thất bại và job phải chạy lại. Hệ quả thực tế: nhiều writer ghi vào những partition khác nhau chạy tốt, nhiều writer sửa cùng file sẽ hay thất bại.</p>
+
+  <h4>Time travel, schema evolution, partition ẩn</h4>
+  <ul>
+    <li><b>Time travel:</b> vì snapshot cũ còn nguyên, bạn đọc bảng "như lúc snapshot X" hoặc "như lúc 08:00 hôm qua", dùng để đối soát, tái tạo báo cáo cũ hay khôi phục sau lần ghi sai. Nó có giới hạn: snapshot hết hạn (expire) thì mất khả năng này.</li>
+    <li><b>Schema evolution an toàn:</b> Iceberg theo dõi cột bằng ID chứ không bằng tên hay vị trí. <mark>Thêm, đổi tên, bỏ cột chỉ là thay đổi metadata, không viết lại file và không làm lẫn dữ liệu</mark> của cột cũ với cột mới trùng tên.</li>
+    <li><b>Hidden partitioning (partition ẩn):</b> bạn khai báo partition bằng phép biến đổi như <code>days(created_at)</code>, <code>bucket(16, user_id)</code>. Người truy vấn chỉ lọc theo <code>created_at</code>; engine tự suy ra partition cần đọc. Không còn cột <code>dt</code> riêng mà người dùng quên lọc theo nó và quét toàn bảng.</li>
+    <li><b>Partition evolution:</b> đổi từ partition theo tháng sang theo ngày khi bảng lớn lên chỉ là thay đổi metadata; dữ liệu cũ giữ layout cũ, dữ liệu mới theo layout mới, và một truy vấn đọc được cả hai.</li>
+  </ul>
+
+  <h4>Sửa và xóa từng dòng: copy-on-write và merge-on-read</h4>
+  <p>File Parquet bất biến nên "UPDATE một dòng" phải tạo file mới. Iceberg cho hai chiến lược, chọn riêng cho UPDATE, DELETE, MERGE:</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Chiến lược</th><th>Cách làm khi sửa dòng</th><th>Chi phí ghi</th><th>Chi phí đọc</th><th>Hợp với</th></tr></thead>
+    <tbody>
+      <tr><td>Copy-on-write (COW)</td><td>Viết lại toàn bộ data file chứa dòng bị sửa</td><td>Cao: ghi lại cả file</td><td>Thấp: file sạch</td><td>Cập nhật thưa, đọc nhiều</td></tr>
+      <tr><td>Merge-on-read (MOR)</td><td>Giữ file cũ, ghi dòng mới vào file mới, ghi delete file đánh dấu dòng cũ</td><td>Thấp: chỉ ghi phần đổi</td><td>Cao hơn: phải áp delete file khi đọc, cần compaction</td><td>Cập nhật nhiều, ghi thường xuyên</td></tr>
+    </tbody>
+  </table></div>
+  <p>Delete file có hai loại. Position delete ghi "file F, dòng thứ k bị xóa"; equality delete ghi "mọi dòng có <code>order_id = 123</code> bị xóa", tiện cho streaming nhưng đắt cho người đọc. Từ spec v2 Iceberg hỗ trợ cả hai; các phiên bản spec mới hơn bổ sung cách biểu diễn gọn hơn, xem tài liệu spec của Iceberg. <mark>MOR chỉ nhanh khi bạn compaction đều đặn</mark> để gộp delete file vào data file; nếu không, bảng chậm dần.</p>
+
+  <h4>Delta Lake và Hudi: chọn thế nào</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Format</th><th>Cách ghi lại thay đổi</th><th>Điểm mạnh</th><th>Lưu ý</th></tr></thead>
+    <tbody>
+      <tr><td>Apache Iceberg</td><td>Cây metadata, con trỏ trong catalog</td><td>Hỗ trợ rộng: Spark, Flink, Trino, DuckDB (đọc), nhiều warehouse cloud; partition ẩn, partition evolution</td><td>Cần chọn và vận hành catalog</td></tr>
+      <tr><td>Delta Lake</td><td>Nhật ký giao dịch <code>_delta_log</code> (JSON và checkpoint Parquet)</td><td>Gắn chặt với Spark và Databricks, công cụ trưởng thành</td><td>Hỗ trợ engine ngoài Spark tùy mức độ; đọc chéo sang Iceberg có cơ chế riêng, xem tài liệu</td></tr>
+      <tr><td>Apache Hudi</td><td>Timeline các hành động và chỉ mục theo khóa bản ghi</td><td>Mạnh ở upsert và ghi streaming theo khóa, có cả COW và MOR</td><td>Nhiều tham số vận hành hơn, hệ sinh thái engine hẹp hơn</td></tr>
+    </tbody>
+  </table></div>
+  <p>Ba format ngày càng giống nhau về tính năng. <mark>Với roadmap này ta chọn Iceberg vì nhiều engine đọc ghi được cùng một bảng</mark>, tránh bị khóa vào một nhà cung cấp; nếu công ty đã dùng Databricks, Delta là lựa chọn tự nhiên; nếu bài toán chủ đạo là upsert streaming theo khóa, đáng đánh giá Hudi. Đừng chọn theo "ai nhanh hơn" từ benchmark của nhà cung cấp, hãy thử với dữ liệu của bạn.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Hai snapshot Iceberg chia sẻ data file: snapshot 2 sau MERGE viết lại file B thành B' và dùng lại file A và C của snapshot 1">
+      <g class="n" transform="translate(60,20)">
+        <rect width="170" height="52" rx="10"/>
+        <text x="85" y="27" text-anchor="middle">Snapshot 1</text>
+        <text class="sub" x="85" y="42" text-anchor="middle">INSERT, 3 file</text>
+      </g>
+      <g class="n hl" transform="translate(490,20)">
+        <rect width="170" height="52" rx="10"/>
+        <text x="85" y="27" text-anchor="middle">Snapshot 2</text>
+        <text class="sub" x="85" y="42" text-anchor="middle">MERGE, 3 file</text>
+      </g>
+      <g class="n alt" transform="translate(20,170)">
+        <rect width="140" height="52" rx="10"/>
+        <text x="70" y="27" text-anchor="middle">File B</text>
+        <text class="sub" x="70" y="42" text-anchor="middle">chỉ snapshot 1</text>
+      </g>
+      <g class="n" transform="translate(190,170)">
+        <rect width="140" height="52" rx="10"/>
+        <text x="70" y="27" text-anchor="middle">File A</text>
+        <text class="sub" x="70" y="42" text-anchor="middle">dùng chung</text>
+      </g>
+      <g class="n" transform="translate(360,170)">
+        <rect width="140" height="52" rx="10"/>
+        <text x="70" y="27" text-anchor="middle">File C</text>
+        <text class="sub" x="70" y="42" text-anchor="middle">dùng chung</text>
+      </g>
+      <g class="n hl" transform="translate(550,170)">
+        <rect width="150" height="52" rx="10"/>
+        <text x="75" y="27" text-anchor="middle">File B'</text>
+        <text class="sub" x="75" y="42" text-anchor="middle">bản đã sửa</text>
+      </g>
+      <path class="e" d="M90 72 L90 170" marker-end="url(#ah)"/>
+      <path class="e" d="M130 72 L240 170" marker-end="url(#ah)"/>
+      <path class="e" d="M190 72 L400 170" marker-end="url(#ah)"/>
+      <path class="e hl" d="M520 72 L260 170" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M570 72 L440 170" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M610 72 L610 170" marker-end="url(#ah-hl)"/>
+      <text class="el" x="360" y="252" text-anchor="middle">hai snapshot cùng đọc được; file A và C chỉ lưu một lần</text>
+    </svg>
+    </div>
+    <figcaption>Snapshot không sao chép dữ liệu: snapshot mới chỉ trỏ tới file đổi và dùng lại file không đổi, nên time travel gần như không tốn thêm chỗ.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Bảng <code>orders</code> trên lake có 50 triệu dòng, file 256 MB, mỗi file khoảng 1 triệu dòng. Mỗi ngày cập nhật trạng thái 200.000 đơn, giả định rải đều trên mọi file. So COW và MOR về lượng dữ liệu ghi lại và chi phí đọc.</p>
+    <ol class="steps">
+      <li><b>Kích thước:</b> 50 triệu / 1 triệu = 50 file, tức 50 × 256 MB = 12.800 MB (12,8 GB). Mỗi dòng khoảng 256 MB / 1 triệu = 256 byte.</li>
+      <li><b>Dữ liệu thực sự đổi:</b> 200.000 × 256 byte = 51,2 MB.</li>
+      <li><b>COW:</b> 200.000 cập nhật rải đều trên 50 file là khoảng 4.000 dòng mỗi file, nên xác suất một file không bị chạm gần bằng 0 và cả 50 file bị viết lại: 12.800 MB mỗi ngày. Khuếch đại ghi (write amplification) = 12.800 / 51,2 = 250 lần.</li>
+      <li><b>MOR:</b> ghi 200.000 dòng mới (51,2 MB) cộng position delete. Giả định mỗi dòng xóa tốn khoảng 10 byte sau nén thì khoảng 2 MB; tổng khoảng 53 MB mỗi ngày, ít hơn COW khoảng 240 lần. Đổi lại, sau 7 ngày chưa compaction mỗi file có khoảng 4.000 × 7 = 28.000 vị trí bị xóa (2,8% số dòng) mà người đọc phải áp lên, và có thêm 7 file mới nhỏ.</li>
+      <li><b>Thực tế hơn:</b> đơn cũ ít bị sửa; nếu bảng partition theo <code>days(created_at)</code> và đơn chỉ đổi trạng thái trong 30 ngày đầu, COW chỉ viết lại khoảng 30 partition gần nhất, nhỏ hơn nhiều so với tính ở trên. Đo phân bố thật trước khi chọn.</li>
+      <li><b>Quyết định:</b> với 50 triệu dòng, COW 12,8 GB mỗi ngày vẫn chịu được và giữ đường đọc đơn giản. Nhưng bảng dự kiến lớn gấp 10 lần và có thể cập nhật vài lần mỗi ngày, nên chọn MOR cho UPDATE/MERGE, kèm compaction hằng tuần để gộp delete file; theo dõi số delete file trên mỗi data file để biết khi nào compaction trễ.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> COW ghi 12,8 GB để đổi 51 MB (250 lần); MOR ghi khoảng 53 MB nhưng bắt người đọc gánh delete file cho tới khi compaction. Ngưỡng đổi chiến lược là chi phí ghi nhân tần suất so với chi phí đọc tăng thêm.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker Compose, khoảng 4 GB RAM trống, 60 phút. Quy mô: 100.000 dòng. Làm trên máy của mình.</p>
+    <ol>
+      <li>Dựng stack gồm MinIO (lưu file), REST catalog (<code>apache/iceberg-rest-fixture</code>) và một container Spark chỉ chạy khi gọi. Image <code>minio/minio</code> trên Docker Hub đã ngừng phát hành, nên lab dùng bản MinIO đóng băng của Bitnami. Lưu <code>docker-compose.yml</code>, chạy <code>docker compose up -d</code>, rồi tạo bucket <code>warehouse</code>. Phiên bản Iceberg phải khớp giữa catalog và client Spark (ở đây cùng 1.10.1). Catalog fixture lưu trong bộ nhớ của container: đừng khởi động lại container <code>rest</code> giữa chừng.
+<pre><code>services:
+  minio:
+    image: bitnamilegacy/minio:2025.7.23-debian-12-r5
+    environment: { MINIO_ROOT_USER: minioadmin, MINIO_ROOT_PASSWORD: minioadmin }
+    ports: ["9000:9000", "9001:9001"]
+  rest:
+    image: apache/iceberg-rest-fixture:1.10.1
+    environment:
+      AWS_ACCESS_KEY_ID: minioadmin
+      AWS_SECRET_ACCESS_KEY: minioadmin
+      AWS_REGION: us-east-1
+      CATALOG_WAREHOUSE: s3://warehouse/
+      CATALOG_IO__IMPL: org.apache.iceberg.aws.s3.S3FileIO
+      CATALOG_S3_ENDPOINT: http://minio:9000
+      CATALOG_S3_PATH__STYLE__ACCESS: "true"
+    ports: ["8181:8181"]
+    depends_on: [minio]
+  spark:
+    image: apache/spark:3.5.10-java17
+    user: root
+    profiles: [tools]
+    environment: { AWS_ACCESS_KEY_ID: minioadmin, AWS_SECRET_ACCESS_KEY: minioadmin, AWS_REGION: us-east-1 }
+    volumes: ["ivy:/tmp/ivy"]
+volumes:
+  ivy:</code></pre>
+<pre><code>docker compose up -d
+docker compose exec minio mc alias set local http://localhost:9000 minioadmin minioadmin
+docker compose exec minio mc mb --ignore-existing local/warehouse</code></pre>
+Định nghĩa hàm <code>sq</code> chạy Spark SQL với catalog tên <code>lake</code> (lần đầu mất thêm một lúc để tải gói Iceberg, các lần sau dùng lại bộ nhớ đệm). Bạn gõ <code>sq</code> rồi dán câu lệnh SQL qua heredoc:
+<pre><code>sq() { docker compose run --rm -T spark /opt/spark/bin/spark-sql --driver-memory 2g \
+  --conf spark.jars.ivy=/tmp/ivy \
+  --packages org.apache.iceberg:iceberg-spark-runtime-3.5_2.12:1.10.1,org.apache.iceberg:iceberg-aws-bundle:1.10.1 \
+  --conf spark.sql.catalog.lake=org.apache.iceberg.spark.SparkCatalog \
+  --conf spark.sql.catalog.lake.type=rest --conf spark.sql.catalog.lake.uri=http://rest:8181 \
+  --conf spark.sql.catalog.lake.io-impl=org.apache.iceberg.aws.s3.S3FileIO \
+  --conf spark.sql.catalog.lake.s3.endpoint=http://minio:9000 \
+  --conf spark.sql.catalog.lake.s3.path-style-access=true \
+  --conf spark.sql.catalog.lake.client.region=us-east-1 \
+  --conf spark.sql.extensions=org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions \
+  --conf spark.sql.session.timeZone=UTC --conf spark.ui.enabled=false "$@"; }</code></pre></li>
+      <li>Các khối SQL từ bước này đến bước 5 chạy bằng <code>sq &lt;&lt;'SQL'</code>, dán khối, rồi một dòng <code>SQL</code> để kết thúc (hoặc lưu vào file và chạy <code>sq &lt; file.sql</code>). Tạo bảng partition ẩn theo ngày, chọn merge-on-read cho UPDATE, DELETE và MERGE:
+<pre><code>CREATE NAMESPACE IF NOT EXISTS lake.shop;
+CREATE TABLE lake.shop.orders (
+  order_id bigint, user_id bigint, status string,
+  total_vnd bigint, created_at timestamp)
+USING iceberg
+PARTITIONED BY (days(created_at))
+TBLPROPERTIES ('format-version'='2',
+  'write.update.mode'='merge-on-read',
+  'write.delete.mode'='merge-on-read',
+  'write.merge.mode'='merge-on-read');</code></pre></li>
+      <li>Nạp 100.000 đơn trải trên khoảng 29 ngày, rồi xem snapshot và file:
+<pre><code>INSERT INTO lake.shop.orders
+SELECT id, id % 1000, 'pending', 100000 + (id % 50) * 10000,
+       timestamp_seconds(1796083200 + id * 25)
+FROM range(1, 100001);
+
+SELECT snapshot_id, operation, summary['added-data-files'] AS files
+FROM lake.shop.orders.snapshots;</code></pre></li>
+      <li>Cập nhật 2.000 đơn bằng MERGE, rồi xem delete file xuất hiện (<code>content</code> bằng 0 là data file, 1 là position delete):
+<pre><code>MERGE INTO lake.shop.orders t
+USING (SELECT id AS order_id FROM range(1, 100001) WHERE id % 50 = 0) s
+ON t.order_id = s.order_id
+WHEN MATCHED THEN UPDATE SET t.status = 'shipped';
+
+SELECT content, count(*) AS files, sum(record_count) AS records
+FROM lake.shop.orders.files GROUP BY content;
+SELECT status, count(*) FROM lake.shop.orders GROUP BY status;</code></pre></li>
+      <li>Time travel: lấy <code>snapshot_id</code> đầu tiên từ bảng <code>snapshots</code> (ORDER BY <code>committed_at</code>), đọc lại trạng thái cũ, rồi thêm cột mới và kiểm tra dữ liệu cũ vẫn đọc được (dán ID thật thay cho <code>SNAPSHOT_ID</code>):
+<pre><code>SELECT status, count(*) FROM lake.shop.orders VERSION AS OF SNAPSHOT_ID GROUP BY status;
+ALTER TABLE lake.shop.orders ADD COLUMN voucher_vnd bigint;
+SELECT order_id, voucher_vnd FROM lake.shop.orders LIMIT 3;</code></pre></li>
+      <li><b>Kết quả mong đợi:</b> bảng <code>snapshots</code> có 2 dòng (<code>append</code>, rồi một snapshot do MERGE tạo ra với <code>operation</code> tùy phiên bản, thường là <code>overwrite</code>); bảng <code>files</code> có file <code>content = 0</code> và ít nhất một file <code>content = 1</code> (position delete); trạng thái hiện tại có 2.000 đơn <code>shipped</code> và 98.000 <code>pending</code>, còn đọc theo snapshot đầu cho 100.000 <code>pending</code>. Cột <code>voucher_vnd</code> trả <code>NULL</code> cho mọi dòng cũ, không file dữ liệu nào bị viết lại. Chuyển thử <code>write.merge.mode</code> sang <code>copy-on-write</code> bằng <code>ALTER TABLE ... SET TBLPROPERTIES</code>, MERGE lại và so số file trong <code>files</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Bật MOR mà không lập lịch compaction: delete file tích tụ, truy vấn chậm dần.</li>
+      <li>Giữ snapshot vô hạn: metadata phình và file đã "xóa" không được dọn thật. Phải expire snapshot (xem 5.3).</li>
+      <li>Coi time travel là backup: nó chỉ còn khi snapshot chưa hết hạn và file chưa bị dọn.</li>
+      <li>Ghi nhiều file nhỏ mỗi lần commit (streaming) làm số manifest và file tăng nhanh; tăng khoảng thời gian giữa các commit.</li>
+      <li>Nhiều writer sửa cùng một partition liên tục gây xung đột commit và job phải retry.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Dữ liệu ghi một lần rồi chỉ đọc, ít người dùng, một engine: Parquet có partition là đủ, đỡ phải vận hành catalog.</li>
+      <li>Cần cập nhật từng dòng với độ trễ mili giây và nhiều writer đồng thời: dùng database giao dịch, đừng ép table format làm OLTP.</li>
+      <li>Đội chưa có ai vận hành lake: cân nhắc dịch vụ quản lý thay vì tự chạy (xem 5.3).</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Tài liệu đặc tả Apache Iceberg (Table Spec) và trang quickstart chính thức; sách "Apache Iceberg: The Definitive Guide" của Tomer Shiran, Jason Hughes và Alex Merced; tài liệu giao thức của Delta Lake để so sánh cách tiếp cận nhật ký giao dịch.</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Iceberg là cây metadata: catalog, metadata file, manifest list, manifest, data file; commit là đổi con trỏ ở catalog.</li>
+      <li>Snapshot bất biến cho time travel; schema theo ID cột nên đổi schema an toàn; partition ẩn tránh quét nhầm.</li>
+      <li>COW viết lại file khi sửa (ghi nhiều, đọc nhanh); MOR ghi delete file (ghi ít, đọc chậm hơn, cần compaction).</li>
+      <li>Chọn format theo hệ sinh thái engine của bạn; Iceberg là lựa chọn trung lập nhất, Delta hợp với Databricks, Hudi mạnh ở upsert streaming.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao job Spark chết giữa chừng khi ghi bảng Iceberg không làm người đọc thấy dữ liệu dở?</p><details class="ans"><summary>Xem đáp án</summary><p>Data file mới chỉ được thấy khi catalog đổi con trỏ sang metadata mới ở bước cuối. Job chết trước đó thì con trỏ không đổi, người đọc vẫn thấy snapshot cũ nguyên vẹn; các file đã ghi là file mồ côi, dọn sau.</p></details></li>
+      <li><p>Bảng 20 triệu dòng, 20 file mỗi file 1 triệu dòng, cập nhật 100.000 dòng rải đều. COW viết lại bao nhiêu file? Tại sao MOR có thể tốt hơn?</p><details class="ans"><summary>Xem đáp án</summary><p>Mỗi file nhận khoảng 5.000 dòng cập nhật, nên cả 20 file bị viết lại (toàn bộ bảng) chỉ để đổi 0,5% dòng. MOR chỉ ghi 100.000 dòng mới cộng delete file nhỏ, rẻ hơn nhiều khi ghi, đổi lại đọc phải áp delete file đến khi compaction.</p></details></li>
+      <li><p>Phỏng vấn: Iceberg khác một thư mục Parquet có partition ở những điểm nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Giao dịch nguyên tử qua con trỏ catalog, danh sách file nằm trong metadata nên không cần LIST, thống kê min/max trong manifest cho phép bỏ qua file, schema theo ID cột nên đổi an toàn, hidden partitioning và partition evolution, snapshot cho time travel, và hỗ trợ sửa hoặc xóa theo dòng bằng delete file.</p></details></li>
+      <li><p>Vì sao đổi tên cột trong Iceberg không viết lại dữ liệu?</p><details class="ans"><summary>Xem đáp án</summary><p>Cột được định danh bằng ID cố định trong schema và trong file Parquet; tên chỉ là nhãn trong metadata. Đổi tên là cập nhật nhãn, dữ liệu vẫn gắn đúng ID.</p></details></li>
+    </ol>
+  </details>
+</section>

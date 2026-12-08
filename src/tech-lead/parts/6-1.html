@@ -1,0 +1,177 @@
+<section class="topic" id="t-6-1">
+  <header class="t-head">
+    <p class="t-num">6.1</p>
+    <h3>Viết kỹ thuật cho người bận</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: viết kết luận trước, soạn báo cáo tình hình theo mẫu ba phần, viết email và tin nhắn cho lãnh đạo, tóm tắt cuộc họp và viết tiếng Anh ngắn gọn cho khách quốc tế.</p>
+    <p class="t-meta"><span class="pill">75 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why"><mark>Tech lead làm việc bằng văn bản nhiều hơn bằng code</mark>: báo cáo, design doc, email, tin nhắn, ghi chú họp. Lãnh đạo đọc phần lớn bản tin của bạn trong dưới một phút, giữa hai cuộc họp. Nếu điều quan trọng nằm ở đoạn thứ năm, nó coi như chưa được viết. Viết rõ cũng là cách giảm họp: một tin nhắn tốt thay được một cuộc họp 30 phút.</p>
+
+  <h4>Kết luận trước</h4>
+  <p>BLUF (bottom line up front, kết luận đặt lên đầu) là thói quen viết điều quan trọng nhất ở câu đầu tiên: người đọc cần làm gì, quyết gì, hay biết gì. Barbara Minto, trong <i>The Pyramid Principle</i>, mô tả cùng ý ở dạng cấu trúc: câu trả lời trước, rồi các lý do hỗ trợ, rồi chi tiết. Hình dung như kim tự tháp ngược: <mark>người đọc có thể dừng ở bất kỳ chỗ nào và vẫn đã nhận được phần quan trọng nhất</mark>.</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 250" role="img" aria-label="Kim tự tháp ngược: tầng trên cùng rộng nhất là kết luận và yêu cầu, tầng giữa là lý do và số liệu, tầng dưới nhỏ nhất là chi tiết và phụ lục; người đọc có thể dừng ở bất kỳ tầng nào">
+      <g class="n hl" transform="translate(60,20)"><rect width="600" height="56" rx="10"/><text x="300" y="25" text-anchor="middle">Kết luận và điều cần người đọc làm</text><text class="sub" x="300" y="43" text-anchor="middle">1 đến 2 câu</text></g>
+      <g class="n" transform="translate(140,92)"><rect width="440" height="56" rx="10"/><text x="220" y="25" text-anchor="middle">Lý do chính và số liệu</text><text class="sub" x="220" y="43" text-anchor="middle">3 ý, mỗi ý một đoạn</text></g>
+      <g class="n alt" transform="translate(220,164)"><rect width="280" height="56" rx="10"/><text x="140" y="25" text-anchor="middle">Chi tiết, phụ lục</text><text class="sub" x="140" y="43" text-anchor="middle">cho ai muốn kiểm chứng</text></g>
+      <path class="e dash" d="M680 28 V220" marker-end="url(#ah)"/>
+      <text class="tick" x="676" y="240" text-anchor="end">người đọc có thể dừng ở bất kỳ tầng nào</text>
+    </svg>
+    </div>
+    <figcaption>Kim tự tháp ngược: điều quan trọng nhất nằm trên cùng; càng xuống dưới, càng ít người cần đọc.</figcaption>
+  </figure>
+
+  <h4>Bốn quy tắc viết cho người bận</h4>
+  <ul>
+    <li><b>Một ý một đoạn.</b> Câu đầu của đoạn nói ý chính; các câu sau chỉ hỗ trợ. Người đọc lướt chỉ cần đọc câu đầu của mỗi đoạn.</li>
+    <li><b>Viết cho một người đọc cụ thể.</b> Trước khi viết hỏi: "Người này sẽ làm gì sau khi đọc?" (quyết, ký, biết để không lo, hành động). Tin cho CTO khác tin cho đồng nghiệp: CTO cần tác động và quyết định, đồng nghiệp cần chi tiết.</li>
+    <li><b>Số cụ thể thay tính từ.</b> "Rất chậm" thành "p95 là 1,8 giây, mục tiêu dưới 0,5 giây". "Nhiều người dùng" thành "khoảng 12.000 cửa hàng".</li>
+    <li><b>Cắt cái người đọc không cần.</b> Quá trình bạn đã thử, hãy để ở cuối hoặc bỏ. Người đọc muốn kết quả, không phải hành trình.</li>
+  </ul>
+
+  <h4>Báo cáo tình hình theo mẫu</h4>
+  <p>Báo cáo tình hình (status update) có ba phần cố định: <b>tiến độ</b> (trạng thái và con số), <b>rủi ro</b>, và <b>cần hỗ trợ hoặc quyết định</b>. Thêm đèn trạng thái ở đầu: XANH (đúng kế hoạch), VÀNG (có rủi ro, đang xử lý), ĐỎ (đã trễ hoặc chắc chắn trễ), như ở <a href="#t-4-3">4.3</a>. Mẫu dưới đây dài khoảng 150 chữ:</p>
+<pre><code>TUẦN 12, ĐƠN HÀNG VÀ THANH TOÁN
+Trạng thái: VÀNG. Dự án Trả góp xong 31/46 việc; dự báo 85% xong ngày 6/2, hạn cam kết 20/2.
+Ba điểm chính:
+1. Đã xong: API checkout trả góp và test tích hợp luồng tiền. Tỉ lệ thanh toán lỗi giảm từ 1,2% xuống 0,6%.
+2. Rủi ro: ngân hàng đối tác chưa cấp sandbox, đã trễ 4 ngày. Nếu quá 8 ngày, ra mắt lùi khoảng 1 tuần. Đã gửi yêu cầu chính thức và dựng mock để việc tích hợp không dừng.
+3. Sự cố: 1 sự cố mức trung bình hôm thứ Ba, 25 phút, nguyên nhân cấu hình. Đã mở 2 hành động phòng ngừa.
+Cần quyết định: nhờ anh hỏi giúp đầu mối quan hệ đối tác bên ngân hàng trước thứ Năm. Nếu thứ Sáu vẫn chưa có sandbox, em đề xuất dời mốc ra mắt sang 27/2.</code></pre>
+  <p>Hai việc đáng chú ý trong mẫu: phần "cần quyết định" có <b>hạn</b> và có <b>phương án mặc định</b> ("nếu không có, em sẽ dời sang 27/2"), nên lãnh đạo chỉ cần đồng ý hoặc sửa. Dự báo ngày dùng cách nói "85% xong ngày X" của <a href="#t-4-1">4.1</a>.</p>
+
+  <h4>Email và tin nhắn cho lãnh đạo</h4>
+  <p>Công thức: <b>tiêu đề nói được ý chính</b> ("Cần quyết định trước thứ Năm: dời ra mắt Trả góp sang 27/2"), <b>câu đầu là kết luận và yêu cầu</b>, đoạn sau là lý do với 2 đến 3 số, câu cuối là hạn và phương án mặc định. Đừng gửi tin chỉ có "anh ơi, anh rảnh không?" rồi chờ (người nhận tốn một vòng trả lời chỉ để hỏi bạn muốn gì); hãy gửi luôn nội dung.</p>
+<pre><code>Kém:  "Anh ơi, em muốn trao đổi với anh về dự án Trả góp, anh có rảnh không ạ?"
+Tốt:  "Anh ơi, em cần anh quyết một việc trước thứ Năm: ngân hàng chưa cấp sandbox (trễ 4 ngày).
+       Nếu đến thứ Sáu vẫn chưa có, em đề xuất dời ra mắt từ 20/2 sang 27/2.
+       Lý do: thiếu sandbox thì không test được tích hợp, rủi ro lỗi lúc ra mắt tăng mạnh.
+       Anh đồng ý hướng này, hoặc anh cần em chuẩn bị phương án khác?"</code></pre>
+
+  <h4>Tóm tắt họp và quyết định</h4>
+  <p>Sau mỗi cuộc họp có quyết định, gửi tóm tắt trong 24 giờ, đặt quyết định ở đầu, vì ghi chép là bản ghi duy nhất mà người vắng mặt và chính bạn sau ba tuần sẽ đọc:</p>
+<pre><code>[Tóm tắt] Họp kế hoạch Trả góp, 12/2
+Quyết định:
+- Giữ ngày ra mắt 20/2 nếu có sandbox trước 14/2; nếu không, dời sang 27/2 (người quyết: anh Hùng).
+- Bỏ báo cáo hiệu quả khỏi bản đầu; làm bằng bảng tính xuất tay.
+Hành động:
+- Lan: gửi yêu cầu chính thức cho ngân hàng, hạn 13/2
+- Nam: dựng mock cổng thanh toán, hạn 15/2
+Chưa quyết: mức phí hoàn tiền khi trả góp (anh Hùng sẽ hỏi pháp chế, hạn 17/2).
+Nếu có gì sai, anh/chị trả lời giúp mình trước 17:00 hôm nay.</code></pre>
+
+  <h4>Tài liệu sống và tài liệu chết</h4>
+  <p>Tài liệu chết là tài liệu viết một lần, sau đó không ai cập nhật, và không ai biết còn đúng không. Tài liệu sống có: <b>chủ sở hữu</b> (một người), <b>ngày cập nhật cuối</b>, và <b>ngày xem lại</b> (ví dụ mỗi quý). Quy tắc: tài liệu nào không ai chịu nhận làm chủ thì lưu trữ hoặc xóa; <mark>một bản sai nguy hiểm hơn không có bản nào</mark>. Ghi lý do quyết định trong ADR (xem <a href="#t-2-1">2.1</a> và <a href="../system-design/index.html#t-7-2">System Design 7.2</a>), còn hướng dẫn vận hành nằm cạnh code để cập nhật cùng thay đổi.</p>
+
+  <h4>Viết tiếng Anh cho khách hoặc team quốc tế</h4>
+  <p>Với khách Nhật hay khách Mỹ, tiếng Anh của bạn thường không phải tiếng mẹ đẻ của cả hai bên; mục tiêu là dễ hiểu, không phải văn hay. Quy tắc: câu ngắn (dưới 20 chữ), chủ động ("we will deploy" thay vì "it will be deployed"), tránh thành ngữ và đùa chơi chữ, một ý một câu, ngày giờ ghi rõ múi giờ (ví dụ "Fri 20 Feb, 17:00 ICT"), và nói rõ ai làm gì. Khách Nhật thường coi trọng báo cáo đều đặn, liên lạc rõ ràng và tài liệu cẩn thận (xem <a href="#t-6-5">6.5</a>); khách Mỹ thường thích câu trả lời trực tiếp và chủ động nêu vấn đề. Đây là xu hướng, không phải quy tắc cho mọi người.</p>
+<pre><code>Subject: [Action needed by Thu] Staging delay: bank sandbox not available
+
+Hi Tom,
+
+Summary: the bank sandbox is 4 days late. We need one decision from you by Thursday.
+
+Impact: we cannot run end-to-end tests without it. If it is not ready by Friday,
+we recommend moving the launch from 20 Feb to 27 Feb.
+
+What we have done: we sent a formal request and built a mock so development continues.
+What we need: please confirm the new date, or tell us if 20 Feb is fixed.
+
+Thanks,
+Lan</code></pre>
+  <p>Dùng AI để sửa văn (ngữ pháp, giọng điệu, rút gọn) là hợp lý, nhưng <mark>không để AI nghĩ thay: bạn phải biết mình muốn nói gì trước khi nhờ nó viết lại</mark>. Đọc lại bản đã sửa để chắc ý và số liệu không đổi, và đừng dán dữ liệu khách hoặc thông tin nhạy cảm vào công cụ chưa được công ty duyệt (xem <a href="#t-3-5">3.5</a>).</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Bản báo cáo tuần của bạn dài 900 chữ nên lãnh đạo bỏ qua. Nội dung gồm: 12 việc đã xong (liệt kê từng cái), 5 việc đang làm kèm chi tiết, kể quá trình sửa một lỗi kéo dài 2 đoạn, danh sách 4 rủi ro (3 rủi ro nhỏ và 1 rủi ro thật là sandbox ngân hàng), 1 sự cố, và một yêu cầu hỗ trợ nằm ở dòng cuối. Viết lại thành khoảng 150 chữ theo mẫu có trạng thái, 3 điểm chính, 1 yêu cầu quyết định; đo thời gian đọc trước và sau.</p>
+    <ol class="steps">
+      <li><b>Hỏi người đọc cần gì:</b> lãnh đạo cần biết dự án có đúng hạn không và có cần họ làm gì không. Họ không cần danh sách 12 việc đã xong.</li>
+      <li><b>Chọn kết luận:</b> trạng thái VÀNG và yêu cầu quyết định về sandbox ngân hàng (rủi ro thật duy nhất). Ba rủi ro nhỏ để vào RAID log, không đưa vào báo cáo.</li>
+      <li><b>Chọn 3 điểm chính:</b> (1) việc quan trọng đã xong, kèm một con số (lỗi thanh toán 1,2% xuống 0,6%); (2) rủi ro thật và tác động; (3) sự cố duy nhất, ngắn. Việc đang làm và quá trình sửa lỗi bỏ hẳn (để ở link nếu ai cần).</li>
+      <li><b>Viết lại</b> theo mẫu ở trên: 152 chữ.</li>
+      <li><b>Đo thời gian đọc:</b> giả định tốc độ đọc khoảng 200 chữ mỗi phút. Bản cũ: 900 ÷ 200 = <b>4,5 phút</b>. Bản mới: 152 ÷ 200 = <b>0,76 phút</b>, khoảng 46 giây. Giảm (900 − 152) ÷ 900 ≈ <b>83%</b> số chữ, và gần 6 lần thời gian (4,5 ÷ 0,76 ≈ 5,9).</li>
+      <li><b>Tác động tới người đọc:</b> nếu lãnh đạo nhận 12 báo cáo mỗi tuần, bản dài tốn 12 × 4,5 = 54 phút; bản ngắn tốn 12 × 0,76 ≈ 9 phút. Tiết kiệm khoảng 45 phút mỗi tuần mỗi người đọc.</li>
+      <li><b>Kiểm tra:</b> hỏi một người đọc: "Đọc xong bạn biết dự án có đúng hạn không và bạn cần làm gì?". Nếu trả lời được trong 30 giây, bản viết đạt.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> bản mới 152 chữ, đọc trong khoảng 46 giây thay vì 4,5 phút, và đặt yêu cầu quyết định ở dòng cuối nhưng có hạn và phương án mặc định. Chi tiết không mất đi, chỉ chuyển sang link hoặc log cho ai cần.</p>
+  </div>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 190" role="img" aria-label="So sánh thời gian đọc: báo cáo 900 chữ mất 4,5 phút, báo cáo 152 chữ mất 0,76 phút, giảm gần 6 lần">
+      <text x="20" y="46">Bản cũ: 900 chữ</text>
+      <rect class="bar" x="190" y="26" width="450" height="30"/>
+      <text class="tick" x="648" y="46">4,5 phút</text>
+      <text x="20" y="106">Bản mới: 152 chữ</text>
+      <rect class="bar hl" x="190" y="86" width="76" height="30"/>
+      <text class="tick" x="274" y="106">0,76 phút (46 giây)</text>
+      <line class="axis" x1="190" y1="140" x2="690" y2="140"/>
+      <text class="tick" x="190" y="158" text-anchor="middle">0</text>
+      <text class="tick" x="290" y="158" text-anchor="middle">1 phút</text>
+      <text class="tick" x="490" y="158" text-anchor="middle">3 phút</text>
+      <text class="tick" x="690" y="158" text-anchor="middle">5 phút</text>
+    </svg>
+    </div>
+    <figcaption>Cùng thông tin quan trọng, thời gian đọc giảm gần 6 lần nhờ kết luận trước và bỏ phần người đọc không cần.</figcaption>
+  </figure>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Thực hành</p>
+    <p>Cần: báo cáo tình hình tuần này của team (hoặc bản gần nhất), một tin nhắn dài bạn đã gửi gần đây, 45 phút, và một người đọc chịu nói thật.</p>
+    <ol>
+      <li>Lấy báo cáo tuần này. Đếm số chữ (<code>wc -w báo-cáo.txt</code> trên Linux hoặc macOS, hoặc công cụ đếm của trình soạn thảo) và ghi lại; tính thời gian đọc ở 200 chữ mỗi phút.</li>
+      <li>Hỏi: ai đọc, họ làm gì sau khi đọc? Chọn một đèn trạng thái và một yêu cầu quyết định (nếu thật sự có; nếu không có, ghi "không cần hỗ trợ").</li>
+      <li>Viết lại theo mẫu: dòng trạng thái, tối đa 3 điểm chính (mỗi điểm một đến hai câu, có số), một yêu cầu với hạn và phương án mặc định. Mục tiêu dưới 200 chữ.</li>
+      <li>Gửi bản mới, kèm một câu: "Mình thử đổi mẫu báo cáo ngắn hơn để anh/chị đọc nhanh; nếu thiếu gì anh/chị nói để mình bổ sung". Sau 2 ngày hỏi người nhận: bản mới có đủ thông tin không, họ đọc hết không?</li>
+      <li>Lấy một tin nhắn dài bạn đã gửi gần đây và viết lại với kết luận ở câu đầu, tối đa 3 đoạn.</li>
+      <li><b>Kết quả mong đợi:</b> báo cáo mới dưới 200 chữ đã gửi, số chữ và thời gian đọc trước và sau, phản hồi của người nhận, và một tin nhắn đã viết lại theo dạng kết luận trước.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Kể câu chuyện theo thứ tự thời gian ("đầu tiên em làm A, sau đó B...") trong khi người đọc chỉ cần kết quả.</li>
+      <li>Đưa yêu cầu quyết định ở cuối đoạn thứ năm, không có hạn: lãnh đạo bỏ qua hoặc quên.</li>
+      <li>Nói "có chút vấn đề nhỏ" khi thật ra là rủi ro lớn vì ngại; hãy dùng đèn trạng thái và số.</li>
+      <li>Viết dài để thể hiện đã làm nhiều việc; người đọc coi đó là thiếu khả năng chọn lọc.</li>
+      <li>Để AI viết cả bản rồi gửi mà không đọc lại: số liệu và ý có thể bị đổi.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Tin xấu nặng, nhạy cảm (sự cố mất dữ liệu, một người rời đi, vấn đề cá nhân): nói trực tiếp bằng lời hoặc gọi trước, rồi mới gửi văn bản.</li>
+      <li>Thảo luận cần nhiều qua lại và chưa rõ vấn đề: họp 15 phút nhanh hơn 20 tin nhắn.</li>
+      <li>Báo cáo cho khách có mẫu riêng hoặc yêu cầu chi tiết theo hợp đồng: theo mẫu của khách, giữ kết luận ở đầu.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Barbara Minto, <i>The Pyramid Principle</i>. William Zinsser, <i>On Writing Well</i>. Thêm về design doc và văn bản dài: <a href="#t-2-1">2.1</a>; về ghi lại quyết định: <a href="../system-design/index.html#t-7-2">System Design 7.2</a>; về trình bày nói: <a href="#t-6-2">6.2</a>.</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Kết luận trước: câu đầu nói người đọc cần làm hoặc biết gì.</li>
+      <li>Một ý một đoạn, viết cho một người đọc cụ thể, số cụ thể thay tính từ.</li>
+      <li>Báo cáo tình hình gồm trạng thái, 3 điểm chính, một yêu cầu có hạn và phương án mặc định.</li>
+      <li>Tóm tắt họp ghi quyết định, hành động, người, hạn trong 24 giờ.</li>
+      <li>Tiếng Anh cho khách: câu ngắn, chủ động, không thành ngữ; AI giúp sửa văn nhưng không nghĩ thay.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Báo cáo 600 chữ đọc ở 200 chữ mỗi phút mất bao lâu? Viết lại còn 120 chữ giảm bao nhiêu phần trăm?</p><details class="ans"><summary>Xem đáp án</summary><p>600 ÷ 200 = 3 phút. Giảm (600 − 120) ÷ 600 = 80% số chữ; thời gian còn 0,6 phút.</p></details></li>
+      <li><p>Vì sao yêu cầu quyết định nên có hạn và phương án mặc định?</p><details class="ans"><summary>Xem đáp án</summary><p>Hạn cho biết mức khẩn; phương án mặc định để người đọc chỉ cần đồng ý hoặc sửa, và để dự án không dừng nếu họ không trả lời.</p></details></li>
+      <li><p>Một tài liệu không ai nhận làm chủ nên xử lý ra sao?</p><details class="ans"><summary>Xem đáp án</summary><p>Tìm chủ; nếu không ai nhận thì lưu trữ hoặc xóa, vì tài liệu sai nguy hiểm hơn không có.</p></details></li>
+      <li><p>Phỏng vấn: "Làm thế nào để báo cáo cho lãnh đạo không chuyên kỹ thuật?"</p><details class="ans"><summary>Xem đáp án</summary><p>Hỏi họ cần quyết gì; kết luận và đèn trạng thái ở đầu, số cụ thể thay thuật ngữ, 3 điểm chính, yêu cầu có hạn và phương án mặc định; chi tiết đặt ở phụ lục. Đo hiệu quả bằng việc họ trả lời nhanh và không phải hỏi lại.</p></details></li>
+    </ol>
+  </details>
+</section>

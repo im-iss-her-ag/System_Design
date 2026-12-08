@@ -1,0 +1,230 @@
+<section class="topic" id="t-7-2">
+  <header class="t-head">
+    <p class="t-num">7.2</p>
+    <h3>Fine-tune bằng LoRA và QLoRA</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: hiểu LoRA học gì và tính được số tham số cần học, ước lượng bộ nhớ GPU cho QLoRA, chạy được một lượt fine-tune bằng <code>trl</code> và đo xem nó có thật sự tốt hơn không.</p>
+    <p class="t-meta"><span class="pill">120 phút</span><span class="pill adv">Nâng cao</span></p>
+  </header>
+
+  <p class="why">Fine-tune toàn bộ model 7 tỉ tham số cần cụm GPU. LoRA và QLoRA hạ yêu cầu xuống một GPU 16 đến 24 GB, nên việc tùy biến model mở trở nên khả thi với một đội nhỏ. Hiểu cơ chế giúp bạn đặt siêu tham số có chủ đích thay vì chép cấu hình.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <p>Mỗi lớp của transformer có các ma trận trọng số <code>W</code> cỡ <code>d × d</code> (xem <a href="#t-2-1">2.1 Transformer và attention</a>). Full fine-tune đổi toàn bộ <code>W</code>. LoRA (Low-Rank Adaptation, thích nghi hạng thấp) dựa trên một quan sát: <mark>độ thay đổi cần thiết của W khi học một tác vụ hẹp có hạng thấp</mark>, nên có thể biểu diễn bằng tích của hai ma trận nhỏ.</p>
+  <p>Cụ thể: đóng băng <code>W</code>, thêm hai ma trận học được <code>A</code> cỡ <code>r × d</code> và <code>B</code> cỡ <code>d × r</code>, với <code>r</code> (rank, hạng) nhỏ như 8 hoặc 16. Đầu ra của lớp là <code>h = Wx + (alpha / r) · B(Ax)</code>. <code>B</code> khởi tạo bằng 0 nên lúc bắt đầu model y hệt model gốc; <code>A</code> khởi tạo ngẫu nhiên.</p>
+  <p>Ví dụ số tính tay với <code>d = 2</code>, <code>r = 1</code>: <code>A = [3, 4]</code>, <code>B = [1, 2]ᵀ</code>, <code>x = [1, 1]ᵀ</code>. Có <code>Ax = 3 + 4 = 7</code>, rồi <code>B(Ax) = [7, 14]ᵀ</code>. Với <code>alpha = 2</code>, <code>r = 1</code> hệ số là 2, phần cộng thêm là <code>[14, 28]ᵀ</code>. Ma trận <code>BA = [[3, 4], [6, 8]]</code> có hạng 1 nhưng cỡ 2 × 2: với <code>d</code> nhỏ chưa tiết kiệm gì. Lợi ích chỉ xuất hiện khi <code>d</code> lớn, xem bài toán bên dưới.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 250" role="img" aria-label="Một lớp có LoRA: x đi qua ma trận W đóng băng và đi qua nhánh A rồi B, hai kết quả được cộng lại">
+      <rect class="zone" x="190" y="134" width="380" height="100" rx="14"/>
+      <text class="zl" x="206" y="152">Phần được huấn luyện</text>
+      <g class="n" transform="translate(20,94)">
+        <rect width="110" height="52" rx="10"/>
+        <use href="#i-vector" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">x</text>
+      </g>
+      <g class="n alt" transform="translate(200,30)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-lock" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">W đóng băng</text>
+        <text class="sub" x="44" y="42">d × d, không học</text>
+      </g>
+      <g class="n hl" transform="translate(200,166)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-table" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">A (r × d)</text>
+        <text class="sub" x="44" y="42">khởi tạo ngẫu nhiên</text>
+      </g>
+      <g class="n hl" transform="translate(390,166)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-table" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">B (d × r)</text>
+        <text class="sub" x="44" y="42">khởi tạo bằng 0</text>
+      </g>
+      <g class="n" transform="translate(590,94)">
+        <rect width="110" height="52" rx="10"/>
+        <use href="#i-layers" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Cộng</text>
+        <text class="sub" x="44" y="42">h</text>
+      </g>
+      <path class="e" d="M130 112 L200 62" marker-end="url(#ah)"/>
+      <path class="e hl" d="M130 128 L200 186" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M360 192 H390" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M390 58 L590 108" marker-end="url(#ah)"/>
+      <path class="e hl" d="M550 188 L640 146" marker-end="url(#ah-hl)"/>
+      <text class="el" x="470" y="62">Wx</text>
+      <text class="el" x="590" y="190">× alpha/r</text>
+    </svg>
+    </div>
+    <figcaption>LoRA giữ nguyên W và chỉ học nhánh A, B nhỏ; hai nhánh được cộng lại, nên sau huấn luyện chỉ cần lưu A và B.</figcaption>
+  </figure>
+
+  <h4>QLoRA: thêm lượng tử hóa</h4>
+  <p>QLoRA giữ model gốc ở dạng lượng tử hóa 4-bit (thường kiểu NF4) và chỉ huấn luyện adapter LoRA ở độ chính xác cao hơn. Trọng số gốc 4-bit chỉ đọc, gradient chảy qua chúng để tới adapter. <mark>Nhờ vậy model 7 đến 8 tỉ tham số fine-tune được trên một GPU 16 đến 24 GB.</mark> Đổi lại là chậm hơn một chút và có thể mất chút chất lượng so với LoRA trên model đầy đủ độ chính xác. Công cụ: <code>transformers</code> để nạp model, <code>bitsandbytes</code> để lượng tử hóa, <code>peft</code> để gắn LoRA, <code>trl</code> với <code>SFTTrainer</code> để huấn luyện trên dữ liệu hội thoại đã chuẩn bị ở <a href="#t-7-1">7.1</a>. Có thêm các công cụ tối ưu tốc độ khác, chọn theo nhu cầu.</p>
+
+  <h4>Siêu tham số chính</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Tham số</th><th>Ý nghĩa</th><th>Điểm khởi đầu thường gặp</th><th>Dấu hiệu chỉnh sai</th></tr></thead>
+    <tbody>
+      <tr><td><code>r</code></td><td>Hạng của adapter, quyết định dung lượng học</td><td>8 đến 16</td><td>Quá thấp: không học nổi. Quá cao: tốn bộ nhớ, dễ overfit</td></tr>
+      <tr><td><code>alpha</code></td><td>Hệ số co giãn, tác động là alpha/r</td><td>Bằng r hoặc 2r</td><td>Loss dao động mạnh khi tăng</td></tr>
+      <tr><td>Learning rate</td><td>Bước cập nhật</td><td>Cỡ 1e-4 đến 2e-4 cho LoRA</td><td>Quá lớn: loss bùng nổ. Quá nhỏ: loss gần như đứng</td></tr>
+      <tr><td>Epoch</td><td>Số lượt qua dữ liệu</td><td>1 đến 3</td><td>Validation loss tăng trong khi train loss giảm: overfit</td></tr>
+      <tr><td>Module đích</td><td>Ma trận nào được gắn LoRA</td><td>Chỉ attention, hoặc mọi lớp tuyến tính</td><td>Chỉ attention không đủ cho tác vụ khó</td></tr>
+    </tbody>
+  </table></div>
+  <p>Các giá trị trên là điểm khởi đầu phổ biến, không phải quy luật; hãy theo dõi đường loss. <mark>Dấu hiệu overfit rõ nhất là train loss tiếp tục giảm còn validation loss đi lên</mark>; lúc đó dừng sớm hoặc giảm epoch và r.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 210" role="img" aria-label="Luồng QLoRA: dữ liệu JSONL và model gốc 4-bit đi vào SFTTrainer, chỉ adapter được cập nhật, rồi lưu adapter, đánh giá trên cùng eval, gộp hoặc nạp riêng">
+      <g class="n" transform="translate(10,30)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-package" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">train.jsonl</text>
+        <text class="sub" x="44" y="42">messages hội thoại</text>
+      </g>
+      <g class="n alt" transform="translate(265,30)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-model" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Model gốc 4-bit</text>
+        <text class="sub" x="44" y="42">đóng băng</text>
+      </g>
+      <g class="n hl" transform="translate(520,30)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">SFTTrainer</text>
+        <text class="sub" x="44" y="42">cập nhật adapter</text>
+      </g>
+      <g class="n" transform="translate(10,130)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Adapter</text>
+        <text class="sub" x="44" y="42">vài chục MB</text>
+      </g>
+      <g class="n" transform="translate(265,130)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-test" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Eval</text>
+        <text class="sub" x="44" y="42">cùng bộ như trước</text>
+      </g>
+      <g class="n" transform="translate(520,130)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-layers" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Gộp hoặc nạp</text>
+        <text class="sub" x="44" y="42">merge hay adapter rời</text>
+      </g>
+      <path class="e" d="M200 56 H265" marker-end="url(#ah)"/>
+      <path class="e" d="M455 56 H520" marker-end="url(#ah)"/>
+      <path class="e hl" d="M615 82 V106 H105 V130" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M200 156 H265" marker-end="url(#ah)"/>
+      <path class="e" d="M455 156 H520" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Trong QLoRA, trọng số gốc chỉ đọc; thứ duy nhất được lưu sau huấn luyện là adapter nhỏ, và nó phải qua cùng bộ eval trước khi dùng.</figcaption>
+  </figure>
+
+  <h4>Gộp adapter hay nạp riêng</h4>
+  <p><b>Nạp riêng:</b> một model gốc, nhiều adapter cho nhiều tác vụ hoặc nhiều khách hàng; chuyển adapter lúc chạy. Tiện lưu trữ, nhưng server phải hỗ trợ. <b>Gộp (merge):</b> cộng <code>BA</code> vào <code>W</code> để có một model thường, chạy ở mọi server mà không đổi gì. Khi gộp, <mark>nên nạp lại model gốc ở độ chính xác 16-bit rồi mới gộp</mark>; gộp thẳng vào bản 4-bit gây sai số làm tròn.</p>
+
+  <h4>Đánh giá và quên kiến thức cũ</h4>
+  <p>Sau fine-tune, chạy đúng bộ eval và đúng prompt như ở <a href="#t-6-1">6.1</a>, so với trước. <mark>Loss thấp không bảo đảm F1 tốt</mark>, nên đừng dừng ở loss. Hãy thêm một nhóm câu hỏi chung (không thuộc tác vụ) để phát hiện <b>catastrophic forgetting</b> (quên thảm họa): model giỏi tác vụ mới nhưng mất khả năng cũ, ví dụ không còn tuân theo chỉ dẫn khác hoặc trả lời tiếng Việt kém đi. LoRA với r nhỏ và learning rate vừa phải giảm nguy cơ này vì trọng số gốc không bị đổi.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Một lớp attention có ma trận 4.096 × 4.096. Giả định đơn giản: model có 32 lớp, mỗi lớp gắn LoRA vào 2 ma trận (q và v). Tính số tham số LoRA với r = 8 và r = 16, so với số tham số gốc, và ước lượng bộ nhớ GPU cho QLoRA model 8 tỉ tham số.</p>
+    <ol class="steps">
+      <li><b>Một ma trận gốc:</b> 4.096 x 4.096 = 16.777.216 tham số, khoảng 16,8 triệu.</li>
+      <li><b>Một ma trận LoRA:</b> A có r x 4.096, B có 4.096 x r, tổng 2 x 4.096 x r. Với r = 8: 65.536. Với r = 16: 131.072. Tỉ lệ so với ma trận gốc: 65.536 / 16.777.216 = 0,39% và 0,78%.</li>
+      <li><b>Cả model (32 lớp x 2 ma trận = 64 ma trận):</b> r = 8 cho 64 x 65.536 = 4.194.304, khoảng 4,2 triệu. r = 16 cho 8.388.608, khoảng 8,4 triệu. Chỉ riêng 64 ma trận gốc đã là 64 x 16.777.216 = 1,07 tỉ; so với toàn model 8 tỉ thì 4,2 triệu chỉ khoảng 0,05%. Trong model thật, kích thước ma trận k và v có thể nhỏ hơn q (do kiến trúc dùng ít head KV), nên con số thật khác; hãy in số tham số học được bằng <code>print_trainable_parameters()</code>.</li>
+      <li><b>Bộ nhớ trọng số QLoRA:</b> 8 tỉ x 0,5 byte (4-bit) = 4 GB. Thực tế cao hơn chút vì hằng số lượng tử hóa và các lớp không lượng tử hóa.</li>
+      <li><b>Bộ nhớ adapter:</b> với r = 16 (8,4 triệu tham số) giữ ở fp32: 8,4 triệu x 4 byte = 33,6 MB; gradient thêm 33,6 MB; hai trạng thái của Adam thêm 2 x 33,6 = 67 MB. Tổng khoảng 135 MB, không đáng kể.</li>
+      <li><b>Phần còn lại là activation</b> (kết quả trung gian giữ lại cho backward), phụ thuộc batch và độ dài chuỗi. Với chuỗi ngắn như ticket (vài trăm token) và gradient checkpointing, tổng thường vài GB.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> tổng khoảng 4 GB cộng vài GB activation, tức khoảng 6 đến 10 GB: vừa GPU 16 GB, thoải mái với 24 GB. So với full fine-tune bằng Adam ở độ chính xác hỗn hợp, thường cần khoảng 16 byte mỗi tham số (trọng số, gradient, trạng thái optimizer, bản sao fp32), tức khoảng 128 GB cho 8 tỉ tham số. Hãy đo thật bằng <code>nvidia-smi</code>.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: tài khoản Google Colab với GPU (loại miễn phí thường là GPU 16 GB, tùy thời điểm), file <code>train.jsonl</code> và <code>val.jsonl</code> từ lab của <a href="#t-7-1">7.1</a>. Phương án không GPU: model rất nhỏ chạy CPU, chỉ để thấy vòng train. Khoảng 90 phút.</p>
+    <ol>
+      <li>Trong notebook Colab chọn runtime GPU, cài thư viện rồi tải hai file lên: <code>!pip install -q transformers peft trl datasets bitsandbytes scikit-learn</code>. API của <code>trl</code> và <code>peft</code> thay đổi theo phiên bản; nếu báo lỗi tham số, xem tài liệu chính thức của đúng phiên bản bạn cài.</li>
+      <li>Nạp model 4-bit. Chọn bản mới nhất cỡ 0,5 đến 3 tỉ tham số của họ Qwen, Llama hoặc Gemma; tên dưới đây chỉ là ví dụ để thay:
+<pre><code>import torch
+from datasets import load_dataset
+from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
+
+MODEL = "Qwen/Qwen2.5-1.5B-Instruct"  # thay bằng bản bạn chọn
+bnb = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4",
+                         bnb_4bit_compute_dtype=torch.float16)
+tok = AutoTokenizer.from_pretrained(MODEL)
+model = AutoModelForCausalLM.from_pretrained(MODEL, quantization_config=bnb,
+                                             device_map="auto")
+data = load_dataset("json", data_files={"train": "train.jsonl",
+                                        "validation": "val.jsonl"})</code></pre></li>
+      <li>Đo baseline trước khi huấn luyện: viết hàm <code>predict(model, rows)</code> dùng <code>tok.apply_chat_template(messages_without_answer, add_generation_prompt=True, return_tensors="pt")</code> rồi <code>model.generate(max_new_tokens=8, do_sample=False)</code>, so chuỗi sinh ra với nhãn và in <code>classification_report</code> của scikit-learn trên 200 mẫu val. Ghi lại F1 macro.</li>
+      <li>Huấn luyện:
+<pre><code>from peft import LoraConfig
+from trl import SFTConfig, SFTTrainer
+
+lora = LoraConfig(r=16, lora_alpha=32, lora_dropout=0.05,
+                  target_modules="all-linear", task_type="CAUSAL_LM")
+cfg = SFTConfig(output_dir="out", num_train_epochs=2, learning_rate=2e-4,
+                per_device_train_batch_size=8, logging_steps=20,
+                eval_strategy="epoch", fp16=True)
+trainer = SFTTrainer(model=model, args=cfg, train_dataset=data["train"],
+                     eval_dataset=data["validation"], peft_config=lora,
+                     processing_class=tok)
+trainer.train()
+trainer.model.print_trainable_parameters()
+trainer.save_model("adapter")</code></pre></li>
+      <li>Chạy lại hàm <code>predict</code> với model đã huấn luyện trên cùng 200 mẫu, so F1 trước và sau. Thêm 10 câu hỏi ngoài tác vụ (ví dụ "Viết một email xin lỗi khách") để xem model có quên cách trả lời thường không. Xem <code>nvidia-smi</code> khi đang train để so với ước lượng ở bài toán.</li>
+      <li>Phương án CPU: đặt <code>MODEL</code> là một model dưới 0,5 tỉ tham số (ví dụ họ SmolLM), bỏ <code>quantization_config</code>, bỏ <code>fp16=True</code>, dùng 200 mẫu train và 1 epoch. Chất lượng sẽ thấp; mục tiêu là thấy loss giảm và <code>print_trainable_parameters()</code> báo dưới 1% tham số.</li>
+      <li><b>Kết quả mong đợi:</b> số tham số học được chiếm dưới khoảng 2% tổng; train loss giảm rõ trong vài chục bước đầu; F1 macro sau fine-tune cao hơn trước (với model nhỏ ban đầu thường chưa tuân theo bộ nhãn, nên mức tăng lớn); thư mục <code>adapter</code> chỉ vài chục MB.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Dùng chat template khác giữa lúc huấn luyện và lúc chạy: model học một định dạng, bị hỏi một định dạng khác. Luôn dùng <code>apply_chat_template</code> của đúng model.</li>
+      <li>Báo điểm trên tập đã dùng để chọn epoch. Chọn trên validation, báo trên test.</li>
+      <li>Huấn luyện quá nhiều epoch trên ít mẫu: model nhớ nguyên văn, điểm train đẹp, điểm thực tế kém.</li>
+      <li>Chỉ nhìn loss. Hãy chạy eval thật, vì loss trung bình trên mọi token không phản ánh việc nhãn cuối đúng hay sai.</li>
+      <li>Gộp adapter vào model đã lượng tử hóa 4-bit rồi cho rằng kết quả giống bản đã đánh giá.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Khi prompt hoặc RAG chưa được thử và đo (xem <a href="#t-7-1">7.1</a>).</li>
+      <li>Khi dưới khoảng vài trăm mẫu sạch cho tác vụ: few-shot với model lớn thường tốt hơn.</li>
+      <li>Khi cần model biết sự kiện mới mỗi tuần.</li>
+      <li>Khi đội chưa có người vận hành model riêng: adapter tốt đến mấy cũng cần chỗ chạy, xem <a href="#t-7-4">7.4</a>.</li>
+    </ul>
+  </div>
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Bài báo "LoRA: Low-Rank Adaptation of Large Language Models" (Hu và cộng sự); bài báo "QLoRA: Efficient Finetuning of Quantized LLMs" (Dettmers và cộng sự); tài liệu chính thức của các thư viện <code>peft</code> và <code>trl</code>.</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>LoRA đóng băng W và học tích B x A hạng thấp; số tham số học được là 2 x d x r mỗi ma trận.</li>
+      <li>QLoRA thêm model gốc 4-bit, đưa model 7 đến 8 tỉ tham số vào GPU 16 đến 24 GB.</li>
+      <li>Theo dõi train loss và validation loss; tách nhau nghĩa là overfit.</li>
+      <li>Luôn đánh giá bằng cùng eval và cùng prompt trước và sau, kèm câu hỏi ngoài tác vụ để bắt việc quên.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Một ma trận 4.096 x 4.096, LoRA r = 8. Số tham số học được và tỉ lệ so với ma trận gốc?</p><details class="ans"><summary>Xem đáp án</summary><p>2 x 4.096 x 8 = 65.536 tham số, so với 16.777.216 gốc là khoảng 0,39%.</p></details></li>
+      <li><p>Vì sao B được khởi tạo bằng 0?</p><details class="ans"><summary>Xem đáp án</summary><p>Để lúc bắt đầu BA = 0, model giống hệt model gốc và huấn luyện bắt đầu từ hành vi đã biết, không bị phá bởi nhiễu ngẫu nhiên.</p></details></li>
+      <li><p>Train loss giảm đều, validation loss tăng từ epoch 2. Làm gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Overfit. Dừng ở epoch tốt nhất trên validation, giảm epoch hoặc r, tăng dropout, hoặc thêm dữ liệu đa dạng hơn. Xác nhận bằng eval chứ không chỉ loss.</p></details></li>
+      <li><p>Phỏng vấn: vì sao QLoRA fine-tune được model 8B trên GPU 16 GB còn full fine-tune thì không?</p><details class="ans"><summary>Xem đáp án</summary><p>Trọng số gốc ở 4-bit chỉ chiếm khoảng 4 GB và không cần gradient hay trạng thái optimizer; chỉ adapter vài triệu tham số cần chúng, khoảng trăm MB. Full fine-tune cần gradient và trạng thái optimizer cho cả 8 tỉ tham số, khoảng 16 byte mỗi tham số.</p></details></li>
+    </ol>
+  </details>
+</section>

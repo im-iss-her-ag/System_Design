@@ -1,0 +1,209 @@
+<section class="topic" id="t-2-4">
+  <header class="t-head">
+    <p class="t-num">2.4</p>
+    <h3>Sinh văn bản: sampling, latency và hallucination</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: giải thích vòng sinh từng token, chỉnh được temperature, top-p, top-k đúng chỗ, tính được độ trễ từ TTFT và tốc độ sinh, và giảm hallucination ở tầng ứng dụng.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Hầu hết tham số bạn chỉnh khi gọi LLM (temperature, top_p, max_tokens, stream) và hầu hết lời phàn nàn của người dùng ("chậm quá", "nói bậy") đều bắt nguồn từ vòng sinh token. Hiểu nó giúp bạn đặt tham số có lý do và đo độ trễ đúng chỗ.</p>
+
+  <h4>Vòng sinh từng token</h4>
+  <p>LLM sinh <b>autoregressive</b> (tự hồi quy): mỗi lần chỉ sinh một token, rồi nối token đó vào chuỗi và chạy lại để sinh token kế tiếp, cho tới khi gặp token kết thúc, chuỗi dừng (stop sequence) hoặc chạm <code>max_tokens</code>. Mỗi bước, model cho ra <b>logits</b>: một điểm số cho mọi token trong từ vựng (<a href="#t-1-3">1.3 Toán cần thiết</a>). Softmax biến logits thành phân phối xác suất, và <b>sampling</b> chọn một token từ phân phối đó.</p>
+
+  <h4>Các cách chọn token</h4>
+  <dl class="terms">
+    <dt>Greedy</dt><dd>Luôn chọn token có xác suất cao nhất. Ổn định nhưng dễ lặp và đơn điệu.</dd>
+    <dt>Temperature (T)</dt><dd>Chia logits cho T trước softmax. T thấp làm phân phối nhọn (gần greedy), T cao làm phẳng (đa dạng hơn, dễ lạc). T = 0 thường được hiểu là greedy.</dd>
+    <dt>Top-k</dt><dd>Chỉ giữ k token xác suất cao nhất, chuẩn hóa lại rồi lấy mẫu.</dd>
+    <dt>Top-p (nucleus)</dt><dd>Giữ nhóm token nhỏ nhất có tổng xác suất đạt p, chuẩn hóa lại rồi lấy mẫu. Số token giữ lại thay đổi theo mức chắc chắn của model: bước nào model chắc, nhóm nhỏ; bước nào phân vân, nhóm lớn.</dd>
+  </dl>
+  <p>Ví dụ năm token có xác suất (0,50; 0,25; 0,12; 0,08; 0,05). Với top-p = 0,8: cộng dồn 0,50; 0,75; 0,87 nên giữ ba token đầu (cộng dồn vượt 0,8 ở token thứ ba), bỏ hai token cuối; chuẩn hóa lại chia cho 0,87 được (0,575; 0,287; 0,138). Với top-k = 2: giữ hai token đầu, chia cho 0,75 được (0,667; 0,333).</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 280" role="img" aria-label="Phân phối xác suất năm token trước top-p: 0,50; 0,25; 0,12; 0,08; 0,05, và sau top-p bằng 0,8: 0,575; 0,287; 0,138 và hai token cuối bị loại">
+      <text x="60" y="24">Trước top-p</text>
+      <text x="400" y="24">Sau top-p = 0,8</text>
+      <line class="axis" x1="40" y1="240" x2="330" y2="240"/>
+      <line class="axis" x1="380" y1="240" x2="670" y2="240"/>
+      <rect class="bar hl" x="55" y="140" width="40" height="100"/>
+      <rect class="bar" x="105" y="190" width="40" height="50"/>
+      <rect class="bar" x="155" y="216" width="40" height="24"/>
+      <rect class="bar" x="205" y="224" width="40" height="16"/>
+      <rect class="bar" x="255" y="230" width="40" height="10"/>
+      <text class="tick" x="55" y="132">0,50</text>
+      <text class="tick" x="105" y="182">0,25</text>
+      <text class="tick" x="155" y="208">0,12</text>
+      <text class="tick" x="205" y="216">0,08</text>
+      <text class="tick" x="255" y="222">0,05</text>
+      <rect class="bar hl" x="395" y="125" width="40" height="115"/>
+      <rect class="bar" x="445" y="183" width="40" height="57"/>
+      <rect class="bar" x="495" y="212" width="40" height="28"/>
+      <text class="tick" x="395" y="117">0,575</text>
+      <text class="tick" x="445" y="175">0,287</text>
+      <text class="tick" x="495" y="204">0,138</text>
+      <text class="tick" x="545" y="232">bị loại</text>
+      <text class="tick" x="595" y="232">bị loại</text>
+      <text class="tick" x="58" y="258">t1</text>
+      <text class="tick" x="108" y="258">t2</text>
+      <text class="tick" x="158" y="258">t3</text>
+      <text class="tick" x="208" y="258">t4</text>
+      <text class="tick" x="258" y="258">t5</text>
+      <text class="tick" x="398" y="258">t1</text>
+      <text class="tick" x="448" y="258">t2</text>
+      <text class="tick" x="498" y="258">t3</text>
+    </svg>
+    </div>
+    <figcaption>Top-p cắt phần đuôi xác suất thấp rồi chuẩn hóa lại: các token còn lại được nâng lên, và token vô lý không bao giờ được chọn; chiều cao cột cùng tỉ lệ 200 px cho xác suất 1.</figcaption>
+  </figure>
+
+  <p>Lời khuyên thực dụng: <mark>tác vụ cần chính xác, nhất quán (trích xuất, phân loại, trả lời có căn cứ) đặt temperature thấp hoặc 0; tác vụ sáng tạo mới tăng lên</mark>. Thường chỉ chỉnh một trong hai, temperature hoặc top-p, không cùng lúc; đa số nhà cung cấp khuyến nghị như vậy, xem tài liệu của họ.</p>
+
+  <h4>Vì sao temperature 0 vẫn có thể không tất định</h4>
+  <p>Về lý thuyết greedy luôn cho cùng một đầu ra. Thực tế hai lần gọi cùng prompt có thể khác nhau. Một số nguyên nhân: phép cộng số thực dấu phẩy động không có tính kết hợp, nên thứ tự cộng khác nhau (do song song hóa trên GPU, hoặc do request của bạn được gom lô cùng request khác) cho kết quả sai khác rất nhỏ, đủ lật thứ hạng khi hai token gần bằng nhau; nhà cung cấp có thể cập nhật model phía sau cùng một tên. <mark>Đừng giả định cùng input cho cùng output ở mức từng ký tự; hãy thiết kế hệ thống và eval chịu được sự khác biệt đó</mark>.</p>
+
+  <h4>Logprobs và độ tự tin</h4>
+  <p><b>Logprobs</b> là log xác suất của token được chọn (và vài token đứng sau). Một số API trả chúng nếu bạn yêu cầu; không phải nhà cung cấp nào cũng hỗ trợ, xem tài liệu chính thức. Dùng để: ước lượng độ tự tin (xác suất thấp ở token quan trọng như số đơn, tên), chọn ngưỡng chuyển cho người, và gỡ lỗi vì sao model chọn token lạ. Lưu ý xác suất của model không hiệu chỉnh hoàn hảo: nó là tín hiệu, không phải bảo đảm.</p>
+
+  <h4>Prefill, decode và KV cache</h4>
+  <p>Một lần gọi có hai pha. <b>Prefill</b>: model xử lý toàn bộ prompt cùng lúc (song song, nên tận dụng tốt GPU) và sinh token đầu tiên. <b>Decode</b>: sinh từng token còn lại, mỗi bước phụ thuộc bước trước nên không song song được theo chiều dài. Để không tính lại từ đầu mỗi bước, model giữ <b>KV cache</b>: các vector K và V của mọi token đã xử lý (<a href="#t-2-1">2.1</a>); mỗi bước chỉ tính Q, K, V cho token mới và đọc cache cho các token cũ.</p>
+  <p>Cache lớn dần theo độ dài. Kích thước mỗi token = 2 (K và V) × số lớp × số đầu KV × chiều mỗi đầu × byte mỗi số. Ví dụ cấu hình giả định 32 lớp, 8 đầu KV, 128 chiều, fp16: 2 × 32 × 8 × 128 × 2 = 131.072 byte, tức 128 KB mỗi token; 4.000 token tốn khoảng 0,5 GB cho một hội thoại. Đó là lý do server phục vụ nhiều người dùng cùng lúc bị giới hạn bởi bộ nhớ, và vì sao context dài tốn kém (<a href="#t-7-4">7.4</a>).</p>
+
+  <h4>Hai chỉ số độ trễ</h4>
+  <ul>
+    <li><b>TTFT (time to first token):</b> từ lúc gửi request đến token đầu tiên. Gồm mạng, hàng đợi và prefill; tăng theo độ dài prompt.</li>
+    <li><b>Thời gian mỗi token đầu ra</b> (hoặc tốc độ, token trên giây): quyết định decode dài bao lâu. Tổng thời gian ≈ TTFT + số token output / tốc độ.</li>
+  </ul>
+  <p><b>Streaming</b> gửi từng token ngay khi sinh, nên người dùng thấy chữ sau TTFT thay vì phải chờ cả câu. <mark>Streaming không làm tổng thời gian ngắn hơn, nhưng làm độ trễ cảm nhận ngắn đi rất nhiều</mark>; cách cài ở <a href="#t-3-1">3.1</a>, thiết kế giao diện ở <a href="#t-8-5">8.5</a>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 220" role="img" aria-label="Timeline một lần gọi: prefill 0,8 giây tới token đầu tiên rồi decode 250 token trong 6,25 giây, tổng 7,05 giây, so với mục tiêu 3 giây">
+      <line class="axis" x1="60" y1="130" x2="660" y2="130"/>
+      <rect class="bar hl" x="60" y="70" width="64" height="40" rx="3"/>
+      <rect class="bar" x="124" y="70" width="500" height="40" rx="3"/>
+      <text x="64" y="94">prefill</text>
+      <text x="320" y="94">decode: 250 token × 25 ms</text>
+      <text class="tick" x="60" y="148">0 s</text>
+      <text class="tick" x="110" y="164">TTFT 0,8 s</text>
+      <text class="tick" x="290" y="148">3 s</text>
+      <text class="tick" x="600" y="148">7,05 s</text>
+      <path class="e bad" d="M300 60 V130"/>
+      <text class="tick" x="262" y="52">mục tiêu 3 s</text>
+      <path class="e dash" d="M124 70 V40" marker-end="url(#ah)"/>
+      <text class="tick" x="130" y="36">người dùng thấy chữ đầu tiên</text>
+      <text class="tick" x="60" y="196">Thang: 80 px cho 1 giây</text>
+    </svg>
+    </div>
+    <figcaption>Prefill rồi decode: với TTFT 0,8 s và 40 token/s, 250 token tốn 6,25 s decode nên tổng 7,05 s, vượt xa mục tiêu 3 s; streaming đưa chữ đầu tiên tới người dùng ở 0,8 s.</figcaption>
+  </figure>
+
+  <h4>Hallucination và cách giảm ở tầng ứng dụng</h4>
+  <p>Nguyên nhân gốc đã nêu ở <a href="#t-2-3">2.3</a>. Các dạng hay gặp trong ứng dụng: bịa sự thật (sai chính sách, sai thông số), bịa nguồn trích dẫn, trả lời không bám tài liệu được cung cấp, suy luận nhiều bước sai, và bịa tham số khi gọi tool. Giảm bằng nhiều lớp, không có viên đạn bạc:</p>
+  <ul>
+    <li><b>Đưa nguồn vào context</b> (RAG) và yêu cầu chỉ trả lời dựa trên đó, kèm trích dẫn (<a href="#t-4-2">4.2</a>).</li>
+    <li><b>Cho phép "không biết":</b> nói rõ phải làm gì khi thiếu thông tin, thay vì buộc phải trả lời.</li>
+    <li><b>Ràng buộc đầu ra</b> bằng schema và enum, kiểm tra bằng code (số đơn có tồn tại trong DB không) (<a href="#t-3-3">3.3</a>).</li>
+    <li><b>Temperature thấp</b> cho tác vụ cần chính xác.</li>
+    <li><b>Kiểm chứng:</b> model thứ hai hoặc code đối chiếu câu trả lời với nguồn; chuyển cho người khi logprob thấp hoặc kiểm tra thất bại.</li>
+    <li><b>Đo:</b> tỉ lệ hallucination trên bộ eval, xem <a href="#t-6-1">6.1</a>.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Yêu cầu: trợ lý trả lời dưới 3 giây cho 90% câu hỏi. Đo được TTFT 0,8 s, tốc độ sinh 40 token/s, câu trả lời trung bình 250 token. Tính tổng thời gian, chỉ ra vì sao không đạt và ba cách đạt.</p>
+    <ol class="steps">
+      <li><b>Tổng thời gian:</b> decode = 250 / 40 = 6,25 s; tổng = 0,8 + 6,25 = 7,05 s, gấp hơn hai lần mục tiêu. Vì mục tiêu tính theo phân vị 90, câu trả lời dài hơn trung bình còn tệ hơn; con số trung bình đã không đạt.</li>
+      <li><b>Cách 1, rút ngắn output:</b> ngân sách decode = 3 - 0,8 = 2,2 s, tức tối đa 2,2 × 40 = 88 token. Yêu cầu trả lời ngắn (dưới 80 token) bằng prompt và <code>max_tokens</code>, tổng khoảng 0,8 + 80/40 = 2,8 s. Đánh đổi: câu trả lời ít chi tiết.</li>
+      <li><b>Cách 2, streaming:</b> tổng thời gian vẫn 7,05 s nhưng chữ đầu xuất hiện ở 0,8 s; người dùng đọc song song với lúc model sinh. Nếu yêu cầu thật là "thấy phản hồi nhanh", đây là cách rẻ nhất và không đổi chất lượng. Nếu yêu cầu đo đến khi xong hoàn toàn thì không giúp.</li>
+      <li><b>Cách 3, model nhỏ hơn cho câu dễ:</b> giả sử model nhỏ có TTFT 0,4 s và 100 token/s: 250 token tốn 0,4 + 2,5 = 2,9 s, đạt. Dùng router đưa câu dễ cho model nhỏ, câu khó cho model lớn (<a href="#t-3-5">3.5</a>). Đánh đổi: chất lượng câu dễ có thể giảm, cần eval.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> độ trễ gần như tuyến tính theo số token output, nên <mark>rút ngắn output và streaming là đòn bẩy rẻ nhất</mark>; model nhỏ cho câu dễ là đòn bẩy thứ ba. Kết hợp cả ba thường cần để đạt mục tiêu chặt.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: <code>uv add torch transformers openai</code>, Ollama đang chạy với model nhỏ (<a href="#t-1-1">1.1</a>). Khoảng 40 phút.</p>
+    <ol>
+      <li>In 5 token xác suất cao nhất ở mỗi bước bằng <code>transformers</code> (greedy):
+<pre><code>import torch
+from transformers import AutoTokenizer, AutoModelForCausalLM
+name = "Qwen/Qwen2.5-0.5B-Instruct"
+tok = AutoTokenizer.from_pretrained(name)
+m = AutoModelForCausalLM.from_pretrained(name)
+msgs = [{"role": "user", "content": "Thủ đô của Việt Nam là gì?"}]
+text = tok.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True)
+ids = tok(text, return_tensors="pt").input_ids
+T = 1.0                                   # thử 0.5 và 1.5
+for _ in range(8):
+    with torch.no_grad():
+        logits = m(ids).logits[0, -1]
+    p = torch.softmax(logits / T, dim=-1)
+    top = torch.topk(p, 5)
+    print([(tok.decode(i), round(v.item(), 3)) for v, i in zip(top.values, top.indices)])
+    ids = torch.cat([ids, top.indices[:1].view(1, 1)], dim=1)</code></pre>
+      Đổi <code>T</code> sang 0,5 và 1,5, quan sát phân phối nhọn lên hoặc phẳng đi.</li>
+      <li>Nếu Ollama hoặc nhà cung cấp của bạn hỗ trợ, thử <code>logprobs=True</code> và <code>top_logprobs=5</code> trong <code>client.chat.completions.create(...)</code> và đọc <code>choices[0].logprobs</code>; không hỗ trợ thì bỏ qua bước này.</li>
+      <li>Đo TTFT và tốc độ khi streaming:
+<pre><code>import time
+from openai import OpenAI
+c = OpenAI(base_url="http://localhost:11434/v1", api_key="ollama")
+t0 = time.perf_counter(); first = None; n = 0
+for ch in c.chat.completions.create(model="qwen2.5:3b", stream=True, max_tokens=200,
+        messages=[{"role": "user", "content": "Giải thích bảo hành hai chiều là gì."}]):
+    if ch.choices and ch.choices[0].delta.content:
+        n += 1
+        if first is None: first = time.perf_counter() - t0
+total = time.perf_counter() - t0
+print(f"TTFT={first:.2f}s  chunks={n}  tốc độ≈{n/(total-first):.1f}/s  tổng={total:.2f}s")</code></pre></li>
+      <li>Lặp lại với prompt dài gấp 10 (dán thêm một đoạn văn bản) để thấy TTFT tăng, và với <code>max_tokens=50</code> để thấy tổng thời gian giảm gần tuyến tính.</li>
+      <li><b>Kết quả mong đợi:</b> bước 1 cho thấy token đầu thường chiếm xác suất áp đảo ở T thấp và nhiều token ngang nhau hơn ở T cao. Bước 3 in TTFT, số chunk (xấp xỉ số token) và tốc độ trên máy của bạn; prompt dài làm TTFT tăng, <code>max_tokens</code> nhỏ làm tổng thời gian giảm. Con số phụ thuộc phần cứng; hãy lưu lại làm số đo gốc cho <a href="#t-3-5">3.5</a>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Chỉnh cả temperature lẫn top-p mà không hiểu tương tác: kết quả khó dự đoán.</li>
+      <li>Đo độ trễ trung bình thay vì phân vị 90 hoặc 99: người dùng nhớ những lần chậm.</li>
+      <li>Giả định temperature 0 là tất định tuyệt đối rồi viết test so khớp từng ký tự.</li>
+      <li>Không giới hạn <code>max_tokens</code>: lỗi lặp có thể sinh rất nhiều token, tốn tiền và thời gian.</li>
+      <li>Coi xác suất token là xác suất "câu trả lời đúng": nó chỉ là tín hiệu thô.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không dùng temperature cao cho trích xuất, phân loại, hay trả lời có căn cứ.</li>
+      <li>Không bật streaming khi kết quả phải được kiểm tra hoặc validate đủ rồi mới hiển thị (ví dụ JSON phải hợp lệ); stream phần văn xuôi, giữ phần có cấu trúc đến khi xong.</li>
+      <li>Không dựa vào logprobs làm cổng an toàn duy nhất: cần kiểm chứng độc lập.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Sinh từng token: logits, softmax, chọn token, nối vào và lặp.</li>
+      <li>Temperature thấp cho việc cần chính xác; top-p cắt đuôi xác suất thấp.</li>
+      <li>Temperature 0 không bảo đảm đầu ra giống hệt.</li>
+      <li>Tổng thời gian ≈ TTFT + số token output / tốc độ; streaming cải thiện độ trễ cảm nhận.</li>
+      <li>Giảm hallucination bằng nhiều lớp: nguồn, cho phép không biết, ràng buộc, kiểm chứng, đo.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Bài báo "The Curious Case of Neural Text Degeneration" (Holtzman và cộng sự, 2020) giới thiệu top-p; tài liệu API của nhà cung cấp bạn dùng về các tham số sampling, logprobs và streaming; bài "Defeating Nondeterminism in LLM Inference" của Thinking Machines (2025) về nguồn bất định khi suy luận.</p>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Phân phối (0,6; 0,3; 0,1). Top-p = 0,9 giữ những token nào và xác suất sau chuẩn hóa?</p><details class="ans"><summary>Xem đáp án</summary><p>Cộng dồn 0,6; 0,9: giữ hai token đầu. Chuẩn hóa chia 0,9: (0,667; 0,333).</p></details></li>
+      <li><p>TTFT 0,5 s, tốc độ 50 token/s, câu trả lời 200 token. Tổng thời gian?</p><details class="ans"><summary>Xem đáp án</summary><p>200 / 50 = 4 s decode; tổng 4,5 s.</p></details></li>
+      <li><p>KV cache để làm gì và nó tăng theo gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Lưu K và V của các token đã xử lý để mỗi bước sinh chỉ tính cho token mới; tăng tuyến tính theo độ dài chuỗi (và số lớp, đầu KV, chiều mỗi đầu), nên chiếm bộ nhớ lớn khi context dài hoặc nhiều người dùng.</p></details></li>
+      <li><p>Phỏng vấn: "Người dùng phàn nàn chatbot chậm. Bạn đo và xử lý thế nào?"</p><details class="ans"><summary>Xem đáp án</summary><p>Tách độ trễ thành TTFT và thời gian decode theo phân vị 50, 90, 99; xem độ dài prompt và output; bật streaming; rút ngắn output; giảm prompt hoặc dùng prompt caching để giảm TTFT; dùng model nhỏ cho câu dễ; kiểm tra hàng đợi và rate limit phía nhà cung cấp.</p></details></li>
+    </ol>
+  </details>
+</section>

@@ -1,0 +1,286 @@
+<section class="topic" id="t-8-1">
+  <header class="t-head">
+    <p class="t-num">8.1</p>
+    <h3>Kiến trúc ứng dụng LLM trong production</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: vẽ được kiến trúc một ứng dụng LLM có gateway, hàng đợi, cache và vector store; tính QPS đỉnh và số request đồng thời; đặt timeout từng tầng; và có kế hoạch êm khi nhà cung cấp model gặp sự cố.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Gọi một model trong notebook là chuyện dễ. Đưa nó vào sản phẩm có hàng chục nghìn người dùng nghĩa là phụ thuộc vào một dịch vụ bên ngoài có độ trễ cao, hay bị giới hạn tốc độ và thỉnh thoảng sập. Kiến trúc tốt là kiến trúc mà sự cố của nhà cung cấp không thành sự cố của bạn.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <p>Một ứng dụng LLM production vẫn là một hệ thống backend bình thường: API, database, cache, queue. Phần đặc thù là một thành phần chậm (hàng giây), đắt (tính theo token), giới hạn tốc độ và kết quả không tất định. Các thành phần thường gặp:</p>
+  <dl class="terms">
+    <dt>API ứng dụng</dt><dd>Nhận request của người dùng, xác thực, dựng prompt, gọi retrieval và gateway, stream kết quả. Mọi logic nghiệp vụ nằm ở đây.</dd>
+    <dt>LLM gateway</dt><dd><mark>Một lớp trung gian duy nhất giữa ứng dụng và các nhà cung cấp model</mark>: định tuyến theo tên model logic, giữ khóa API tập trung (ứng dụng không cầm khóa), hạn mức theo team, retry và fallback, ghi log và chi phí. Ví dụ mã nguồn mở: LiteLLM proxy. Mô-đun <code>llm.py</code> ở <a href="#t-3-1">3.1 Gọi LLM trong production</a> là phiên bản nhỏ của ý tưởng này; gateway nâng nó lên thành dịch vụ dùng chung cho mọi ứng dụng.</dd>
+    <dt>Vector store</dt><dd>Lưu embedding cho retrieval, xem <a href="#t-4-1">4.1 Embedding và vector search</a>.</dd>
+    <dt>Cache</dt><dd>Lưu kết quả lặp lại và các phần ổn định; xem <a href="#t-3-5">3.5 Kiểm soát chi phí và độ trễ</a> và <a href="../system-design/index.html#t-3-2">System Design 3.2 Caching toàn tập</a>.</dd>
+    <dt>Hàng đợi và worker</dt><dd>Cho tác vụ dài hoặc không gấp: tóm tắt hàng loạt, nhúng lại tài liệu, chạy eval. Xem <a href="../system-design/index.html#t-3-3">System Design 3.3 Message queue và event streaming</a>.</dd>
+    <dt>Kho prompt, eval, tracing</dt><dd>Prompt có version, bộ eval chạy tự động (<a href="#t-6-4">6.4</a>), trace từng yêu cầu (<a href="#t-8-2">8.2 LLMOps</a>).</dd>
+  </dl>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 760 380" role="img" aria-label="Kiến trúc tổng thể: client gọi API ứng dụng, API dùng cache, kho prompt, vector store và hàng đợi; mọi lời gọi model đi qua LLM gateway tới nhà cung cấp chính, dự phòng và model chạy local">
+      <g class="n" transform="translate(10,124)">
+        <rect width="110" height="52" rx="10"/>
+        <use href="#i-client" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Client</text>
+      </g>
+      <g class="n" transform="translate(160,124)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">API ứng dụng</text>
+        <text class="sub" x="44" y="42">dựng prompt, stream</text>
+      </g>
+      <g class="n hl" transform="translate(380,124)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-gateway" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">LLM gateway</text>
+        <text class="sub" x="44" y="42">route, retry, log</text>
+      </g>
+      <g class="n" transform="translate(590,30)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-cloud" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Provider A</text>
+        <text class="sub" x="44" y="42">chính</text>
+      </g>
+      <g class="n alt" transform="translate(590,124)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-cloud" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Provider B</text>
+        <text class="sub" x="44" y="42">dự phòng</text>
+      </g>
+      <g class="n alt" transform="translate(590,218)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-model" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Ollama local</text>
+        <text class="sub" x="44" y="42">dự phòng cuối</text>
+      </g>
+      <g class="n" transform="translate(160,30)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-cache" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Cache</text>
+        <text class="sub" x="44" y="42">kết quả lặp lại</text>
+      </g>
+      <g class="n" transform="translate(380,30)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-branch" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Kho prompt</text>
+        <text class="sub" x="44" y="42">version, rollback</text>
+      </g>
+      <g class="n" transform="translate(10,218)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-vector" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Vector store</text>
+        <text class="sub" x="44" y="42">pgvector</text>
+      </g>
+      <g class="n" transform="translate(160,218)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-queue" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Hàng đợi</text>
+        <text class="sub" x="44" y="42">tác vụ không gấp</text>
+      </g>
+      <g class="n" transform="translate(380,218)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Worker batch</text>
+        <text class="sub" x="44" y="42">tóm tắt ban đêm</text>
+      </g>
+      <rect class="zone" x="10" y="304" width="740" height="60" rx="14"/>
+      <text class="zl" x="26" y="326">Quan sát xuyên suốt</text>
+      <text class="sub" x="26" y="348">trace, log, token, chi phí, eval online (xem 8.2); gateway và API đều ghi vào đây</text>
+
+      <path class="e" d="M120 150 H160" marker-end="url(#ah)"/>
+      <path class="e hl" d="M320 150 H380" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M530 135 L590 66" marker-end="url(#ah-hl)"/>
+      <path class="e dash" d="M530 150 H590" marker-end="url(#ah)"/>
+      <path class="e dash" d="M530 165 L590 234" marker-end="url(#ah)"/>
+      <path class="e" d="M240 124 V82" marker-end="url(#ah)" marker-start="url(#ah-s)"/>
+      <path class="e" d="M300 124 L380 70" marker-end="url(#ah)"/>
+      <path class="e" d="M200 176 L90 218" marker-end="url(#ah)"/>
+      <path class="e dash" d="M240 176 V218" marker-end="url(#ah)"/>
+      <path class="e dash" d="M320 244 H380" marker-end="url(#ah)"/>
+      <path class="e dash" d="M455 218 V176" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Mọi lời gọi model đi qua một gateway; tác vụ không gấp đi bằng hàng đợi và worker, nên không tranh hạn mức với người dùng đang chờ.</figcaption>
+  </figure>
+
+  <h4>Đồng bộ và bất đồng bộ</h4>
+  <p>Đường đồng bộ phục vụ người đang chờ: chat, hỏi đáp. Cần streaming và độ trễ thấp. Đường bất đồng bộ phục vụ việc không ai đang chờ: tóm tắt ticket ban đêm, nhúng lại tài liệu, chạy eval. Hai đường nên tách để việc batch không ăn hạn mức của người dùng. <mark>Việc batch chạy qua hàng đợi với giới hạn tốc độ riêng</mark>, ưu tiên thấp hơn, và có thể dùng batch API của nhà cung cấp nếu có (cách bật tùy nhà cung cấp, xem tài liệu chính thức). Xem thêm <a href="../backend/index.html#t-5-2">Backend 5.2 Background job, queue và lịch chạy</a>.</p>
+
+  <h4>Timeout theo tầng</h4>
+  <p>Quy tắc: <mark>timeout của tầng trên phải lớn hơn tổng thời gian tầng dưới được phép dùng, gồm cả retry</mark>. Nếu không, tầng trên bỏ cuộc trong khi tầng dưới vẫn đang làm việc và trả tiền, và người dùng bấm thử lại làm tải tăng gấp đôi. Với LLM có streaming, nên có thêm timeout riêng cho token đầu tiên (nếu quá vài giây thì coi là lỗi và chuyển sang dự phòng) khác với timeout toàn bộ câu trả lời.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Tầng</th><th>Timeout ví dụ</th><th>Lý do</th></tr></thead>
+    <tbody>
+      <tr><td>Một lần gọi nhà cung cấp</td><td>10 giây (token đầu: 5 giây)</td><td>Câu trả lời thường vài giây; quá lâu coi là treo</td></tr>
+      <tr><td>LLM gateway (gồm 1 retry hoặc fallback)</td><td>22 giây</td><td>Hai lần thử 2 x 10 = 20 giây, cộng biên 2 giây</td></tr>
+      <tr><td>API ứng dụng</td><td>25 giây</td><td>Lớn hơn gateway, chừa chỗ cho retrieval và dựng prompt</td></tr>
+      <tr><td>Reverse proxy hoặc load balancer</td><td>30 giây</td><td>Lớn hơn API để API tự trả lỗi lịch sự trước</td></tr>
+      <tr><td>Trình duyệt hoặc app</td><td>35 giây</td><td>Lớn nhất; hiển thị lỗi và nút thử lại</td></tr>
+    </tbody>
+  </table></div>
+  <p>Các con số trên là ví dụ để minh họa thứ tự; hãy đặt theo phân phối độ trễ đo được của bạn. Xem thêm <a href="../system-design/index.html#t-5-2">System Design 5.2 Mẫu chịu lỗi</a>.</p>
+
+  <h4>Degrade êm khi model lỗi</h4>
+  <p>Thứ tự lui dần từ ít ảnh hưởng đến nhiều: (1) thử lại một lần với backoff; (2) chuyển sang nhà cung cấp hoặc model dự phòng; (3) chuyển sang model chạy local nhỏ hơn; (4) bỏ phần sinh và trả kết quả tìm kiếm thường (danh sách đoạn chính sách liên quan, kèm lời xin lỗi); (5) chuyển người kèm tóm tắt hội thoại. Một circuit breaker (cầu dao) ở gateway ngừng gọi nhà cung cấp đang lỗi trong một khoảng ngắn để không dồn thêm request vào dịch vụ đang hỏng. <b>Multi-provider</b> có cái giá: prompt tối ưu cho model này có thể kém hơn ở model kia, nên <mark>mọi model dự phòng phải được chạy qua cùng bộ eval trước khi cần đến</mark>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 310" role="img" aria-label="Luồng fallback: request qua gateway thử nhà cung cấp A, nếu lỗi hoặc quá hạn thì thử B, nếu lỗi tiếp thì trả kết quả tìm kiếm và chuyển nhân viên">
+      <g class="n" transform="translate(10,40)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-user" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Request</text>
+      </g>
+      <g class="n hl" transform="translate(190,40)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-gateway" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Gateway</text>
+      </g>
+      <g class="n" transform="translate(390,40)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-cloud" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Provider A</text>
+      </g>
+      <g class="n" transform="translate(590,40)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-check" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Trả lời</text>
+      </g>
+      <g class="n alt" transform="translate(390,170)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-cloud" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Provider B</text>
+      </g>
+      <g class="n bad" transform="translate(190,170)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-warn" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Degrade</text>
+        <text class="sub" x="44" y="42">chỉ tìm kiếm</text>
+      </g>
+      <g class="n" transform="translate(10,170)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-users" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Nhân viên</text>
+      </g>
+      <path class="e" d="M140 66 H190" marker-end="url(#ah)"/>
+      <path class="e hl" d="M340 66 H390" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M540 66 H590" marker-end="url(#ah-hl)"/>
+      <path class="e bad" d="M465 92 V170" marker-end="url(#ah-bad)"/>
+      <path class="e" d="M540 196 L655 92" marker-end="url(#ah)"/>
+      <path class="e bad" d="M390 196 H340" marker-end="url(#ah-bad)"/>
+      <path class="e" d="M190 196 H140" marker-end="url(#ah)"/>
+      <text class="el" x="365" y="58" text-anchor="middle">1. thử</text>
+      <text class="el" x="565" y="58" text-anchor="middle">ok</text>
+      <text class="el" x="473" y="136">lỗi hoặc quá 10 s</text>
+      <text class="el" x="606" y="152">2. ok</text>
+      <text class="el" x="365" y="188" text-anchor="middle">lỗi</text>
+      <rect class="zone" x="10" y="246" width="700" height="50" rx="14"/>
+      <text class="zl" x="26" y="268">Thứ tự timeout</text>
+      <text class="sub" x="26" y="286">một lần gọi 10 s, gateway 22 s, API 25 s, proxy 30 s, trình duyệt 35 s</text>
+    </svg>
+    </div>
+    <figcaption>Nhà cung cấp chính lỗi thì thử dự phòng; nếu cả hai lỗi, trả kết quả tìm kiếm thường và chuyển người thay vì để người dùng nhìn màn hình trống.</figcaption>
+  </figure>
+
+  <h4>SLO cho tính năng AI</h4>
+  <p>Ngoài độ trễ và tỉ lệ lỗi như mọi dịch vụ (xem <a href="../system-design/index.html#t-5-1">System Design 5.1 Tính sẵn sàng: SLA, SLO, SLI và error budget</a>), tính năng AI cần SLO về chất lượng. Ví dụ: thời gian tới token đầu p95 dưới 3 giây; tỉ lệ request lỗi dưới 1%; tỉ lệ câu trả lời bám tài liệu trên mẫu hằng tuần không dưới mức đã đặt (đo bằng <a href="#t-6-2">6.2 LLM-as-judge</a>); tỉ lệ chuyển người trong khoảng đã thỏa thuận. Chất lượng giảm lặng lẽ là sự cố; xem cách đo ở <a href="#t-8-2">8.2</a>.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Trợ lý CSKH phục vụ 30.000 hội thoại mỗi ngày. Lưu lượng đỉnh gấp 5 lần trung bình vào 20 đến 22 giờ. Mỗi hội thoại có khoảng 6 lượt hỏi, mỗi lượt một lần gọi model với khoảng 2.000 token vào và 250 token ra. Nhà cung cấp chính giới hạn 1 triệu token mỗi phút và có sự cố trung bình vài lần mỗi tháng. Thiết kế kiến trúc, tính tải đỉnh, đặt timeout và kế hoạch khi nhà cung cấp chính sập.</p>
+    <ol class="steps">
+      <li><b>Lượt hỏi mỗi giây:</b> 30.000 x 6 = 180.000 lượt mỗi ngày; chia 86.400 giây được khoảng 2,08 lượt/giây trung bình. Đỉnh gấp 5: khoảng 10,4 lượt/giây.</li>
+      <li><b>Request đồng thời (định luật Little, số đồng thời = tốc độ đến x thời gian xử lý):</b> mỗi lượt khoảng 7 giây (token đầu 0,8 giây, 250 token ở 40 token/giây khoảng 6,25 giây). 10,4 x 7 khoảng 73 request đồng thời ở đỉnh. Dự phòng 1,5 lần: thiết kế cho khoảng 110.</li>
+      <li><b>Token mỗi phút ở đỉnh:</b> 2.000 + 250 = 2.250 token mỗi lượt; 10,4 x 2.250 = 23.400 token/giây; nhân 60 được khoảng 1,4 triệu token/phút. <mark>Vượt hạn mức 1 triệu của nhà cung cấp chính khoảng 40%</mark>, nên giới hạn thật là token mỗi phút chứ không phải số request.</li>
+      <li><b>Xử lý phần vượt:</b> gateway gửi tối đa 1 triệu token/phút tới nhà cung cấp chính, phần còn khoảng 0,4 triệu (29%) sang nhà cung cấp dự phòng. Giảm tải thêm bằng cache câu hỏi lặp, rút bớt đoạn tài liệu (<a href="#t-3-5">3.5</a>) và để việc batch không chạy giờ đỉnh.</li>
+      <li><b>Sự cố nhà cung cấp:</b> giả sử 3 sự cố mỗi tháng, mỗi sự cố 1 giờ: 3/720 khoảng 0,42% thời gian, tức khả dụng của riêng nhà cung cấp khoảng 99,58%. Nếu toàn bộ tải đỉnh chuyển sang nhà cung cấp dự phòng thì nó phải nhận 1,4 triệu token/phút; nếu hạn mức không đủ, bật chế độ tiết kiệm: top-k nhỏ hơn, giới hạn độ dài trả lời, câu dễ sang model local, và phần dư chuyển người. Kiểm tra bằng diễn tập, không chỉ trên giấy.</li>
+      <li><b>Timeout:</b> theo bảng ở trên: mỗi lần gọi 10 giây (token đầu 5 giây), gateway 22 giây, API 25 giây, proxy 30 giây, trình duyệt 35 giây.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> thiết kế cho khoảng 110 request đồng thời và trên 1,4 triệu token/phút ở đỉnh; gateway chia tải giữa hai nhà cung cấp, đường batch tách riêng, mọi lỗi cuối cùng rơi vào kết quả tìm kiếm và chuyển người. Các giả định (6 lượt, 7 giây) là số cần đo thật từ log.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Ollama với hai model nhỏ (<code>ollama pull qwen2.5:3b</code> và <code>ollama pull qwen2.5:1.5b</code>, hoặc bản mới hơn cùng họ), Python 3.12 và <code>uv</code>. Khoảng 45 phút. Ý tưởng: chạy hai server Ollama ở hai cổng, coi một là "nhà cung cấp chính" và tắt nó đi.</p>
+    <ol>
+      <li>Cài LiteLLM kèm proxy: <code>uv add 'litellm[proxy]'</code>. Tên tham số trong cấu hình có thể đổi theo phiên bản; đối chiếu với tài liệu chính thức của LiteLLM.</li>
+      <li>Mở hai terminal chạy hai server Ollama (server chính ở cổng 11436 để dễ tắt, server dự phòng ở cổng mặc định 11434; nếu Ollama đang chạy nền ở 11434 thì giữ nguyên):
+<pre><code># terminal 1 (chính)
+OLLAMA_HOST=127.0.0.1:11436 ollama serve
+# terminal 2 (dự phòng): bỏ qua nếu Ollama đã chạy nền ở cổng 11434
+ollama serve</code></pre></li>
+      <li>Tạo <code>config.yaml</code>:
+<pre><code>model_list:
+  - model_name: chat-main
+    litellm_params:
+      model: ollama_chat/qwen2.5:3b
+      api_base: http://127.0.0.1:11436
+  - model_name: chat-backup
+    litellm_params:
+      model: ollama_chat/qwen2.5:1.5b
+      api_base: http://127.0.0.1:11434
+
+litellm_settings:
+  num_retries: 1
+  request_timeout: 30
+  fallbacks: [{"chat-main": ["chat-backup"]}]</code></pre></li>
+      <li>Chạy gateway: <code>uv run litellm --config config.yaml --port 4000</code>. Gọi thử:
+<pre><code>curl -s http://localhost:4000/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{"model": "chat-main", "messages": [{"role": "user", "content": "Bảo hành máy lạnh bao lâu?"}]}'</code></pre>
+      Ghi lại trường <code>model</code> trong phản hồi và thời gian.</li>
+      <li>Trỏ <code>llm.py</code> của <a href="#t-3-1">3.1</a> tới gateway: <code>base_url</code> là <code>http://localhost:4000/v1</code>, model là <code>chat-main</code>. Chạy 10 câu hỏi qua <code>llm.chat</code> và đếm số câu thành công.</li>
+      <li>Giả lập sự cố: tắt terminal 1 (Ctrl+C). Chạy lại đúng lệnh <code>curl</code> và 10 câu ở bước trước. Quan sát log của gateway (lần thử bị từ chối kết nối, rồi chuyển sang <code>chat-backup</code>) và độ trễ.</li>
+      <li><b>Kết quả mong đợi:</b> khi server chính chạy, trường <code>model</code> phản ánh model 3B; khi tắt, cả 10 câu vẫn thành công nhưng được trả lời bởi model 1,5B, chậm hơn một chút ở request đầu do lần thử thất bại, và log gateway ghi rõ việc fallback. Tắt cả hai server thì gateway trả lỗi, đó là lúc tầng ứng dụng phải degrade.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Timeout tầng trên nhỏ hơn hoặc bằng tầng dưới: người dùng thấy lỗi trong khi hệ thống vẫn xử lý và vẫn tính tiền.</li>
+      <li>Retry không giới hạn ở nhiều tầng cùng lúc (client, API, gateway): một request lỗi thành hàng chục request, nhân tải đúng lúc nhà cung cấp yếu.</li>
+      <li>Dự phòng chưa từng được chạy eval hoặc diễn tập: khi cần mới phát hiện prompt không chạy được trên model đó.</li>
+      <li>Việc batch ban đêm dùng chung hạn mức với người dùng: tóm tắt 50.000 ticket làm chat bị 429.</li>
+      <li>Gateway là điểm lỗi đơn: nếu chỉ có một bản, nó sập thì mọi thứ sập. Chạy nhiều bản và giám sát.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Gateway riêng khi chỉ có một ứng dụng, một nhà cung cấp, vài trăm request mỗi ngày: <code>llm.py</code> là đủ.</li>
+      <li>Multi-provider khi chưa có eval: bạn không biết model dự phòng có đạt chất lượng chấp nhận được không.</li>
+      <li>Hàng đợi cho luồng chat tương tác: người dùng cần stream, không phải kết quả trễ.</li>
+      <li>Kiến trúc nhiều thành phần cho một thử nghiệm: bắt đầu bằng đường đồng bộ đơn giản, thêm khi số đo đòi hỏi.</li>
+    </ul>
+  </div>
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Sách "Designing Machine Learning Systems" (Chip Huyen) và "AI Engineering" (Chip Huyen) về kiến trúc hệ thống; chương về độ tin cậy trong sách "Site Reliability Engineering" (Google); tài liệu chính thức của LiteLLM về định tuyến và fallback.</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Mọi lời gọi model đi qua một điểm duy nhất (gateway hoặc <code>llm.py</code>) để định tuyến, giới hạn, ghi log và fallback.</li>
+      <li>Tách đường đồng bộ cho người dùng và đường bất đồng bộ cho việc batch, với hạn mức riêng.</li>
+      <li>Timeout tầng trên phải lớn hơn tổng thời gian tầng dưới (gồm retry).</li>
+      <li>Lui dần: retry, dự phòng, model local, kết quả tìm kiếm, chuyển người; diễn tập định kỳ.</li>
+      <li>Số request đồng thời = tốc độ đến x thời gian xử lý; token mỗi phút mới là giới hạn thật.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Tải đỉnh 20 lượt/giây, mỗi lượt 5 giây. Cần chịu bao nhiêu request đồng thời?</p><details class="ans"><summary>Xem đáp án</summary><p>20 x 5 = 100 request đồng thời (định luật Little), nên dự phòng thêm khoảng 1,5 lần khi thiết kế.</p></details></li>
+      <li><p>Vì sao timeout của gateway phải lớn hơn tổng các lần thử tới nhà cung cấp?</p><details class="ans"><summary>Xem đáp án</summary><p>Nếu gateway bỏ cuộc trước khi lần thử cuối kết thúc thì fallback không bao giờ kịp trả lời, và nhà cung cấp vẫn xử lý và tính phí cho một yêu cầu không ai nhận.</p></details></li>
+      <li><p>Nhà cung cấp chính sập hai giờ giữa giờ cao điểm. Hệ thống nên làm gì theo thứ tự?</p><details class="ans"><summary>Xem đáp án</summary><p>Circuit breaker mở để ngừng gọi; chuyển sang nhà cung cấp dự phòng với chế độ tiết kiệm token; câu dễ sang model local; phần dư trả kết quả tìm kiếm hoặc chuyển người; cảnh báo cho on-call. Sau sự cố, viết lại postmortem và cập nhật diễn tập.</p></details></li>
+      <li><p>Phỏng vấn: vì sao tách luồng batch khỏi luồng chat dù cùng dùng một model?</p><details class="ans"><summary>Xem đáp án</summary><p>Hạn mức token và tốc độ của nhà cung cấp là tài nguyên chung. Batch lớn có thể làm cạn hạn mức khiến chat bị 429. Tách hàng đợi, giới hạn tốc độ riêng, chạy giờ thấp điểm, ưu tiên chat luôn cao hơn.</p></details></li>
+    </ol>
+  </details>
+</section>

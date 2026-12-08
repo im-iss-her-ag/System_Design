@@ -1,0 +1,210 @@
+<section class="topic" id="t-3-3">
+  <header class="t-head">
+    <p class="t-num">3.3</p>
+    <h3>Lấy dữ liệu từ API và SaaS</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: lấy dữ liệu từ API bên ngoài một cách tăng dần và chịu lỗi, giữ phản hồi thô để chạy lại được, phát hiện schema drift, và kiểm soát file Excel từ các phòng ban.</p>
+    <p class="t-meta"><span class="pill">75 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Phần lớn dữ liệu quan trọng của sàn nằm ngoài database của bạn: trạng thái vận đơn ở đối tác giao vận, đối soát ở cổng thanh toán, chi phí ở nền tảng quảng cáo. Bạn không kiểm soát những hệ thống đó, nên pipeline phải được thiết kế cho giả định xấu: chậm, giới hạn tốc độ, đổi định dạng không báo trước.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <p>Khác với đọc database của chính mình (<a href="#t-3-1">3.1 Ingestion theo lô từ database</a>), khi gọi API của bên thứ ba bạn chỉ có những gì họ cho phép: một số endpoint, một hạn mức request, và một hợp đồng có thể đổi. Bốn kiểu nguồn thường gặp:</p>
+  <ul>
+    <li><b>REST API có phân trang:</b> phổ biến nhất. Phân trang bằng <i>offset</i> (<code>page=3</code>) dễ viết nhưng lệch khi dữ liệu đang thêm. Phân trang bằng <i>cursor</i> (con trỏ do server trả về) ổn định hơn: mỗi trang cho biết cursor của trang kế.</li>
+    <li><b>File export:</b> đối tác đẩy CSV hoặc JSON lên SFTP hoặc bucket mỗi ngày. Đơn giản, nhưng độ trễ cao và tên file, cột hay đổi.</li>
+    <li><b>Webhook:</b> nguồn gọi vào endpoint của bạn khi có sự kiện. Gần thời gian thực, nhưng có thể gửi trùng, gửi lệch thứ tự hoặc mất; luôn cần một đường đối soát bằng API (xem <a href="../backend/index.html#t-3-4">Backend 3.4 Idempotency, retry và webhook</a>).</li>
+    <li><b>Dữ liệu do người nhập:</b> file Excel hoặc Google Sheet từ kế toán, marketing. Nguồn dễ hỏng nhất vì không có hợp đồng nào.</li>
+  </ul>
+  <dl class="terms">
+    <dt>Rate limit (giới hạn tốc độ)</dt><dd>Số request tối đa trong một đơn vị thời gian, ví dụ 10 request/giây. Vượt thì nhận HTTP 429, thường kèm header cho biết bao lâu nữa được thử lại (<code>Retry-After</code>).</dd>
+    <dt>Backoff</dt><dd>Chờ lâu dần giữa các lần thử lại (1 s, 2 s, 4 s, có thêm ngẫu nhiên). Chỉ thử lại lỗi tạm thời: 429, 5xx, timeout; không thử lại 400 hay 401.</dd>
+    <dt>Schema drift</dt><dd>Nguồn đổi cấu trúc dữ liệu mà không báo: thêm trường, đổi tên, đổi kiểu, trường từ số thành chuỗi.</dd>
+    <dt>Landing zone / lưu thô</dt><dd>Nơi ghi nguyên văn phản hồi của nguồn, chưa biến đổi, để có thể xử lý lại mà không gọi API lần nữa.</dd>
+  </dl>
+
+  <h4>Luồng lấy dữ liệu chịu lỗi</h4>
+  <p>Một extractor tốt làm đúng năm việc theo thứ tự: đọc trạng thái lần trước (cursor hoặc mốc thời gian), gọi API từng trang với timeout, thử lại lỗi tạm thời có backoff, <mark>ghi nguyên văn phản hồi vào lưu thô trước khi parse</mark>, rồi mới cập nhật trạng thái. Thứ tự cuối quan trọng: chỉ nâng mốc khi dữ liệu đã nằm an toàn. Nếu job chết giữa chừng, lần sau đọc lại từ mốc cũ và ghi đè, không mất, không trùng (cùng nguyên lý idempotent của <a href="#t-1-3">1.3 Python cho data engineer</a>).</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 260" role="img" aria-label="Extractor gọi API từng trang, gặp lỗi 429 hoặc 5xx thì chờ backoff rồi thử lại, ghi phản hồi thô vào lưu thô rồi parse vào bảng staging">
+      <g class="n" transform="translate(20,90)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-code" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Extractor</text>
+      </g>
+      <g class="n alt" transform="translate(280,90)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-cloud" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">API giao vận</text>
+      </g>
+      <g class="n" transform="translate(280,190)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-clock" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Backoff, retry</text>
+      </g>
+      <g class="n hl" transform="translate(520,90)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-storage" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Lưu thô (JSON)</text>
+      </g>
+      <g class="n" transform="translate(520,190)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-table" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Bảng staging</text>
+      </g>
+
+      <path class="e hl" d="M170 116 H280" marker-end="url(#ah-hl)" marker-start="url(#ah-s)"/>
+      <text class="el" x="175" y="108">GET trang n</text>
+      <path class="e bad" d="M365 142 V190" marker-end="url(#ah-bad)"/>
+      <text class="el" x="375" y="170">429, 5xx</text>
+      <path class="e dash" d="M280 216 H95 V142" marker-end="url(#ah)"/>
+      <text class="el" x="140" y="208">thử lại</text>
+      <path class="e hl" d="M95 90 V50 H610 V90" marker-end="url(#ah-hl)"/>
+      <text class="el" x="300" y="42">ghi nguyên văn mỗi trang</text>
+      <path class="e" d="M610 142 V190" marker-end="url(#ah)"/>
+      <text class="el" x="620" y="170">parse</text>
+    </svg>
+    </div>
+    <figcaption>Extractor ghi phản hồi thô trước khi parse; lỗi tạm thời đi vòng qua backoff rồi gọi lại đúng trang đó.</figcaption>
+  </figure>
+
+  <h4>Rate limit, phân trang và nạp tăng dần</h4>
+  <p>Ba kỹ thuật cần có trong mọi extractor:</p>
+  <ul>
+    <li><b>Tôn trọng rate limit chủ động.</b> Đừng đợi nhận 429 mới chậm lại. Nếu hạn mức là 10 request/giây, hãy giới hạn ở khoảng 8 để chừa dư địa cho job khác dùng chung khóa API. Khi nhận 429, đọc <code>Retry-After</code> nếu có.</li>
+    <li><b>Ưu tiên cursor hơn offset.</b> Với offset, nếu có bản ghi mới chèn vào đầu trong lúc bạn đang đọc, các trang sau bị lệch và bạn đọc trùng hoặc sót. <mark>Cursor gắn với vị trí cố định nên không bị lệch.</mark></li>
+    <li><b>Lọc theo thời gian cập nhật.</b> Nhiều API có tham số kiểu <code>updated_since</code>. <mark>Hãy chỉ hỏi những gì thay đổi từ mốc lần trước, trừ đi một khoảng chồng lấn</mark> (ví dụ 10 phút) để bù đồng hồ lệch, rồi khử trùng theo khóa ở bước sau. Nếu API không có bộ lọc như vậy, phải lấy hết và so sánh, và bạn cần tính trước chi phí (xem bài toán bên dưới).</li>
+  </ul>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 190" role="img" aria-label="So sánh thời gian đồng bộ: lấy toàn bộ lịch sử vận đơn mất khoảng 21.900 giây, chỉ lấy vận đơn chưa hoàn tất mất khoảng 240 giây">
+      <line class="axis" x1="200" y1="20" x2="200" y2="170"/>
+      <text x="20" y="64">Toàn bộ lịch sử</text>
+      <text class="tick" x="200" y="38">21.900 s, khoảng 6,1 giờ</text>
+      <rect class="bar" x="200" y="46" width="480" height="32" rx="4"/>
+      <text x="20" y="144">Chỉ đang chạy</text>
+      <rect class="bar hl" x="200" y="126" width="6" height="32" rx="2"/>
+      <text class="tick" x="216" y="147">240 s, 4 phút</text>
+    </svg>
+    </div>
+    <figcaption>Hai phương án ở 10 request/giây: chỉ hỏi vận đơn chưa hoàn tất giảm thời gian khoảng 91 lần.</figcaption>
+  </figure>
+
+  <h4>Lưu thô trước, biến đổi sau</h4>
+  <p>Lý do lưu nguyên văn: nguồn thường không cho lấy lại dữ liệu cũ (API chỉ trả trạng thái hiện tại), nên phản hồi hôm qua mất là mất luôn. Khi bạn phát hiện bug trong bước parse ba tuần sau, bạn chạy lại từ file thô thay vì xin đối tác. Quy ước đặt đường dẫn như <code>raw/giaovan/shipments/ngay_nap=2026-03-01/trang_0001.json</code>, kèm thời điểm gọi và phiên bản API trong metadata. Dung lượng chi phí thấp so với giá trị: JSON nén tốt, và lưu thô thường là Parquet hoặc JSON nén ở object storage (xem <a href="#t-1-5">1.5 Định dạng file và lưu trữ cột</a>).</p>
+
+  <h4>Schema drift: phát hiện trước khi báo cáo sai</h4>
+  <p>Đối tác thêm trường <code>carrier_fee</code>, đổi <code>weight</code> từ số sang chuỗi <code>"1.2kg"</code>, hoặc ngừng gửi một trường. <mark>Không có lỗi HTTP nào cả; báo cáo cứ chạy và lặng lẽ sai.</mark> Ba tầng phòng thủ:</p>
+  <ul>
+    <li><b>Lưu thô</b> để không mất dữ liệu khi cấu trúc đổi.</li>
+    <li><b>So sánh schema mỗi lần nạp</b> với schema kỳ vọng: trường mới thì ghi cảnh báo và cho đi tiếp (thêm cột nullable); trường biến mất hoặc đổi kiểu thì dừng pipeline và báo người phụ trách.</li>
+    <li><b>Kiểm tra giá trị</b> ở staging: phần trăm null của cột quan trọng, tập giá trị của cột trạng thái. Chi tiết ở <a href="#t-7-2">7.2 Chất lượng dữ liệu và data contract</a>.</li>
+  </ul>
+
+  <h4>Công cụ và khi nào tự viết</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Lựa chọn</th><th>Ưu</th><th>Nhược</th><th>Dùng khi</th></tr></thead>
+    <tbody>
+      <tr><td>Airbyte</td><td>Nhiều connector dựng sẵn, có giao diện, quản lý trạng thái</td><td>Phải vận hành một dịch vụ riêng; connector hiếm có thể kém chất lượng</td><td>Nguồn SaaS phổ biến (quảng cáo, CRM)</td></tr>
+      <tr><td>dlt (data load tool)</td><td>Thư viện Python, viết code ngắn, tự suy ra schema, hỗ trợ incremental và merge</td><td>Ít connector dựng sẵn hơn; bạn vẫn phải tự viết phần gọi API</td><td>API nội bộ hoặc đối tác nhỏ, đội quen Python</td></tr>
+      <tr><td>Singer</td><td>Chuẩn tap/target mở</td><td>Chất lượng tap không đồng đều, cộng đồng chậm đi</td><td>Chỉ để biết khi đọc code cũ</td></tr>
+      <tr><td>Tự viết</td><td>Toàn quyền, không phụ thuộc</td><td>Bạn tự chịu retry, state, schema, log</td><td>API ít, đặc thù, hoặc cần kiểm soát chặt</td></tr>
+    </tbody>
+  </table></div>
+  <p>Quy tắc ngón tay cái: <mark>nếu connector dựng sẵn phủ được 90% nhu cầu và chạy ổn thì dùng nó</mark>; viết tay khi API đặc thù hoặc khi bạn phải chịu trách nhiệm về từng chi tiết. Dù chọn gì, secret (API key, token OAuth) nằm trong biến môi trường hoặc kho secret, không nằm trong code. Token hết hạn là nguyên nhân sự cố thầm lặng phổ biến: cần cảnh báo trước khi hết hạn, và pipeline phải báo lỗi 401 rõ ràng thay vì nạp 0 dòng.</p>
+
+  <h4>Excel từ phòng ban</h4>
+  <p>Kế toán gửi file đối soát mỗi tháng. Mục tiêu là biến nguồn không có hợp đồng thành nguồn có hợp đồng: thống nhất một mẫu file với tên cột cố định, đặt file vào một thư mục hoặc bucket có tên theo kỳ, và nạp qua một bước kiểm tra cứng (đủ cột, đúng kiểu, ngày đúng định dạng, tổng kiểm tra khớp con số người gửi ghi ở ô tổng). File sai thì từ chối và nhắn người gửi, không tự "sửa giúp". Lưu file gốc nguyên văn như lưu thô của API.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Lấy trạng thái vận đơn từ API đối tác giao vận: sàn tạo khoảng 60.000 vận đơn mỗi ngày, API giới hạn 10 request/giây, mỗi request trả tối đa 100 vận đơn. Trung bình một vận đơn "đang chạy" khoảng 4 ngày mới hoàn tất. Cần cập nhật trạng thái mỗi giờ.</p>
+    <ol class="steps">
+      <li><b>Làm rõ yêu cầu:</b> bảng đích cần trạng thái mới nhất của mỗi vận đơn, độ trễ chấp nhận được là 1 giờ. API không có <code>updated_since</code>, chỉ tra theo danh sách mã vận đơn.</li>
+      <li><b>Ước lượng phương án lấy toàn bộ lịch sử:</b> sau 1 năm có 60.000 x 365 = 21.900.000 vận đơn. Số request: 21.900.000 / 100 = 219.000. Ở 10 request/giây: 219.000 / 10 = 21.900 giây, khoảng 6,1 giờ. Lớn hơn chu kỳ 1 giờ nhiều lần, không khả thi.</li>
+      <li><b>Ước lượng phương án chỉ lấy vận đơn chưa hoàn tất:</b> số vận đơn đang chạy khoảng 60.000 x 4 ngày = 240.000. Số request: 240.000 / 100 = 2.400. Thời gian: 2.400 / 10 = 240 giây, tức 4 phút. Nhỏ hơn phương án trước khoảng 91 lần (21.900 / 240), và còn dư rất nhiều để chừa hạn mức cho job khác.</li>
+      <li><b>Thiết kế:</b> bảng <code>shipments_state</code> giữ cờ <code>is_final</code> (đã giao, đã hoàn, đã hủy). Mỗi giờ lấy danh sách mã có <code>is_final = false</code>, chia lô 100 mã, gọi API với giới hạn khoảng 8 request/giây, ghi từng phản hồi vào lưu thô rồi merge theo mã vào staging. Vận đơn chuyển sang trạng thái cuối thì không bao giờ được hỏi lại.</li>
+      <li><b>Xử lý thiếu trang:</b> API có thể trả ít bản ghi hơn số mã đã hỏi (mã bị bỏ qua, lỗi giữa chừng). So số mã gửi với số mã nhận về; mã thiếu được xếp vào hàng thử lại vòng sau và nếu thiếu liên tục quá 3 vòng thì báo cảnh báo. Đừng đánh dấu "đã đồng bộ" khi chưa nhận đủ.</li>
+      <li><b>Đánh đổi:</b> vận đơn bị đối tác sửa ngược về trạng thái chưa cuối (hiếm) sẽ không được thấy; bù bằng một lần quét lại toàn bộ 30 ngày gần nhất mỗi tuần: 1.800.000 / 100 = 18.000 request, 1.800 giây, khoảng 30 phút, chạy ban đêm.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> chỉ hỏi cái còn thay đổi giảm thời gian từ khoảng 6,1 giờ xuống 4 phút mỗi vòng; lưu thô và cờ <code>is_final</code> giữ pipeline chạy lại được và đúng.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Python 3.12, <code>uv</code>, kết nối Internet. API công khai của GitHub không cần khóa nhưng giới hạn khoảng 60 request/giờ cho mỗi IP, nên bài lab tự giới hạn vài trang. Khoảng 40 phút.</p>
+    <ol>
+      <li>Tạo dự án và cài thư viện:
+<pre><code>uv init dlt-lab &amp;&amp; cd dlt-lab
+uv add "dlt[duckdb]" requests duckdb</code></pre></li>
+      <li>Tạo <code>issues_pipeline.py</code>: một resource phân trang theo header <code>Link</code>, nạp tăng dần theo <code>updated_at</code>:
+<pre><code>import dlt, requests
+
+@dlt.resource(name="issues", write_disposition="merge", primary_key="id")
+def issues(updated_at=dlt.sources.incremental(
+        "updated_at", initial_value="2025-01-01T00:00:00Z")):
+    url = "https://api.github.com/repos/duckdb/duckdb/issues"
+    params = {"state": "all", "per_page": 100, "sort": "updated",
+              "direction": "asc", "since": updated_at.last_value}
+    while url:
+        r = requests.get(url, params=params, timeout=30)
+        r.raise_for_status()
+        yield r.json()
+        url = r.links.get("next", {}).get("url")
+        params = None
+
+pipeline = dlt.pipeline(pipeline_name="gh", destination="duckdb",
+                        dataset_name="gh_raw")
+print(pipeline.run(issues().add_limit(3)))</code></pre>
+      <code>add_limit(3)</code> chỉ lấy 3 trang đầu để không chạm giới hạn; nếu phiên bản dlt của bạn khác, xem tài liệu chính thức của dlt về incremental và giới hạn số trang.</li>
+      <li>Chạy lần 1 rồi đếm: <code>uv run python issues_pipeline.py</code>, sau đó
+<pre><code>uv run python -c "import duckdb; c=duckdb.connect('gh.duckdb'); print(c.sql('select count(*), max(updated_at) from gh_raw.issues'))"</code></pre></li>
+      <li>Chạy lại đúng lệnh ở bước 3 lần nữa. Lần này request bắt đầu từ mốc <code>updated_at</code> lớn nhất đã thấy, nên chỉ nhận thêm các issue mới hoặc mới sửa.</li>
+      <li>Xem các bảng dlt tạo thêm (<code>_dlt_loads</code>, <code>_dlt_pipeline_state</code>) bằng <code>show all tables</code> trong DuckDB, và bảng con cho các trường danh sách (ví dụ <code>issues__labels</code>).</li>
+      <li><b>Kết quả mong đợi:</b> số dòng sau lần chạy 2 bằng hoặc lớn hơn lần 1 một chút, không có dòng trùng <code>id</code> (kiểm tra bằng <code>select id, count(*) from gh_raw.issues group by id having count(*) &gt; 1</code> trả về 0 dòng), và <code>max(updated_at)</code> không lùi.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Nâng mốc incremental ngay khi nhận trang đầu, trước khi ghi xong: job chết giữa chừng thì mất khoảng dữ liệu đó mãi mãi.</li>
+      <li>Thử lại mọi lỗi kể cả 400 và 401: bạn chỉ đập vào API nhiều hơn và có thể bị khóa khóa API.</li>
+      <li>Parse ngay rồi vứt phản hồi gốc: không cách nào sửa lỗi parse cho dữ liệu đã qua.</li>
+      <li>Tin rằng API luôn trả đủ trang: trang cuối rỗng, trang bị cắt, hoặc cursor hết hạn đều xảy ra. Luôn đối chiếu số lượng.</li>
+      <li>Phụ thuộc thứ tự trường trong JSON hoặc cột Excel theo vị trí thay vì theo tên.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không gọi API để lấy dữ liệu của chính hệ thống bạn sở hữu; đọc thẳng database hoặc dùng CDC (<a href="#t-3-2">3.2 Change Data Capture</a>).</li>
+      <li>Không dựng Airbyte cho đúng một API nhỏ: một script 60 dòng có test rẻ hơn một dịch vụ cần vận hành.</li>
+      <li>Không dùng webhook làm nguồn duy nhất cho dữ liệu cần chính xác tuyệt đối (tiền): luôn có đường đối soát bằng API.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Lưu phản hồi thô trước, parse sau; chỉ nâng mốc incremental khi dữ liệu đã nằm an toàn.</li>
+      <li>Rate limit: tự giới hạn dưới hạn mức, thử lại chỉ lỗi tạm thời, có backoff.</li>
+      <li>Chỉ hỏi cái còn thay đổi: ví dụ vận đơn chưa hoàn tất giảm 6,1 giờ xuống 4 phút.</li>
+      <li>Schema drift không gây lỗi HTTP; phải phát hiện chủ động bằng so sánh schema và kiểm tra giá trị.</li>
+      <li>Excel cần hợp đồng: mẫu cố định, kiểm tra cứng, từ chối file sai.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao phân trang cursor ổn định hơn offset khi dữ liệu đang thay đổi?</p><details class="ans"><summary>Xem đáp án</summary><p>Offset đếm theo vị trí tương đối nên bản ghi mới chèn vào đẩy các bản ghi khác sang trang sau, gây đọc trùng hoặc sót. Cursor trỏ tới một vị trí cố định (thường theo khóa hoặc thời gian), không bị dịch chuyển.</p></details></li>
+      <li><p>Một API cho 10 request/giây, 100 bản ghi mỗi request. Lấy 3 triệu bản ghi mất bao lâu ở tốc độ tối đa?</p><details class="ans"><summary>Xem đáp án</summary><p>3.000.000 / 100 = 30.000 request; 30.000 / 10 = 3.000 giây, tức 50 phút. Ở mức an toàn 8 request/giây là 3.750 giây, khoảng 62,5 phút.</p></details></li>
+      <li><p>Phỏng vấn: nguồn API bất ngờ đổi một trường số thành chuỗi và dashboard sai suốt hai ngày mới có người thấy. Bạn thiết kế lại để chuyện này không lặp lại thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Lưu thô để xử lý lại; kiểm tra schema và kiểu mỗi lần nạp và dừng khi lệch hợp đồng; thêm kiểm tra giá trị ở staging (null, phân phối) có cảnh báo; thỏa thuận data contract với bên cung cấp; backfill từ lưu thô sau khi sửa parser.</p></details></li>
+      <li><p>Vì sao không nên nâng mốc incremental trước khi ghi dữ liệu xong?</p><details class="ans"><summary>Xem đáp án</summary><p>Nếu job chết sau khi nâng mốc nhưng trước khi ghi, lần chạy sau bắt đầu từ mốc mới và bỏ sót khoảng giữa hai mốc. Nâng mốc sau khi ghi, cộng ghi idempotent (merge theo khóa), nên chạy lại chỉ gây dư thừa chứ không mất dữ liệu.</p></details></li>
+    </ol>
+  </details>
+</section>

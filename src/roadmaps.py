@@ -24,6 +24,8 @@ ICONS = [
     ("wrench", "Vận hành, sửa chữa"), ("chip", "Vi điều khiển, chip"), ("memory", "RAM, flash"), ("wave", "Tín hiệu, xung"),
     ("antenna", "Không dây, radio"), ("battery", "Pin, năng lượng"), ("sensor", "Cảm biến"), ("bus", "Bus truyền thông"),
     ("power", "Nguồn điện"), ("car", "Ô tô, ECU"),
+    ("model", "Model AI, LLM"), ("vector", "Embedding, vector"), ("table", "Bảng dữ liệu"),
+    ("warehouse", "Kho dữ liệu, lakehouse"), ("chat", "Hội thoại, trao đổi"), ("compass", "Định hướng, chiến lược"),
 ]
 ICON_IDS = [n for n, _ in ICONS]
 
@@ -151,13 +153,100 @@ EM_FLOORS = [
      "Có ba dự án kèm video và mã nguồn trên GitHub để đi phỏng vấn."),
 ]
 
+AI_FLOORS = [
+    (1, "Nền tảng ngành: toán, ML và deep learning", "Nền tảng",
+     "Python cho AI, vector và xác suất, machine learning, mạng nơ-ron và NLP trước thời LLM: phần móng để hiểu model thay vì chỉ gọi API.",
+     "Tính được cosine, softmax, precision và recall bằng tay và train được một model nhỏ bằng PyTorch."),
+    (2, "Bên trong LLM", "Bên trong LLM",
+     "Transformer và attention, token và context, LLM được huấn luyện thế nào, sinh văn bản ra sao và cách chọn model.",
+     "Giải thích được vì sao model ảo giác, vì sao chậm và vì sao đắt."),
+    (3, "Xây ứng dụng với LLM API", "LLM API",
+     "Gọi model trong production, prompt có hệ thống, structured output, đa phương thức và kiểm soát chi phí.",
+     "Có module gọi model chạy được với API lẫn model local, trả JSON hợp lệ và đo được token."),
+    (4, "Retrieval và RAG", "RAG",
+     "Embedding, vector search, pipeline RAG, xử lý tài liệu tiếng Việt, tìm kiếm lai và rerank.",
+     "Dựng được RAG có trích dẫn và đo recall bằng số."),
+    (5, "Agent và tool use", "Agent",
+     "Vòng lặp agent, các mẫu workflow, MCP, quản lý context và con người trong vòng lặp.",
+     "Viết được agent dùng tool an toàn, biết khi nào workflow là đủ."),
+    (6, "Đánh giá và chất lượng", "Eval",
+     "Error analysis, golden set, LLM-as-judge, đánh giá RAG và agent, eval trong CI.",
+     "Mọi thay đổi prompt hay model đều có số đo trước và sau."),
+    (7, "Tùy biến và tự chạy model", "Fine-tune",
+     "Khi nào fine-tune, LoRA và QLoRA, dữ liệu tổng hợp, lượng tử hóa và serving model mở.",
+     "Fine-tune được model nhỏ và tính được GPU cần để phục vụ nó."),
+    (8, "Production, bảo mật và sản phẩm", "Production",
+     "Kiến trúc production, tracing, prompt injection, guardrail, dữ liệu cá nhân và UX cho sản phẩm AI.",
+     "Đưa được tính năng AI lên production có giám sát, có phòng thủ và có đường lui."),
+    (9, "Dự án và nghề", "Dự án",
+     "Bốn dự án trọn vẹn quanh chuỗi bán lẻ điện máy và phần chuẩn bị phỏng vấn AI engineer.",
+     "Có portfolio với eval, số đo và chi phí, đủ để đi phỏng vấn."),
+]
+
+DE_FLOORS = [
+    (1, "Nền tảng ngành", "Nền tảng",
+     "Vòng đời dữ liệu, SQL phân tích, Python cho dữ liệu, định dạng file cột và hệ phân tán dưới góc nhìn người làm dữ liệu.",
+     "Viết được SQL phễu và cohort, chọn đúng định dạng file và giải thích được shuffle."),
+    (2, "Mô hình hóa dữ liệu", "Mô hình",
+     "OLTP và OLAP, kiến trúc kho dữ liệu, mô hình chiều, dữ liệu lịch sử và các phương pháp khác.",
+     "Thiết kế được star schema đúng grain có SCD2."),
+    (3, "Thu thập dữ liệu", "Ingestion",
+     "Nạp theo lô, CDC, lấy dữ liệu từ API và thiết kế tracking sự kiện.",
+     "Nạp tăng dần không trùng không sót và bắt được cả bản ghi bị xóa."),
+    (4, "Biến đổi và xử lý theo lô", "Batch",
+     "dbt, tối ưu truy vấn warehouse, Spark và tối ưu Spark, và khi nào một máy là đủ.",
+     "Có dự án dbt incremental có test và chữa được job Spark bị skew."),
+    (5, "Lakehouse", "Lakehouse",
+     "Object storage, table format Iceberg, catalog, query engine và bảo trì.",
+     "Dựng được bảng Iceberg có MERGE, time travel và lịch bảo trì."),
+    (6, "Xử lý dòng", "Streaming",
+     "Kafka, thời gian sự kiện, cửa sổ, watermark và exactly-once trong thực tế.",
+     "Tính được số liệu theo cửa sổ thời gian đúng khi có sự kiện trễ và job restart."),
+    (7, "Điều phối, chất lượng và vận hành", "Vận hành",
+     "Airflow và Dagster, chất lượng dữ liệu, lineage, quản trị, chi phí và CI/CD cho pipeline.",
+     "Pipeline tự chạy, tự báo lỗi, backfill được và không ai thấy dữ liệu không được phép thấy."),
+    (8, "Phục vụ dữ liệu", "Phục vụ",
+     "Metric thống nhất và BI, dữ liệu cho sản phẩm và dữ liệu cho AI.",
+     "Mọi phòng ban dùng chung một định nghĩa doanh thu."),
+    (9, "Dự án và nghề", "Dự án",
+     "Ba dự án trọn vẹn, một case thiết kế nền tảng dữ liệu và phần chuẩn bị phỏng vấn.",
+     "Có portfolio data engineering với kiến trúc, test và tài liệu."),
+]
+
+TL_FLOORS = [
+    (1, "Từ senior lên tech lead", "Chuyển vai",
+     "Tech lead là ai, đổi cách đo bản thân, nền kỹ thuật cần giữ và hiểu business.",
+     "Có bản mô tả vai trò thống nhất với sếp và bản đồ hệ thống của team."),
+    (2, "Định hướng kỹ thuật", "Định hướng",
+     "Design doc, ra quyết định, chiến lược, nợ kỹ thuật, migration lớn và build hay buy.",
+     "Viết được design doc và chiến lược kỹ thuật một trang mà team đồng ý."),
+    (3, "Chất lượng và thực hành engineering", "Chất lượng",
+     "Code review, tiêu chuẩn của team, on-call và postmortem, đo năng suất đúng cách và trải nghiệm developer.",
+     "Đo được bốn chỉ số DORA của team và có kế hoạch cải thiện một chỉ số."),
+    (4, "Giao hàng", "Giao hàng",
+     "Ước lượng và dự báo, quy trình, rủi ro và phụ thuộc, phạm vi và ngày hạn, ra mắt.",
+     "Đưa ra ngày hạn kèm mức tin cậy và giữ được lời hứa đó."),
+    (5, "Con người", "Con người",
+     "1-1, ủy quyền, feedback, tuyển dụng, phát triển sự nghiệp, động lực và giữ người.",
+     "Mỗi người trong team có một mục tiêu phát triển và bạn không còn là điểm nghẽn."),
+    (6, "Giao tiếp và ảnh hưởng", "Giao tiếp",
+     "Viết cho người bận, trình bày và thuyết phục, stakeholder, xung đột và làm việc với khách hàng.",
+     "Thuyết phục được người không báo cáo cho mình bằng số và bằng quan hệ."),
+    (7, "Tổ chức và chiến lược", "Tổ chức",
+     "Thiết kế team, business case, dẫn dắt trong khủng hoảng và trách nhiệm bảo mật của team.",
+     "Viết được business case và dẫn được một sự cố lớn."),
+    (8, "Thực chiến và con đường tiếp theo", "Thực chiến",
+     "Năm tình huống trọn vẹn và lựa chọn giữa staff engineer và engineering manager.",
+     "Có kế hoạch 90 ngày và câu chuyện lãnh đạo cho cấp tiếp theo."),
+]
+
 
 def load_topics(slug):
     """Return [(id, title, owner)] from src/<slug>/brief.md."""
     out = []
     path = os.path.join(HERE, slug, "brief.md")
     for line in open(path, encoding="utf-8"):
-        m = re.match(r"### (\d-\d+) (.+?) \(([ABC])\)\s*$", line)
+        m = re.match(r"### (\d-\d+) (.+?) \(([A-D])\)\s*$", line)
         if m:
             out.append((m.group(1), m.group(2).strip(), m.group(3)))
     return out
@@ -194,6 +283,24 @@ ROADMAPS = [
          lede="Lộ trình lập trình nhúng cho người đi từ phần mềm sang: điện cơ bản, C, vi điều khiển STM32, "
               "giao tiếp, RTOS và dự án phần cứng thật.",
          card="Điện cơ bản, C cho vi điều khiển, ngoại vi STM32, UART, I2C, SPI, CAN, FreeRTOS và ba dự án phần cứng.",
+         howto_h="Cách học", end_n="Sau lộ trình", end_id="di-tiep", sched_note={}),
+    dict(slug="data-engineering", title="Data Engineering Roadmap", name="Data Engineering",
+         key="rm-data-v1", unit="Tầng", floors=DE_FLOORS,
+         lede="Lộ trình data engineer từ SQL phân tích và mô hình hóa tới dbt, Spark, lakehouse Iceberg, Kafka "
+              "và vận hành nền tảng dữ liệu. Mỗi mục có sơ đồ, bài toán có số liệu, thực hành bằng Docker và câu hỏi tự kiểm tra.",
+         card="Mô hình hóa dữ liệu, ingestion và CDC, dbt, Spark, lakehouse Iceberg, Kafka streaming, Airflow và chất lượng dữ liệu.",
+         howto_h="Cách học", end_n="Sau lộ trình", end_id="di-tiep", sched_note={}),
+    dict(slug="ai-engineering", title="AI Engineering Roadmap", name="AI Engineering",
+         key="rm-ai-v1", unit="Tầng", floors=AI_FLOORS,
+         lede="Lộ trình AI engineer từ nền toán và deep learning tới RAG, agent, eval, fine-tune và đưa ứng dụng LLM lên "
+              "production an toàn. Mỗi mục có sơ đồ, bài toán có số liệu, thực hành chạy được trên laptop và câu hỏi tự kiểm tra.",
+         card="Toán và deep learning, bên trong LLM, RAG, agent và MCP, eval, fine-tune, serving và bảo mật ứng dụng LLM.",
+         howto_h="Cách học", end_n="Sau lộ trình", end_id="di-tiep", sched_note={}),
+    dict(slug="tech-lead", title="Tech Lead Roadmap", name="Tech Lead",
+         key="rm-lead-v1", unit="Tầng", floors=TL_FLOORS,
+         lede="Lộ trình cho senior developer lên tech lead: định hướng kỹ thuật, giao hàng đúng hẹn, dẫn dắt con người "
+              "và ảnh hưởng không cần quyền lực. Mỗi mục có tình huống có số liệu, mẫu tài liệu và bài tập trên chính team của bạn.",
+         card="Design doc, quyết định và chiến lược kỹ thuật, ước lượng, 1-1, feedback, tuyển dụng, stakeholder và năm tình huống thực chiến.",
          howto_h="Cách học", end_n="Sau lộ trình", end_id="di-tiep", sched_note={}),
 ]
 BY_SLUG = {r["slug"]: r for r in ROADMAPS}

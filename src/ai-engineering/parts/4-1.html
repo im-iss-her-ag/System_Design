@@ -1,0 +1,247 @@
+<section class="topic" id="t-4-1">
+  <header class="t-head">
+    <p class="t-num">4.1</p>
+    <h3>Embedding và vector search</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: chọn được embedding model, tính được dung lượng index vector, hiểu HNSW và IVF ở mức trực giác, và quyết định khi nào pgvector là đủ so với vector database chuyên dụng.</p>
+    <p class="t-meta"><span class="pill">100 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Embedding và tìm kiếm vector là nền của RAG, của semantic cache, của gợi ý và nhiều thứ khác. Chất lượng truy hồi quyết định chất lượng câu trả lời cuối cùng, và chi phí lưu trữ, độ trễ của index quyết định hệ thống có chạy nổi không. Mục này cho bạn các con số và mô hình tư duy để chọn.</p>
+
+  <h4>Embedding model làm gì</h4>
+  <p><b>Embedding model</b> biến một đoạn văn bản thành một vector cố định chiều (vài trăm đến vài nghìn số) sao cho các đoạn có nghĩa gần nhau thì vector gần nhau (<a href="#t-1-6">1.6 Xử lý ngôn ngữ và embedding trước thời LLM</a>). Tìm kiếm ngữ nghĩa thành bài toán hình học: nhúng câu hỏi, rồi tìm các vector gần nhất trong kho. Độ gần thường đo bằng cosine hoặc tích vô hướng (<a href="#t-1-3">1.3 Toán cần thiết</a>); với vector đã chuẩn hóa độ dài về 1, hai cách cho cùng thứ hạng.</p>
+
+  <h4>Chọn embedding model</h4>
+  <p>Tiêu chí, theo thứ tự quan trọng với dự án tiếng Việt:</p>
+  <ul>
+    <li><b>Đa ngôn ngữ:</b> model chỉ huấn luyện trên tiếng Anh xử lý tiếng Việt kém. Chọn embedding model đa ngôn ngữ, và đo trên tiếng Việt có dấu, không dấu, viết tắt của bạn.</li>
+    <li><b>Độ dài đầu vào tối đa:</b> đoạn dài hơn giới hạn bị cắt cụt mà không báo; cỡ đoạn bạn cắt (<a href="#t-4-2">4.2</a>) phải nằm trong giới hạn này.</li>
+    <li><b>Số chiều:</b> nhiều chiều thường biểu diễn tốt hơn một chút nhưng tốn bộ nhớ và thời gian tìm tỉ lệ thuận. Một số model cho phép cắt bớt chiều; xem tài liệu của model.</li>
+    <li><b>Chạy local hay qua API:</b> local giữ dữ liệu trong nhà và chi phí cố định; API tiện và thường mạnh hơn nhưng dữ liệu rời hệ thống và tính tiền theo token.</li>
+    <li><b>Tiền tố truy vấn/tài liệu:</b> một số model yêu cầu thêm tiền tố khác nhau cho câu hỏi và cho đoạn tài liệu; bỏ qua làm chất lượng giảm. Đọc hướng dẫn của model.</li>
+  </ul>
+  <p><mark>Không chọn embedding model theo bảng xếp hạng chung: đo recall@k trên bộ câu hỏi và tài liệu của chính bạn</mark> (<a href="#t-6-3">6.3</a>). Và <mark>vector từ hai model khác nhau không so sánh được với nhau</mark>: đổi model nghĩa là nhúng lại toàn bộ kho.</p>
+
+  <h4>Tìm chính xác và tìm gần đúng</h4>
+  <p><b>Brute force (tìm chính xác):</b> tính độ gần giữa truy vấn và <i>mọi</i> vector rồi lấy k tốt nhất. Chính xác 100%, chi phí tỉ lệ thuận với N × số chiều. Với vài chục nghìn vector thì nhanh (mili giây đến vài chục mili giây trên một lõi), thường đủ dùng. Với hàng triệu vector trở lên thì chậm.</p>
+  <p><b>ANN (approximate nearest neighbor, tìm gần đúng):</b> dùng cấu trúc index để chỉ xét một phần nhỏ vector, đổi một chút recall lấy tốc độ lớn. <b>Recall@k</b> ở đây là tỉ lệ k kết quả của ANN trùng với k kết quả chính xác. Hai họ index phổ biến:</p>
+  <ul>
+    <li><b>HNSW (hierarchical navigable small world):</b> đồ thị nhiều tầng. Tầng trên thưa, chỉ vài nút, có các liên kết "bước dài"; tầng dưới dày, có mọi vector và liên kết "bước ngắn". Truy vấn vào ở tầng trên, đi tham lam sang nút gần truy vấn nhất, rồi xuống tầng dưới và tiếp tục, giống tìm một địa chỉ từ bản đồ quốc gia, rồi tỉnh, rồi tới đường phố. Tham số chính: <code>M</code> (số liên kết mỗi nút), <code>ef_construction</code> (độ kỹ khi xây) và <code>ef_search</code> (độ rộng khi tìm). <mark>Tăng ef_search làm tăng recall và tăng độ trễ</mark>.</li>
+    <li><b>IVF (inverted file):</b> chia không gian bằng k-means thành <code>nlist</code> cụm; khi tìm chỉ xét <code>nprobe</code> cụm gần truy vấn nhất. Nhỏ gọn hơn HNSW, nhưng cần dữ liệu để huấn luyện cụm và recall nhạy với <code>nprobe</code>.</li>
+  </ul>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Không gian vector hai chiều minh họa: điểm truy vấn q và ba láng giềng gần nhất được đánh số 1, 2, 3 nằm trong một vùng, các vector khác nằm xa hơn">
+      <rect class="zone" x="250" y="40" width="210" height="170" rx="14"/>
+      <text class="zl" x="266" y="62">k = 3 láng giềng gần nhất</text>
+      <g class="n alt" transform="translate(60,60)"><rect width="14" height="14" rx="3"/></g>
+      <g class="n alt" transform="translate(110,180)"><rect width="14" height="14" rx="3"/></g>
+      <g class="n alt" transform="translate(180,110)"><rect width="14" height="14" rx="3"/></g>
+      <g class="n alt" transform="translate(200,220)"><rect width="14" height="14" rx="3"/></g>
+      <g class="n alt" transform="translate(520,70)"><rect width="14" height="14" rx="3"/></g>
+      <g class="n alt" transform="translate(600,150)"><rect width="14" height="14" rx="3"/></g>
+      <g class="n alt" transform="translate(540,230)"><rect width="14" height="14" rx="3"/></g>
+      <g class="n alt" transform="translate(660,60)"><rect width="14" height="14" rx="3"/></g>
+      <g class="n alt" transform="translate(120,40)"><rect width="14" height="14" rx="3"/></g>
+      <g class="badge" transform="translate(350,130)"><circle r="12"/><text y="4">q</text></g>
+      <g class="badge" transform="translate(300,160)"><circle r="11"/><text y="4">1</text></g>
+      <g class="badge" transform="translate(410,110)"><circle r="11"/><text y="4">2</text></g>
+      <g class="badge" transform="translate(380,185)"><circle r="11"/><text y="4">3</text></g>
+      <path class="e" d="M346 142 L310 155" marker-end="url(#ah)"/>
+      <path class="e" d="M362 124 L400 114" marker-end="url(#ah)"/>
+      <path class="e" d="M356 142 L372 177" marker-end="url(#ah)"/>
+      <text class="tick" x="500" y="24">Ô vuông xám: các vector khác trong kho, ở xa truy vấn hơn</text>
+    </svg>
+    </div>
+    <figcaption>Tìm k láng giềng gần nhất: nhúng câu hỏi thành điểm q, rồi lấy k vector gần q nhất trong kho; hình minh họa hai chiều của không gian hàng trăm chiều.</figcaption>
+  </figure>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 300" role="img" aria-label="HNSW nhiều tầng: truy vấn vào tầng 2 thưa, nhảy bước dài, đi xuống tầng 1 rồi tầng 0 dày với bước ngắn tới điểm gần truy vấn nhất">
+      <rect class="zone" x="20" y="14" width="680" height="70" rx="14"/>
+      <text class="zl" x="36" y="32">Tầng 2 (thưa, bước dài)</text>
+      <rect class="zone" x="20" y="96" width="680" height="70" rx="14"/>
+      <text class="zl" x="36" y="114">Tầng 1</text>
+      <rect class="zone" x="20" y="178" width="680" height="70" rx="14"/>
+      <text class="zl" x="36" y="196">Tầng 0 (mọi vector, bước ngắn)</text>
+
+      <g class="n" transform="translate(108,50)"><rect width="24" height="24" rx="5"/></g>
+      <g class="n" transform="translate(368,50)"><rect width="24" height="24" rx="5"/></g>
+      <g class="n" transform="translate(608,50)"><rect width="24" height="24" rx="5"/></g>
+      <g class="n" transform="translate(108,132)"><rect width="24" height="24" rx="5"/></g>
+      <g class="n" transform="translate(238,132)"><rect width="24" height="24" rx="5"/></g>
+      <g class="n" transform="translate(368,132)"><rect width="24" height="24" rx="5"/></g>
+      <g class="n" transform="translate(488,132)"><rect width="24" height="24" rx="5"/></g>
+      <g class="n" transform="translate(608,132)"><rect width="24" height="24" rx="5"/></g>
+      <g class="n" transform="translate(68,214)"><rect width="24" height="24" rx="5"/></g>
+      <g class="n" transform="translate(158,214)"><rect width="24" height="24" rx="5"/></g>
+      <g class="n" transform="translate(248,214)"><rect width="24" height="24" rx="5"/></g>
+      <g class="n" transform="translate(338,214)"><rect width="24" height="24" rx="5"/></g>
+      <g class="n" transform="translate(428,214)"><rect width="24" height="24" rx="5"/></g>
+      <g class="n" transform="translate(488,214)"><rect width="24" height="24" rx="5"/></g>
+      <g class="n hl" transform="translate(558,214)"><rect width="24" height="24" rx="5"/></g>
+      <g class="n" transform="translate(648,214)"><rect width="24" height="24" rx="5"/></g>
+
+      <path class="e" d="M132 62 H368"/>
+      <path class="e" d="M392 62 H608"/>
+      <path class="e" d="M132 144 H238"/>
+      <path class="e" d="M262 144 H368"/>
+      <path class="e" d="M392 144 H488"/>
+      <path class="e" d="M512 144 H608"/>
+      <path class="e" d="M92 226 H158"/>
+      <path class="e" d="M182 226 H248"/>
+      <path class="e" d="M272 226 H338"/>
+      <path class="e" d="M362 226 H428"/>
+      <path class="e" d="M452 226 H488"/>
+      <path class="e" d="M582 226 H648"/>
+      <path class="e hl" d="M132 62 H365" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M380 74 V132" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M392 144 H485" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M500 156 V214" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M512 226 H555" marker-end="url(#ah-hl)"/>
+      <text class="el" x="136" y="46">điểm vào</text>
+      <g class="badge" transform="translate(570,270)"><circle r="11"/><text y="4">q</text></g>
+      <text class="tick" x="590" y="274">truy vấn, gần nút này nhất</text>
+    </svg>
+    </div>
+    <figcaption>HNSW: tầng trên nhảy bước dài để tới đúng vùng, tầng dưới đi bước ngắn để tìm điểm gần nhất, nên chỉ xét một phần nhỏ vector.</figcaption>
+  </figure>
+
+  <h4>Dung lượng index</h4>
+  <p>Bộ nhớ cho riêng các vector = <mark>số vector × số chiều × số byte mỗi số</mark>; float32 là 4 byte. Index ANN thêm phần phụ: HNSW lưu các liên kết đồ thị, cỡ vài chục đến vài trăm byte mỗi vector tùy <code>M</code>, thường cộng thêm một phần nhỏ đến vài chục phần trăm. <b>Lượng tử hóa (quantization)</b> giảm dung lượng bằng cách lưu mỗi số bằng ít bit hơn: float16 (2 byte), int8 (1 byte), hoặc nhị phân (1 bit), đổi một chút recall. Nhiều hệ thống lưu bản nén trong index để tìm nhanh rồi chấm lại bằng vector đầy đủ cho các ứng viên cuối.</p>
+
+  <h4>Lưu ở đâu: pgvector, vector database, thư viện</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Lựa chọn</th><th>Điểm mạnh</th><th>Điểm yếu</th><th>Hợp khi</th></tr></thead>
+    <tbody>
+      <tr><td>pgvector (PostgreSQL)</td><td>Một hệ thống, có SQL, transaction, JOIN và lọc metadata; đã có sẵn kỹ năng vận hành</td><td>Không mạnh bằng chuyên dụng ở quy mô rất lớn; một số tính năng ANN mới hơn</td><td>Từ vài nghìn đến vài triệu vector, dữ liệu đã nằm trong Postgres</td></tr>
+      <tr><td>Vector database chuyên dụng (Qdrant, Milvus, Weaviate)</td><td>Tối ưu quy mô lớn, lọc, nhân bản, nhiều kiểu index và lượng tử hóa</td><td>Thêm một hệ thống để vận hành; phải đồng bộ với DB chính</td><td>Hàng chục triệu vector trở lên, tải tìm kiếm lớn, cần tính năng chuyên biệt</td></tr>
+      <tr><td>Thư viện (FAISS)</td><td>Nhanh, linh hoạt, nhiều thuật toán</td><td>Không phải database: tự lo lưu bền, cập nhật, lọc, truy cập đồng thời</td><td>Thử nghiệm, xử lý theo lô, hoặc nhúng vào hệ thống riêng</td></tr>
+    </tbody>
+  </table></div>
+  <p><b>Lọc theo metadata</b> (ví dụ chỉ chính sách còn hiệu lực, chỉ tài liệu mà người dùng có quyền) là yêu cầu gần như bắt buộc ở production, và là chỗ các hệ thống khác nhau nhiều nhất: lọc trước hay sau khi tìm vector ảnh hưởng tới việc có đủ k kết quả hay không. Với pgvector, bộ lọc <code>WHERE</code> kết hợp với index ANN có thể trả ít hơn k dòng; các phiên bản mới có cơ chế quét lặp để bù, xem tài liệu của pgvector. Để chọn nhanh: <mark>nếu dữ liệu đã ở PostgreSQL và dưới vài triệu vector thì bắt đầu bằng pgvector</mark>; xem <a href="../backend/index.html#t-2-3">Backend 2.3 Index và EXPLAIN</a> để đọc kế hoạch truy vấn, và <a href="../system-design/index.html#t-3-5">System Design 3.5 Tìm kiếm và dữ liệu địa lý</a> cho bức tranh tìm kiếm rộng hơn.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Chuỗi điện máy có 20.000 sản phẩm và 3.000 trang tài liệu, cắt thành khoảng 60.000 đoạn, embedding 1.024 chiều. Tính dung lượng vector ở float32 và khi lượng tử hóa, ước lượng có vừa RAM một máy không, và chọn pgvector hay vector database.</p>
+    <ol class="steps">
+      <li><b>float32:</b> 60.000 × 1.024 × 4 byte = 245.760.000 byte, khoảng 246 MB.</li>
+      <li><b>Lượng tử hóa:</b> float16: 123 MB; int8: 61 MB (60.000 × 1.024 × 1); nhị phân 1 bit: 60.000 × 1.024 / 8 = 7,7 MB.</li>
+      <li><b>Thêm index HNSW:</b> giả sử M = 16, khoảng 100 đến 200 byte mỗi vector cho các liên kết: 60.000 × 150 ≈ 9 MB. Tổng cho float32 xấp xỉ 255 MB, nhỏ hơn 1 GB.</li>
+      <li><b>Có vừa RAM không:</b> thừa sức: một máy 8 GB RAM chứa được toàn bộ index cùng chỗ cho Postgres cache. Với quy mô này brute force cũng chỉ vài mili giây tới vài chục mili giây.</li>
+      <li><b>Chọn:</b> pgvector. Dữ liệu sản phẩm và tài liệu đã nằm trong PostgreSQL, cần lọc theo metadata (phiên bản chính sách, ngày hiệu lực, quyền) bằng SQL, một hệ thống ít phải vận hành. Mốc chuyển sang chuyên dụng: khi vector lên cỡ hàng chục triệu (ví dụ 100 triệu × 1.024 × 4 byte = 409,6 GB, vượt RAM một máy thông thường), hoặc tải tìm kiếm vượt khả năng một node Postgres.</li>
+      <li><b>Đánh đổi:</b> chọn pgvector đổi tính năng chuyên biệt lấy sự đơn giản. Nếu sau này cần chuyển, giữ lớp truy cập vector sau một giao diện để thay được.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> 60.000 vector 1.024 chiều chỉ khoảng 246 MB, pgvector với HNSW là lựa chọn hợp lý nhất; vector database chuyên dụng chỉ đáng khi quy mô hoặc tải vượt xa mức này.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker, <code>uv add "psycopg[binary]" pgvector sentence-transformers numpy</code>. Khoảng 60 phút, chạy trên CPU. Dữ liệu tự sinh.</p>
+    <ol>
+      <li>Chạy PostgreSQL có pgvector:
+<pre><code>docker run --name pgv -e POSTGRES_PASSWORD=dev -p 5432:5432 -d pgvector/pgvector:pg16</code></pre></li>
+      <li>Nhúng và nạp 2.000 đoạn (<code>load.py</code>). Đoạn tự sinh bằng cách ghép mẫu câu về sản phẩm và chính sách; dưới đây dùng danh sách <code>texts</code> bạn tự tạo:
+<pre><code>import random
+import numpy as np, psycopg
+from pgvector.psycopg import register_vector
+from sentence_transformers import SentenceTransformer
+
+m = SentenceTransformer("paraphrase-multilingual-MiniLM-L12-v2")   # hoặc embedding đa ngôn ngữ khác
+dim = m.get_sentence_embedding_dimension()
+conn = psycopg.connect("postgresql://postgres:dev@localhost:5432/postgres", autocommit=True)
+conn.execute("CREATE EXTENSION IF NOT EXISTS vector")
+register_vector(conn)
+conn.execute("DROP TABLE IF EXISTS chunks")
+conn.execute(f"CREATE TABLE chunks (id serial PRIMARY KEY, body text, emb vector({dim}))")
+random.seed(1)
+SP = ["tủ lạnh", "máy giặt", "máy lạnh", "tivi", "nồi chiên", "quạt đứng"]
+CT = ["bảo hành 24 tháng", "đổi trả trong 30 ngày", "giao hàng miễn phí nội thành", "trả góp 0 phần trăm",
+      "hỗ trợ lắp đặt", "gia hạn bảo hành", "xuất hóa đơn VAT", "tích điểm thành viên"]
+EX = ["cho khách mới", "tại cửa hàng Quận 7", "khi mua online", "dòng cao cấp", "hàng trưng bày", "áp dụng từ đầu năm"]
+texts = [f"{random.choice(SP)} {random.choice(CT)} {random.choice(EX)} mã {i}" for i in range(2000)]
+E = m.encode(texts, normalize_embeddings=True, batch_size=64)
+with conn.cursor() as cur:
+    cur.executemany("INSERT INTO chunks (body, emb) VALUES (%s, %s)", [(t, e) for t, e in zip(texts, E)])
+np.save("E.npy", E)</code></pre>
+      Dữ liệu ghép mẫu khá đơn điệu; nếu có thể hãy thay bằng đoạn chính sách do bạn tự viết để kết quả giống thực tế hơn.</li>
+      <li>Đo brute force rồi tạo index HNSW và đo lại (<code>bench.py</code>), tính recall@10 so với kết quả chính xác từ NumPy:
+<pre><code>import time, numpy as np, psycopg
+from pgvector.psycopg import register_vector
+from sentence_transformers import SentenceTransformer
+conn = psycopg.connect("postgresql://postgres:dev@localhost:5432/postgres", autocommit=True)
+register_vector(conn)
+m = SentenceTransformer("paraphrase-multilingual-MiniLM-L12-v2")
+E = np.load("E.npy")
+queries = m.encode(["máy giặt còn bảo hành không", "tủ lạnh trả góp", "đổi trả tivi mấy ngày"] * 20,
+                   normalize_embeddings=True)
+
+def ids(q, k=10):
+    return [r[0] for r in conn.execute("SELECT id FROM chunks ORDER BY emb &lt;=&gt; %s LIMIT %s", (q, k))]
+
+def run(label):
+    t0 = time.perf_counter(); rec = 0
+    for q in queries:
+        got = set(ids(q)); exact = set((np.argsort(-(E @ q))[:10] + 1).tolist())
+        rec += len(got &amp; exact) / 10
+    print(label, "recall@10 =", round(rec / len(queries), 3),
+          "ms/truy vấn =", round((time.perf_counter() - t0) / len(queries) * 1000, 1))
+
+run("brute force")
+conn.execute("CREATE INDEX chunks_hnsw ON chunks USING hnsw (emb vector_cosine_ops) WITH (m = 16, ef_construction = 64)")
+for ef in (10, 40, 200):
+    conn.execute(f"SET hnsw.ef_search = {ef}")
+    run(f"hnsw ef_search={ef}")
+print(conn.execute("SELECT pg_size_pretty(pg_relation_size('chunks_hnsw'))").fetchone())</code></pre></li>
+      <li>Chạy <code>EXPLAIN ANALYZE SELECT id FROM chunks ORDER BY emb &lt;=&gt; (SELECT emb FROM chunks WHERE id = 1) LIMIT 10</code> trong <code>psql</code> để xem kế hoạch có dùng <code>Index Scan using chunks_hnsw</code> không.</li>
+      <li><b>Kết quả mong đợi:</b> brute force cho recall@10 bằng 1,0 (do đó là chuẩn so sánh); HNSW ở <code>ef_search</code> nhỏ cho recall thấp hơn 1,0 và tăng dần khi tăng <code>ef_search</code>, kèm độ trễ tăng; kích thước index in ra cho bạn thấy chi phí bộ nhớ. Với chỉ 2.000 vector, brute force vẫn rất nhanh nên chưa thấy HNSW thắng về tốc độ; lợi thế chỉ rõ ở hàng trăm nghìn vector trở lên. Số liệu cụ thể phụ thuộc máy và dữ liệu.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Trộn vector của hai embedding model, hoặc đổi model mà không nhúng lại cả kho.</li>
+      <li>Dùng sai toán tử khoảng cách so với index: index tạo với <code>vector_cosine_ops</code> chỉ tăng tốc truy vấn dùng <code>&lt;=&gt;</code>.</li>
+      <li>Quên tiền tố truy vấn/tài liệu mà model yêu cầu, hoặc đoạn dài hơn giới hạn đầu vào của model nên bị cắt âm thầm.</li>
+      <li>Chỉ đo tốc độ mà không đo recall: index nhanh nhưng trả sai láng giềng.</li>
+      <li>Lọc metadata sau khi tìm mà không kiểm tra còn đủ k kết quả; hoặc quên lọc theo quyền truy cập, lộ tài liệu cho người không được xem.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không dùng index ANN khi vài chục nghìn vector: brute force chính xác và đơn giản hơn.</li>
+      <li>Không dùng vector search một mình cho truy vấn theo mã sản phẩm, số model, tên riêng: cần BM25 hoặc lọc chính xác (<a href="#t-4-4">4.4</a>).</li>
+      <li>Không dựng vector database chuyên dụng khi pgvector đã đủ: thêm một hệ thống là thêm chi phí vận hành.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Chọn embedding model đa ngôn ngữ và đo recall@k trên dữ liệu của mình; không trộn vector giữa các model.</li>
+      <li>Dung lượng vector = số vector × số chiều × byte; 60.000 × 1.024 × 4 byte ≈ 246 MB.</li>
+      <li>HNSW đi từ tầng thưa xuống tầng dày; tăng ef_search tăng recall và độ trễ.</li>
+      <li>Bắt đầu bằng pgvector khi dữ liệu ở PostgreSQL và dưới vài triệu vector.</li>
+      <li>Luôn tính recall của ANN so với brute force, và xử lý lọc metadata cùng quyền truy cập.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Bài báo HNSW "Efficient and robust approximate nearest neighbor search using Hierarchical Navigable Small World graphs" (Malkov và Yashunin); tài liệu và README của pgvector (index, tham số, lọc); bộ đánh giá MTEB (Massive Text Embedding Benchmark) để hiểu cách người ta so embedding model, và bản mở rộng đa ngôn ngữ của nó.</p>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>1 triệu vector 768 chiều float32 chiếm bao nhiêu bộ nhớ (chỉ vector)?</p><details class="ans"><summary>Xem đáp án</summary><p>1.000.000 × 768 × 4 = 3.072.000.000 byte, khoảng 3,07 GB. Ở int8 còn khoảng 0,77 GB.</p></details></li>
+      <li><p>Recall@10 của ANN là 0,9 nghĩa là gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Trung bình 9 trong 10 kết quả ANN trùng với 10 kết quả chính xác (brute force); 1 láng giềng thật bị bỏ sót.</p></details></li>
+      <li><p>Tăng ef_search của HNSW thì được và mất gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Được recall cao hơn; mất độ trễ cao hơn vì duyệt nhiều nút hơn.</p></details></li>
+      <li><p>Phỏng vấn: "Khi nào bạn chọn pgvector, khi nào Qdrant hay Milvus?"</p><details class="ans"><summary>Xem đáp án</summary><p>pgvector khi dữ liệu đã ở Postgres, quy mô dưới vài triệu vector, cần JOIN, transaction và lọc metadata bằng SQL, muốn ít hệ thống. Chuyên dụng khi hàng chục triệu vector trở lên, tải tìm kiếm lớn, cần lượng tử hóa, nhân bản hoặc tính năng tìm kiếm chuyên biệt, và chấp nhận chi phí vận hành thêm.</p></details></li>
+    </ol>
+  </details>
+</section>

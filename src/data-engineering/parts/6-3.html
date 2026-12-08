@@ -1,0 +1,236 @@
+<section class="topic" id="t-6-3">
+  <header class="t-head">
+    <p class="t-num">6.3</p>
+    <h3>Exactly-once, dữ liệu trễ và streaming vào lakehouse</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: giải thích exactly-once đầu cuối gồm những mảnh nào, thiết kế sink idempotent, ghi streaming vào Iceberg mà không sinh file nhỏ, và quyết định khi nào streaming thật là đáng.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill adv">Nâng cao</span></p>
+  </header>
+
+  <p class="why">"Exactly-once" là cụm từ bị lạm dụng nhất trong streaming. Hiểu nó thật sự nghĩa là gì giúp bạn tránh hai sai lầm: tin vào nhãn hiệu rồi bị đếm trùng 0,3% mà không biết vì sao, hoặc dựng cả hệ thống streaming khi một job batch 15 phút là đủ.</p>
+
+  <h4>Exactly-once nghĩa là gì</h4>
+  <p>Hệ phân tán không thể đảm bảo một thông điệp được truyền đúng một lần (máy chết giữa chừng thì không biết đã nhận hay chưa; xem <a href="#t-1-6">1.6 Hệ phân tán cho người làm dữ liệu</a>). Thứ đạt được là <mark>exactly-once effect: dù xử lý có thể chạy lại, kết quả quan sát được ở đích là như thể mỗi sự kiện chỉ tác động một lần</mark>. Để có nó cần ba mảnh ghép cùng đủ:</p>
+  <ol>
+    <li><b>Nguồn phát lại được:</b> Kafka giữ log theo offset, nên sau khi chết ta đọc lại đúng đoạn đã xử lý dở. Nguồn không phát lại được (webhook, API không lưu) thì không có exactly-once.</li>
+    <li><b>Xử lý có checkpoint nhất quán:</b> engine lưu state cùng offset đã đọc tại cùng một thời điểm (Spark checkpoint, Flink checkpoint). Chạy lại từ checkpoint cho cùng kết quả vì phép biến đổi tất định.</li>
+    <li><b>Đích idempotent hoặc có giao dịch:</b> ghi lại cùng kết quả hai lần cho trạng thái giống ghi một lần (upsert theo khóa), hoặc việc ghi được gắn vào cùng giao dịch với checkpoint (two-phase commit).</li>
+  </ol>
+  <p><mark>Thiếu một trong ba mảnh, exactly-once đầu cuối không còn</mark>, dù engine quảng cáo "exactly-once" cho phần xử lý bên trong. Nhãn của engine thường chỉ bao phần 2, còn phần 3 là việc của bạn khi ghi ra PostgreSQL, API hay file.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 330" role="img" aria-label="Chuỗi producer, Kafka, job streaming, PostgreSQL với ba điểm có thể sinh trùng được đánh số và checkpoint nối với job">
+      <g class="n" transform="translate(20,40)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-client" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Producer</text>
+      </g>
+      <g class="n" transform="translate(200,40)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-log" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Kafka</text>
+      </g>
+      <g class="n hl" transform="translate(380,40)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Spark job</text>
+      </g>
+      <g class="n" transform="translate(560,40)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">PostgreSQL</text>
+      </g>
+      <g class="n alt" transform="translate(360,134)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-storage" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Checkpoint</text>
+        <text class="sub" x="44" y="42">offset + state</text>
+      </g>
+      <path class="e" d="M160 66 H200" marker-end="url(#ah)"/>
+      <path class="e" d="M340 66 H380" marker-end="url(#ah)"/>
+      <path class="e hl" d="M520 66 H560" marker-end="url(#ah-hl)"/>
+      <path class="e dash" d="M450 92 V134" marker-end="url(#ah)" marker-start="url(#ah-s)"/>
+      <g class="badge" transform="translate(180,30)"><circle r="11"/><text y="4">1</text></g>
+      <g class="badge" transform="translate(360,30)"><circle r="11"/><text y="4">2</text></g>
+      <g class="badge" transform="translate(540,30)"><circle r="11"/><text y="4">3</text></g>
+      <text x="20" y="226">1  Producer gửi lại khi mất kết nối: bật idempotent producer, kèm event_id</text>
+      <text x="20" y="250">2  Job chết giữa chừng, đọc lại từ offset của checkpoint: kết quả tất định</text>
+      <text x="20" y="274">3  Ghi vào PostgreSQL xong nhưng chưa kịp checkpoint, phát lại ghi lần hai</text>
+      <text class="sub" x="40" y="294">sửa bằng upsert theo khóa nghiệp vụ (order_id) để lần ghi thứ hai không đổi gì</text>
+    </svg>
+    </div>
+    <figcaption>Ba chỗ sinh trùng trên đường từ producer tới database; chỉ khi cả ba được xử lý thì số liệu ở đích mới đúng.</figcaption>
+  </figure>
+
+  <h4>Kafka transactions ở mức khái niệm</h4>
+  <p>Producer đặt <code>transactional.id</code> có thể ghi nguyên tử vào nhiều partition và commit luôn offset của các bản ghi đã đọc, theo mẫu đọc-biến đổi-ghi trong Kafka. Consumer đặt <code>isolation.level=read_committed</code> chỉ thấy bản ghi của giao dịch đã commit. Đây là cơ chế đằng sau exactly-once của Kafka Streams. Phạm vi của nó là <mark>Kafka sang Kafka</mark>: khi đích là PostgreSQL hay file Parquet, transaction của Kafka không bao được, bạn quay về idempotent sink hoặc two-phase commit do engine hỗ trợ (Flink có sink hai pha cho một số đích).</p>
+
+  <h4>Sink idempotent bằng upsert</h4>
+  <p>Cách thực dụng nhất: chọn một khóa nghiệp vụ ổn định và ghi theo kiểu "đặt giá trị", không "cộng thêm". Hai mẫu:</p>
+  <ul>
+    <li><b>Bản ghi theo khóa:</b> <code>INSERT ... ON CONFLICT (order_id) DO UPDATE ...</code> hoặc <code>DO NOTHING</code>. Chạy lại không tạo dòng thứ hai.</li>
+    <li><b>Kết quả tổng hợp theo cửa sổ:</b> khóa là (cửa sổ, nhóm) và giá trị là tổng hiện tại: <code>ON CONFLICT (window_start, province) DO UPDATE SET cnt = EXCLUDED.cnt</code>. <mark>Đừng viết <code>cnt = cnt + EXCLUDED.cnt</code>: phép cộng dồn không idempotent</mark>, mỗi lần phát lại lại cộng thêm.</li>
+  </ul>
+  <p>Khi có nhiều phiên bản của cùng một bản ghi (đơn đổi trạng thái), thêm điều kiện so sánh thời gian hoặc số phiên bản để bản cũ đến muộn không ghi đè bản mới: <code>WHERE EXCLUDED.updated_at &gt;= orders.updated_at</code>. Với lakehouse, MERGE INTO của Iceberg làm đúng việc này (xem <a href="#t-5-2">5.2 Table format: Iceberg, Delta và Hudi</a>).</p>
+
+  <h4>Streaming vào Iceberg và vấn đề file nhỏ</h4>
+  <p>Ghi streaming vào bảng Iceberg có thể làm bằng Spark (<code>writeStream.format("iceberg")</code> với <code>trigger</code> và <code>checkpointLocation</code>) hoặc Flink. Mỗi lần commit tạo ít nhất một file mỗi partition mỗi task ghi, và một snapshot. Số commit mỗi ngày chính là đòn bẩy bạn kiểm soát:</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Khoảng commit</th><th>Commit/ngày</th><th>File/ngày (4 task, 1 partition)</th><th>Kích thước file (20 GB/ngày)</th></tr></thead>
+    <tbody>
+      <tr><td>1 phút</td><td>1.440</td><td>5.760</td><td>khoảng 3,5 MB</td></tr>
+      <tr><td>10 phút</td><td>144</td><td>576</td><td>khoảng 35 MB</td></tr>
+      <tr><td>1 giờ</td><td>24</td><td>96</td><td>khoảng 208 MB</td></tr>
+    </tbody>
+  </table></div>
+  <p><mark>Độ trễ càng thấp thì file càng nhỏ</mark>: đây là đánh đổi cơ bản, bạn đổi độ tươi lấy số file và chi phí bảo trì (xem <a href="#t-5-3">5.3 Catalog, query engine và bảo trì lakehouse</a>). Giải pháp: commit mỗi vài phút, chạy compaction nền, và với yêu cầu thật sự dưới phút thì phục vụ từ một kho khác (ClickHouse ở <a href="#t-8-2">8.2 Dữ liệu cho sản phẩm</a>) rồi để lakehouse là bản đầy đủ chậm hơn.</p>
+
+  <h4>Dữ liệu trễ và chỉnh sửa sau</h4>
+  <p>Sự kiện trễ hơn watermark (<a href="#t-6-2">6.2 Xử lý dòng: thời gian, cửa sổ và trạng thái</a>) không nên bị bỏ lặng lẽ. Mẫu bền vững là tách hai đường: đường nhanh cho số gần đúng, đường sửa cho số đúng. Với bảng Iceberg, một job batch ban đêm đọc lại dữ liệu đầy đủ của ngày trước rồi MERGE sửa các dòng khác biệt; dashboard đọc bảng này sẽ tự đúng dần mà không đổi schema. Cách này thay cho việc dựng hai pipeline riêng như Lambda.</p>
+
+  <h4>Lambda và Kappa</h4>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 320" role="img" aria-label="So sánh Lambda với hai nhánh batch và speed hợp ở serving, và Kappa với một nhánh xử lý dòng, tính lại bằng cách phát lại log">
+      <rect class="zone" x="20" y="14" width="330" height="296" rx="14"/>
+      <text class="zl" x="36" y="38">Lambda: hai nhánh</text>
+      <rect class="zone" x="370" y="14" width="330" height="296" rx="14"/>
+      <text class="zl" x="386" y="38">Kappa: một nhánh</text>
+
+      <g class="n" transform="translate(120,54)"><rect width="130" height="52" rx="10"/><text x="65" y="31" text-anchor="middle">Nguồn</text></g>
+      <g class="n" transform="translate(40,140)"><rect width="130" height="52" rx="10"/><text x="65" y="27" text-anchor="middle">Batch</text><text class="sub" x="65" y="42" text-anchor="middle">đúng, chậm</text></g>
+      <g class="n" transform="translate(200,140)"><rect width="130" height="52" rx="10"/><text x="65" y="27" text-anchor="middle">Speed</text><text class="sub" x="65" y="42" text-anchor="middle">nhanh, gần đúng</text></g>
+      <g class="n hl" transform="translate(120,236)"><rect width="130" height="52" rx="10"/><text x="65" y="27" text-anchor="middle">Serving</text><text class="sub" x="65" y="42" text-anchor="middle">gộp hai kết quả</text></g>
+      <path class="e" d="M160 106 L105 140" marker-end="url(#ah)"/>
+      <path class="e" d="M210 106 L265 140" marker-end="url(#ah)"/>
+      <path class="e" d="M105 192 L160 236" marker-end="url(#ah)"/>
+      <path class="e" d="M265 192 L210 236" marker-end="url(#ah)"/>
+
+      <g class="n" transform="translate(390,54)"><rect width="140" height="52" rx="10"/><text x="70" y="27" text-anchor="middle">Log</text><text class="sub" x="70" y="42" text-anchor="middle">giữ lâu, phát lại</text></g>
+      <g class="n" transform="translate(390,140)"><rect width="140" height="52" rx="10"/><text x="70" y="27" text-anchor="middle">Xử lý dòng</text><text class="sub" x="70" y="42" text-anchor="middle">một codebase</text></g>
+      <g class="n hl" transform="translate(390,236)"><rect width="140" height="52" rx="10"/><text x="70" y="27" text-anchor="middle">Serving</text><text class="sub" x="70" y="42" text-anchor="middle">một kết quả</text></g>
+      <path class="e" d="M460 106 V140" marker-end="url(#ah)"/>
+      <path class="e" d="M460 192 V236" marker-end="url(#ah)"/>
+      <text class="sub" x="548" y="150">đổi logic: chạy</text>
+      <text class="sub" x="548" y="166">bản mới song song,</text>
+      <text class="sub" x="548" y="182">phát lại log từ đầu</text>
+    </svg>
+    </div>
+    <figcaption>Lambda phải giữ hai bản logic giống nhau; Kappa dùng một bản và tính lại bằng cách phát lại log, đổi lại cần log giữ đủ lâu.</figcaption>
+  </figure>
+  <p>Lambda (batch cho số đúng, speed cho số nhanh, gộp ở serving) đúng về nguyên tắc nhưng đắt: hai codebase phải cho cùng kết quả, và chỗ gộp là nguồn lỗi. Kappa (mọi thứ là luồng, tính lại bằng phát lại) đơn giản hơn nhưng đòi log giữ đủ lâu, thường bằng cách dùng lake hoặc Iceberg làm nơi lưu lâu dài. Thực tế ngày nay nhiều đội dùng biến thể ở giữa: một bảng Iceberg vừa nhận streaming vừa được batch sửa, như đoạn trên.</p>
+
+  <h4>Khi nào cần streaming thật</h4>
+  <p>Hỏi một câu: ai sẽ ra quyết định hoặc làm gì khác đi nếu số liệu đến sớm hơn, và sớm hơn bao nhiêu? <mark>Nếu câu trả lời là "xem cho biết" thì batch mỗi 15 phút đủ</mark> và rẻ hơn nhiều. Streaming đáng đầu tư khi có hành động tự động hoặc người cần phản ứng trong phút: phát hiện gian lận, cảnh báo tụt đơn, giá động, cá nhân hóa. Chi phí vận hành ẩn của streaming: job chạy 24/7 phải có người trực, nâng cấp job có state cần quy trình, backfill phức tạp hơn batch, debug sự cố dữ liệu trễ khó hơn. Chạy micro-batch 5 phút mỗi lần 1 phút thì dùng khoảng 288 phút máy mỗi ngày so với 1.440 phút của job chạy liên tục, tức khoảng 1/5 (giả định mỗi lần chạy mất 1 phút, chưa tính khởi động).</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Dashboard đơn hàng yêu cầu độ trễ dưới 1 phút. Khi job restart, số liệu bị đếm trùng 0,3%. Phân tích nguyên nhân, thiết kế lại, và so với phương án micro-batch 5 phút.</p>
+    <ol class="steps">
+      <li><b>Làm rõ:</b> sàn có khoảng 2 triệu đơn mỗi tháng, tức 2.000.000 / 30 = khoảng 66.700 đơn/ngày; giờ cao điểm khoảng 3 đơn/giây. 0,3% của 66.700 là khoảng 200 đơn trùng mỗi ngày.</li>
+      <li><b>Nguyên nhân:</b> job ghi mỗi lô vào PostgreSQL bằng INSERT thuần. Checkpoint mỗi 60 giây, nên khi job chết sau khi ghi nhưng trước khi checkpoint, lần chạy lại đọc lại tối đa 60 giây dữ liệu: 60 × 3 = 180 đơn lúc cao điểm. Một hoặc hai lần restart mỗi ngày (deploy, lỗi) khớp con số 200. Đây là điểm 3 ở sơ đồ: nguồn phát lại được và checkpoint đúng, nhưng sink không idempotent.</li>
+      <li><b>Thiết kế lại:</b> bảng đích có khóa chính <code>order_id</code>; ghi bằng <code>INSERT ... ON CONFLICT (order_id) DO UPDATE</code> kèm điều kiện <code>updated_at</code> mới hơn. Giữ idempotent producer và <code>event_id</code> ở nguồn. Số đơn theo phút tính bằng truy vấn trên bảng này (<code>count(*)</code> theo <code>date_trunc('minute', created_at)</code>), hoặc bảng tổng hợp upsert theo (phút, tỉnh) với phép gán chứ không cộng dồn.</li>
+      <li><b>Micro-batch 5 phút:</b> mỗi 5 phút đọc khoảng 5 × 60 × 0,77 = 231 đơn trung bình (khoảng 900 đơn lúc cao điểm), ghi bằng MERGE theo order_id. Độ trễ 5 đến 6 phút, không đạt yêu cầu dưới 1 phút. Compute: 288 lần chạy mỗi ngày so với job 24/7.</li>
+      <li><b>Quyết định:</b> hỏi chủ dashboard: ai ra quyết định trong vòng 1 phút? Nếu là đội vận hành kho cần thấy đơn tăng đột biến thì giữ streaming với sink idempotent; nếu chỉ để lãnh đạo xem thì nới lên 5 phút.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> trùng 0,3% đến từ sink không idempotent chứ không phải lỗi của Kafka hay Spark; upsert theo order_id làm phát lại vô hại. Streaming đáng chi phí vận hành chỉ khi có người hành động trong 1 phút.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Redpanda từ 6.1 đang chạy, môi trường Spark của 6.2 (Java 17, <code>pyspark==3.5.3</code>, <code>confluent-kafka</code>), thêm <code>pip install psycopg2-binary</code> và Docker. Khoảng 40 phút. Lab dùng ghi theo khóa <code>order_id</code> (mẫu "bản ghi theo khóa"); nguyên tắc với khóa cửa sổ là như nhau.</p>
+    <ol>
+      <li>Chạy PostgreSQL và tạo hai bảng: một bảng ghi thuần (naive) và một bảng có khóa chính:
+<pre><code>docker run --name pg63 -e POSTGRES_PASSWORD=dev -p 5432:5432 -d postgres:16
+docker exec -i pg63 psql -U postgres -c "CREATE TABLE orders_naive (order_id text, province text, event_time timestamptz);"
+docker exec -i pg63 psql -U postgres -c "CREATE TABLE orders_idem (order_id text PRIMARY KEY, province text, event_time timestamptz);"</code></pre></li>
+      <li>Làm sạch topic và nạp sẵn 8 sự kiện (dùng lại <code>send.py</code> của 6.2, đổi <code>time.sleep(6)</code> thành <code>time.sleep(0)</code> để gửi một lượt):
+<pre><code>docker exec -it redpanda rpk topic delete orders
+docker exec -it redpanda rpk topic create orders -p 3
+python send.py</code></pre></li>
+      <li>Lưu <code>sink.py</code>. Job đọc từ đầu topic và ghi từng lô vào cả hai bảng; lần chạy đầu cố ý lỗi sau khi ghi, trước khi Spark kịp ghi dấu hoàn tất của lô vào checkpoint:
+<pre><code>import os
+import psycopg2
+from pyspark.sql import SparkSession
+from pyspark.sql import functions as F
+
+spark = (SparkSession.builder.appName("sink")
+         .config("spark.sql.session.timeZone", "UTC").getOrCreate())
+spark.sparkContext.setLogLevel("WARN")
+raw = (spark.readStream.format("kafka")
+       .option("kafka.bootstrap.servers", "localhost:9092")
+       .option("subscribe", "orders").option("startingOffsets", "earliest").load())
+ev = (raw.select(F.from_json(F.col("value").cast("string"),
+        "order_id STRING, province STRING, event_time TIMESTAMP").alias("e"))
+      .select("e.*"))
+
+def write(df, batch_id):
+    rows = [(r.order_id, r.province, r.event_time) for r in df.collect()]
+    if not rows:
+        return
+    con = psycopg2.connect("host=localhost dbname=postgres user=postgres password=dev")
+    with con, con.cursor() as cur:
+        for row in rows:
+            cur.execute("INSERT INTO orders_naive VALUES (%s, %s, %s)", row)
+            cur.execute("INSERT INTO orders_idem VALUES (%s, %s, %s) "
+                        "ON CONFLICT (order_id) DO NOTHING", row)
+    con.close()
+    if not os.path.exists("/tmp/crashed-6-3"):
+        open("/tmp/crashed-6-3", "w").close()
+        raise RuntimeError("giả lập chết sau khi ghi, trước khi checkpoint")
+
+q = (ev.writeStream.foreachBatch(write)
+     .option("checkpointLocation", "/tmp/ckpt-6-3").start())
+q.awaitTermination()</code></pre></li>
+      <li>Chạy lần 1: <code>spark-submit --packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.3 sink.py</code>. Job báo lỗi giả lập và dừng. Kiểm tra số dòng hai bảng, rồi chạy lại đúng lệnh trên (lần 2 không còn lỗi, chờ vài giây rồi Ctrl-C), và kiểm tra lại:
+<pre><code>docker exec -i pg63 psql -U postgres -c "SELECT (SELECT count(*) FROM orders_naive) AS naive, (SELECT count(*) FROM orders_idem) AS idem;"</code></pre></li>
+      <li>Thử lại từ đầu để thấy kết quả lặp lại: <code>TRUNCATE</code> hai bảng, xóa <code>/tmp/crashed-6-3</code> và <code>/tmp/ckpt-6-3</code>, rồi lặp bước 4.</li>
+      <li><b>Kết quả mong đợi:</b> sau lần 1, cả hai bảng có 8 dòng (job đã ghi xong rồi mới lỗi). Sau lần 2, <code>orders_naive</code> có 16 dòng vì lô lỗi được phát lại và INSERT thuần ghi lần hai; <code>orders_idem</code> vẫn đúng 8 dòng. Đếm theo phút bằng <code>date_trunc('minute', event_time)</code> trên hai bảng sẽ cho số gấp đôi ở <code>orders_naive</code> và đúng ở <code>orders_idem</code>. Dọn dẹp: <code>docker rm -f pg63</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Tin nhãn "exactly-once" của engine mà không kiểm tra sink: engine chỉ đảm bảo phần của nó.</li>
+      <li>Upsert cộng dồn (<code>cnt = cnt + x</code>): phát lại là cộng lần hai.</li>
+      <li>Upsert không so sánh thời gian: bản ghi cũ đến muộn ghi đè bản mới hơn.</li>
+      <li>Commit Iceberg mỗi vài giây: hàng triệu file nhỏ, catalog và bảo trì quá tải.</li>
+      <li>Chạy lại job với checkpoint của logic cũ sau khi đổi code: kết quả sai mà không báo lỗi.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Người dùng cuối chỉ cần số liệu theo giờ hoặc theo ngày: batch với idempotent theo partition (xem <a href="#t-3-1">3.1 Ingestion theo lô từ database</a>) đơn giản và dễ đối soát hơn.</li>
+      <li>Nguồn không phát lại được: không thể đạt exactly-once, hãy tăng độ bền của nguồn trước.</li>
+      <li>Kiến trúc Lambda khi chưa có người giữ hai codebase nhất quán: ưu tiên một bảng nhận stream và được batch sửa.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Sách "Designing Data-Intensive Applications" của Martin Kleppmann (chương về xử lý dòng và về exactly-once); tài liệu Apache Flink về đảm bảo end-to-end exactly-once và sink hai pha; phần "Fault Tolerance Semantics" trong Structured Streaming Programming Guide của Spark; phần Semantics trong tài liệu Apache Kafka.</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Exactly-once đầu cuối = nguồn phát lại được + checkpoint nhất quán + đích idempotent hoặc giao dịch.</li>
+      <li>Ghi kiểu "đặt giá trị" theo khóa nghiệp vụ; không cộng dồn trong upsert.</li>
+      <li>Kafka transactions chỉ bao Kafka sang Kafka; đích ngoài cần idempotent sink.</li>
+      <li>Commit càng dày thì file Iceberg càng nhỏ; chọn khoảng commit theo độ tươi thật sự cần.</li>
+      <li>Streaming thật chỉ khi có người hoặc hệ thống hành động trong vài phút; còn lại batch 15 phút là đủ.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Job ghi dòng "tổng đơn theo tỉnh" vào PostgreSQL bằng <code>total = total + :delta</code> và chết rồi chạy lại. Vấn đề gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Lô được phát lại sẽ cộng delta lần hai, nên tổng lớn hơn thực tế. Sửa bằng cách ghi giá trị tuyệt đối theo khóa (cửa sổ, tỉnh) bằng <code>SET total = EXCLUDED.total</code>, hoặc lưu từng sự kiện theo khóa rồi tổng hợp bằng truy vấn.</p></details></li>
+      <li><p>Bảng Iceberg nhận 40 GB mỗi ngày, 8 task ghi, một partition ngày, commit mỗi 5 phút. Tính số file mỗi ngày và kích thước trung bình.</p><details class="ans"><summary>Xem đáp án</summary><p>288 commit × 8 task = 2.304 file/ngày; 40.000 MB / 2.304 = khoảng 17 MB mỗi file, nhỏ hơn nhiều so với mục tiêu vài trăm MB, nên cần compaction hoặc tăng khoảng commit.</p></details></li>
+      <li><p>Phỏng vấn: "Pipeline của bạn có exactly-once không?" Bạn trả lời thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Phân tích từng chặng: nguồn có phát lại được không (offset Kafka), engine có checkpoint cùng offset và state không, và đích có idempotent hoặc giao dịch không. Nêu rõ pipeline đạt exactly-once effect bằng at-least-once cộng sink upsert theo khóa nghiệp vụ, kèm idempotent producer ở đầu vào, và nêu những chỗ chưa đảm bảo (ví dụ dữ liệu đến trễ hơn watermark).</p></details></li>
+      <li><p>Khi nào chọn Kappa thay vì Lambda?</p><details class="ans"><summary>Xem đáp án</summary><p>Khi logic xử lý giống nhau giữa nhanh và đúng, đội muốn một codebase, và log hoặc lake lưu đủ lâu để tính lại bằng phát lại. Lambda còn hợp lý khi bản batch dùng phương pháp tính khác hẳn (ví dụ mô hình nặng) mà streaming không làm được.</p></details></li>
+    </ol>
+  </details>
+</section>

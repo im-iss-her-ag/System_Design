@@ -1,0 +1,177 @@
+<section class="topic" id="t-4-2">
+  <header class="t-head">
+    <p class="t-num">4.2</p>
+    <h3>Quy trình làm việc: Scrum, Kanban, Shape Up</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: chọn quy trình theo tình huống của team, dùng định luật Little để giới hạn việc đang làm dở, chạy retro có hành động và thay đổi quy trình từng bước.</p>
+    <p class="t-meta"><span class="pill">75 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Quy trình tốt nhất là cái ít người nhắc tới vì nó giúp việc chảy. Quy trình tệ nhất là cái tốn thời gian họp mà không ai giao hàng nhanh hơn. Đừng chọn Scrum hay Kanban theo tên; hãy hỏi team đang bị kẹt ở đâu rồi chọn công cụ nhỏ nhất giải quyết chỗ đó.</p>
+
+  <h4>Quy trình phục vụ team</h4>
+  <p>Tiêu chí duy nhất để đánh giá một quy trình: <mark>nó giúp team giao đúng thứ khách cần, nhanh hơn và ít bất ngờ hơn không?</mark> Nếu một cuộc họp trong quy trình không dẫn tới quyết định hay thông tin mới nào trong 3 lần liên tiếp, bỏ hoặc thay. Ba khung phổ biến dưới đây là bộ công cụ, không phải tôn giáo.</p>
+
+  <h4>Scrum</h4>
+  <p>Scrum (mô tả trong Scrum Guide của Ken Schwaber và Jeff Sutherland) chia công việc thành các sprint cố định (thường 2 tuần). Các thành phần: sprint planning (chọn việc cho sprint), daily (đồng bộ ngắn), sprint review (cho các bên liên quan xem sản phẩm), retrospective (nhìn lại cách làm), và backlog được PM sắp ưu tiên. Scrum hợp khi: công việc là phát triển sản phẩm với yêu cầu thay đổi theo từng vòng, PM có mặt thường xuyên, team ổn định, và có thể cam kết nhỏ trong 2 tuần. Scrum kém hợp khi: team phải xử lý nhiều việc xen ngang (hỗ trợ, sự cố) khiến sprint luôn vỡ; việc rất khác nhau về cỡ; hoặc buổi họp trở thành thủ tục.</p>
+
+  <h4>Kanban và định luật Little</h4>
+  <p>Kanban (cách làm của David J. Anderson trong phát triển phần mềm) quản lý luồng thay vì sprint: trực quan hóa việc trên bảng, <b>giới hạn số việc đang làm (WIP, work in progress)</b> ở mỗi cột, và đo cách việc chảy. Hợp khi: việc đến liên tục và không chia được theo vòng (vận hành, bảo trì, hỗ trợ), hoặc team muốn cải tiến dần mà không đổi hết quy trình.</p>
+  <p>Định luật Little (John Little, 1961), áp dụng cho hệ thống ổn định: <mark>WIP = throughput × cycle time</mark>, hay cycle time = WIP ÷ throughput. Trong đó throughput là số việc xong mỗi đơn vị thời gian, cycle time là thời gian trung bình một việc ở trong hệ thống từ lúc bắt đầu tới lúc xong. Nếu team hoàn thành 9 việc mỗi tuần và luôn có 23 việc đang làm dở, thời gian trung bình một việc nằm trong hệ thống là 23 ÷ 9 ≈ 2,6 tuần. <mark>Muốn việc xong nhanh hơn mà không tăng throughput, hãy giảm WIP.</mark></p>
+  <p>Vì sao bắt đầu ít việc lại xong nhanh hơn: nhiều việc dở dang nghĩa là mỗi người đảo qua lại giữa các việc (mất thời gian chuyển ngữ cảnh), việc chờ review và chờ người khác chất thành hàng, và không có việc nào xong cho đến khi cả đống cùng xong. Giữ ít việc làm dở buộc cả team tập trung hoàn thành những gì đã bắt đầu: review ngay, giúp người kẹt, thay vì mở thêm việc mới.</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 290" role="img" aria-label="Bảng Kanban có giới hạn WIP: cột Đang làm tối đa 4, Review tối đa 3, Chờ deploy tối đa 3; cột Review đang đầy, nên không ai được kéo thêm việc vào Đang làm cho tới khi có việc rời cột Review">
+      <rect class="zone" x="10" y="10" width="126" height="270" rx="10"/>
+      <text class="zl" x="20" y="34">Chờ làm</text>
+      <rect class="zone" x="146" y="10" width="136" height="270" rx="10"/>
+      <text class="zl" x="156" y="34">Đang làm</text>
+      <text class="tick" x="156" y="52">WIP tối đa 4</text>
+      <rect class="zone" x="292" y="10" width="136" height="270" rx="10"/>
+      <text class="zl" x="302" y="34">Review</text>
+      <text class="tick" x="302" y="52">WIP tối đa 3</text>
+      <rect class="zone" x="438" y="10" width="136" height="270" rx="10"/>
+      <text class="zl" x="448" y="34">Chờ deploy</text>
+      <text class="tick" x="448" y="52">WIP tối đa 3</text>
+      <rect class="zone" x="584" y="10" width="126" height="270" rx="10"/>
+      <text class="zl" x="594" y="34">Xong</text>
+
+      <g class="n alt" transform="translate(20,66)"><rect width="106" height="34" rx="6"/><text x="53" y="22" text-anchor="middle">PAY-501</text></g>
+      <g class="n alt" transform="translate(20,108)"><rect width="106" height="34" rx="6"/><text x="53" y="22" text-anchor="middle">PAY-502</text></g>
+      <g class="n alt" transform="translate(20,150)"><rect width="106" height="34" rx="6"/><text x="53" y="22" text-anchor="middle">PAY-503</text></g>
+      <g class="n" transform="translate(156,66)"><rect width="116" height="34" rx="6"/><text x="58" y="22" text-anchor="middle">PAY-498</text></g>
+      <g class="n" transform="translate(156,108)"><rect width="116" height="34" rx="6"/><text x="58" y="22" text-anchor="middle">PAY-499</text></g>
+      <g class="n hl" transform="translate(302,66)"><rect width="116" height="34" rx="6"/><text x="58" y="22" text-anchor="middle">PAY-495</text></g>
+      <g class="n hl" transform="translate(302,108)"><rect width="116" height="34" rx="6"/><text x="58" y="22" text-anchor="middle">PAY-496</text></g>
+      <g class="n hl" transform="translate(302,150)"><rect width="116" height="34" rx="6"/><text x="58" y="22" text-anchor="middle">PAY-497</text></g>
+      <g class="n" transform="translate(448,66)"><rect width="116" height="34" rx="6"/><text x="58" y="22" text-anchor="middle">PAY-493</text></g>
+      <g class="n" transform="translate(594,66)"><rect width="106" height="34" rx="6"/><text x="53" y="22" text-anchor="middle">PAY-490</text></g>
+      <g class="n" transform="translate(594,108)"><rect width="106" height="34" rx="6"/><text x="53" y="22" text-anchor="middle">PAY-491</text></g>
+      <text x="302" y="214">Review đầy (3/3):</text>
+      <text x="302" y="234">dừng kéo việc mới,</text>
+      <text x="302" y="254">đi review trước.</text>
+    </svg>
+    </div>
+    <figcaption>Giới hạn WIP buộc team xử lý chỗ nghẽn (cột Review đầy) thay vì mở thêm việc mới.</figcaption>
+  </figure>
+
+  <h4>Shape Up</h4>
+  <p>Shape Up là cách làm do Ryan Singer mô tả trong sách cùng tên (từ Basecamp). Ý chính: làm việc theo chu kỳ cố định 6 tuần, tiếp theo là khoảng 2 tuần nghỉ cho dọn dẹp và chuẩn bị. Trước mỗi chu kỳ, một nhóm nhỏ <b>định hình (shape)</b> việc: làm rõ vấn đề, phác thảo giải pháp ở mức đủ để làm nhưng không quá chi tiết, và chỉ ra điều không làm. Thay vì ước lượng "việc này mất bao lâu", họ đặt <b>ngân sách thời gian (appetite)</b>: "chúng ta sẵn sàng bỏ 6 tuần cho việc này; nếu không xong thì thu hẹp phạm vi". Đội làm việc có quyền tự chia nhỏ. Hợp khi: team có thể tự chủ, vấn đề đủ lớn để cần vài tuần, có người đủ khả năng định hình. Không hợp khi: nhiều việc nhỏ xen ngang, hoặc team phụ thuộc nhiều vào các team khác mà không điều phối được chu kỳ.</p>
+
+  <div class="scroll"><table>
+    <thead><tr><th>Tiêu chí</th><th>Scrum</th><th>Kanban</th><th>Shape Up</th></tr></thead>
+    <tbody>
+      <tr><td>Nhịp</td><td>Sprint 1 đến 2 tuần</td><td>Liên tục</td><td>Chu kỳ 6 tuần, nghỉ 2 tuần</td></tr>
+      <tr><td>Kiểm soát chính</td><td>Cam kết theo sprint</td><td>Giới hạn WIP</td><td>Ngân sách thời gian cố định</td></tr>
+      <tr><td>Ước lượng</td><td>Điểm hoặc số việc</td><td>Đo cycle time, throughput</td><td>Không ước lượng, đặt appetite</td></tr>
+      <tr><td>Hợp với</td><td>Phát triển sản phẩm, PM gắn bó</td><td>Vận hành, hỗ trợ, bảo trì</td><td>Team tự chủ, vấn đề lớn</td></tr>
+      <tr><td>Rủi ro</td><td>Họp nhiều, sprint vỡ vì việc xen ngang</td><td>Không có nhịp chung</td><td>Cần người giỏi định hình việc</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Retro hiệu quả, họp nào bỏ được, việc xen ngang</h4>
+  <p>Retro (họp nhìn lại) chỉ có giá trị khi dẫn tới hành động. Cấu trúc 45 phút:</p>
+<pre><code>0-5   Mở đầu: nhắc lại hành động của retro trước và kết quả (đã làm / chưa làm)
+5-15  Thu thập: mỗi người ghi riêng 2-3 điều tốt, 2-3 điều cản trở (giấy dán hoặc bảng chung)
+15-25 Nhóm lại và bỏ phiếu: mỗi người 3 phiếu cho điều muốn thảo luận
+25-40 Thảo luận 2 điều nhiều phiếu nhất: nguyên nhân, và hành động cụ thể
+40-45 Chốt: tối đa 2 hành động, mỗi hành động có tên người và ngày xong</code></pre>
+  <p><mark>Tối đa 2 hành động mỗi retro; nhiều hơn thì không cái nào xong.</mark> Đầu retro sau, kiểm tra hành động trước đó đầu tiên. Họp nào bỏ được: đồng bộ trạng thái mà bảng Kanban hoặc kênh chat đã nói (thay bằng văn bản), họp lập kế hoạch dài hơn 1 giờ cho sprint 2 tuần, họp có nhiều người nghe nhưng chỉ 2 người nói.</p>
+  <p>Team vừa phải làm tính năng vừa phải xử lý hỗ trợ, sự cố: <b>dành sẵn năng lực</b> (ví dụ 20% mỗi sprint) cho việc xen ngang, hoặc luân phiên một người "trực việc xen ngang" mỗi tuần để người còn lại không bị gián đoạn. Đừng giả vờ sprint đầy 100% rồi chạy theo vỡ kế hoạch mỗi tuần. Xem thêm <a href="#t-3-3">3.3</a> về on-call.</p>
+  <p>Thay đổi quy trình từng bước: mỗi lần một thay đổi, thử 2 sprint, và đo bằng chỉ số đã chọn (cycle time, số việc làm dở, số lần sprint vỡ). Đổi hết cùng lúc khiến bạn không biết cái nào hiệu quả và team kiệt sức vì thay đổi. Xem <a href="#t-3-4">3.4</a> về cách đo.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Team 7 người luôn có khoảng 23 việc đang làm dở (đã bắt đầu, chưa xong). Throughput trung bình 9 việc mỗi tuần. PM phàn nàn: "việc nào cũng mất hơn 2 tuần mới ra". Dùng định luật Little để tính cycle time, đặt giới hạn WIP 10, tính cycle time mới và giải thích cho team vì sao bắt đầu ít việc lại xong nhanh hơn.</p>
+    <ol class="steps">
+      <li><b>Cycle time hiện tại:</b> 23 ÷ 9 ≈ <b>2,56 tuần</b> (khoảng 12,8 ngày làm việc). Khớp với cảm nhận của PM.</li>
+      <li><b>Đặt giới hạn WIP 10:</b> 10 ÷ 9 ≈ <b>1,11 tuần</b> (khoảng 5,6 ngày làm việc). Giảm (2,56 − 1,11) ÷ 2,56 ≈ 57%.</li>
+      <li><b>Điều kiện:</b> định luật Little áp dụng khi hệ thống ổn định và throughput giữ nguyên. Giảm WIP quá thấp (ví dụ 4 việc cho 7 người) khiến người rảnh không có việc và throughput tụt; WIP 10 cho 7 người (khoảng 1,4 việc mỗi người) là mức hợp lý để bắt đầu.</li>
+      <li><b>Quy tắc vận hành:</b> không kéo việc mới vào cột "Đang làm" khi đủ 10. Muốn kéo việc mới phải có việc khác xong. Khi cột Review đầy, ai rảnh đi review trước. Việc bị chặn bởi bên ngoài vẫn tính vào WIP; nếu chặn quá 2 ngày, TL xử lý.</li>
+      <li><b>Giải thích cho team:</b> "Mỗi việc dở dang là một việc chưa mang lại giá trị gì cho khách và còn chiếm đầu óc của người làm. Khi mình làm ít việc cùng lúc, mỗi việc ít bị bỏ nguội, review nhanh hơn, ít phải nhớ lại ngữ cảnh. Với throughput 9 việc/tuần như hiện nay, mỗi việc chỉ nằm trong hệ thống khoảng 1 tuần thay vì hơn 2 tuần."</li>
+      <li><b>Chỉ số theo dõi (2 tuần thử):</b> số việc đang làm mỗi ngày (≤ 10), throughput mỗi tuần (không giảm quá 10%), cycle time trung bình của việc xong (mục tiêu dưới 1,3 tuần), số việc bị chặn quá 2 ngày.</li>
+      <li><b>Quyết định:</b> thử 2 tuần; nếu throughput giữ từ 8 việc mỗi tuần trở lên và cycle time giảm, giữ giới hạn và thử hạ xuống 9 hoặc 8; nếu throughput tụt hơn 15%, xem lại (có thể WIP thấp quá hoặc có nghẽn khác như review hay chờ team khác).</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> với WIP 23 và throughput 9, cycle time trung bình 2,6 tuần; giảm WIP xuống 10, cycle time về khoảng 1,1 tuần mà không cần ai làm nhanh hơn. Số này là ước lượng theo công thức; kiểm chứng bằng 2 tuần thử và đo cycle time thực.</p>
+  </div>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 200" role="img" aria-label="Định luật Little: cycle time bằng WIP chia throughput; với WIP 23 và throughput 9 việc mỗi tuần, cycle time là 2,56 tuần; với WIP 10, cycle time là 1,11 tuần">
+      <text x="30" y="40">WIP 23 ÷ 9 việc/tuần</text>
+      <rect class="bar" x="230" y="22" width="256" height="30"/>
+      <text class="tick" x="494" y="42">2,56 tuần</text>
+      <text x="30" y="100">WIP 10 ÷ 9 việc/tuần</text>
+      <rect class="bar hl" x="230" y="82" width="111" height="30"/>
+      <text class="tick" x="349" y="102">1,11 tuần</text>
+      <line class="axis" x1="230" y1="140" x2="690" y2="140"/>
+      <text class="tick" x="230" y="160" text-anchor="middle">0</text>
+      <text class="tick" x="330" y="160" text-anchor="middle">1 tuần</text>
+      <text class="tick" x="430" y="160" text-anchor="middle">2 tuần</text>
+      <text class="tick" x="530" y="160" text-anchor="middle">3 tuần</text>
+      <text class="tick" x="30" y="190">Cycle time = WIP ÷ throughput (định luật Little)</text>
+    </svg>
+    </div>
+    <figcaption>Cùng throughput 9 việc mỗi tuần, giảm WIP từ 23 xuống 10 rút cycle time trung bình từ 2,56 xuống 1,11 tuần.</figcaption>
+  </figure>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Thực hành</p>
+    <p>Cần: bảng công việc của team (Jira, Trello, GitHub Projects), một bảng tính, 5 phút mỗi ngày trong 2 tuần để đếm, rồi 2 tuần thử giới hạn WIP.</p>
+    <ol>
+      <li>Mỗi ngày vào lúc cố định (ví dụ 10:00), đếm số việc đang làm dở (đã bắt đầu, chưa xong) và ghi vào bảng tính: ngày, WIP.</li>
+      <li>Sau 2 tuần, tính WIP trung bình, throughput mỗi tuần (số việc xong), và cycle time dự đoán = WIP trung bình ÷ throughput. So với cycle time thực từ ticket (ngày xong trừ ngày bắt đầu).
+<pre><code>WIP trung bình:          =AVERAGE(B2:B11)
+Throughput mỗi tuần:     =COUNTIFS(C:C,"&gt;="&amp;D1,C:C,"&lt;"&amp;D1+7)
+Cycle time dự đoán:      =B12/B13        (tuần)</code></pre></li>
+      <li>Đề xuất giới hạn WIP (khoảng 1,0 đến 1,5 việc mỗi người), thống nhất cùng team và ghi lên bảng.</li>
+      <li>Thử 2 tuần. Quy tắc: không kéo việc mới nếu đã đủ giới hạn; nếu cột đầy, giúp cột đó trước. Ghi lại WIP và throughput mỗi ngày, mỗi tuần.</li>
+      <li>Họp retro 30 phút so sánh trước và sau: cycle time, throughput, số lần bị chặn, cảm nhận của team. Quyết định giữ, chỉnh hay bỏ.</li>
+      <li><b>Kết quả mong đợi:</b> bảng đếm WIP 4 tuần (2 trước, 2 sau), cycle time trước và sau, và một quyết định có dữ liệu về giới hạn WIP của team.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Áp một khung nguyên bản vào team không hợp (Scrum cho team vận hành toàn việc xen ngang) rồi trách team "không tuân thủ".</li>
+      <li>Giới hạn WIP có nhưng ai cũng vượt "lần này thôi"; giới hạn không bắt buộc thì vô nghĩa.</li>
+      <li>Retro liệt kê 10 vấn đề không hành động nào; chọn tối đa 2 và theo dõi.</li>
+      <li>Dùng điểm story point để đo năng suất hoặc so team; chúng chỉ để team tự lập kế hoạch.</li>
+      <li>Thay đổi cả quy trình trong một sprint, team mất phương hướng.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không giới hạn WIP quá chặt khi việc bị chặn thường xuyên bởi bên ngoài; trước hết giải quyết các chỗ chặn.</li>
+      <li>Không đổi sang Shape Up giữa chừng một dự án lớn đang chạy; đợi hết chu kỳ.</li>
+      <li>Định luật Little không áp dụng khi hệ thống không ổn định (đang tăng hoặc giảm đột biến việc); tính trên số liệu vài tuần.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Ken Schwaber và Jeff Sutherland, The Scrum Guide. David J. Anderson, <i>Kanban: Successful Evolutionary Change for Your Technology Business</i>. Ryan Singer, <i>Shape Up</i> (Basecamp). Daniel Vacanti, <i>Actionable Agile Metrics for Predictability</i> (định luật Little trong thực hành). Liên quan: <a href="#t-4-1">4.1 Ước lượng</a>.</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Quy trình phục vụ team; chọn công cụ nhỏ nhất giải quyết chỗ đang kẹt.</li>
+      <li>Scrum hợp phát triển sản phẩm có PM gắn bó; Kanban hợp việc liên tục; Shape Up hợp team tự chủ với vấn đề lớn.</li>
+      <li>Định luật Little: cycle time = WIP ÷ throughput; giảm WIP rút cycle time.</li>
+      <li>Retro chỉ có giá trị khi có tối đa 2 hành động có tên người và ngày.</li>
+      <li>Thay quy trình từng bước, thử 2 sprint, đo trước và sau.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>WIP 18, throughput 6 việc/tuần. Cycle time? Nếu giới hạn WIP còn 9 thì sao?</p><details class="ans"><summary>Xem đáp án</summary><p>18 ÷ 6 = 3 tuần; với WIP 9 là 9 ÷ 6 = 1,5 tuần (nếu throughput giữ nguyên).</p></details></li>
+      <li><p>Vì sao giới hạn WIP có thể làm throughput tụt, và dấu hiệu nào cho thấy giới hạn quá chặt?</p><details class="ans"><summary>Xem đáp án</summary><p>Khi WIP quá thấp so với số người, có người không có việc để làm hoặc chờ nhau; dấu hiệu là nhiều người rảnh, throughput giảm, cột nào đó luôn trống.</p></details></li>
+      <li><p>Appetite trong Shape Up khác ước lượng thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Ước lượng hỏi "việc này mất bao lâu"; appetite nói trước "chúng ta sẵn sàng bỏ bao nhiêu thời gian" và thu hẹp phạm vi để vừa ngân sách đó.</p></details></li>
+      <li><p>Phỏng vấn: "Team anh/chị dùng Scrum nhưng sprint nào cũng vỡ kế hoạch. Anh/chị làm gì?"</p><details class="ans"><summary>Xem đáp án</summary><p>Đo nguồn gây vỡ (việc xen ngang, ước lượng sai, yêu cầu đổi), chừa sẵn năng lực cho việc xen ngang hoặc luân phiên người trực, nhỏ lại việc, thử Kanban với giới hạn WIP nếu bản chất công việc là dòng chảy; thay đổi một điều mỗi lần và đo sau 2 sprint.</p></details></li>
+    </ol>
+  </details>
+</section>

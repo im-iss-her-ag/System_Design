@@ -1,0 +1,222 @@
+<section class="topic" id="t-4-4">
+  <header class="t-head">
+    <p class="t-num">4.4</p>
+    <h3>Tìm kiếm lai, rerank và viết lại truy vấn</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: kết hợp BM25 và vector search bằng Reciprocal Rank Fusion, thêm reranker để lấy rộng rồi chấm lại lấy hẹp, viết lại truy vấn bằng LLM, và đo từng bước cải tiến bằng recall@k.</p>
+    <p class="t-meta"><span class="pill">100 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">RAG đơn giản (một lần tìm vector, lấy top 5) thường đạt khoảng "tạm được" rồi kẹt lại. Câu hỏi có mã sản phẩm, câu hỏi viết tắt, câu hỏi nhiều ý là những chỗ nó hay trượt. Ba kỹ thuật trong mục này là cách nâng chất lượng truy hồi có hệ thống, và mỗi cái có thể đo được.</p>
+
+  <h4>Điểm yếu của mỗi cách tìm</h4>
+  <p><b>Vector search</b> mạnh ở ngữ nghĩa (đồng nghĩa, diễn đạt khác) nhưng yếu với <mark>mã sản phẩm, số model, tên riêng và từ hiếm</mark>: embedding của "RT35" và "RT53" gần như nhau, và nó coi "tủ lạnh RT35" gần với mọi đoạn nói về tủ lạnh. <b>BM25</b> (<a href="#t-1-6">1.6</a>) thì ngược lại: khớp chính xác từ hiếm rất tốt, nhưng không biết "máy lạnh" và "điều hòa" cùng nghĩa, và không hiểu ý định. Mỗi cách bỏ sót thứ cách kia bắt được.</p>
+
+  <h4>Hybrid search và Reciprocal Rank Fusion</h4>
+  <p><b>Hybrid search</b> chạy cả hai cách rồi gộp kết quả. Khó ở chỗ điểm của BM25 và độ gần cosine nằm trên hai thang khác nhau, không cộng trực tiếp được. <b>Reciprocal Rank Fusion (RRF)</b> tránh vấn đề đó bằng cách chỉ dùng thứ hạng: điểm của tài liệu d là tổng của <code>1 / (k + thứ hạng)</code> qua mọi danh sách mà d xuất hiện; <code>k</code> là hằng số làm mượt (thường dùng 60). Tài liệu đứng cao trong nhiều danh sách thắng tài liệu chỉ đứng cao ở một danh sách. <mark>RRF không cần chuẩn hóa điểm, không cần tinh chỉnh trọng số, và hiếm khi tệ hơn từng danh sách riêng lẻ</mark>, vì vậy là điểm khởi đầu mặc định.</p>
+
+  <h4>Rerank bằng cross-encoder</h4>
+  <p>Embedding model (bi-encoder) nhúng câu hỏi và đoạn riêng rẽ rồi so vector: nhanh, vì vector của đoạn tính sẵn, nhưng phải nén cả đoạn vào một vector nên mất chi tiết. <b>Cross-encoder (reranker)</b> đưa cặp (câu hỏi, đoạn) vào cùng một model, để mọi token của câu hỏi "nhìn" mọi token của đoạn (<a href="#t-2-1">2.1</a>), rồi cho một điểm liên quan. Chính xác hơn nhiều, nhưng không tính sẵn được và phải chạy một lần cho mỗi cặp, nên chỉ dùng cho một số ít ứng viên. Mô hình chuẩn: <b>lấy rộng rồi chấm lại lấy hẹp</b>: hybrid trả top 50, reranker chấm 50 cặp, giữ top 5 đưa vào context. <mark>Chi phí thêm là độ trễ của 50 lần chạy reranker; hãy đo trên phần cứng của bạn, vì nó tăng tuyến tính theo số ứng viên.</mark></p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 290" role="img" aria-label="Truy vấn đi qua viết lại, rồi hai nhánh BM25 và vector mỗi nhánh lấy top 50, gộp bằng RRF, rerank cross-encoder lấy top 5, đưa vào context cho LLM">
+      <g class="n" transform="translate(20,118)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-chat" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Câu hỏi</text>
+      </g>
+      <g class="n" transform="translate(170,118)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-wrench" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Viết lại</text>
+        <text class="sub" x="44" y="42">chuẩn hóa, tách ý</text>
+      </g>
+      <g class="n" transform="translate(340,40)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-search" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">BM25</text>
+        <text class="sub" x="44" y="42">top 50, khớp từ</text>
+      </g>
+      <g class="n" transform="translate(340,196)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-vector" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Vector</text>
+        <text class="sub" x="44" y="42">top 50, ngữ nghĩa</text>
+      </g>
+      <g class="n hl" transform="translate(520,118)">
+        <rect width="80" height="52" rx="10"/>
+        <text x="40" y="31" text-anchor="middle">RRF</text>
+      </g>
+      <g class="n hl" transform="translate(620,118)">
+        <rect width="90" height="52" rx="10"/>
+        <text x="45" y="27" text-anchor="middle">Rerank</text>
+        <text class="sub" x="45" y="42" text-anchor="middle">top 5</text>
+      </g>
+      <path class="e" d="M140 144 H170" marker-end="url(#ah)"/>
+      <path class="e" d="M300 134 L340 78" marker-end="url(#ah)"/>
+      <path class="e" d="M300 154 L340 210" marker-end="url(#ah)"/>
+      <path class="e" d="M490 74 L530 118" marker-end="url(#ah)"/>
+      <path class="e" d="M490 222 L530 170" marker-end="url(#ah)"/>
+      <path class="e hl" d="M600 144 H620" marker-end="url(#ah-hl)"/>
+      <text class="tick" x="380" y="150">hai danh sách xếp hạng</text>
+      <text class="tick" x="380" y="166">gộp bằng thứ hạng</text>
+      <g class="n" transform="translate(20,230)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-model" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">LLM</text>
+      </g>
+      <path class="e dash" d="M665 170 V256 H150" marker-end="url(#ah)"/>
+      <text class="el" x="330" y="248">5 đoạn vào context</text>
+    </svg>
+    </div>
+    <figcaption>Pipeline truy hồi nâng cao: viết lại truy vấn, hai nhánh tìm lấy rộng, gộp bằng RRF và rerank lấy hẹp trước khi vào context.</figcaption>
+  </figure>
+
+  <h4>Viết lại và mở rộng truy vấn</h4>
+  <p>Câu hỏi của người dùng không phải lúc nào cũng là truy vấn tốt. Dùng một lần gọi LLM (model nhỏ, rẻ) để biến đổi:</p>
+  <ul>
+    <li><b>Chuẩn hóa:</b> sửa chính tả, khôi phục dấu, mở rộng viết tắt ("may lanh ko mat" thành "máy lạnh không mát"), xem <a href="#t-1-6">1.6</a>.</li>
+    <li><b>Giải quyết tham chiếu trong hội thoại:</b> "còn máy giặt thì sao?" phải thành "chính sách bảo hành máy giặt" dựa trên lịch sử, vì embedding của câu gốc không mang ngữ cảnh.</li>
+    <li><b>Tách câu nhiều ý:</b> "so sánh bảo hành RT35 và RT40 và cho biết giao hàng mất bao lâu" thành ba truy vấn con, mỗi cái truy hồi riêng rồi gộp.</li>
+    <li><b>Mở rộng:</b> sinh vài cách diễn đạt khác để tăng khả năng khớp.</li>
+    <li><b>HyDE (hypothetical document embeddings):</b> nhờ model viết một câu trả lời giả định rồi nhúng câu trả lời đó thay vì câu hỏi, vì câu trả lời giống đoạn tài liệu hơn câu hỏi. Chỉ cần biết ý tưởng; có lúc giúp, có lúc phản tác dụng (câu trả lời giả định bịa nội dung), hãy đo.</li>
+  </ul>
+  <p>Cái giá: thêm một lần gọi model (độ trễ, chi phí) và rủi ro viết lại làm mất ý gốc, nên chỉ bật khi đo thấy có lợi và giữ bản gốc làm một nhánh tìm song song nếu cần.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Biểu đồ minh họa recall@5 qua từng bước cải tiến: vector đơn thuần 0,62, thêm BM25 và RRF 0,74, thêm rerank 0,85, thêm viết lại truy vấn 0,88">
+      <line class="axis" x1="60" y1="210" x2="680" y2="210"/>
+      <line class="axis" x1="60" y1="210" x2="60" y2="20"/>
+      <rect class="bar" x="90" y="86" width="100" height="124"/>
+      <rect class="bar" x="240" y="62" width="100" height="148"/>
+      <rect class="bar" x="390" y="40" width="100" height="170"/>
+      <rect class="bar hl" x="540" y="34" width="100" height="176"/>
+      <text class="tick" x="120" y="78">0,62</text>
+      <text class="tick" x="270" y="54">0,74</text>
+      <text class="tick" x="420" y="32">0,85</text>
+      <text class="tick" x="570" y="26">0,88</text>
+      <text class="tick" x="92" y="228">Chỉ vector</text>
+      <text class="tick" x="238" y="228">+ BM25, RRF</text>
+      <text class="tick" x="396" y="228">+ rerank</text>
+      <text class="tick" x="538" y="228">+ viết lại</text>
+      <text class="tick" x="20" y="262">Số liệu minh họa của bộ dữ liệu giả định; chiều cao cột theo tỉ lệ 200 px cho recall 1,0. Hãy đo trên dữ liệu của bạn.</text>
+    </svg>
+    </div>
+    <figcaption>Minh họa cách một pipeline truy hồi được cải thiện từng bước và đo bằng recall@5; các con số chỉ để minh họa, không phải kết quả đo thật.</figcaption>
+  </figure>
+
+  <h4>Đo bằng recall@k, không đoán</h4>
+  <p><b>Recall@k</b> của truy hồi là tỉ lệ câu hỏi mà đoạn đúng nằm trong top k. Cần một bộ câu hỏi có gán đoạn đúng (gold), vài chục câu là đủ để bắt đầu (<a href="#t-6-3">6.3</a>). Mỗi kỹ thuật ở trên là một giả thuyết, và <mark>chỉ giữ lại kỹ thuật nào làm recall@k hoặc chất lượng câu trả lời tăng trên bộ câu hỏi thật</mark>; bỏ cái không đo thấy lợi, vì mỗi tầng thêm vào là thêm độ trễ và chỗ có thể hỏng. Với tiếng Việt, nhớ đưa vào bộ câu hỏi các câu không dấu, viết tắt và câu chứa mã sản phẩm. Phần full-text search trong cơ sở dữ liệu xem <a href="../backend/index.html#t-5-4">Backend 5.4</a>.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Khách hỏi "tủ lạnh RT35 bảo hành máy nén mấy năm". Vector search trả về các tài liệu tủ lạnh chung chung, BM25 trả về đúng mã RT35 nhưng ở đoạn thông số kỹ thuật chứ không phải đoạn bảo hành. Cho bốn tài liệu: D1 (bảo hành chung tủ lạnh), D2 (thông số kỹ thuật RT35), D3 (bảo hành riêng RT35, đáp án đúng), D4 (bảo hành tủ lạnh dòng khác). Thứ hạng cho sẵn: vector: D1 = 1, D3 = 2, D4 = 3, D2 = 7; BM25: D2 = 1, D3 = 2, D1 = 5, D4 không có trong danh sách. Tính điểm RRF với k = 60.</p>
+    <ol class="steps">
+      <li><b>Công thức:</b> điểm(d) = Σ 1 / (60 + thứ hạng).</li>
+      <li><b>D3:</b> 1/62 + 1/62 = 0,016129 + 0,016129 = 0,032258.</li>
+      <li><b>D1:</b> 1/61 + 1/65 = 0,016393 + 0,015385 = 0,031778.</li>
+      <li><b>D2:</b> 1/67 + 1/61 = 0,014925 + 0,016393 = 0,031318.</li>
+      <li><b>D4:</b> chỉ có trong danh sách vector, 1/63 = 0,015873.</li>
+      <li><b>Xếp hạng:</b> D3 (0,03226), D1 (0,03178), D2 (0,03132), D4 (0,01587). D3 lên đầu vì đứng thứ hai ở cả hai danh sách, dù không đứng đầu danh sách nào. Chênh lệch giữa ba tài liệu đầu rất nhỏ: nếu chỉ lấy top 1 từ RRF thì dễ mong manh, nên đưa top 50 từ RRF vào reranker.</li>
+      <li><b>Rerank:</b> cross-encoder đọc cặp (câu hỏi, D3) thấy cả "RT35" và "máy nén" và "bảo hành" cùng xuất hiện, cho điểm cao nhất; D1 thiếu RT35, D2 không nói về bảo hành nên điểm thấp. Giữ top 5 đưa vào context.</li>
+      <li><b>Đánh đổi:</b> rerank thêm độ trễ cho 50 cặp mỗi truy vấn; viết lại truy vấn thêm một lần gọi LLM. Đo recall@5 trước và sau từng bước để quyết định giữ hay bỏ.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> RRF đưa tài liệu "được cả hai cách đồng ý" lên đầu; reranker chọn chính xác trong nhóm ứng viên đó. Hai tầng bù đúng điểm yếu của vector (mã sản phẩm) và của BM25 (không hiểu ý định).</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: lab <a href="#t-4-2">4.2</a> (bảng <code>pchunks</code> trong pgvector), <code>uv add rank-bm25</code>; reranker đa ngôn ngữ chạy local qua <code>sentence-transformers</code>. Khoảng 70 phút.</p>
+    <ol>
+      <li>Thêm vào kho 4.2 khoảng 30 đoạn thông số và bảo hành theo mã sản phẩm (ví dụ RT35, RT40, WM80, AC12) với nội dung na ná nhau chỉ khác mã; đây là loại dữ liệu mà vector search hay nhầm. Tạo <code>gold.jsonl</code> khoảng 40 câu, mỗi dòng <code>{"q": ..., "gold": id_đoạn_đúng}</code>, gồm câu có mã sản phẩm, câu không dấu, câu đồng nghĩa với văn bản gốc.</li>
+      <li>Cài BM25, vector, RRF (<code>hybrid.py</code>):
+<pre><code>import numpy as np
+from rank_bm25 import BM25Okapi
+
+tok = lambda s: s.lower().split()          # thử thêm tách từ (pyvi) và so sánh
+rows = conn.execute("SELECT id, body FROM pchunks").fetchall()
+bm = BM25Okapi([tok(r[1]) for r in rows])
+
+def bm25_top(q, n=50):
+    sc = bm.get_scores(tok(q))
+    return [rows[i][0] for i in np.argsort(-sc)[:n]]
+
+def vec_top(q, n=50):
+    qe = m.encode(q, normalize_embeddings=True)
+    return [r[0] for r in conn.execute("SELECT id FROM pchunks ORDER BY emb &lt;=&gt; %s LIMIT %s", (qe, n))]
+
+def rrf(lists, k=60):
+    s = {}
+    for L in lists:
+        for rank, d in enumerate(L, 1): s[d] = s.get(d, 0) + 1 / (k + rank)
+    return sorted(s, key=s.get, reverse=True)</code></pre></li>
+      <li>Thêm reranker cross-encoder đa ngôn ngữ và hàm đo recall@5:
+<pre><code>from sentence_transformers import CrossEncoder
+ce = CrossEncoder("BAAI/bge-reranker-v2-m3")     # hoặc một cross-encoder đa ngôn ngữ nhỏ hơn
+body = {r[0]: r[1] for r in rows}
+
+def rerank(q, ids, top=5):
+    sc = ce.predict([(q, body[i]) for i in ids])
+    return [ids[j] for j in np.argsort(-sc)[:top]]
+
+def recall_at_5(fn, gold):
+    return sum(g["gold"] in fn(g["q"])[:5] for g in gold) / len(gold)
+
+gold = [json.loads(l) for l in open("gold.jsonl", encoding="utf-8")]
+print("vector  :", recall_at_5(lambda q: vec_top(q), gold))
+print("bm25    :", recall_at_5(lambda q: bm25_top(q), gold))
+print("hybrid  :", recall_at_5(lambda q: rrf([vec_top(q), bm25_top(q)]), gold))
+print("+rerank :", recall_at_5(lambda q: rerank(q, rrf([vec_top(q), bm25_top(q)])[:50]), gold))</code></pre>
+      Nhớ <code>import json</code> ở đầu file.</li>
+      <li>(Tùy chọn) Viết lại truy vấn bằng <code>llm.chat</code> với prompt "Viết lại câu hỏi thành truy vấn tìm kiếm tiếng Việt có dấu, đầy đủ, chỉ trả truy vấn", rồi đo lại recall@5 cho cả bốn cấu hình. Đo thời gian trung bình mỗi truy vấn của từng cấu hình.</li>
+      <li><b>Kết quả mong đợi:</b> bảng recall@5 cho bốn cấu hình. Thường thấy: vector yếu ở câu chứa mã sản phẩm, BM25 yếu ở câu đồng nghĩa hay không dấu, hybrid cao hơn hoặc bằng cả hai, rerank tăng thêm nhưng đổi lấy độ trễ rõ rệt (đặc biệt trên CPU). Mức tăng cụ thể do bộ dữ liệu của bạn quyết định; nếu một bước không tăng, hãy bỏ nó.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Cộng điểm BM25 và cosine trực tiếp: hai thang khác nhau, một bên lấn át bên kia. Dùng RRF hoặc chuẩn hóa điểm.</li>
+      <li>Rerank quá nhiều ứng viên (hàng trăm) trên CPU: độ trễ vượt ngân sách; chọn 20 đến 50 và đo.</li>
+      <li>Reranker chỉ huấn luyện cho tiếng Anh dùng với tiếng Việt: kết quả kém; chọn model đa ngôn ngữ và đo.</li>
+      <li>BM25 không tách từ tiếng Việt và không chuẩn hóa dấu: bỏ lỡ nhiều khớp (<a href="#t-1-6">1.6</a>).</li>
+      <li>Viết lại truy vấn làm mất mã sản phẩm hoặc đổi ý: giữ nguyên các token dạng mã, và đo.</li>
+      <li>Thêm tầng này tầng kia mà không có bộ gold: không biết tầng nào có ích.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không cần hybrid khi kho nhỏ và truy vấn thuần ngữ nghĩa mà vector đã đạt recall mục tiêu.</li>
+      <li>Không cần rerank khi độ trễ cực chặt và recall@5 của hybrid đã đủ; hoặc dùng reranker nhỏ hơn.</li>
+      <li>Không viết lại truy vấn cho mọi câu: chỉ cho câu hội thoại phụ thuộc ngữ cảnh, câu viết bẩn hoặc nhiều ý.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Vector yếu với mã và từ hiếm; BM25 yếu với đồng nghĩa; hybrid lấy cả hai.</li>
+      <li>RRF gộp theo thứ hạng: điểm = tổng 1/(k + thứ hạng), k thường là 60.</li>
+      <li>Rerank cross-encoder: lấy rộng (top 50) rồi chấm lại lấy hẹp (top 5).</li>
+      <li>Viết lại truy vấn: chuẩn hóa, giải quyết tham chiếu, tách ý; giữ mã sản phẩm.</li>
+      <li>Giữ kỹ thuật nào làm recall@k tăng trên bộ câu hỏi thật.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Bài báo "Reciprocal Rank Fusion outperforms Condorcet and individual rank learning methods" (Cormack và cộng sự, 2009); bài báo HyDE "Precise Zero-Shot Dense Retrieval without Relevance Labels" (Gao và cộng sự, 2022); tài liệu của <code>sentence-transformers</code> về cross-encoder và reranking.</p>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Tài liệu X đứng hạng 3 ở danh sách A và hạng 10 ở danh sách B. Điểm RRF với k = 60?</p><details class="ans"><summary>Xem đáp án</summary><p>1/63 + 1/70 = 0,015873 + 0,014286 = 0,030159.</p></details></li>
+      <li><p>Vì sao reranker không thay được bước tìm vector cho cả kho?</p><details class="ans"><summary>Xem đáp án</summary><p>Cross-encoder phải chạy cho từng cặp (câu hỏi, đoạn) và không tính sẵn được; với hàng chục nghìn đoạn thì quá chậm. Nó chỉ chạy trên một số ít ứng viên do bước tìm trước chọn.</p></details></li>
+      <li><p>Hybrid cho recall@5 = 0,80, rerank lên 0,88 nhưng thêm 400 ms. Quyết định giữ thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>So với ngân sách độ trễ và giá trị của 8 điểm recall (chất lượng câu trả lời cuối). Nếu tổng độ trễ vẫn đạt mục tiêu và câu trả lời tốt lên thì giữ; nếu không, thử reranker nhỏ hơn hoặc ít ứng viên hơn.</p></details></li>
+      <li><p>Phỏng vấn: "RAG trả lời sai các câu hỏi chứa mã model. Bạn chẩn đoán và sửa thế nào?"</p><details class="ans"><summary>Xem đáp án</summary><p>Kiểm tra recall@k của riêng bước truy hồi trên các câu có mã: nếu đoạn đúng không có trong top k thì vector search không bắt được mã. Thêm BM25 hybrid với RRF, giữ nguyên token mã khi chuẩn hóa, có thể thêm lọc theo metadata mã sản phẩm, rerank, rồi đo lại bằng bộ gold.</p></details></li>
+    </ol>
+  </details>
+</section>

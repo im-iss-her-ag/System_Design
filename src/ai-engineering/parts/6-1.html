@@ -1,0 +1,217 @@
+<section class="topic" id="t-6-1">
+  <header class="t-head">
+    <p class="t-num">6.1</p>
+    <h3>Eval là nền móng</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: làm error analysis trước khi viết eval, xây golden set từ dữ liệu thật, chọn đúng loại kiểm tra cho từng tiêu chí, và hiểu độ tin cậy của một con số đo trên bộ câu hỏi nhỏ.</p>
+    <p class="t-meta"><span class="pill">100 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Eval (đánh giá) là thứ phân biệt "demo" với "sản phẩm". Không có eval, mọi thay đổi prompt, model hay cách cắt đoạn là một canh bạc; có eval, bạn thay đổi mà biết mình đang đi lên hay đi xuống. Mọi mục tiếp theo của tầng này xây trên mục này.</p>
+
+  <h4>Vì sao "nhìn thấy ổn" không đủ</h4>
+  <p>Bạn thử vài câu, câu trả lời trông tốt, bạn đưa lên. Ba điều làm cách này hỏng:</p>
+  <ul>
+    <li><b>Model không tất định</b> (<a href="#t-2-4">2.4</a>): cùng prompt có thể ra kết quả khác; vài ví dụ đẹp không nói gì về tỉ lệ.</li>
+    <li><b>Sửa chỗ này hỏng chỗ khác:</b> thêm một dòng vào prompt để sửa lỗi A, rồi lỗi B (đã từng ổn) quay lại mà bạn không nhìn lại. Chỉ có chạy lại trên bộ câu hỏi cố định mới thấy.</li>
+    <li><b>Thiên kiến chọn ví dụ:</b> bạn thử những câu bạn nghĩ ra, thường dễ hơn câu khách thật hỏi (không dấu, viết tắt, hỏi lan man).</li>
+  </ul>
+  <p><mark>Eval là bộ test hồi quy cho hành vi của model</mark>: cố định, chạy lại được, cho ra con số so sánh được giữa các phiên bản.</p>
+
+  <h4>Bước đầu tiên: error analysis, không phải viết metric</h4>
+  <p>Nhiều đội bắt đầu bằng chọn framework và metric chung ("faithfulness", "relevance") rồi không biết điểm ý nghĩa gì. Cách làm đúng: <b>đọc đầu ra thật trước</b>. Lấy 50 đến 100 kết quả thật (từ log, hoặc chạy trên câu hỏi thật), đọc từng cái, ghi chú lỗi bằng lời của bạn, rồi <b>gom thành nhóm và đếm</b>. Nhóm lỗi nào nhiều nhất là chỗ cần sửa trước, và mỗi nhóm lỗi sẽ cho bạn một tiêu chí chấm cụ thể, dựa trên cách sản phẩm của bạn thất bại chứ không phải trên metric sách giáo khoa. <mark>Bắt đầu bằng đọc, gom nhóm và đếm lỗi thật; metric chung chung đến sau</mark>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 200" role="img" aria-label="Vòng error analysis: thu thập kết quả thật, đọc 50 đến 100 mẫu, gom nhóm lỗi, đếm, sửa, đo lại bằng eval, và vòng lặp quay về thu thập">
+      <g class="n" transform="translate(10,60)">
+        <rect width="104" height="52" rx="10"/>
+        <use href="#i-log" x="8" y="14" width="24" height="24"/>
+        <text x="38" y="27">Thu thập</text>
+        <text class="sub" x="38" y="42">log thật</text>
+      </g>
+      <g class="n hl" transform="translate(136,60)">
+        <rect width="104" height="52" rx="10"/>
+        <use href="#i-eye" x="8" y="14" width="24" height="24"/>
+        <text x="38" y="27">Đọc</text>
+        <text class="sub" x="38" y="42">50 đến 100</text>
+      </g>
+      <g class="n" transform="translate(262,60)">
+        <rect width="104" height="52" rx="10"/>
+        <use href="#i-layers" x="8" y="14" width="24" height="24"/>
+        <text x="38" y="27">Gom nhóm</text>
+        <text class="sub" x="38" y="42">theo lỗi</text>
+      </g>
+      <g class="n" transform="translate(388,60)">
+        <rect width="104" height="52" rx="10"/>
+        <use href="#i-chart" x="8" y="14" width="24" height="24"/>
+        <text x="38" y="27">Đếm</text>
+        <text class="sub" x="38" y="42">ưu tiên</text>
+      </g>
+      <g class="n" transform="translate(514,60)">
+        <rect width="86" height="52" rx="10"/>
+        <use href="#i-wrench" x="8" y="14" width="24" height="24"/>
+        <text x="38" y="31">Sửa</text>
+      </g>
+      <g class="n" transform="translate(622,60)">
+        <rect width="88" height="52" rx="10"/>
+        <use href="#i-test" x="8" y="14" width="24" height="24"/>
+        <text x="38" y="31">Đo lại</text>
+      </g>
+      <path class="e" d="M114 86 H136" marker-end="url(#ah)"/>
+      <path class="e" d="M240 86 H262" marker-end="url(#ah)"/>
+      <path class="e" d="M366 86 H388" marker-end="url(#ah)"/>
+      <path class="e" d="M492 86 H514" marker-end="url(#ah)"/>
+      <path class="e" d="M600 86 H622" marker-end="url(#ah)"/>
+      <path class="e dash" d="M666 112 V160 H62 V112" marker-end="url(#ah)"/>
+      <text class="el" x="260" y="154">lặp lại; lỗi mới từ production được thêm vào golden set</text>
+    </svg>
+    </div>
+    <figcaption>Vòng error analysis: đọc kết quả thật, gom nhóm và đếm lỗi để biết sửa gì trước, rồi đo lại bằng eval.</figcaption>
+  </figure>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 260" role="img" aria-label="Biểu đồ cột số lỗi theo nhóm trong 100 mẫu có 38 lỗi: truy hồi sai đoạn 14, bịa thông tin 9, sai phiên bản chính sách 7, câu không dấu 5, định dạng 3">
+      <line class="axis" x1="50" y1="210" x2="690" y2="210"/>
+      <rect class="bar hl" x="80" y="70" width="90" height="140"/>
+      <rect class="bar" x="190" y="120" width="90" height="90"/>
+      <rect class="bar" x="300" y="140" width="90" height="70"/>
+      <rect class="bar" x="410" y="160" width="90" height="50"/>
+      <rect class="bar" x="520" y="180" width="90" height="30"/>
+      <text class="tick" x="115" y="62">14</text>
+      <text class="tick" x="225" y="112">9</text>
+      <text class="tick" x="335" y="132">7</text>
+      <text class="tick" x="445" y="152">5</text>
+      <text class="tick" x="555" y="172">3</text>
+      <text class="tick" x="78" y="228">Truy hồi sai</text>
+      <text class="tick" x="196" y="228">Bịa thông tin</text>
+      <text class="tick" x="288" y="228">Sai phiên bản</text>
+      <text class="tick" x="404" y="228">Không dấu</text>
+      <text class="tick" x="524" y="228">Định dạng</text>
+      <text class="tick" x="50" y="250">38 lỗi trong 100 mẫu đọc tay (số liệu ví dụ); thang 10 px mỗi lỗi.</text>
+    </svg>
+    </div>
+    <figcaption>Đếm lỗi theo nhóm cho thấy nên sửa truy hồi trước: nhóm lớn nhất chiếm 14 trong 38 lỗi, hơn một phần ba.</figcaption>
+  </figure>
+
+  <h4>Golden set: bộ câu hỏi chuẩn</h4>
+  <p><b>Golden set</b> là tập các đầu vào kèm đáp án đúng hoặc tiêu chí đúng, dùng để chạy eval. Cách xây:</p>
+  <ul>
+    <li><b>Từ dữ liệu thật:</b> câu hỏi khách đã hỏi (đã ẩn thông tin cá nhân), ticket thật. Câu do kỹ sư tự nghĩ thường quá sạch.</li>
+    <li><b>Đủ đa dạng:</b> mọi nhóm chủ đề, mọi nhóm lỗi đã gom ở error analysis, câu có dấu và không dấu, câu ngắn và dài.</li>
+    <li><b>Có câu khó và câu bẫy:</b> câu ngoài phạm vi (đáp án đúng là "không có thông tin"), câu gần trùng nhưng đáp án khác nhau theo phiên bản chính sách, câu mơ hồ cần hỏi lại, câu cố dụ model làm sai.</li>
+    <li><b>Đáp án hoặc tiêu chí rõ:</b> với câu hỏi đóng, đáp án ngắn; với câu mở, danh sách tiêu chí phải đạt.</li>
+    <li><b>Sống và lớn dần:</b> mỗi lỗi lọt ra production được thêm vào bộ (<a href="#t-6-4">6.4</a>). Bắt đầu với 30 đến 50 câu cũng đã hơn không có.</li>
+  </ul>
+
+  <h4>Các loại kiểm tra</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Loại</th><th>Cách làm</th><th>Ưu</th><th>Nhược</th></tr></thead>
+    <tbody>
+      <tr><td>Khớp chính xác</td><td>Đầu ra bằng đáp án (nhãn, số, id)</td><td>Rẻ, chắc chắn, xác định</td><td>Chỉ hợp với đầu ra đóng</td></tr>
+      <tr><td>Kiểm tra bằng code</td><td>Regex, schema hợp lệ, có trích dẫn, id nằm trong danh sách, độ dài, từ khóa</td><td>Rẻ, nhanh, xác định, chạy được ở CI</td><td>Không đo được ý nghĩa tinh tế</td></tr>
+      <tr><td>Chấm bằng model (LLM-as-judge)</td><td>Model khác chấm theo tiêu chí</td><td>Mở rộng được cho câu trả lời tự do</td><td>Có thiên lệch, tốn tiền, cần hiệu chỉnh (<a href="#t-6-2">6.2</a>)</td></tr>
+      <tr><td>Chấm bằng người</td><td>Chuyên gia chấm theo hướng dẫn</td><td>Chuẩn vàng cho chất lượng</td><td>Chậm, đắt, không chạy mỗi commit</td></tr>
+    </tbody>
+  </table></div>
+  <p>Nguyên tắc: <mark>dùng kiểm tra rẻ và xác định trước (khớp chính xác, code), chỉ dùng model hay người cho phần còn lại</mark>. Metric phải gắn với mục tiêu sản phẩm: "tỉ lệ câu trả lời đúng và có trích dẫn" và "tỉ lệ chuyển cho người không cần thiết" nói được nhiều hơn một điểm tổng hợp trừu tượng. Nền tảng đo lường (precision, recall, baseline) đã học ở <a href="#t-1-4">1.4</a>; prompt đi cùng eval ở <a href="#t-3-2">3.2</a>.</p>
+
+  <h4>Độ tin cậy của một con số</h4>
+  <p>Bộ eval chỉ là một mẫu nhỏ của mọi câu hỏi có thể có, nên tỉ lệ đúng đo được có sai số. Với tỉ lệ p đo trên n câu, độ lệch chuẩn xấp xỉ √(p(1-p)/n), và <b>khoảng tin cậy 95%</b> xấp xỉ p ± 1,96 × √(p(1-p)/n). Quy tắc ngón tay cái: ở trường hợp xấu nhất (p gần 0,5) sai số 95% khoảng <mark>1/√n</mark>: n = 50 cho ±14 điểm phần trăm, n = 100 cho ±10, n = 400 cho ±5, n = 1.000 cho ±3. Hệ quả: chênh vài điểm trên bộ vài chục câu hầu như là nhiễu. Khi so hai phiên bản chạy trên cùng bộ câu hỏi, dùng phép so ghép cặp (đếm số câu mà B đúng A sai và ngược lại, tức kiểm định dấu hay McNemar) sẽ nhạy hơn so hai tỉ lệ độc lập.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Bộ eval 50 câu: phiên bản A trả lời đúng 41 câu, phiên bản B đúng 44 câu. Ước lượng khoảng sai số và kết luận B có chắc tốt hơn không. Cần khoảng bao nhiêu câu để phân biệt chênh lệch 5 điểm phần trăm?</p>
+    <ol class="steps">
+      <li><b>Tỉ lệ:</b> A = 41/50 = 82%; B = 44/50 = 88%; chênh 6 điểm.</li>
+      <li><b>Sai số từng phiên bản:</b> A: √(0,82 × 0,18 / 50) = 0,054, khoảng tin cậy 95% xấp xỉ ±10,6 điểm, tức khoảng [71%, 93%]. B: √(0,88 × 0,12 / 50) = 0,046, ±9,0 điểm, khoảng [79%, 97%]. Hai khoảng chồng lấn rất nhiều.</li>
+      <li><b>Hiệu hai tỉ lệ (xem như độc lập):</b> sai số chuẩn = √(0,0029 + 0,0021) = 0,071, ±14 điểm; chênh 6 điểm nằm gọn trong khoảng sai số: chưa kết luận được.</li>
+      <li><b>So ghép cặp trên cùng 50 câu:</b> giả sử B đúng mà A sai ở 5 câu, A đúng mà B sai ở 2 câu (chênh 5 - 2 = 3 câu, khớp 44 - 41). Với 7 câu bất đồng và giả thuyết hai bên ngang nhau, kiểm định dấu hai phía cho p = 2 × (21 + 7 + 1) / 128 = 0,45. Vẫn không có bằng chứng B tốt hơn.</li>
+      <li><b>Cỡ mẫu cho chênh 5 điểm:</b> giả sử cần phân biệt 85% với 90% với độ tin cậy 95% và công suất 80%. n ≈ (1,96 + 0,84)² × (0,85 × 0,15 + 0,90 × 0,10) / 0,05² = 7,84 × 0,2175 / 0,0025 ≈ 680 câu mỗi phiên bản nếu coi độc lập. Thiết kế ghép cặp trên cùng câu hỏi cần ít hơn tùy mức bất đồng giữa hai phiên bản, nhưng vẫn cỡ vài trăm.</li>
+      <li><b>Đánh đổi:</b> eval lớn tốn công gán đáp án; thực dụng là bộ nhỏ (50 câu) bắt lỗi lớn và hồi quy rõ rệt, bộ lớn hơn cho các so sánh tinh. Đừng khẳng định "B tốt hơn A" từ chênh lệch dưới sai số.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> 44 so với 41 trên 50 câu chưa đủ để nói B tốt hơn (sai số khoảng ±14 điểm, p khoảng 0,45); muốn phân biệt chênh 5 điểm cần cỡ vài trăm câu mỗi phiên bản.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: hàm <code>answer</code> của lab RAG <a href="#t-4-2">4.2</a> (đặt trong <code>rag.py</code>), <code>llm.py</code>. Khoảng 60 phút. Dữ liệu tự viết.</p>
+    <ol>
+      <li>Tạo <code>golden.jsonl</code> 40 câu cho trợ lý chính sách, mỗi dòng ví dụ:
+<pre><code>{"id": "q01", "q": "Máy giặt bảo hành bao lâu?", "category": "binh_thuong", "purchase_date": "2025-03-01", "expect_any": ["24 tháng", "2 năm"], "source": "baohanh_v3"}
+{"id": "q22", "q": "may lanh doi tra trong may ngay", "category": "khong_dau", "purchase_date": "2025-03-01", "expect_any": ["30 ngày"], "source": "doitra_v3"}
+{"id": "q35", "q": "Shop có chương trình thu cũ đổi mới không?", "category": "ngoai_pham_vi", "purchase_date": "2025-03-01", "expect_any": [], "source": null}</code></pre>
+      Chia khoảng 4 nhóm: bình thường, không dấu, ngoài phạm vi, phiên bản khác nhau (cùng câu nhưng <code>purchase_date</code> khác cho đáp án khác).</li>
+      <li>Viết <code>eval.py</code> chạy toàn bộ và in bảng theo nhóm:
+<pre><code>import collections, datetime, json
+from rag import answer
+
+gold = [json.loads(l) for l in open("golden.jsonl", encoding="utf-8")]
+
+def check(g, out):
+    low = out.lower()
+    if g["category"] == "ngoai_pham_vi":
+        return "không có thông tin" in low
+    return any(k.lower() in low for k in g["expect_any"]) and "[doc-" in low
+
+stats = collections.defaultdict(lambda: [0, 0])
+for g in gold:
+    out, _ = answer(g["q"], datetime.date.fromisoformat(g["purchase_date"]))
+    ok = check(g, out)
+    stats[g["category"]][0] += ok; stats[g["category"]][1] += 1
+    if not ok: print("SAI", g["id"], g["q"], "->", out[:100].replace("\n", " "))
+tot_ok = sum(k for k, _ in stats.values()); tot = sum(n for _, n in stats.values())
+for c, (k, n) in stats.items(): print(f"{c:15s} {k}/{n} = {k / n:.0%}")
+print(f"TỔNG {tot_ok}/{tot} = {tot_ok / tot:.0%}, sai số 95% khoảng ±{98 / tot ** 0.5:.0f} điểm")</code></pre></li>
+      <li>Chạy một lần. Với mỗi câu SAI, đọc đầu ra và ghi vào <code>errors.csv</code> một nhãn lỗi bằng lời của bạn (truy hồi sai, bịa, sai phiên bản, không nhận ra không dấu, ...). Đếm số lỗi theo nhãn: đó là error analysis thu nhỏ.</li>
+      <li>Chạy lại lần hai không đổi gì để xem điểm có đổi không (nếu đã đặt <code>temperature=0</code> vẫn có thể lệch nhẹ). Rồi đổi một thứ (ví dụ đổi top-k từ 5 sang 3, hoặc sửa một dòng trong system prompt) và chạy lại; so hai bảng, tính xem chênh lệch có vượt sai số không.</li>
+      <li><b>Kết quả mong đợi:</b> bảng điểm theo 4 nhóm (nhóm ngoài phạm vi và nhóm phiên bản thường thấp nhất ở model nhỏ), danh sách câu sai kèm nhãn lỗi và một biểu đồ cột đếm lỗi như ở hình trên; lần chạy hai cho điểm gần như giống lần một; sau khi đổi một thứ, bạn nhận ra chênh vài điểm trên 40 câu nằm trong sai số (khoảng ±15 điểm) nên chưa kết luận được. Đây là đường cơ sở cho các mục sau.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Tự nghĩ ra câu hỏi cho golden set thay vì lấy từ dữ liệu thật: bộ quá sạch, điểm cao giả.</li>
+      <li>Dùng chính các câu trong eval làm ví dụ few-shot hoặc để chỉnh prompt rồi vẫn báo điểm trên đó: rò rỉ (<a href="#t-1-4">1.4</a>).</li>
+      <li>Báo cáo một số duy nhất, không chia theo nhóm: che mất nhóm đang tệ.</li>
+      <li>Kết luận từ chênh lệch nhỏ hơn sai số: đuổi theo nhiễu.</li>
+      <li>Bỏ qua câu ngoài phạm vi và câu bẫy: không thấy lỗi bịa cho tới khi khách gặp.</li>
+      <li>Dùng metric tổng quát mà không kiểm tra có tương quan với việc người dùng quan tâm hay không.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không dùng LLM-as-judge khi một kiểm tra bằng code là đủ (nhãn, JSON, id có trích dẫn).</li>
+      <li>Không xây eval khổng lồ trước khi có 30 đến 50 câu và error analysis: đầu tư sớm vào thứ chưa biết là đúng.</li>
+      <li>Không tin điểm eval khi dữ liệu eval không giống dữ liệu thật hoặc đã rò vào prompt.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Eval là bộ test hồi quy cho hành vi model: cố định, chạy lại được, so sánh được.</li>
+      <li>Đọc 50 đến 100 kết quả thật, gom nhóm và đếm lỗi trước khi chọn metric.</li>
+      <li>Golden set từ dữ liệu thật, đa dạng, có câu khó và câu bẫy, lớn dần theo lỗi production.</li>
+      <li>Ưu tiên kiểm tra xác định (khớp, code); dùng model hoặc người cho phần còn lại.</li>
+      <li>Sai số 95% khoảng 1/√n: bộ 50 câu cho ±14 điểm; chênh nhỏ hơn sai số là nhiễu.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Bài "Your AI Product Needs Evals" của Hamel Husain về error analysis và eval thực dụng; bài báo "Adding Error Bars to Evals: A Statistical Approach to Language Model Evaluations" (Miller, 2024); bài báo "Holistic Evaluation of Language Models" (HELM, Liang và cộng sự, 2022) về đánh giá đa chiều.</p>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Bộ eval 100 câu, model đúng 70. Khoảng tin cậy 95% xấp xỉ bao nhiêu?</p><details class="ans"><summary>Xem đáp án</summary><p>p = 0,7; √(0,7 × 0,3 / 100) = 0,0458; ±1,96 × 0,0458 ≈ ±9 điểm, tức khoảng 61% đến 79%.</p></details></li>
+      <li><p>Vì sao error analysis đi trước khi viết metric?</p><details class="ans"><summary>Xem đáp án</summary><p>Vì nó cho biết sản phẩm của bạn thực sự thất bại ở đâu; tiêu chí chấm xuất phát từ các nhóm lỗi thật, thay vì metric chung chung không gắn với vấn đề.</p></details></li>
+      <li><p>Nêu hai loại câu hỏi nên có trong golden set ngoài câu thường.</p><details class="ans"><summary>Xem đáp án</summary><p>Câu ngoài phạm vi (đáp án đúng là không có thông tin), câu bẫy hoặc cặp câu gần nhau có đáp án khác nhau theo phiên bản; cũng có câu không dấu, viết tắt, mơ hồ.</p></details></li>
+      <li><p>Phỏng vấn: "Bản prompt mới đạt 78% so với 74% của bản cũ trên 60 câu. Bạn có triển khai không?"</p><details class="ans"><summary>Xem đáp án</summary><p>Chưa vội: chênh 4 điểm trên 60 câu nằm trong sai số (±12 điểm trở lên). Xem so ghép cặp (số câu thắng, thua), phân tích theo nhóm, tăng cỡ bộ eval hoặc chạy A/B thật; nếu bản mới đơn giản hơn và không tệ hơn thì có thể chọn vì lý do khác (chi phí, độ trễ).</p></details></li>
+    </ol>
+  </details>
+</section>

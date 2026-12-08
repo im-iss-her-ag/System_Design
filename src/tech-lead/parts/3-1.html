@@ -1,0 +1,209 @@
+<section class="topic" id="t-3-1">
+  <header class="t-head">
+    <p class="t-num">3.1</p>
+    <h3>Code review hiệu quả</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: đặt được quy ước review cho team, viết comment dễ nghe và dễ làm theo, rút ngắn thời gian chờ review bằng PR nhỏ và đo được kết quả.</p>
+    <p class="t-meta"><span class="pill">75 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Code review là nơi team học từ nhau nhiều nhất, và cũng là nơi mất thời gian và hòa khí nhiều nhất. Nếu PR phải chờ hai ngày và có 30 comment về dấu cách, người ta sẽ tránh review, merge vội, hoặc thôi không dám mở PR. Với TL, review không chỉ là bắt lỗi mà là cách đặt chuẩn mực cho cả team.</p>
+
+  <h4>Review để làm gì</h4>
+  <p>Ba mục tiêu theo thứ tự ưu tiên: <b>đúng</b> (code làm đúng việc, không phá thứ khác), <b>dễ bảo trì</b> (người sau đọc hiểu được), và <b>chia sẻ kiến thức</b> (người review biết thay đổi, người viết học thêm). Review không phải để thể hiện mình giỏi hơn, cũng không phải để bắt người khác viết giống mình. <mark>Nếu code đúng, đủ tốt và theo quy ước của team thì duyệt, dù bạn sẽ viết khác</mark>. Một quy tắc dễ nhớ: duyệt khi PR cải thiện sức khỏe tổng thể của codebase, dù chưa hoàn hảo.</p>
+
+  <h4>PR nhỏ</h4>
+  <p>Điều quan trọng nhất để review nhanh và tốt: PR nhỏ. Quy ước hay dùng: <mark>dưới khoảng 400 dòng thay đổi (không tính file sinh tự động), làm một việc</mark>. Lý do: người review cần đọc kỹ và giữ toàn bộ thay đổi trong đầu; PR lớn khiến họ hoãn lại ("để lúc rảnh"), nên chờ lâu, hoặc lướt qua và bỏ sót lỗi. Cách chia nhỏ: tách phần refactor khỏi phần thêm tính năng; PR đầu thêm schema, PR hai thêm logic, PR ba thêm giao diện; dùng feature flag để merge phần chưa hoàn tất; xếp chồng PR (PR sau dựa trên PR trước).</p>
+
+  <h4>Mô tả PR tốt</h4>
+<pre><code>## Mục đích
+Giảm lỗi thanh toán timeout bằng cách thêm retry có giới hạn cho cổng thanh toán.
+Ticket: PAY-482
+
+## Thay đổi chính
+- Thêm RetryPolicy (tối đa 3 lần, backoff 200ms, 400ms, 800ms)
+- Chỉ retry khi lỗi mạng hoặc 5xx, không retry 4xx
+- Log số lần retry để theo dõi
+
+## Cách kiểm tra
+- Unit test: PaymentClientTest (4 case mới)
+- Chạy tay: tắt mạng giả lập trên staging, thấy log "retry 2/3"
+
+## Xin reviewer xem kỹ
+- Phần idempotency key ở PaymentClient.charge (dòng 40-70): có đủ an toàn khi retry không?
+
+## Rủi ro và rollback
+Đã đặt sau flag payment_retry; tắt flag để quay lại hành vi cũ.</code></pre>
+  <p><mark>Mô tả tốt có hai phần giá trị nhất</mark>: "xin reviewer xem kỹ" chỉ vào chỗ rủi ro, và "cách kiểm tra" cho phép người khác tin kết quả mà không phải đoán.</p>
+
+  <h4>Thứ tự review: thiết kế trước, chi tiết sau</h4>
+  <ol>
+    <li><b>Mô tả và thiết kế:</b> PR có giải quyết đúng vấn đề không? Hướng tiếp cận có hợp lý không? Nếu thiết kế sai, đừng comment từng dòng; dừng lại và nói chuyện.</li>
+    <li><b>Logic và biên:</b> trường hợp rỗng, lỗi, đồng thời, giá trị biên; xem thêm checklist bảo mật ở <a href="../security/index.html#t-3-4">Security 3.4</a>.</li>
+    <li><b>Test:</b> test có kiểm tra hành vi quan trọng không, hay chỉ làm tăng coverage?</li>
+    <li><b>Dễ đọc:</b> tên, cấu trúc, chú thích.</li>
+    <li><b>Phong cách:</b> để máy làm (format, lint).</li>
+  </ol>
+
+  <h4>Viết comment tốt</h4>
+  <p>Hai nguyên tắc: <mark>phân loại comment để người nhận biết cái nào bắt buộc</mark>, và hỏi thay vì ra lệnh. Một quy ước tiền tố đơn giản (nhiều team dùng, bạn có thể đổi):</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Tiền tố</th><th>Ý nghĩa</th><th>Ví dụ</th></tr></thead>
+    <tbody>
+      <tr><td>BLOCK</td><td>Phải sửa trước khi merge</td><td>BLOCK: retry này sẽ trừ tiền hai lần nếu timeout sau khi cổng đã xử lý. Mình thấy cần idempotency key.</td></tr>
+      <tr><td>SUGGEST</td><td>Gợi ý, tác giả quyết</td><td>SUGGEST: tách hàm này ra chắc dễ test hơn, bạn thấy sao?</td></tr>
+      <tr><td>QUESTION</td><td>Hỏi để hiểu</td><td>QUESTION: sao dùng 3 lần mà không phải 5? Có số liệu không?</td></tr>
+      <tr><td>NIT</td><td>Nhỏ, bỏ qua được</td><td>NIT: tên biến, tùy bạn.</td></tr>
+      <tr><td>PRAISE</td><td>Khen cụ thể</td><td>PRAISE: phần test cho case timeout rất rõ, cảm ơn bạn.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Mẫu viết comment góp ý và cách tránh giọng ra lệnh:</p>
+<pre><code>Khó nghe:  "Sai rồi. Dùng Optional ở đây."
+Dễ nghe:   "SUGGEST: chỗ này có thể trả null nếu không tìm thấy đơn.
+            Bạn thấy dùng Optional có rõ hơn không? Nếu team đã quen
+            kiểu trả null thì cứ giữ, nhưng nhớ thêm test cho case đó."
+
+Khó nghe:  "Sao không viết test?"
+Dễ nghe:   "QUESTION: mình chưa thấy test cho nhánh hoàn tiền một phần.
+            Bạn định bổ sung trong PR này hay PR sau?"</code></pre>
+  <p>Trong bối cảnh Việt Nam, góp ý công khai trong PR có thể bị cảm nhận như bị chê trước mọi người, nhất là khi người nhận ít tuổi hơn hoặc mới vào. Ba cách giảm: khen ít nhất một điều thật trong mỗi PR; với bất đồng lớn, gọi hoặc ngồi nói 10 phút thay vì tranh luận bằng chữ; dùng "mình" thay vì "bạn sai". Xem thêm cách cho phản hồi ở <a href="#t-5-3">5.3</a>.</p>
+
+  <h4>Để máy làm phần của máy</h4>
+  <p>Format, thứ tự import, lỗi lint, kiểm tra cơ bản phải chạy tự động trong CI (xem <a href="../devops/index.html#t-3-1">DevOps 3.1</a>) và chặn merge; reviewer không nên mất thời gian comment dấu cách. Một số team thêm công cụ sinh nhận xét tự động; hãy coi đó là người review bổ sung, không thay thế người.</p>
+
+  <h4>Thời gian phản hồi là chỉ số của team</h4>
+  <p>Đo ba số: <b>thời gian từ khi mở PR đến review đầu tiên</b> (median và phân vị 85), <b>số vòng review</b>, và <b>kích thước PR</b>. Đặt thỏa thuận: <mark>review đầu trong 1 ngày làm việc</mark>; ưu tiên review PR của người khác trước khi bắt đầu việc mới trong ngày (đầu buổi sáng và sau bữa trưa); khi bị chặn quá 1 ngày, người viết nhắn trực tiếp reviewer, không đợi.</p>
+
+  <h4>Review code do AI viết, review cho junior, xử lý bất đồng</h4>
+  <ul>
+    <li><b>Code do AI sinh:</b> người merge vẫn chịu trách nhiệm. Đòi hỏi tác giả đọc và hiểu từng dòng trước khi mở PR; reviewer chú ý lỗi "nhìn đúng nhưng sai": gọi hàm không tồn tại, bỏ qua xử lý lỗi, test chỉ khẳng định điều hiển nhiên. Xem <a href="#t-3-5">3.5</a>.</li>
+    <li><b>Review cho junior:</b> coi đây là buổi dạy. Giải thích "vì sao", chọn 3 đến 5 điều quan trọng nhất thay vì 30 điều, và khen điều làm tốt. Với việc quan trọng, ngồi pair 20 phút thay vì để lại 20 comment.</li>
+    <li><b>Bất đồng:</b> tối đa hai lượt qua lại bằng chữ. Nếu chưa xong, gọi 10 phút. Nếu vẫn không đồng ý, TL (hoặc chủ sở hữu code) quyết, ghi lý do. Nếu cùng một tranh cãi lặp lại, biến nó thành quy ước của team.</li>
+  </ul>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 230" role="img" aria-label="Timeline một PR từ lúc mở đến lúc merge: hiện tại 48 giờ trong đó chờ review đầu 26 giờ; mục tiêu 25 giờ với chờ review 12 giờ">
+      <text class="zl" x="40" y="26">Hiện tại: 48 giờ</text>
+      <rect class="bar hl" x="40" y="36" width="336" height="40"/>
+      <rect class="bar" x="378" y="36" width="26" height="40"/>
+      <rect class="bar" x="406" y="36" width="206" height="40"/>
+      <rect class="bar" x="614" y="36" width="52" height="40"/>
+      <text class="tick" x="208" y="61" text-anchor="middle">Chờ review đầu: 26h</text>
+      <text class="tick" x="391" y="94" text-anchor="middle">2h</text>
+      <text class="tick" x="509" y="61" text-anchor="middle">Sửa và chờ 2 vòng: 16h</text>
+      <text class="tick" x="640" y="94" text-anchor="middle">CI, merge 4h</text>
+
+      <text class="zl" x="40" y="132">Mục tiêu: 25 giờ</text>
+      <rect class="bar hl" x="40" y="142" width="155" height="40"/>
+      <rect class="bar" x="197" y="142" width="13" height="40"/>
+      <rect class="bar" x="212" y="142" width="103" height="40"/>
+      <rect class="bar" x="317" y="142" width="52" height="40"/>
+      <text class="tick" x="118" y="167" text-anchor="middle">Chờ đầu: 12h</text>
+      <text class="tick" x="204" y="200" text-anchor="middle">1h</text>
+      <text class="tick" x="264" y="167" text-anchor="middle">Sửa, 1 vòng: 8h</text>
+      <text class="tick" x="343" y="200" text-anchor="middle">4h</text>
+      <line class="axis" x1="40" y1="216" x2="680" y2="216"/>
+    </svg>
+    </div>
+    <figcaption>Thời gian chờ review chiếm hơn một nửa chu kỳ của một PR; rút nó và số vòng là cách nhanh nhất để giảm cycle time.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Team đo được: thời gian chờ review đầu tiên trung bình 26 giờ, PR trung bình 900 dòng, 30% PR có hơn 20 comment. Chờ review theo kích thước PR (số đo của team): dưới 200 dòng 8 giờ; 200 đến 400 dòng 14 giờ; 400 đến 800 dòng 28 giờ; trên 800 dòng 44 giờ. Phân bố hiện tại của PR: 20%, 20%, 30%, 30%. Mỗi PR trung bình 3 vòng review; mỗi vòng thêm mất 8 giờ (sửa và chờ lại); review đọc mất 2 giờ; CI và merge 4 giờ. Ước lượng cycle time của PR và đề xuất 4 thay đổi có chỉ số.</p>
+    <ol class="steps">
+      <li><b>Kiểm tra số đo:</b> 0,2 × 8 + 0,2 × 14 + 0,3 × 28 + 0,3 × 44 = 1,6 + 2,8 + 8,4 + 13,2 = <b>26 giờ</b>, khớp với số trung bình của team.</li>
+      <li><b>Cycle time PR hiện tại:</b> chờ đầu 26 + đọc 2 + vòng thêm (3 − 1) × 8 = 16 + CI và merge 4 = <b>48 giờ</b>. Chờ đầu chiếm 26 ÷ 48 ≈ 54%.</li>
+      <li><b>Thay đổi 1: PR nhỏ.</b> Quy ước dưới 400 dòng, chia PR theo mục đích. Phân bố mục tiêu: 40%, 35%, 20%, 5%. Chờ đầu = 0,4 × 8 + 0,35 × 14 + 0,2 × 28 + 0,05 × 44 = 3,2 + 4,9 + 5,6 + 2,2 = <b>15,9 giờ</b> (giảm 10,1 giờ).</li>
+      <li><b>Thay đổi 2: thỏa thuận thời gian phản hồi.</b> Review đầu trong 1 ngày làm việc, xoay vòng reviewer chính mỗi sprint, ưu tiên review trước việc mới. Giả định giảm thêm khoảng 25%: 15,9 × 0,75 ≈ <b>12 giờ</b>.</li>
+      <li><b>Thay đổi 3: tự động hóa phần của máy và mô tả PR theo mẫu.</b> Lint và format chặn trong CI; các nit không còn vào comment, số vòng giảm từ 3 xuống 2, vòng thêm còn (2 − 1) × 8 = 8 giờ. Mục tiêu: PR có hơn 20 comment giảm từ 30% xuống dưới 10%.</li>
+      <li><b>Thay đổi 4: pair thay vì tranh luận dài.</b> Bất đồng quá 2 lượt thì gọi 10 phút; không tính trực tiếp vào số, nhưng giảm số PR lăn thêm vòng thứ ba.</li>
+      <li><b>Cycle time mục tiêu:</b> chờ đầu 12 + đọc 1 (PR nhỏ đọc nhanh hơn) + vòng thêm 8 + CI và merge 4 = <b>25 giờ</b>, giảm (48 − 25) ÷ 48 ≈ 48%.</li>
+      <li><b>Chỉ số đo hằng tuần:</b> median và p85 thời gian chờ đầu; kích thước PR median và % PR trên 400 dòng; số vòng trung bình; % PR có hơn 20 comment.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> với PR nhỏ và thỏa thuận phản hồi, cycle time của PR có thể giảm từ khoảng 48 giờ xuống khoảng 25 giờ. Các giả định (giảm 25% nhờ thỏa thuận, giảm vòng nhờ tự động) là ước lượng; đo lại sau 4 tuần rồi điều chỉnh.</p>
+  </div>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 260" role="img" aria-label="Biểu đồ cột thời gian chờ review theo kích thước PR: dưới 200 dòng 8 giờ, 200 đến 400 dòng 14 giờ, 400 đến 800 dòng 28 giờ, trên 800 dòng 44 giờ">
+      <line class="axis" x1="70" y1="210" x2="670" y2="210"/>
+      <line class="axis" x1="70" y1="20" x2="70" y2="210"/>
+      <text class="tick" x="62" y="214" text-anchor="end">0</text>
+      <text class="tick" x="62" y="134" text-anchor="end">20 giờ</text>
+      <text class="tick" x="62" y="54" text-anchor="end">40 giờ</text>
+      <rect class="bar" x="110" y="178" width="90" height="32"/>
+      <rect class="bar" x="260" y="154" width="90" height="56"/>
+      <rect class="bar" x="410" y="98" width="90" height="112"/>
+      <rect class="bar hl" x="560" y="34" width="90" height="176"/>
+      <text class="tick" x="155" y="170" text-anchor="middle">8</text>
+      <text class="tick" x="305" y="146" text-anchor="middle">14</text>
+      <text class="tick" x="455" y="90" text-anchor="middle">28</text>
+      <text class="tick" x="605" y="26" text-anchor="middle">44</text>
+      <text class="tick" x="155" y="230" text-anchor="middle">dưới 200 dòng</text>
+      <text class="tick" x="305" y="230" text-anchor="middle">200 đến 400</text>
+      <text class="tick" x="455" y="230" text-anchor="middle">400 đến 800</text>
+      <text class="tick" x="605" y="230" text-anchor="middle">trên 800 dòng</text>
+    </svg>
+    </div>
+    <figcaption>Thời gian chờ review tăng nhanh theo kích thước PR; PR lớn chờ lâu gấp 5 lần PR nhỏ trong số đo của team ví dụ.</figcaption>
+  </figure>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Thực hành</p>
+    <p>Cần: quyền đọc repo của team, GitHub CLI <code>gh</code> đã đăng nhập (hoặc giao diện GitLab/Bitbucket), một bảng tính, khoảng 60 phút.</p>
+    <ol>
+      <li>Lấy 20 PR đã merge gần nhất:
+<pre><code>gh pr list --state merged --limit 20 \
+  --json number,additions,deletions,createdAt,reviews \
+  --jq '.[] | {n: .number, size: (.additions + .deletions), created: .createdAt,
+        firstReview: ([.reviews[].submittedAt] | min),
+        changesRequested: ([.reviews[] | select(.state == "CHANGES_REQUESTED")] | length)}'</code></pre></li>
+      <li>Đưa vào bảng tính: kích thước (dòng), giờ từ lúc mở tới review đầu, số vòng (đếm CHANGES_REQUESTED cộng 1). Dùng <code>gh pr view &lt;số&gt; --comments</code> để đếm comment ở các PR to nhất.</li>
+      <li>Tính median và phân vị 85 của thời gian chờ đầu, % PR trên 400 dòng, vòng trung bình. Vẽ biểu đồ cột chờ đầu theo nhóm kích thước.</li>
+      <li>Viết quy ước review 1 trang cho team: kích thước PR, mẫu mô tả PR, tiền tố comment, thỏa thuận thời gian phản hồi, ai duyệt thay đổi nào, cách xử lý bất đồng. Dùng nội dung bài này làm bản nháp.</li>
+      <li>Đưa ra buổi họp team 20 phút, sửa theo ý kiến, rồi đặt chỉ số đo lại sau 4 tuần.</li>
+      <li><b>Kết quả mong đợi:</b> bảng số liệu 20 PR với 3 chỉ số, một quy ước 1 trang đã được team đồng ý, và ngày đo lại.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>TL là reviewer duy nhất: cả team chờ bạn; chia reviewer, và để cả mid review cho nhau.</li>
+      <li>Comment về style mà máy làm được: tốn thời gian và gây khó chịu.</li>
+      <li>Duyệt nhanh PR lớn vì "chắc không sao": lỗi ở PR 1.000 dòng khó bắt hơn nhiều.</li>
+      <li>Dùng review để đánh giá cá nhân: người ta sẽ mở PR to hơn để ít bị comment.</li>
+      <li>Giọng gay gắt từ một người: làm cả team ngại mở PR (xem <a href="#t-5-3">5.3</a>).</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Hotfix production khẩn: một người review nhanh, sau đó review lại đầy đủ trong 24 giờ.</li>
+      <li>Team 2 người ngồi cạnh nhau: pair programming có thể thay một phần review bằng văn bản.</li>
+      <li>Giới hạn 400 dòng không áp dụng cho thay đổi cơ học (đổi tên hàng loạt, file sinh tự động); ghi rõ trong mô tả để reviewer biết cách xem.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Review để đúng, dễ bảo trì và chia sẻ kiến thức; duyệt khi PR làm codebase tốt hơn.</li>
+      <li>PR dưới khoảng 400 dòng, một mục đích, mô tả có "cách kiểm tra" và "xin xem kỹ".</li>
+      <li>Review thiết kế trước, chi tiết sau; để máy làm lint và format.</li>
+      <li>Phân loại comment (BLOCK, SUGGEST, QUESTION, NIT, PRAISE) và hỏi thay vì ra lệnh.</li>
+      <li>Đo thời gian chờ review, số vòng và kích thước PR như chỉ số của team.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao PR lớn làm tăng thời gian chờ review và giảm chất lượng review?</p><details class="ans"><summary>Xem đáp án</summary><p>Reviewer hoãn lại vì cần một khối thời gian dài, hoặc lướt qua và bỏ sót lỗi vì khó giữ toàn bộ thay đổi trong đầu.</p></details></li>
+      <li><p>Một comment "dùng Optional ở đây" nên viết lại thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Gắn tiền tố (SUGGEST), nêu lý do (có thể trả null), đưa lựa chọn (nếu team quen kiểu cũ thì giữ nhưng thêm test), hỏi ý tác giả.</p></details></li>
+      <li><p>Với phân bố 40%, 35%, 20%, 5% và thời gian chờ 8, 14, 28, 44 giờ, chờ đầu trung bình là bao nhiêu?</p><details class="ans"><summary>Xem đáp án</summary><p>3,2 + 4,9 + 5,6 + 2,2 = 15,9 giờ.</p></details></li>
+      <li><p>Phỏng vấn: "Anh/chị xử lý thế nào khi hai người bất đồng gay gắt trong code review?"</p><details class="ans"><summary>Xem đáp án</summary><p>Giới hạn hai lượt bằng chữ rồi gọi 10 phút; hỏi mỗi người lo ngại điều gì; nếu vẫn bất đồng thì chủ sở hữu code hoặc TL quyết, ghi lý do; nếu tranh cãi lặp lại thì biến thành quy ước của team. Sau đó nói riêng với người có giọng điệu quá đà.</p></details></li>
+    </ol>
+  </details>
+</section>

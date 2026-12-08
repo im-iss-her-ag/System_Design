@@ -1,0 +1,226 @@
+<section class="topic" id="t-6-5">
+  <header class="t-head">
+    <p class="t-num">6.5</p>
+    <h3>Làm việc với khách hàng và team phân tán</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: hiểu các mô hình outsource phổ biến, điều chỉnh cách làm việc với khách Nhật và khách Mỹ hoặc châu Âu, quản lý thay đổi yêu cầu ở dự án giá cố định, làm việc bất đồng bộ qua múi giờ và báo tin xấu mà vẫn giữ niềm tin.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Nhiều developer Việt Nam làm việc cho khách nước ngoài, ở công ty outsource hoặc team offshore của công ty nước ngoài. Ở đó, kỹ năng kỹ thuật chỉ là điều kiện cần. Điều quyết định dự án có lãi, khách có gia hạn hay không là cách bạn quản lý phạm vi, giao tiếp qua khoảng cách và báo tin xấu. Mục này viết cho TL ở môi trường đó; nếu bạn làm sản phẩm nội bộ, nhiều phần vẫn áp dụng cho team phân tán và khách nội bộ.</p>
+
+  <h4>Mô hình outsource và offshore</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Mô hình</th><th>Cách làm</th><th>Ai chịu rủi ro</th><th>Hệ quả cho TL</th></tr></thead>
+    <tbody>
+      <tr><td>Giá cố định (fixed price)</td><td>Phạm vi và giá thỏa thuận trước</td><td>Nhà thầu (bạn)</td><td><mark>Phạm vi là tiền</mark>; mọi thay đổi phải qua quản lý thay đổi</td></tr>
+      <tr><td>Theo thời gian và vật liệu (T&amp;M)</td><td>Khách trả theo giờ hoặc ngày thực tế</td><td>Khách</td><td>Khách muốn minh bạch giờ và giá trị; dễ thay đổi phạm vi</td></tr>
+      <tr><td>Đội chuyên trách (ODC, dedicated team)</td><td>Đội làm việc như một phần của khách, trả theo tháng</td><td>Chia sẻ</td><td>Khách kỳ vọng như đồng nghiệp; chú trọng tích hợp văn hóa và quy trình</td></tr>
+    </tbody>
+  </table></div>
+  <p>Loại hợp đồng thay đổi cách bạn quản lý phạm vi (xem <a href="#t-4-4">4.4</a>): ở giá cố định, mỗi yêu cầu thêm không có trong đặc tả là một cuộc đàm phán; ở T&amp;M, cùng yêu cầu đó là một dòng trong bảng ước lượng và vấn đề là cách chia ưu tiên.</p>
+
+  <h4>Khách Nhật, khách Mỹ và châu Âu</h4>
+  <p>Văn hóa mỗi người mỗi khác; những điều dưới đây là xu hướng quan sát được ở nhiều nhóm, không phải quy tắc cho mọi người. Dùng chúng để đoán điều khách có thể kỳ vọng, rồi hỏi trực tiếp để xác nhận.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Điểm</th><th>Khách Nhật (xu hướng)</th><th>Khách Mỹ và châu Âu (xu hướng)</th></tr></thead>
+    <tbody>
+      <tr><td>Giao tiếp</td><td>Báo cáo, liên lạc, thảo luận thường xuyên (ほうれんそう, hō-ren-sō); tin xấu nên báo sớm kèm giải thích</td><td>Chủ động nêu vấn đề, thích câu trả lời ngắn và thẳng</td></tr>
+      <tr><td>Tài liệu</td><td>Chi tiết, đúng định dạng, kiểm tra kỹ; lỗi nhỏ trong tài liệu cũng được chú ý</td><td>Gọn, đủ ý; tài liệu sống, cập nhật theo code</td></tr>
+      <tr><td>Quyết định</td><td>Thường đồng thuận nhiều cấp, mất thời gian nhưng ổn định sau khi quyết</td><td>Quyết nhanh, thay đổi nhanh, chấp nhận thử và sửa</td></tr>
+      <tr><td>Phản hồi</td><td>Thường gián tiếp, lịch sự; "khó" có thể nghĩa là "không"</td><td>Thường trực tiếp; không đồng ý được nói thẳng</td></tr>
+      <tr><td>Vai trò cầu nối</td><td>BrSE (bridge system engineer) dịch ngôn ngữ và văn hóa, giữ tài liệu và liên lạc</td><td>Thường làm việc trực tiếp với TL hoặc PM</td></tr>
+    </tbody>
+  </table></div>
+  <p>Tránh dán nhãn cả một người bằng quốc tịch. Điều thực dụng: hỏi khách ở buổi đầu "bạn thích báo cáo thế nào (tần suất, định dạng), tin xấu bạn muốn nghe thế nào, ai quyết?", và ghi thành quy ước làm việc.</p>
+
+  <h4>Quản lý yêu cầu thay đổi</h4>
+  <p>Change request (CR, yêu cầu thay đổi) là quy trình chính thức khi khách muốn thay đổi so với phạm vi đã thỏa thuận. Mục đích không phải để từ chối mà để mỗi thay đổi được ghi nhận, đánh giá tác động và đồng ý rõ ràng về chi phí, thời gian. Luồng điển hình:</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 300" role="img" aria-label="Luồng yêu cầu thay đổi từ khách: ghi vào log, phân loại; trong phạm vi thì làm tiếp; ngoài phạm vi thì ước lượng tác động, báo giá và lịch, khách duyệt, cập nhật kế hoạch rồi làm">
+      <g class="n" transform="translate(20,20)"><rect width="200" height="52" rx="10"/><use href="#i-mail" x="12" y="14" width="24" height="24"/><text x="44" y="31">Yêu cầu từ khách</text></g>
+      <g class="n" transform="translate(20,100)"><rect width="200" height="52" rx="10"/><use href="#i-doc" x="12" y="14" width="24" height="24"/><text x="44" y="31">Ghi vào log</text></g>
+      <g class="n hl" transform="translate(20,180)"><rect width="200" height="52" rx="10"/><use href="#i-search" x="12" y="14" width="24" height="24"/><text x="44" y="31">Phân loại</text></g>
+      <g class="n" transform="translate(300,140)"><rect width="200" height="52" rx="10"/><use href="#i-check" x="12" y="14" width="24" height="24"/><text x="44" y="27">Trong phạm vi</text><text class="sub" x="44" y="42">làm tiếp, báo khách</text></g>
+      <g class="n" transform="translate(300,230)"><rect width="200" height="52" rx="10"/><use href="#i-chart" x="12" y="14" width="24" height="24"/><text x="44" y="27">Ngoài phạm vi</text><text class="sub" x="44" y="42">ước lượng tác động</text></g>
+      <g class="n" transform="translate(520,230)"><rect width="180" height="52" rx="10"/><use href="#i-coin" x="12" y="14" width="24" height="24"/><text x="44" y="27">Báo giá, lịch</text><text class="sub" x="44" y="42">gửi CR</text></g>
+      <g class="n" transform="translate(520,150)"><rect width="180" height="52" rx="10"/><use href="#i-check" x="12" y="14" width="24" height="24"/><text x="44" y="31">Khách duyệt</text></g>
+      <g class="n" transform="translate(520,70)"><rect width="180" height="52" rx="10"/><use href="#i-calendar" x="12" y="14" width="24" height="24"/><text x="44" y="27">Cập nhật</text><text class="sub" x="44" y="42">kế hoạch, hợp đồng</text></g>
+      <path class="e" d="M120 72 V100" marker-end="url(#ah)"/>
+      <path class="e" d="M120 152 V180" marker-end="url(#ah)"/>
+      <path class="e" d="M220 200 L300 166" marker-end="url(#ah)"/>
+      <path class="e hl" d="M220 214 L300 256" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M500 256 H520" marker-end="url(#ah)"/>
+      <path class="e" d="M610 230 V202" marker-end="url(#ah)"/>
+      <path class="e" d="M610 150 V122" marker-end="url(#ah)"/>
+      <path class="e" d="M520 96 H400 V140" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Mọi yêu cầu đều vào log trước khi phân loại; chỉ yêu cầu ngoài phạm vi đi qua đường báo giá và duyệt, rồi cùng quay về hàng đợi làm việc.</figcaption>
+  </figure>
+  <p>Điều kiện để CR chạy được: đặc tả và hợp đồng có <b>ranh giới phạm vi viết rõ</b> (cái gì có, cái gì không); cả hai bên đã đồng ý quy trình ngay từ đầu dự án (không phải lúc tranh chấp); <mark>mỗi yêu cầu được trả lời trong vài ngày làm việc kèm phân loại, kể cả khi trả lời là "nằm trong phạm vi"</mark>; và bạn trả lời với tinh thần giúp khách đạt mục tiêu chứ không phải chặn họ.</p>
+
+  <h4>Làm rõ yêu cầu bằng câu hỏi viết, múi giờ và bất đồng bộ</h4>
+  <p>Khi yêu cầu mơ hồ, hỏi bằng văn bản có đánh số, mỗi câu một chủ đề, kèm phương án mặc định để khách chỉ cần trả lời "đồng ý" hoặc sửa. Giữ một bảng Q&amp;A chung với cột "câu hỏi", "trả lời", "ngày", "người trả lời" làm tài liệu sống. Làm việc qua múi giờ cần thói quen bất đồng bộ: viết đủ ngữ cảnh để người đọc không phải hỏi lại, kết thúc ngày bằng một bản cập nhật (đã làm, đang bị chặn, cần gì từ họ), và dùng họp đồng bộ cho phần cần thảo luận thật sự.</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 260" role="img" aria-label="Khung giờ chồng lấn theo giờ Việt Nam: Việt Nam làm 9 đến 18 giờ, Nhật làm 7 đến 16 giờ theo giờ Việt Nam nên chồng 7 giờ, bờ Tây Mỹ làm 0 đến 9 giờ theo giờ Việt Nam nên chỉ chồng nếu bên Việt Nam đến sớm 7 đến 9 giờ">
+      <rect class="zone" x="305" y="26" width="175" height="100" rx="6"/>
+      <text class="tick" x="392" y="20" text-anchor="middle">chồng với Nhật 9 đến 16 giờ</text>
+      <text x="10" y="62">Việt Nam</text>
+      <rect class="bar hl" x="305" y="44" width="225" height="26"/>
+      <text class="tick" x="417" y="62" text-anchor="middle">9:00 đến 18:00</text>
+      <text x="10" y="112">Nhật (JST)</text>
+      <rect class="bar" x="255" y="94" width="225" height="26"/>
+      <text class="tick" x="367" y="112" text-anchor="middle">9:00 đến 18:00 JST</text>
+      <text x="10" y="162">Mỹ (PST)</text>
+      <rect class="bar" x="80" y="144" width="225" height="26"/>
+      <text class="tick" x="192" y="162" text-anchor="middle">9:00 đến 18:00 PST</text>
+      <rect class="zone" x="255" y="140" width="50" height="34" rx="4"/>
+      <text class="tick" x="280" y="190" text-anchor="middle">7 đến 9 giờ</text>
+      <text class="tick" x="280" y="204" text-anchor="middle">VN đến sớm</text>
+      <line class="axis" x1="80" y1="226" x2="680" y2="226"/>
+      <text class="tick" x="80" y="244" text-anchor="middle">0</text>
+      <text class="tick" x="230" y="244" text-anchor="middle">6</text>
+      <text class="tick" x="380" y="244" text-anchor="middle">12</text>
+      <text class="tick" x="530" y="244" text-anchor="middle">18</text>
+      <text class="tick" x="680" y="244" text-anchor="middle">24 (giờ Việt Nam)</text>
+    </svg>
+    </div>
+    <figcaption>Trục là giờ Việt Nam: với Nhật có 7 giờ chồng lấn, với bờ Tây Mỹ gần như không có nên cần họp lệch giờ có luân phiên và nhiều công việc bất đồng bộ.</figcaption>
+  </figure>
+
+  <h4>Báo tin xấu cho khách và xây niềm tin</h4>
+  <p><mark>Khách ghét bất ngờ hơn ghét tin xấu.</mark> Quy tắc: báo <b>sớm</b> (ngay khi biết khả năng cao), báo <b>kèm phương án</b> (không chỉ vấn đề), báo bằng <b>sự thật có số</b>, và nhận trách nhiệm phần của mình mà không đổ lỗi. Xem mẫu đèn vàng ở <a href="#t-4-3">4.3</a>. Với khách Nhật, thêm chi tiết nguyên nhân, biện pháp ngăn tái diễn và lịch báo cáo tiếp theo; với khách Mỹ, đi thẳng vào tác động và đề xuất. Niềm tin xây từ nhiều lần nhỏ: báo cáo tuần đều và chính xác, giữ lời hứa nhỏ, chủ động nêu rủi ro, tài liệu sạch, và đôi khi đề xuất ý tưởng cải tiến sản phẩm. Khi khách tin, họ giao việc khó hơn và bớt kiểm soát từng chi tiết.</p>
+<pre><code>Weekly report: Project Alpha, week 8 (Mon 3 Mar to Fri 7 Mar)
+Status: YELLOW
+Progress: 62 of 100 planned person-days used (62%); 58% of features complete.
+Done this week: login screen, order list API, unit tests (coverage 78%).
+Next week: payment screen, integration test with your test server.
+Risks: your test server access is not ready (2 days late). If not ready by Wed 12 Mar,
+       payment screen testing moves to the following week.
+Decisions needed: please confirm the receipt layout (question Q-14) by Tue 11 Mar.
+Change requests: CR-03 (PDF export) waiting for your approval; estimate 6 person-days.</code></pre>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Dự án giá cố định 400 người-ngày cho khách Nhật. Sau 2 tháng, khách gửi 14 yêu cầu "nhỏ" qua email và chat. Đội 5 người làm 25 người-ngày mỗi tuần. Biên lợi nhuận dự kiến của hợp đồng: 25%. Phân loại trong hoặc ngoài phạm vi, tính tác động và viết email đề xuất change request.</p>
+    <div class="scroll"><table>
+      <thead><tr><th>#</th><th>Yêu cầu</th><th>Ước tính (người-ngày)</th><th>Phân loại</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>Trạng thái đơn bằng tiếng Nhật theo mẫu đã duyệt</td><td>8</td><td>Trong (đặc tả mục 4.2)</td></tr>
+        <tr><td>2</td><td>Báo lỗi khi nhập sai định dạng ngày</td><td>6</td><td>Trong (mục 3.1)</td></tr>
+        <tr><td>3</td><td>Sắp xếp danh sách theo ngày tạo</td><td>4</td><td>Trong (mục 3.4)</td></tr>
+        <tr><td>4</td><td>Phân trang 20 dòng</td><td>12</td><td>Trong (mục 3.4)</td></tr>
+        <tr><td>5</td><td>Hiển thị thông báo xác nhận trước khi xóa</td><td>18</td><td>Trong (mục 5.1)</td></tr>
+        <tr><td>6</td><td>Xuất báo cáo PDF</td><td>24</td><td>Ngoài</td></tr>
+        <tr><td>7</td><td>Đăng nhập một lần (SSO) với tài khoản công ty</td><td>32</td><td>Ngoài</td></tr>
+        <tr><td>8</td><td>Màn hình thống kê</td><td>20</td><td>Ngoài</td></tr>
+        <tr><td>9</td><td>Email thông báo khi đổi trạng thái</td><td>12</td><td>Ngoài</td></tr>
+        <tr><td>10</td><td>Giao diện thêm ngôn ngữ thứ hai</td><td>16</td><td>Ngoài</td></tr>
+        <tr><td>11</td><td>Nhập dữ liệu hàng loạt bằng CSV</td><td>14</td><td>Ngoài</td></tr>
+        <tr><td>12</td><td>Lịch sử thay đổi (audit log)</td><td>10</td><td>Ngoài</td></tr>
+        <tr><td>13</td><td>Tìm kiếm nâng cao</td><td>8</td><td>Ngoài</td></tr>
+        <tr><td>14</td><td>Tùy chọn hiển thị cá nhân</td><td>4</td><td>Ngoài</td></tr>
+      </tbody>
+    </table></div>
+    <ol class="steps">
+      <li><b>Kiểm tra từng yêu cầu với đặc tả:</b> 5 yêu cầu đầu đã có mô tả trong đặc tả đã ký (tham chiếu mục cụ thể), nên nằm trong phạm vi dù khách gọi là "bổ sung". 9 yêu cầu còn lại không có trong đặc tả, nên ngoài phạm vi.</li>
+      <li><b>Tổng trong phạm vi:</b> 8 + 6 + 4 + 12 + 18 = <b>48 người-ngày</b>. Chúng đã nằm trong 400 người-ngày; chỉ cần xác nhận với khách và xếp lịch (cần kiểm tra ước lượng gốc còn đủ không).</li>
+      <li><b>Tổng ngoài phạm vi:</b> 24 + 32 + 20 + 12 + 16 + 14 + 10 + 8 + 4 = <b>140 người-ngày</b>, bằng 140 ÷ 400 = <b>35%</b> phạm vi ban đầu.</li>
+      <li><b>Tác động thời gian:</b> 140 ÷ 25 = <b>5,6 tuần</b> nếu làm hết bằng đội hiện tại; ngày bàn giao lùi khoảng 5,6 tuần (khoảng 1,3 tháng) nếu không thêm người. Thêm người muộn có thể không rút ngắn được (xem <a href="#t-4-4">4.4</a>).</li>
+      <li><b>Tác động tài chính nếu làm miễn phí:</b> gọi doanh thu hợp đồng là R, chi phí = 75% R (vì biên 25%). Thêm 35% công làm chi phí tăng thêm 0,35 × 0,75R = 0,2625R. Biên mới = 25% − 26,25% = <b>−1,25%</b>: hợp đồng chuyển từ lãi sang lỗ.</li>
+      <li><b>Giá đề xuất của CR:</b> giữ cùng biên 25%: giá mỗi người-ngày = R ÷ 400. CR 140 người-ngày = 140 ÷ 400 = <b>35% giá hợp đồng ban đầu</b>.</li>
+      <li><b>Phương án cho khách (đừng chỉ đưa một):</b> A: làm toàn bộ 9 yêu cầu, giá 35% hợp đồng, ngày bàn giao lùi 5,6 tuần. B: chọn những yêu cầu giá trị nhất (ví dụ SSO, PDF, email thông báo: 24 + 32 + 12 = 68 người-ngày, tức 17% giá, lùi khoảng 2,7 tuần) và đưa phần còn lại sang giai đoạn 2. C: đổi: giữ ngày giao, bỏ một số tính năng đã có trong phạm vi để lấy chỗ cho SSO.</li>
+      <li><b>Cách nói:</b> cảm ơn khách đã đóng góp, giải thích phân loại bằng tham chiếu đặc tả, đề xuất phương án, và cho khách thời gian quyết. Tránh từ "không", dùng "để làm được điều này, em đề xuất..." (xem <a href="#t-4-4">4.4</a>).</li>
+    </ol>
+<pre><code>Subject: Proposal for change request CR-04 (9 additional requests)
+
+Dear Tanaka-san,
+
+Thank you for your feedback in the past weeks. We reviewed all 14 requests against
+the approved specification (v1.2).
+
+Summary
+- 5 requests are within scope (items 1 to 5). We will implement them as planned.
+- 9 requests are new features (items 6 to 14). They are not in the specification.
+  Our estimate is 140 person-days (about 35% of the original scope).
+
+Impact if we implement all 9 items
+- Delivery date moves from 30 May to about 8 July (5.6 weeks).
+- Cost: 35% of the original contract amount.
+
+Options
+A. Implement all 9 items: as above.
+B. Implement items 6, 7, 9 (PDF export, SSO, email notification): 68 person-days,
+   delivery moves by about 2.7 weeks, cost 17% of the original amount.
+   The remaining items move to phase 2.
+C. Keep the delivery date and replace lower-priority work in scope.
+
+We recommend option B because it covers your highest-value requests and keeps the schedule risk lower.
+Could you let us know which option you prefer by Friday, 14 March?
+If it is easier, we can discuss it in a 30-minute call on Tuesday or Wednesday.
+
+Best regards,
+Lan Nguyen</code></pre>
+    <p class="result"><b>Kết luận:</b> 5 yêu cầu (48 người-ngày) thuộc phạm vi, 9 yêu cầu (140 người-ngày, 35% phạm vi) cần CR. <mark>Làm miễn phí đẩy biên từ 25% xuống −1,25%</mark> và lùi ngày giao khoảng 5,6 tuần. Email đề xuất phân loại có căn cứ, tác động có số và 3 phương án, khuyến nghị một phương án và hạn trả lời.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Thực hành</p>
+    <p>Cần: một dự án có khách (ngoài hoặc nội bộ), danh sách yêu cầu thay đổi gần đây, 60 phút, và một người đọc phản hồi (PM hoặc BrSE nếu làm outsource; hoặc đồng nghiệp từng làm với khách).</p>
+    <ol>
+      <li>Viết mẫu báo cáo tuần cho khách theo khung ở trên (trạng thái, tiến độ có số, việc đã xong, kế hoạch tuần sau, rủi ro, quyết định cần, CR đang chờ). Giữ dưới 200 từ, ngôn ngữ đơn giản.</li>
+      <li>Lấy 5 đến 10 yêu cầu thay đổi gần đây. Với mỗi yêu cầu, đối chiếu đặc tả hoặc hợp đồng và phân loại trong hoặc ngoài phạm vi; ghi tham chiếu mục cụ thể và ước tính người-ngày.</li>
+      <li>Viết mẫu email change request theo bố cục: tóm tắt phân loại, tác động (thời gian, chi phí), 2 đến 3 phương án, khuyến nghị, hạn trả lời, đề xuất họp nếu cần.</li>
+      <li>Gửi hai mẫu cho PM, BrSE hoặc đồng nghiệp, hỏi: "Khách đọc xong có hiểu và có phản ứng gì không? Câu nào nghe quá cứng hoặc quá mềm?". Sửa theo góp ý.</li>
+      <li>Áp dụng một lần cho dự án thật trong tuần tới và ghi phản ứng của khách.</li>
+      <li><b>Kết quả mong đợi:</b> hai mẫu (báo cáo tuần, email CR) đã qua một người phản biện, bảng phân loại 5 đến 10 yêu cầu có tham chiếu đặc tả, và ghi chú phản ứng của khách sau lần dùng đầu tiên.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Nhận mọi yêu cầu "nhỏ" để giữ khách vui; ba tháng sau bạn lỗ và khách vẫn nghĩ đó là mặc định.</li>
+      <li>Từ chối thô ("cái này ngoài hợp đồng") thay vì đưa phương án; khách thấy mình bị cản.</li>
+      <li>Chờ tới khi sắp trễ mới báo; với khách Nhật, tin báo muộn thường gây tổn hại niềm tin nặng hơn bản thân việc trễ.</li>
+      <li>Phụ thuộc vào ngoại ngữ của một người (BrSE); tài liệu và quyết định phải ghi lại để không mất khi người đó nghỉ.</li>
+      <li>Họp lệch giờ luôn rơi vào cùng một người; hãy luân phiên.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không áp quy trình CR cứng nhắc cho thay đổi rất nhỏ (dưới nửa ngày); chấp nhận một lượng nhỏ linh hoạt và ghi lại tổng cộng, rồi dùng trong lần đàm phán gia hạn.</li>
+      <li>Không dùng CR để "phạt" khách; mục đích là minh bạch và công bằng cho cả hai bên.</li>
+      <li>Không khái quát hóa văn hóa: hỏi từng khách cách họ thích làm việc thay vì suy ra từ quốc tịch.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Erin Meyer, <i>The Culture Map</i> (khác biệt văn hóa trong giao tiếp, phản hồi, ra quyết định). Jason Fried và David Heinemeier Hansson, <i>Remote</i> (làm việc từ xa và bất đồng bộ). Thêm: <a href="#t-4-4">4.4 Phạm vi, ngày hạn và nói "không"</a>, <a href="#t-6-1">6.1 Viết kỹ thuật cho người bận</a>.</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Hợp đồng giá cố định biến phạm vi thành tiền; T&amp;M biến nó thành bài toán ưu tiên.</li>
+      <li>Khách Nhật thường coi trọng báo cáo, liên lạc, thảo luận và tài liệu chi tiết; khách Mỹ và châu Âu thường thích chủ động và nói thẳng; hỏi từng khách thay vì suy ra.</li>
+      <li>Mọi yêu cầu vào log, phân loại có tham chiếu đặc tả; ngoài phạm vi thì đưa CR với tác động và 2 đến 3 phương án.</li>
+      <li>Làm rõ yêu cầu bằng câu hỏi viết có phương án mặc định; bất đồng bộ qua múi giờ bằng cập nhật cuối ngày.</li>
+      <li>Báo tin xấu sớm, kèm phương án, có số; xây niềm tin bằng nhiều lần nhỏ.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Hợp đồng 300 người-ngày, khách thêm yêu cầu ngoài phạm vi tổng 90 người-ngày. Phần trăm phạm vi tăng thêm và thời gian lùi nếu đội làm 20 người-ngày mỗi tuần?</p><details class="ans"><summary>Xem đáp án</summary><p>90 ÷ 300 = 30%; 90 ÷ 20 = 4,5 tuần.</p></details></li>
+      <li><p>Vì sao nên phân loại cả yêu cầu "trong phạm vi" và trả lời khách?</p><details class="ans"><summary>Xem đáp án</summary><p>Để khách thấy yêu cầu được xem xét nghiêm túc, tránh hiểu lầm về phạm vi, và để lịch sử phân loại có căn cứ khi có tranh chấp sau này.</p></details></li>
+      <li><p>Với giờ Việt Nam 9 đến 18, Nhật làm 9 đến 18 JST (JST sớm hơn giờ Việt Nam 2 giờ). Khung giờ chồng lấn theo giờ Việt Nam?</p><details class="ans"><summary>Xem đáp án</summary><p>Nhật 9:00 JST = 7:00 giờ Việt Nam; 18:00 JST = 16:00 giờ Việt Nam. Chồng với 9 đến 18 của Việt Nam là 9:00 đến 16:00, tức 7 giờ.</p></details></li>
+      <li><p>Phỏng vấn: "Khách giá cố định liên tục thêm yêu cầu nhỏ. Anh/chị xử lý thế nào?"</p><details class="ans"><summary>Xem đáp án</summary><p>Ghi nhận mọi yêu cầu vào log, đối chiếu đặc tả và phân loại, trả lời nhanh; với yêu cầu ngoài phạm vi, ước lượng tác động và đưa CR với vài phương án và khuyến nghị; thống nhất quy trình từ đầu dự án; giữ giọng giúp khách đạt mục tiêu. Với thay đổi rất nhỏ thì linh hoạt nhưng ghi lại tổng.</p></details></li>
+    </ol>
+  </details>
+</section>

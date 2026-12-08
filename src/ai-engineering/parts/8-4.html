@@ -1,0 +1,244 @@
+<section class="topic" id="t-8-4">
+  <header class="t-head">
+    <p class="t-num">8.4</p>
+    <h3>Guardrail, an toàn nội dung và dữ liệu cá nhân</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: đặt guardrail đúng chỗ quanh model, che được dữ liệu cá nhân Việt Nam (số điện thoại, CCCD, email) trước khi gửi đi hoặc ghi log, và biết những câu hỏi pháp lý phải hỏi trước khi gửi dữ liệu khách cho nhà cung cấp.</p>
+    <p class="t-meta"><span class="pill">75 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Khách hàng sẽ gõ vào chatbot mọi thứ: số CCCD, địa chỉ, câu hỏi y tế, lời chửi bới, đôi khi cả ảnh giấy tờ. Hệ thống phải xử lý những thứ đó có chủ đích, không để chúng tình cờ chảy sang nhà cung cấp model, vào log, hoặc quay lại thành câu trả lời.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <p>Guardrail (rào chắn) là các bước kiểm tra đặt trước và sau model để giữ hệ thống trong phạm vi cho phép. Chúng khác với chỉ dẫn trong prompt ở chỗ <mark>guardrail là code chạy độc lập, quyết định cho qua, sửa hay chặn, không phụ thuộc việc model có nghe lời hay không</mark>. Phần chống tấn công đã nói ở <a href="#t-8-3">8.3 Bảo mật ứng dụng LLM</a>; mục này nói về nội dung và dữ liệu cá nhân.</p>
+
+  <h4>Guardrail đầu vào và đầu ra</h4>
+  <dl class="terms">
+    <dt>Đầu vào: phạm vi</dt><dd>Phân loại câu hỏi có thuộc phạm vi trợ lý không (bảo hành, đơn hàng) hay ngoài phạm vi (làm bài tập hộ, bình luận chính trị). Làm được bằng bộ phân loại nhỏ hoặc một lần gọi model nhỏ với nhãn cố định.</dd>
+    <dt>Đầu vào: nội dung độc hại</dt><dd>Lăng mạ, quấy rối, yêu cầu nội dung bị cấm. Quyết định trước: từ chối, cảnh báo hay chuyển nhân viên.</dd>
+    <dt>Đầu vào: dữ liệu cá nhân</dt><dd>Phát hiện và che số điện thoại, CCCD, số thẻ, email, địa chỉ trước khi nội dung rời hệ thống của bạn.</dd>
+    <dt>Đầu ra: dữ liệu và nội dung</dt><dd>Quét câu trả lời tìm dữ liệu cá nhân không nên xuất hiện, URL lạ, nội dung ngoài chính sách; kiểm tra trích dẫn có trỏ tới đoạn đã lấy về không.</dd>
+    <dt>Đầu ra: câu trả lời nhạy cảm</dt><dd>Với tài chính, y tế, pháp lý: thêm nhắc nhở, giới hạn phạm vi, hoặc chuyển cho người có chuyên môn.</dd>
+  </dl>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 280" role="img" aria-label="Pipeline guardrail: câu hỏi qua lọc đầu vào che dữ liệu cá nhân và kiểm tra phạm vi, vào model, rồi qua lọc đầu ra trước khi trả lời; vi phạm đi tới nhánh từ chối hoặc chuyển người">
+      <g class="n" transform="translate(20,40)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-user" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Khách</text>
+      </g>
+      <g class="n hl" transform="translate(230,40)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-shield" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Lọc đầu vào</text>
+        <text class="sub" x="44" y="42">PII, phạm vi, độc hại</text>
+      </g>
+      <g class="n" transform="translate(540,40)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-model" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Model</text>
+      </g>
+      <g class="n hl" transform="translate(540,170)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-shield" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Lọc đầu ra</text>
+        <text class="sub" x="44" y="42">PII, URL, trích dẫn</text>
+      </g>
+      <g class="n" transform="translate(230,170)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-chat" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Trả lời cho khách</text>
+      </g>
+      <g class="n alt" transform="translate(20,170)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-users" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Từ chối</text>
+        <text class="sub" x="44" y="42">hoặc chuyển người</text>
+      </g>
+      <path class="e" d="M170 66 H230" marker-end="url(#ah)"/>
+      <text class="el" x="200" y="58" text-anchor="middle">hỏi</text>
+      <path class="e hl" d="M420 66 H540" marker-end="url(#ah-hl)"/>
+      <text class="el" x="480" y="58" text-anchor="middle">đã che PII</text>
+      <path class="e" d="M620 92 V170" marker-end="url(#ah)"/>
+      <text class="el" x="632" y="136">bản nháp</text>
+      <path class="e" d="M540 196 H420" marker-end="url(#ah)"/>
+      <text class="el" x="480" y="188" text-anchor="middle">đạt</text>
+      <path class="e dash" d="M250 92 L140 170" marker-end="url(#ah)"/>
+      <text class="el" x="20" y="128">ngoài phạm vi</text>
+      <path class="e dash" d="M620 222 V252 H95 V222" marker-end="url(#ah)"/>
+      <text class="el" x="350" y="246" text-anchor="middle">bị chặn</text>
+    </svg>
+    </div>
+    <figcaption>Guardrail đứng trước và sau model; hai nhánh vi phạm đều đổ về một đường từ chối hoặc chuyển người.</figcaption>
+  </figure>
+
+  <h4>Che dữ liệu cá nhân (PII)</h4>
+  <p>PII là thông tin định danh cá nhân. Với bối cảnh Việt Nam, những mẫu hay gặp: số điện thoại di động (10 chữ số bắt đầu bằng 0, hoặc dạng +84), CCCD (12 chữ số), email, số thẻ (13 đến 19 chữ số, kiểm tra bằng thuật toán Luhn), địa chỉ nhà. Các cách phát hiện, từ rẻ đến đắt:</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Cách</th><th>Bắt được</th><th>Hay sót</th><th>Chi phí</th></tr></thead>
+    <tbody>
+      <tr><td>Regex và checksum</td><td>Số có định dạng cố định: điện thoại, CCCD, email, thẻ (kèm Luhn)</td><td>Số viết cách quãng lạ, viết bằng chữ, có ký tự xen vào</td><td>Gần như bằng 0, chạy cực nhanh</td></tr>
+      <tr><td>Thư viện như Presidio</td><td>Khung chung gồm nhiều recognizer, dễ thêm mẫu riêng</td><td>Mẫu Việt Nam phải tự thêm; nhận dạng tên người cần mô hình ngôn ngữ phù hợp</td><td>Thấp, chạy local</td></tr>
+      <tr><td>Mô hình NER (nhận dạng thực thể)</td><td>Tên người, địa chỉ, tổ chức trong văn bản tự do</td><td>Có sai, cần đo trên dữ liệu tiếng Việt thật</td><td>Trung bình, tốn CPU hoặc GPU</td></tr>
+      <tr><td>LLM nhỏ chạy local</td><td>Ngữ cảnh khó</td><td>Chậm hơn, có thể không ổn định</td><td>Cao hơn, thêm hàng chục đến vài trăm mili giây</td></tr>
+    </tbody>
+  </table></div>
+  <p><mark>Che bằng token có loại (ví dụ <code>[SDT]</code>) rồi mới gửi đi; nếu cần khôi phục để trả lời cho đúng người, lưu bảng ánh xạ ở phía bạn, đừng gửi bảng đó cho model.</mark> Và quan trọng không kém: <mark>che trước khi ghi log và trace, vì log là nơi dữ liệu cá nhân tích tụ và sống lâu nhất</mark> (xem <a href="#t-8-2">8.2 LLMOps</a>).</p>
+
+  <h4>Dữ liệu gửi cho nhà cung cấp và pháp lý</h4>
+  <p>Mỗi lần gọi API, nội dung rời hệ thống của bạn. Trước khi gửi dữ liệu thật, phải đọc điều khoản của nhà cung cấp về: có lưu nội dung không và bao lâu, có dùng để huấn luyện không, đặt máy chủ ở đâu, có tùy chọn không lưu hoặc xóa theo yêu cầu không. Điều khoản thay đổi và khác nhau giữa gói dịch vụ; đọc bản hiện hành, đừng nhớ.</p>
+  <p>Về pháp luật Việt Nam, nguyên tắc chung của các quy định bảo vệ dữ liệu cá nhân gồm: <mark>có sự đồng ý rõ ràng của chủ thể dữ liệu, thu thập đúng mục đích đã thông báo, chỉ thu thập mức tối thiểu cần thiết, bảo mật, và có quy định riêng khi chuyển dữ liệu ra nước ngoài</mark>. Dữ liệu nhạy cảm (ví dụ thông tin sức khỏe, tài chính) chịu yêu cầu chặt hơn. Văn bản cụ thể (như Nghị định 13/2023/NĐ-CP và luật về bảo vệ dữ liệu cá nhân ban hành sau đó) có thể được sửa hoặc thay thế; hãy tự tra văn bản đang có hiệu lực và hỏi bộ phận pháp chế, bài này không thay cho tư vấn pháp lý. Phần kiến trúc dữ liệu cá nhân ở mức chung xem <a href="../system-design/index.html#t-6-4">System Design 6.4 Dữ liệu cá nhân, tuân thủ và audit</a>, mã hóa và quản lý secret ở <a href="../security/index.html#t-4-4">Security 4.4 Quản lý secret và mã hóa dữ liệu</a>, và quản trị dữ liệu ở <a href="../data-engineering/index.html#t-7-4">Data Engineering 7.4 Quản trị dữ liệu, bảo mật và dữ liệu cá nhân</a>.</p>
+
+  <h4>Minh bạch và lưu vết</h4>
+  <p>Cho người dùng biết họ đang nói chuyện với AI, dữ liệu nào được dùng, và có đường tới nhân viên. Lưu vết để giải trình: ghi phiên bản prompt, model, kết quả guardrail (đã che gì, chặn gì), nhưng bản thân log cũng phải che PII và có thời hạn lưu. Phần UX nằm ở <a href="#t-8-5">8.5 Thiết kế trải nghiệm cho sản phẩm AI</a>.</p>
+
+  <h4>Độ trễ của guardrail</h4>
+  <p>Mỗi lớp cộng thêm thời gian. Regex mất vài mili giây; bộ phân loại nhỏ chạy local mất cỡ vài chục mili giây; một lần gọi LLM để chấm thường mất hàng trăm mili giây trở lên. Cách giữ ngân sách: chạy guardrail rẻ trước, chạy kiểm tra đắt song song với việc sinh khi có thể, và với streaming thì kiểm tra theo câu hoặc theo khối thay vì chờ hết (đánh đổi: có thể đã hiển thị một phần trước khi chặn). Các con số trong bài toán dưới đây là giả định để tính, cần đo lại trên hệ thống của bạn.</p>
+
+  <p>Sơ đồ dưới là luồng cho trường hợp khách gửi ảnh giấy tờ, dùng ở bài toán tiếp theo: phát hiện ngay tại biên và không để ảnh gốc đi tới model ngoài.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Luồng xử lý ảnh CCCD: ảnh vào bước phát hiện local, ảnh gốc không gửi tới model ngoài, chỉ mã đơn đã trích được gửi đi, ảnh gốc bị xóa sau khi xử lý">
+      <g class="n" transform="translate(20,40)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Ảnh trong chat</text>
+      </g>
+      <g class="n hl" transform="translate(270,40)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-eye" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Phát hiện local</text>
+        <text class="sub" x="44" y="42">OCR + regex CCCD</text>
+      </g>
+      <g class="n alt" transform="translate(540,40)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-cloud" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Model ngoài</text>
+      </g>
+      <g class="n" transform="translate(270,170)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-lock" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Che và trích</text>
+        <text class="sub" x="44" y="42">chỉ giữ mã đơn</text>
+      </g>
+      <g class="n" transform="translate(20,170)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-x" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Xóa ảnh gốc</text>
+        <text class="sub" x="44" y="42">sau khi xử lý</text>
+      </g>
+      <path class="e" d="M210 66 H270" marker-end="url(#ah)"/>
+      <path class="e bad dash" d="M460 66 H540" marker-end="url(#ah-bad)"/>
+      <text class="el" x="500" y="58" text-anchor="middle">không gửi</text>
+      <path class="e hl" d="M365 92 V170" marker-end="url(#ah-hl)"/>
+      <text class="el" x="377" y="136">nghi là CCCD</text>
+      <path class="e" d="M460 196 L600 92" marker-end="url(#ah)"/>
+      <text class="el" x="568" y="150">chỉ mã đơn</text>
+      <path class="e dash" d="M270 196 H210" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Ảnh giấy tờ được phát hiện ngay tại biên; model ngoài chỉ nhận mã đơn đã trích, ảnh gốc bị xóa.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Một số khách gửi ảnh CCCD vào chat để "xác minh bảo hành". Giả sử có 200 khách mỗi ngày làm vậy trong 30.000 hội thoại. Thiết kế luồng xử lý và tính độ trễ thêm của guardrail với ngân sách phản hồi 3 giây.</p>
+    <ol class="steps">
+      <li><b>Làm rõ mục đích:</b> xác minh bảo hành chỉ cần mã đơn hoặc số serial, không cần CCCD. Nguyên tắc tối thiểu hóa: không thu thập thứ không cần. 200 trên 30.000 là khoảng 0,67% hội thoại, ít nhưng mỗi ca rủi ro cao.</li>
+      <li><b>Phát hiện tại biên:</b> trước khi ảnh đi đâu khác, chạy phát hiện local (OCR local và regex 12 chữ số, hoặc bộ phân loại ảnh giấy tờ). Nếu nghi là CCCD: không gửi ảnh cho model bên ngoài.</li>
+      <li><b>Xử lý:</b> phản hồi "Bạn vui lòng không gửi ảnh giấy tờ. Hãy cho mình mã đơn hoặc số điện thoại đặt hàng"; nếu hệ thống cho phép tải ảnh, che vùng chứa số trước khi dùng tiếp, chỉ trích mã đơn hoặc serial. Ảnh gốc xóa ngay sau khi xử lý; không ghi vào log hay vector store.</li>
+      <li><b>Lưu trữ và thời hạn:</b> log chỉ ghi sự kiện "đã phát hiện giấy tờ" (không ghi số), kèm id hội thoại. Thời hạn lưu do pháp chế quyết định; mặc định đề xuất là không lưu dữ liệu giấy tờ.</li>
+      <li><b>Độ trễ (giả định):</b> regex PII 5 ms, bộ phân loại phạm vi local 50 ms; đầu vào cộng 55 ms. Đầu ra: regex và kiểm tra trích dẫn 10 ms; nếu thêm một lần chấm bằng LLM nhỏ 300 ms thì tổng guardrail ra 310 ms. Tổng thêm 55 + 310 = 365 ms, chiếm khoảng 12% của 3 giây (365 chia 3.000 xấp xỉ 0,12). Nếu chạy lọc phạm vi song song với việc nhúng truy vấn, phần thêm thực tế còn nhỏ hơn.</li>
+      <li><b>Đánh đổi:</b> lọc chặt làm tăng từ chối nhầm (false positive); lọc lỏng làm lọt dữ liệu. Với CCCD chấp nhận từ chối nhầm hơn là lọt.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> phát hiện tại biên, không đưa ảnh giấy tờ ra ngoài, chỉ lấy dữ liệu tối thiểu, không ghi log nguyên văn; guardrail rẻ chạy trước, kiểm tra đắt chỉ dùng khi cần, tổng thêm khoảng 0,37 giây trong giả định.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Python 3.12 với <code>uv</code>. Chỉ dùng dữ liệu giả tự tạo, không dùng số thật. Khoảng 40 phút.</p>
+    <ol>
+      <li>Viết <code>pii.py</code> với ba mẫu:
+<pre><code>import re
+
+PATTERNS = [
+    ("CCCD", re.compile(r"(?&lt;!\d)\d{12}(?!\d)")),
+    ("SDT", re.compile(r"(?&lt;!\d)(?:\+84|84|0)[\s.-]?[35789](?:[\s.-]?\d){8}(?!\d)")),
+    ("EMAIL", re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")),
+]
+
+def mask(text: str) -&gt; str:
+    for name, rx in PATTERNS:
+        text = rx.sub(f"[{name}]", text)
+    return text</code></pre></li>
+      <li>Tạo 30 câu mẫu giả, mỗi câu kèm danh sách chuỗi PII đúng. Cố tình thêm các dạng khó: <code>0912.345.678</code>, <code>+84 912 345 678</code>, <code>0912 345 678</code>, số cách bằng dấu gạch, email dạng <code>ten.ho@congty.com.vn</code>, câu có mã đơn 10 chữ số (dễ nhận nhầm là số điện thoại), số viết bằng chữ ("không chín một hai ..."), email viết lách ("ten at gmail chấm com").</li>
+      <li>Đo tỉ lệ bắt sót và báo động nhầm:
+<pre><code>def evaluate(samples):
+    total = missed = 0
+    for text, pii_list in samples:
+        out = mask(text)
+        for p in pii_list:
+            total += 1
+            missed += p in out
+    return missed / total</code></pre>
+      In các câu bị sót và các câu mã đơn bị che nhầm.</li>
+      <li>Thử Presidio với một recognizer riêng cho số điện thoại Việt Nam:
+<pre><code>uv add presidio-analyzer
+uv run python -m spacy download en_core_web_lg</code></pre>
+<pre><code>from presidio_analyzer import AnalyzerEngine, Pattern, PatternRecognizer
+
+analyzer = AnalyzerEngine()
+analyzer.registry.add_recognizer(PatternRecognizer(
+    supported_entity="VN_PHONE",
+    patterns=[Pattern("vn_phone", r"(?&lt;!\d)(?:\+84|84|0)[\s.-]?[35789](?:[\s.-]?\d){8}(?!\d)", 0.6)]))
+res = analyzer.analyze(text="Gọi 0912 345 678 nhé", language="en",
+                       entities=["VN_PHONE", "EMAIL_ADDRESS"])
+print([(r.entity_type, r.start, r.end) for r in res])</code></pre>
+      Cách cài model spaCy mặc định và các tùy chọn ngôn ngữ có thể đổi theo phiên bản; xem tài liệu chính thức của Presidio.</li>
+      <li>Đặt <code>mask()</code> vào đầu <code>llm.py</code> (hoặc trước hàm log) và kiểm tra log JSONL không còn số điện thoại.</li>
+      <li><b>Kết quả mong đợi:</b> regex bắt gần hết dạng chuẩn nhưng sót các dạng viết bằng chữ và email viết lách; mã đơn 10 chữ số bắt đầu bằng 0 có thể bị che nhầm; bạn ghi lại tỉ lệ bắt sót (ví dụ vài câu trên 30) và biết dạng nào cần lớp phát hiện đắt hơn.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Che PII ở câu hỏi nhưng quên trace, log, bảng feedback và vector store.</li>
+      <li>Che bằng regex rồi tin là sạch: số viết bằng chữ, ký tự lạ xen giữa, ảnh chứa chữ vẫn lọt.</li>
+      <li>Gửi ảnh giấy tờ thẳng tới API model bên ngoài "cho tiện".</li>
+      <li>Dùng chính model sinh để tự kiểm tra đầu ra của nó bằng cùng một prompt: dễ cùng sai một kiểu.</li>
+      <li>Quên rằng nội dung đã che vẫn có thể suy ra người: tổ hợp tên, địa chỉ và ngày sinh vẫn định danh.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không cần LLM chấm cho mọi câu: nếu regex và allowlist đủ thì dùng chúng, rẻ và tất định.</li>
+      <li>Không dựa vào guardrail để thay cho thiết kế tối thiểu hóa dữ liệu: dữ liệu không thu thập thì không thể lộ.</li>
+      <li>Không dùng chặn theo từ khóa cứng cho nội dung tiếng Việt nhiều sắc thái: dễ chặn nhầm câu bình thường; đo tỉ lệ chặn nhầm trên dữ liệu thật.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Guardrail là code đứng trước và sau model, không phụ thuộc việc model nghe lời.</li>
+      <li>Che PII trước khi gửi đi và trước khi ghi log; che bằng token có loại.</li>
+      <li>Đọc điều khoản lưu giữ và huấn luyện của nhà cung cấp; tự tra quy định bảo vệ dữ liệu cá nhân hiện hành.</li>
+      <li>Thu thập tối thiểu: không xin hay nhận thứ không cần, như ảnh CCCD để xác minh bảo hành.</li>
+      <li>Mỗi lớp guardrail tốn độ trễ; xếp lớp rẻ trước và đo.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao nên che PII trước khi ghi trace thay vì che khi xem?</p><details class="ans"><summary>Xem đáp án</summary><p>Dữ liệu đã được ghi thì tồn tại trong kho log, bản sao lưu và hệ thống của bên thứ ba, nên nguy cơ lộ tồn tại dù giao diện che khi xem. Che trước khi ghi loại bỏ dữ liệu từ gốc.</p></details></li>
+      <li><p>Mỗi ngày có 30.000 hội thoại, guardrail đầu vào 55 ms và đầu ra 310 ms. Tổng thời gian thêm so với ngân sách 3 giây là bao nhiêu phần trăm?</p><details class="ans"><summary>Xem đáp án</summary><p>55 + 310 = 365 ms; 365 chia 3.000 xấp xỉ 12,2%.</p></details></li>
+      <li><p>Regex <code>\d{12}</code> bắt CCCD. Hai lỗi nào có thể xảy ra?</p><details class="ans"><summary>Xem đáp án</summary><p>Bắt nhầm: chuỗi 12 chữ số khác (mã vận đơn, mã giao dịch). Bắt sót: số viết có dấu cách hoặc chữ xen giữa, viết bằng chữ, nằm trong ảnh. Cần thêm ngữ cảnh hoặc kiểm tra độ dài và tiền tố, và đo trên dữ liệu thật.</p></details></li>
+      <li><p>Phỏng vấn: Khách gửi ảnh giấy tờ tùy thân vào chatbot. Bạn xử lý thế nào ở mức kiến trúc?</p><details class="ans"><summary>Xem đáp án</summary><p>Phát hiện local tại biên trước khi gửi ra ngoài; không chuyển ảnh cho model bên thứ ba; chỉ xin dữ liệu tối thiểu thực sự cần; che hoặc xóa ảnh ngay sau khi xử lý; log chỉ ghi sự kiện không ghi số; theo quy định và điều khoản đã hỏi pháp chế.</p></details></li>
+    </ol>
+  </details>
+</section>

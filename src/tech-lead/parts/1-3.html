@@ -1,0 +1,254 @@
+<section class="topic" id="t-1-3">
+  <header class="t-head">
+    <p class="t-num">1.3</p>
+    <h3>Nền kỹ thuật một tech lead phải giữ</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: biết mức hiểu kỹ thuật tối thiểu của một TL, vẽ bản đồ hệ thống của team, tính bus factor và giữ tay nghề khi code ít đi.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Mất uy tín kỹ thuật là cách nhanh nhất để mất khả năng dẫn dắt: team ngừng hỏi bạn, review của bạn bị bỏ qua. Nhưng bạn không thể giỏi nhất mọi mảng. Câu hỏi đúng là "cần hiểu đến đâu để làm đúng việc của TL", và "ai trong team biết cái gì nếu một người nghỉ".</p>
+
+  <h4>Hiểu đủ để làm năm việc</h4>
+  <p>TL không cần là người giỏi nhất ở mọi lĩnh vực, nhưng phải đủ sâu để <mark>đánh giá một thiết kế, review code quan trọng, dẫn xử lý sự cố, ước lượng, và nói chuyện ngang hàng với team khác</mark>. Đủ sâu nghĩa là: hỏi được câu hỏi đúng ("điều gì xảy ra khi message này bị xử lý hai lần?"), nhận ra câu trả lời nghe có vẻ hợp lý nhưng sai, và biết khi nào cần gọi người chuyên.</p>
+  <p>Danh sách 12 năng lực tối thiểu, kèm nơi học bù. Tự chấm mỗi mục theo 4 mức: 0 (chưa biết), 1 (nghe người khác giải thích thì hiểu), 2 (tự làm được, có người review), 3 (dạy được người khác).</p>
+  <div class="scroll"><table>
+    <thead><tr><th>#</th><th>Năng lực</th><th>Mức tối thiểu của TL</th><th>Học bù</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>Quy trình thiết kế hệ thống</td><td>3</td><td><a href="../system-design/index.html#t-7-1">SD 7.1</a></td></tr>
+      <tr><td>2</td><td>Ước lượng nhanh bằng con số</td><td>2</td><td><a href="../system-design/index.html#t-1-3">SD 1.3</a></td></tr>
+      <tr><td>3</td><td>Database: index, transaction</td><td>2</td><td><a href="../system-design/index.html#t-1-4">SD 1.4</a></td></tr>
+      <tr><td>4</td><td>Ghi lại kiến trúc: C4, ADR</td><td>3</td><td><a href="../system-design/index.html#t-7-2">SD 7.2</a></td></tr>
+      <tr><td>5</td><td>Observability: log, metric, trace</td><td>2</td><td><a href="../system-design/index.html#t-5-3">SD 5.3</a></td></tr>
+      <tr><td>6</td><td>Độ tin cậy: SLO, error budget</td><td>2</td><td><a href="../system-design/index.html#t-5-1">SD 5.1</a></td></tr>
+      <tr><td>7</td><td>Bảo mật cơ bản, threat modeling</td><td>2</td><td><a href="../security/index.html#t-3-1">SEC 3.1</a></td></tr>
+      <tr><td>8</td><td>CI/CD và triển khai an toàn</td><td>2</td><td><a href="../system-design/index.html#t-5-4">SD 5.4</a></td></tr>
+      <tr><td>9</td><td>Chiến lược kiểm thử</td><td>2</td><td><a href="../backend/index.html#t-6-1">BE 6.1</a></td></tr>
+      <tr><td>10</td><td>Xử lý sự cố, postmortem</td><td>3</td><td><a href="../devops/index.html#t-6-4">DO 6.4</a></td></tr>
+      <tr><td>11</td><td>Hiệu năng và mở rộng</td><td>2</td><td><a href="../system-design/index.html#t-5-6">SD 5.6</a></td></tr>
+      <tr><td>12</td><td>Chi phí cloud</td><td>1</td><td><a href="../system-design/index.html#t-6-3">SD 6.3</a></td></tr>
+    </tbody>
+  </table></div>
+  <p>Cột "mức tối thiểu" là gợi ý của mục này để bạn có mốc so sánh, không phải chuẩn ngành. Với mục bạn chấm 0 hoặc 1 mà mức tối thiểu là 2, chọn tối đa 2 mục để học bù trong quý, đừng học cả 12.</p>
+
+  <h4>Bản đồ hệ thống của team</h4>
+  <p>Điều đầu tiên bạn nên có (nếu chưa có) là một trang vẽ hệ thống của team ở mức <b>container</b> theo C4 model: service, database, queue, dịch vụ ngoài và mũi tên phụ thuộc. Trên bản đồ đánh dấu ba thứ: <mark>điểm chỉ một người hiểu</mark>, điểm không có giám sát, điểm phụ thuộc bên ngoài không có phương án thay. Đó là danh sách rủi ro của bạn.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 310" role="img" aria-label="Bản đồ hệ thống team Đơn hàng và thanh toán với 9 service; ba service viền đỏ chỉ có một người hiểu: Payment adapter, Reconciliation và Webhook">
+      <g class="n" transform="translate(14,20)"><rect width="128" height="52" rx="10"/><use href="#i-service" x="12" y="14" width="24" height="24"/><text x="44" y="31">Order API</text></g>
+      <g class="n" transform="translate(154,20)"><rect width="128" height="52" rx="10"/><use href="#i-service" x="12" y="14" width="24" height="24"/><text x="44" y="31">Checkout</text></g>
+      <g class="n" transform="translate(294,20)"><rect width="128" height="52" rx="10"/><use href="#i-service" x="12" y="14" width="24" height="24"/><text x="44" y="31">Refund</text></g>
+      <g class="n" transform="translate(434,20)"><rect width="128" height="52" rx="10"/><use href="#i-service" x="12" y="14" width="24" height="24"/><text x="44" y="31">Invoice</text></g>
+      <g class="n" transform="translate(574,20)"><rect width="128" height="52" rx="10"/><use href="#i-chart" x="12" y="14" width="24" height="24"/><text x="44" y="31">Reporting</text></g>
+
+      <g class="n bad" transform="translate(14,130)"><rect width="170" height="52" rx="10"/><use href="#i-coin" x="12" y="14" width="24" height="24"/><text x="44" y="31">Payment adapter</text></g>
+      <g class="n bad" transform="translate(204,130)"><rect width="140" height="52" rx="10"/><use href="#i-event" x="12" y="14" width="24" height="24"/><text x="44" y="31">Webhook</text></g>
+      <g class="n" transform="translate(364,130)"><rect width="150" height="52" rx="10"/><use href="#i-bell" x="12" y="14" width="24" height="24"/><text x="44" y="31">Notification</text></g>
+      <g class="n bad" transform="translate(534,130)"><rect width="165" height="52" rx="10"/><use href="#i-worker" x="12" y="14" width="24" height="24"/><text x="44" y="31">Reconciliation</text></g>
+
+      <g class="n alt" transform="translate(14,240)"><rect width="180" height="52" rx="10"/><use href="#i-cloud" x="12" y="14" width="24" height="24"/><text x="44" y="31">Ngân hàng đối tác</text></g>
+      <g class="n alt" transform="translate(214,240)"><rect width="120" height="52" rx="10"/><use href="#i-queue" x="12" y="14" width="24" height="24"/><text x="44" y="31">Queue</text></g>
+      <g class="n alt" transform="translate(560,240)"><rect width="140" height="52" rx="10"/><use href="#i-db" x="12" y="14" width="24" height="24"/><text x="44" y="31">PostgreSQL</text></g>
+
+      <path class="e hl" d="M200 72 L120 130" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M100 182 V240" marker-end="url(#ah-hl)"/>
+      <path class="e dash" d="M170 240 L240 182" marker-end="url(#ah)"/>
+      <text class="el" x="212" y="216">callback</text>
+      <path class="e" d="M280 182 V240" marker-end="url(#ah)"/>
+      <path class="e" d="M320 240 L400 182" marker-end="url(#ah)"/>
+      <path class="e" d="M620 182 V240" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Bản đồ container của team: ba node viền đỏ chỉ có một người hiểu; hai trong ba nằm trên đường tiền chảy qua hệ thống.</figcaption>
+  </figure>
+
+  <h4>Bus factor</h4>
+  <p>Bus factor là số người tối thiểu mà nếu nghỉ việc (hoặc "bị xe buýt đâm") thì dự án không còn ai đủ hiểu để duy trì. Ở mức từng service, <mark>bus factor bằng số người đủ khả năng sửa lỗi và trực service đó mà không cần hỏi ai</mark>. Bus factor 1 là rủi ro: người đó nghỉ phép 2 tuần, hoặc nghỉ hẳn, và team không biết xử lý khi sự cố.</p>
+  <dl class="terms">
+    <dt>Chủ</dt><dd>Quy ước của mục này: sửa lỗi độc lập, trực được, giải thích được thiết kế.</dd>
+    <dt>Biết</dt><dd>Đọc hiểu được code, hỏi được câu hỏi đúng, nhưng cần người khác ngồi cùng khi sửa lỗi.</dd>
+    <dt>Mức quan trọng</dt><dd>Quy ước 1 đến 3: 3 nếu service dừng là mất tiền hoặc mất dữ liệu ngay; 2 nếu làm chậm khách; 1 nếu chỉ ảnh hưởng nội bộ.</dd>
+  </dl>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Team có 9 service và 6 developer (A đến F; QA không tính). Bảng "ai hiểu gì" dưới đây do chính các bạn tự khai trong buổi họp 30 phút. Tính bus factor từng service, chỉ ra 3 service rủi ro nhất và lập kế hoạch chia sẻ kiến thức trong 2 tháng.</p>
+    <div class="scroll"><table>
+      <thead><tr><th>Service</th><th>Chủ</th><th>Biết</th><th>Mức quan trọng</th><th>Bus factor</th><th>Rủi ro = quan trọng ÷ bus factor</th></tr></thead>
+      <tbody>
+        <tr><td>Order API</td><td>A, B, C</td><td>D, E, F</td><td>3</td><td>3</td><td>1,0</td></tr>
+        <tr><td>Checkout</td><td>B, C</td><td>A, D</td><td>3</td><td>2</td><td>1,5</td></tr>
+        <tr><td>Payment adapter</td><td>A</td><td>B, C</td><td>3</td><td>1</td><td><mark>3,0</mark></td></tr>
+        <tr><td>Refund</td><td>A, D</td><td>B, E</td><td>2</td><td>2</td><td>1,0</td></tr>
+        <tr><td>Invoice</td><td>B</td><td>C, E</td><td>2</td><td>1</td><td>2,0</td></tr>
+        <tr><td>Notification</td><td>D, E</td><td>C, F</td><td>1</td><td>2</td><td>0,5</td></tr>
+        <tr><td>Reconciliation</td><td>A</td><td>B</td><td>3</td><td>1</td><td><mark>3,0</mark></td></tr>
+        <tr><td>Webhook</td><td>E</td><td>A, D</td><td>3</td><td>1</td><td><mark>3,0</mark></td></tr>
+        <tr><td>Reporting</td><td>C, D, F</td><td>A, B, E</td><td>1</td><td>3</td><td>0,33</td></tr>
+      </tbody>
+    </table></div>
+    <ol class="steps">
+      <li><b>Làm rõ:</b> định nghĩa "chủ" rõ trước khi chấm, nếu không mỗi người chấm theo cảm giác. Hỏi: "ai sửa lỗi này lúc 11 giờ đêm mà không gọi ai?".</li>
+      <li><b>Tính:</b> bus factor là số người trong cột "Chủ". Rủi ro = mức quan trọng chia bus factor. Ví dụ Payment adapter: 3 ÷ 1 = 3,0; Checkout: 3 ÷ 2 = 1,5.</li>
+      <li><b>Chọn 3 service:</b> Payment adapter (chủ A), Reconciliation (chủ A), Webhook (chủ E), cùng điểm 3,0. Invoice (2,0) là mục thứ tư, để quý sau. Nhìn theo người: A là chủ duy nhất của 2 service quan trọng nhất. Nếu A nghỉ, 2 trong 3 mạch tiền của hệ thống không ai hiểu.</li>
+      <li><b>Kế hoạch 8 tuần:</b> mỗi service chuyển cho một người mới qua 4 bước: (1) chủ cũ viết 1 trang tóm tắt và runbook (1 tuần); (2) người mới pair 2 buổi, mỗi buổi 2 giờ; (3) người mới tự sửa một bug thật, chủ cũ review; (4) người mới trực shadow một ca. Phân công: Payment adapter sang B; Reconciliation sang C; Webhook sang D.</li>
+      <li><b>Chi phí:</b> mỗi chuyển giao khoảng 12 giờ cho người học (đọc 3, pair 4, sửa bug 2, shadow 3) và 6 giờ cho người chủ cũ (viết, pair, review). Ba service: 3 × (12 + 6) = 54 giờ. Trong 8 tuần, trung bình 54 ÷ 8 = 6,75 giờ/tuần. Năng lực team 7 × 40 = 280 giờ/tuần nên tốn khoảng 6,75 ÷ 280 = 2,4%.</li>
+      <li><b>Kết quả:</b> sau 8 tuần ba service có bus factor 2; đo lại bằng cách để người mới là người đầu tiên xử lý cảnh báo của service đó một tuần.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> bỏ khoảng 2,4% năng lực team trong 2 tháng để đưa 3 service tiền từ bus factor 1 lên 2. Đây là khoản bảo hiểm rẻ; trình bày với sếp bằng câu "nếu anh A nghỉ, chưa có ai xử lý được lỗi đối soát".</p>
+  </div>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 320" role="img" aria-label="Ma trận 6 người và 9 service: ô vàng là chủ, ô trắng là biết, ô xám là chưa biết; hàng cuối là bus factor, bằng 1 ở Pay, Inv, Recon và Hook">
+      <text class="tick" x="121" y="30" text-anchor="middle">Order</text>
+      <text class="tick" x="183" y="30" text-anchor="middle">Check</text>
+      <text class="tick" x="245" y="30" text-anchor="middle">Pay</text>
+      <text class="tick" x="307" y="30" text-anchor="middle">Refund</text>
+      <text class="tick" x="369" y="30" text-anchor="middle">Inv</text>
+      <text class="tick" x="431" y="30" text-anchor="middle">Notif</text>
+      <text class="tick" x="493" y="30" text-anchor="middle">Recon</text>
+      <text class="tick" x="555" y="30" text-anchor="middle">Hook</text>
+      <text class="tick" x="617" y="30" text-anchor="middle">Rpt</text>
+      <text x="30" y="64">Dev A</text>
+      <g class="n hl" transform="translate(92,44)"><rect width="58" height="30" rx="6"/><text x="29" y="20" text-anchor="middle">chủ</text></g>
+      <g class="n" transform="translate(154,44)"><rect width="58" height="30" rx="6"/><text x="29" y="20" text-anchor="middle">biết</text></g>
+      <g class="n hl" transform="translate(216,44)"><rect width="58" height="30" rx="6"/><text x="29" y="20" text-anchor="middle">chủ</text></g>
+      <g class="n hl" transform="translate(278,44)"><rect width="58" height="30" rx="6"/><text x="29" y="20" text-anchor="middle">chủ</text></g>
+      <rect class="zone" x="340" y="44" width="58" height="30" rx="6"/>
+      <rect class="zone" x="402" y="44" width="58" height="30" rx="6"/>
+      <g class="n hl" transform="translate(464,44)"><rect width="58" height="30" rx="6"/><text x="29" y="20" text-anchor="middle">chủ</text></g>
+      <g class="n" transform="translate(526,44)"><rect width="58" height="30" rx="6"/><text x="29" y="20" text-anchor="middle">biết</text></g>
+      <g class="n" transform="translate(588,44)"><rect width="58" height="30" rx="6"/><text x="29" y="20" text-anchor="middle">biết</text></g>
+      <text x="30" y="100">Dev B</text>
+      <g class="n hl" transform="translate(92,80)"><rect width="58" height="30" rx="6"/><text x="29" y="20" text-anchor="middle">chủ</text></g>
+      <g class="n hl" transform="translate(154,80)"><rect width="58" height="30" rx="6"/><text x="29" y="20" text-anchor="middle">chủ</text></g>
+      <g class="n" transform="translate(216,80)"><rect width="58" height="30" rx="6"/><text x="29" y="20" text-anchor="middle">biết</text></g>
+      <g class="n" transform="translate(278,80)"><rect width="58" height="30" rx="6"/><text x="29" y="20" text-anchor="middle">biết</text></g>
+      <g class="n hl" transform="translate(340,80)"><rect width="58" height="30" rx="6"/><text x="29" y="20" text-anchor="middle">chủ</text></g>
+      <rect class="zone" x="402" y="80" width="58" height="30" rx="6"/>
+      <g class="n" transform="translate(464,80)"><rect width="58" height="30" rx="6"/><text x="29" y="20" text-anchor="middle">biết</text></g>
+      <rect class="zone" x="526" y="80" width="58" height="30" rx="6"/>
+      <g class="n" transform="translate(588,80)"><rect width="58" height="30" rx="6"/><text x="29" y="20" text-anchor="middle">biết</text></g>
+      <text x="30" y="136">Dev C</text>
+      <g class="n hl" transform="translate(92,116)"><rect width="58" height="30" rx="6"/><text x="29" y="20" text-anchor="middle">chủ</text></g>
+      <g class="n hl" transform="translate(154,116)"><rect width="58" height="30" rx="6"/><text x="29" y="20" text-anchor="middle">chủ</text></g>
+      <g class="n" transform="translate(216,116)"><rect width="58" height="30" rx="6"/><text x="29" y="20" text-anchor="middle">biết</text></g>
+      <rect class="zone" x="278" y="116" width="58" height="30" rx="6"/>
+      <g class="n" transform="translate(340,116)"><rect width="58" height="30" rx="6"/><text x="29" y="20" text-anchor="middle">biết</text></g>
+      <g class="n" transform="translate(402,116)"><rect width="58" height="30" rx="6"/><text x="29" y="20" text-anchor="middle">biết</text></g>
+      <rect class="zone" x="464" y="116" width="58" height="30" rx="6"/>
+      <rect class="zone" x="526" y="116" width="58" height="30" rx="6"/>
+      <g class="n hl" transform="translate(588,116)"><rect width="58" height="30" rx="6"/><text x="29" y="20" text-anchor="middle">chủ</text></g>
+      <text x="30" y="172">Dev D</text>
+      <g class="n" transform="translate(92,152)"><rect width="58" height="30" rx="6"/><text x="29" y="20" text-anchor="middle">biết</text></g>
+      <g class="n" transform="translate(154,152)"><rect width="58" height="30" rx="6"/><text x="29" y="20" text-anchor="middle">biết</text></g>
+      <rect class="zone" x="216" y="152" width="58" height="30" rx="6"/>
+      <g class="n hl" transform="translate(278,152)"><rect width="58" height="30" rx="6"/><text x="29" y="20" text-anchor="middle">chủ</text></g>
+      <rect class="zone" x="340" y="152" width="58" height="30" rx="6"/>
+      <g class="n hl" transform="translate(402,152)"><rect width="58" height="30" rx="6"/><text x="29" y="20" text-anchor="middle">chủ</text></g>
+      <rect class="zone" x="464" y="152" width="58" height="30" rx="6"/>
+      <g class="n" transform="translate(526,152)"><rect width="58" height="30" rx="6"/><text x="29" y="20" text-anchor="middle">biết</text></g>
+      <g class="n hl" transform="translate(588,152)"><rect width="58" height="30" rx="6"/><text x="29" y="20" text-anchor="middle">chủ</text></g>
+      <text x="30" y="208">Dev E</text>
+      <g class="n" transform="translate(92,188)"><rect width="58" height="30" rx="6"/><text x="29" y="20" text-anchor="middle">biết</text></g>
+      <rect class="zone" x="154" y="188" width="58" height="30" rx="6"/>
+      <rect class="zone" x="216" y="188" width="58" height="30" rx="6"/>
+      <g class="n" transform="translate(278,188)"><rect width="58" height="30" rx="6"/><text x="29" y="20" text-anchor="middle">biết</text></g>
+      <g class="n" transform="translate(340,188)"><rect width="58" height="30" rx="6"/><text x="29" y="20" text-anchor="middle">biết</text></g>
+      <g class="n hl" transform="translate(402,188)"><rect width="58" height="30" rx="6"/><text x="29" y="20" text-anchor="middle">chủ</text></g>
+      <rect class="zone" x="464" y="188" width="58" height="30" rx="6"/>
+      <g class="n hl" transform="translate(526,188)"><rect width="58" height="30" rx="6"/><text x="29" y="20" text-anchor="middle">chủ</text></g>
+      <g class="n" transform="translate(588,188)"><rect width="58" height="30" rx="6"/><text x="29" y="20" text-anchor="middle">biết</text></g>
+      <text x="30" y="244">Dev F</text>
+      <g class="n" transform="translate(92,224)"><rect width="58" height="30" rx="6"/><text x="29" y="20" text-anchor="middle">biết</text></g>
+      <rect class="zone" x="154" y="224" width="58" height="30" rx="6"/>
+      <rect class="zone" x="216" y="224" width="58" height="30" rx="6"/>
+      <rect class="zone" x="278" y="224" width="58" height="30" rx="6"/>
+      <rect class="zone" x="340" y="224" width="58" height="30" rx="6"/>
+      <g class="n" transform="translate(402,224)"><rect width="58" height="30" rx="6"/><text x="29" y="20" text-anchor="middle">biết</text></g>
+      <rect class="zone" x="464" y="224" width="58" height="30" rx="6"/>
+      <rect class="zone" x="526" y="224" width="58" height="30" rx="6"/>
+      <g class="n hl" transform="translate(588,224)"><rect width="58" height="30" rx="6"/><text x="29" y="20" text-anchor="middle">chủ</text></g>
+      <text class="tick" x="92" y="280">Bus factor (số chủ)</text>
+      <text x="121" y="300" text-anchor="middle">3</text>
+      <text x="183" y="300" text-anchor="middle">2</text>
+      <text x="245" y="300" text-anchor="middle">1</text>
+      <text x="307" y="300" text-anchor="middle">2</text>
+      <text x="369" y="300" text-anchor="middle">1</text>
+      <text x="431" y="300" text-anchor="middle">2</text>
+      <text x="493" y="300" text-anchor="middle">1</text>
+      <text x="555" y="300" text-anchor="middle">1</text>
+      <text x="617" y="300" text-anchor="middle">3</text>
+    </svg>
+    </div>
+    <figcaption>Ma trận người và service: cột nào chỉ có một ô vàng là bus factor 1; hàng nào có nhiều ô vàng là người đang gánh quá nhiều (Dev A có 4).</figcaption>
+  </figure>
+
+  <h4>Giữ tay nghề khi code ít đi</h4>
+  <p>Khi bạn code 15 giờ/tuần thay vì 35, tay nghề mòn dần nếu không chủ động. Bốn cách rẻ và hiệu quả:</p>
+  <ul>
+    <li><b>Spike:</b> nhận các thử nghiệm ngắn (1 đến 2 ngày) để trả lời "có làm được không". Vừa giữ tay vừa giúp team ra quyết định.</li>
+    <li><b>Pair:</b> pair với mid hoặc junior 2 giờ/tuần; bạn học cái mới của họ, họ học cách nghĩ của bạn.</li>
+    <li><b>Trực on-call:</b> ngồi trong lịch trực giống mọi người; bạn nhìn thấy hệ thống thật thay vì báo cáo về nó (xem <a href="#t-3-3">3.3</a>).</li>
+    <li><b>Đọc code của người khác và tự dựng lại:</b> mỗi tháng chọn một phần hệ thống bạn ít đụng, đọc từ đầu tới cuối trong 2 giờ, ghi 5 câu hỏi.</li>
+  </ul>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Thực hành</p>
+    <p>Cần: 90 phút, công cụ vẽ bất kỳ (giấy, Excalidraw, draw.io), danh sách service và người của team bạn, và 30 phút họp cả team (hoặc hỏi riêng từng người).</p>
+    <ol>
+      <li>Vẽ bản đồ container: mỗi service một ô, mỗi database, queue, dịch vụ ngoài một ô, mũi tên là phụ thuộc đồng bộ (nét liền) hoặc bất đồng bộ (nét đứt). Tối đa 12 ô để đọc được.</li>
+      <li>Trên bản đồ, tô đỏ mọi ô thỏa một trong ba điều kiện: chỉ một người hiểu; chưa có cảnh báo hoặc dashboard; phụ thuộc bên ngoài không có phương án thay.</li>
+      <li>Làm bảng ai-hiểu-gì như bài toán, nhờ mỗi người tự điền hai cột "chủ" và "biết" (ẩn danh thì tốt hơn). Tính bus factor và điểm rủi ro.</li>
+      <li>Tự chấm 12 năng lực trong bảng ở đầu mục theo thang 0 đến 3. Chọn 2 mục có khoảng cách lớn nhất so với mức tối thiểu và ghi cách học bù (một tài liệu, một lab, một người để hỏi) trong quý.</li>
+      <li>Chọn 3 service có điểm cao nhất và lập kế hoạch chuyển giao 8 tuần theo 4 bước ở bài toán.</li>
+      <li><b>Kết quả mong đợi:</b> một trang bản đồ có các ô đỏ, một bảng bus factor 9 hàng, danh sách 3 service ưu tiên kèm tên người nhận, và 2 mục học bù có hạn trong quý.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Bản đồ vẽ một lần rồi để chết; mỗi quý xem lại và cập nhật sau mọi thay đổi lớn.</li>
+      <li>Tự chấm "chủ" quá rộng tay: ai từng sửa một lần cũng ghi là chủ. Dùng bài thử "11 giờ đêm".</li>
+      <li>Muốn giỏi cả 12 mục: bạn sẽ không giỏi mục nào. Chọn 2 mục mỗi quý.</li>
+      <li>TL bỏ hẳn code, sau 1 năm review chỉ nhìn được style mà không thấy được lỗi thiết kế.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không chuyển giao đồng loạt khi team đang chạy nước rút ra mắt; chọn service có điểm cao nhất trước, các service khác dời một sprint.</li>
+      <li>Không ép mọi người trở thành chủ của mọi service; mục tiêu là bus factor 2, không phải 6.</li>
+      <li>Không dùng điểm rủi ro như chỉ số đánh giá cá nhân; đó là công cụ lập kế hoạch.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Simon Brown, tài liệu về C4 model (các mức context, container, component). Martin Kleppmann, <i>Designing Data-Intensive Applications</i> (nền tảng database và hệ phân tán). Betsy Beyer và cộng sự, <i>Site Reliability Engineering</i> (Google) cho vận hành và xử lý sự cố. Thêm về thiết kế hệ thống: <a href="../system-design/index.html#t-7-1">System Design 7.1</a> và <a href="../system-design/index.html#t-7-2">7.2</a>.</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>TL cần đủ sâu để đánh giá thiết kế, review, dẫn sự cố, ước lượng và nói chuyện với team khác.</li>
+      <li>Vẽ bản đồ container của team và tô đỏ điểm yếu.</li>
+      <li>Bus factor của service là số người sửa và trực độc lập; bus factor 1 trên service quan trọng là rủi ro số một.</li>
+      <li>Chuyển giao kiến thức tốn khoảng vài phần trăm năng lực trong 2 tháng, rẻ hơn nhiều so với một lần sự cố không ai xử lý được.</li>
+      <li>Giữ tay nghề bằng spike, pair, trực on-call và đọc code.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Bus factor 1 trên một service nghĩa là gì, và vì sao đáng lo hơn khi service đó quan trọng?</p><details class="ans"><summary>Xem đáp án</summary><p>Chỉ một người đủ khả năng sửa và trực. Họ nghỉ phép hay nghỉ việc thì team không xử lý được sự cố. Service quan trọng (tiền, dữ liệu) thì hậu quả lớn hơn nên điểm rủi ro cao hơn.</p></details></li>
+      <li><p>Tại sao nên tính rủi ro bằng mức quan trọng chia bus factor, thay vì chỉ nhìn bus factor?</p><details class="ans"><summary>Xem đáp án</summary><p>Vì service báo cáo nội bộ có bus factor 1 ít nguy hiểm hơn service thanh toán có bus factor 1. Chia cho bus factor cho thứ tự ưu tiên hợp lý hơn.</p></details></li>
+      <li><p>Một mid mới học Payment adapter qua 4 bước. Kể tên bước cuối và mục đích.</p><details class="ans"><summary>Xem đáp án</summary><p>Trực shadow một ca: người mới xử lý cảnh báo trước, chủ cũ đứng sau hỗ trợ. Kiểm chứng kiến thức trong tình huống thật, không chỉ qua tài liệu.</p></details></li>
+      <li><p>Phỏng vấn: "Anh/chị giữ tay nghề kỹ thuật thế nào khi đã thành tech lead?"</p><details class="ans"><summary>Xem đáp án</summary><p>Nhận spike và công cụ không nằm trên đường găng, pair với người trong team, ngồi trong lịch on-call, đọc code phần ít đụng; chọn 2 mục học bù mỗi quý dựa trên tự đánh giá. Nêu ví dụ cụ thể gần nhất.</p></details></li>
+    </ol>
+  </details>
+</section>

@@ -1,0 +1,188 @@
+<section class="topic" id="t-6-4">
+  <header class="t-head">
+    <p class="t-num">6.4</p>
+    <h3>Xung đột và đàm phán</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: tách lập trường khỏi lợi ích, hòa giải hai người tranh cãi kỹ thuật bằng tiêu chí và thử nghiệm nhỏ, chuẩn bị và dẫn một cuộc nói chuyện khó, và nhận ra xung đột ngầm trong văn hóa "dĩ hòa vi quý".</p>
+    <p class="t-meta"><span class="pill">75 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why"><mark>Một team không có xung đột thường không phải là team hòa thuận mà là team im lặng.</mark> Xung đột về việc (nên chọn cách nào) là dấu hiệu của người quan tâm. Xung đột về người (ai đúng, ai sai, ai thắng) là thứ làm team kiệt sức. Việc của TL là giữ cuộc tranh luận ở loại thứ nhất, và biết kéo nó về khi nó trượt sang loại thứ hai.</p>
+
+  <h4>Xung đột về việc và xung đột về người</h4>
+  <p>Karen Jehn phân biệt <b>xung đột về nhiệm vụ</b> (bất đồng về ý tưởng, cách làm, phân bổ nguồn lực) và <b>xung đột về quan hệ</b> (mâu thuẫn cá nhân, khó chịu, thiếu tôn trọng). Xung đột nhiệm vụ nếu được quản lý tốt làm quyết định tốt hơn, vì nó đưa nhiều góc nhìn ra bàn. <mark>Xung đột quan hệ thường làm hại.</mark> Dấu hiệu một xung đột về việc đang trượt sang quan hệ: người ta bắt đầu nói "anh ấy luôn như vậy", nhắc chuyện cũ, chê năng lực hay động cơ thay vì phương án, hoặc lập phe. <mark>Việc của bạn là kéo cuộc nói chuyện trở lại phương án và tiêu chí, không phải kết luận ai đúng</mark>.</p>
+
+  <h4>Tách lập trường và lợi ích</h4>
+  <p>Roger Fisher và William Ury, trong <i>Getting to Yes</i>, đưa ra bốn nguyên tắc: <b>tách con người khỏi vấn đề</b>; <b>tập trung vào lợi ích, không vào lập trường</b>; <b>tạo nhiều phương án</b> trước khi chọn; <b>dùng tiêu chí khách quan</b>. Lập trường (position) là điều người ta nói họ muốn ("phải tách service"). Lợi ích (interest) là lý do thật phía sau ("tôi không muốn mỗi lần deploy lại bị chặn bởi lịch release của cả hệ thống"). Hai người có lập trường đối nghịch thường có lợi ích tương thích hoặc ít nhất giao nhau. <mark>Hỏi "điều gì sẽ tệ nhất với bạn nếu phương án kia thắng?" để lộ lợi ích thật</mark>.</p>
+  <p>Fisher và Ury cũng đưa ra khái niệm <b>BATNA</b> (best alternative to a negotiated agreement): phương án thay thế tốt nhất của bạn nếu không đạt thỏa thuận. Biết BATNA của mình giúp bạn biết khi nào nên chấp nhận một đề nghị và khi nào nên rời bàn. Với xung đột nội bộ, BATNA thường là "TL quyết": nếu hai bên không tìm được điểm chung, cả hai biết ai sẽ quyết và theo cách nào, nên họ có động lực thỏa thuận trước.</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 330" role="img" aria-label="Lập trường và lợi ích của hai senior tranh cãi giữ monolith hay tách service: mỗi bên có lợi ích riêng, và vùng giữa là lợi ích chung gồm checkout không bị chậm và giao trả góp đúng hạn">
+      <rect class="zone" x="10" y="14" width="270" height="296" rx="12"/>
+      <text class="zl" x="22" y="38">Hùng: lập trường "giữ monolith"</text>
+      <rect class="zone" x="440" y="14" width="270" height="296" rx="12"/>
+      <text class="zl" x="452" y="38">Lan: lập trường "tách service"</text>
+      <rect class="zone" x="290" y="14" width="140" height="296" rx="12"/>
+      <text class="zl" x="302" y="38">Chung</text>
+      <text class="tick" x="22" y="62">Lợi ích thật:</text>
+      <g class="n" transform="translate(22,76)"><rect width="246" height="52" rx="10"/><text x="123" y="31" text-anchor="middle">Ít việc on-call, ít thành phần</text></g>
+      <g class="n" transform="translate(22,140)"><rect width="246" height="52" rx="10"/><text x="123" y="31" text-anchor="middle">Giao nhanh, không phân tán</text></g>
+      <g class="n" transform="translate(22,204)"><rect width="246" height="52" rx="10"/><text x="123" y="31" text-anchor="middle">Sợ giao dịch phân tán</text></g>
+      <text class="tick" x="452" y="62">Lợi ích thật:</text>
+      <g class="n" transform="translate(452,76)"><rect width="246" height="52" rx="10"/><text x="123" y="31" text-anchor="middle">Deploy độc lập</text></g>
+      <g class="n" transform="translate(452,140)"><rect width="246" height="52" rx="10"/><text x="123" y="31" text-anchor="middle">Cô lập lỗi thông báo</text></g>
+      <g class="n" transform="translate(452,204)"><rect width="246" height="52" rx="10"/><text x="123" y="31" text-anchor="middle">Sợ monolith thành bãi rối</text></g>
+      <g class="n hl" transform="translate(300,76)"><rect width="120" height="64" rx="10"/><text x="60" y="26" text-anchor="middle">Checkout</text><text class="sub" x="60" y="44" text-anchor="middle">không bị chậm</text></g>
+      <g class="n hl" transform="translate(300,160)"><rect width="120" height="64" rx="10"/><text x="60" y="26" text-anchor="middle">Trả góp</text><text class="sub" x="60" y="44" text-anchor="middle">đúng hạn</text></g>
+    </svg>
+    </div>
+    <figcaption>Hai lập trường đối nghịch nhưng ba lợi ích chung ở giữa: nhiều khi chỉ cần nói ra lợi ích là đã thấy phương án thứ ba.</figcaption>
+  </figure>
+
+  <h4>Hòa giải hai người tranh cãi kỹ thuật</h4>
+  <p>Năm bước, trong khoảng một tuần:</p>
+  <ol>
+    <li><b>Gặp riêng từng người (20 phút):</b> nghe, hỏi "điều gì tệ nhất xảy ra nếu phương án kia thắng?", tóm tắt lại. Chưa quyết gì.</li>
+    <li><b>Gặp chung:</b> mỗi người tóm tắt phương án của người kia cho đến khi người kia gật đầu ("bạn hiểu đúng ý mình rồi"). Bước này giảm nhiều căng thẳng.</li>
+    <li><b>Thống nhất tiêu chí và cách quyết trước khi bàn phương án:</b> các tiêu chí nào quan trọng, trọng số bao nhiêu, ai là người quyết (xem <a href="#t-2-2">2.2</a>).</li>
+    <li><b>Thử nhỏ để có dữ liệu:</b> chạy một spike 1 đến 2 ngày đo đúng điều đang tranh cãi. Dữ liệu thay ý kiến.</li>
+    <li><b>Quyết, ghi ADR và cam kết:</b> người quyết nêu lý do, ghi lại ý kiến phản đối, ngày xem lại; cả hai "bất đồng nhưng cam kết".</li>
+  </ol>
+  <p>Khi xung đột kỹ thuật với sản phẩm (bạn muốn dọn nợ, PM muốn tính năng), áp dụng cùng nguyên tắc: tách lập trường khỏi lợi ích (PM cần doanh thu và ngày giao; bạn cần hệ thống không sập), dùng số chung (xem <a href="#t-1-4">1.4</a>), đưa nhiều phương án và quyết bằng tiêu chí đã thống nhất.</p>
+
+  <h4>Cuộc nói chuyện khó</h4>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 230" role="img" aria-label="Năm bước của một cuộc nói chuyện khó: chuẩn bị, mở đầu, lắng nghe, tìm giải pháp, chốt; mỗi bước kèm gợi ý cụ thể">
+      <g class="n" transform="translate(10,20)"><rect width="124" height="44" rx="8"/><text x="62" y="27" text-anchor="middle">1. Chuẩn bị</text></g>
+      <g class="n hl" transform="translate(148,20)"><rect width="124" height="44" rx="8"/><text x="62" y="27" text-anchor="middle">2. Mở đầu</text></g>
+      <g class="n" transform="translate(286,20)"><rect width="124" height="44" rx="8"/><text x="62" y="27" text-anchor="middle">3. Lắng nghe</text></g>
+      <g class="n" transform="translate(424,20)"><rect width="124" height="44" rx="8"/><text x="62" y="27" text-anchor="middle">4. Giải pháp</text></g>
+      <g class="n" transform="translate(562,20)"><rect width="124" height="44" rx="8"/><text x="62" y="27" text-anchor="middle">5. Chốt</text></g>
+      <path class="e" d="M134 42 H148" marker-end="url(#ah)"/>
+      <path class="e" d="M272 42 H286" marker-end="url(#ah)"/>
+      <path class="e" d="M410 42 H424" marker-end="url(#ah)"/>
+      <path class="e" d="M548 42 H562" marker-end="url(#ah)"/>
+      <text class="tick" x="10" y="94">Mục tiêu là gì?</text>
+      <text class="tick" x="10" y="110">Việc nào, không</text>
+      <text class="tick" x="10" y="126">phải con người</text>
+      <text class="tick" x="148" y="94">Nói mục đích chung,</text>
+      <text class="tick" x="148" y="110">sự việc, tác động,</text>
+      <text class="tick" x="148" y="126">rồi mời nói</text>
+      <text class="tick" x="286" y="94">Im lặng, nhắc lại ý,</text>
+      <text class="tick" x="286" y="110">hỏi tiếp, chưa</text>
+      <text class="tick" x="286" y="126">phản bác</text>
+      <text class="tick" x="424" y="94">Cùng nghĩ vài</text>
+      <text class="tick" x="424" y="110">phương án, chọn</text>
+      <text class="tick" x="424" y="126">theo tiêu chí</text>
+      <text class="tick" x="562" y="94">Ai làm gì, bao giờ;</text>
+      <text class="tick" x="562" y="110">ghi lại; ngày</text>
+      <text class="tick" x="562" y="126">xem lại</text>
+      <rect class="zone" x="10" y="150" width="676" height="64" rx="8"/>
+      <text x="24" y="176">Mở đầu mẫu: "Mình muốn trao đổi về buổi review hôm qua vì mình quan tâm tới</text>
+      <text x="24" y="198">quan hệ làm việc của hai ta. Mình kể điều mình thấy, rồi mình muốn nghe bạn."</text>
+    </svg>
+    </div>
+    <figcaption>Năm bước của một cuộc nói chuyện khó; phần mở đầu quyết định người kia nghe hay phòng thủ.</figcaption>
+  </figure>
+  <p>Chuẩn bị 10 phút: mục tiêu của cuộc nói chuyện (một việc cụ thể), sự việc quan sát được, tác động, điều bạn có thể đã góp phần, và kết quả bạn chấp nhận. Chọn nơi riêng, giờ không gấp. Khi người kia nổi nóng: hạ giọng, tạm dừng 5 phút, nói "mình thấy bạn đang rất bức xúc, mình muốn nghe thêm". Kỹ thuật phản hồi chi tiết xem <a href="#t-5-3">5.3</a>.</p>
+
+  <h4>Dĩ hòa vi quý và xung đột ngầm</h4>
+  <p>"Dĩ hòa vi quý" (coi hòa khí là quý nhất) là giá trị tốt khi nó giúp người ta tôn trọng nhau. Nó thành vấn đề khi biến thành né tránh: không ai nói điều không đồng ý, rồi mâu thuẫn chuyển sang dạng ngầm. Dấu hiệu xung đột ngầm: im lặng bất thường trong họp rồi bàn luận ở nhóm chat riêng; "dạ" nhưng không làm; PR của một người bị người khác để nguội; họp hai người không nhìn nhau; kết quả sai lệch ("ý kiến tôi vẫn là...") sau khi quyết. Khi thấy: gặp riêng từng người, nói điều quan sát được ("mình thấy hai bạn ít trao đổi trong hai tuần nay"), hỏi cởi mở thay vì buộc tội, và tạo cách nói an toàn (bằng văn bản, qua người trung gian tin cậy, trong 1-1). Xem thêm <a href="#t-5-6">5.6 Tâm lý an toàn</a>.</p>
+  <p><b>Khi nào cần người thứ ba:</b> khi hai bên đã thử nói trực tiếp ít nhất một lần mà không tiến; khi có chênh lệch quyền lực lớn (người nhỏ không dám nói thật); khi có dấu hiệu công kích cá nhân kéo dài; khi liên quan tới quấy rối, phân biệt đối xử hoặc vi phạm quy định; hoặc khi bạn là một bên của xung đột. Người thứ ba có thể là sếp của cả hai, EM, hoặc HR theo quy trình của công ty; xem case ở <a href="#t-8-5">8.5</a>.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Hai senior (Hùng và Lan) tranh cãi 3 tuần về module thông báo: giữ trong monolith hay tách thành service riêng. Team chia hai phe. Phân tích lập trường và lợi ích, thiết kế quy trình đi tới quyết định trong 1 tuần với tiêu chí và thử nghiệm nhỏ. Mỗi tuần tranh cãi tốn khoảng 3 giờ của mỗi người trong hai người và 1 giờ của 5 người còn lại (nói riêng, họp thêm).</p>
+    <ol class="steps">
+      <li><b>Tính chi phí tranh cãi:</b> mỗi tuần 2 × 3 + 5 × 1 = 11 giờ; 3 tuần = <b>33 giờ</b>, chưa tính căng thẳng và quyết định chậm.</li>
+      <li><b>Lập trường và lợi ích:</b> Hùng: lập trường "giữ monolith"; lợi ích: ít việc on-call, ít thành phần, giao nhanh, sợ giao dịch phân tán. Lan: lập trường "tách service"; lợi ích: deploy độc lập, cô lập lỗi thông báo khỏi checkout, sợ monolith thành bãi rối. Lợi ích chung: checkout không bị chậm khi thông báo tăng đột biến; giao Trả góp đúng hạn.</li>
+      <li><b>Ngày 1 (gặp riêng, mỗi người 20 phút):</b> hỏi cả hai "điều gì tệ nhất nếu phương án kia thắng?" và tóm tắt. Báo cả hai ai quyết: bạn (TL) sau khi hỏi ý kiến cả team, vào cuối tuần.</li>
+      <li><b>Ngày 2 (gặp chung 45 phút):</b> mỗi người tóm tắt phương án của người kia tới khi gật đầu. Thống nhất 4 tiêu chí và trọng số (tổng 100): cô lập lỗi 30, chi phí vận hành 25, tốc độ giao 25, khả năng đảo ngược 20. Thêm phương án thứ ba do cả hai nghĩ ra: C, modular monolith với worker xử lý thông báo chạy tách process, cùng repo.</li>
+      <li><b>Ngày 2 đến 4 (thử nhỏ):</b> spike 2 ngày × 2 người (1 người mỗi phe) = 4 người-ngày = 32 giờ. Đo: khi lượng thông báo tăng 10 lần, p95 checkout thay đổi bao nhiêu ở A (giữ nguyên), B (service riêng), C. Kết quả mẫu: A tăng từ 300 ms lên 900 ms (tăng 200%); B còn 310 ms; C còn 340 ms (tăng khoảng 13%).</li>
+      <li><b>Chấm điểm (1 đến 5), tổng có trọng số:</b>
+        <div class="scroll"><table>
+          <thead><tr><th>Tiêu chí (trọng số)</th><th>A giữ nguyên</th><th>B service riêng</th><th>C worker tách</th></tr></thead>
+          <tbody>
+            <tr><td>Cô lập lỗi (30)</td><td>1 → 30</td><td>5 → 150</td><td>4 → 120</td></tr>
+            <tr><td>Chi phí vận hành (25)</td><td>5 → 125</td><td>2 → 50</td><td>4 → 100</td></tr>
+            <tr><td>Tốc độ giao (25)</td><td>4 → 100</td><td>2 → 50</td><td>4 → 100</td></tr>
+            <tr><td>Khả năng đảo ngược (20)</td><td>4 → 80</td><td>2 → 40</td><td>5 → 100</td></tr>
+            <tr><td><b>Tổng (tối đa 500)</b></td><td><b>335</b></td><td><b>290</b></td><td><b>420</b></td></tr>
+          </tbody>
+        </table></div></li>
+      <li><b>Ngày 5 (quyết, 45 phút):</b> chọn C với 420 điểm, hơn A 85 điểm và B 130 điểm. C đáp ứng lợi ích của cả hai: ít thành phần như Hùng muốn, cô lập lỗi như Lan muốn, và dễ đảo ngược (tách thành service sau này chỉ là đổi nơi chạy worker). Ghi ADR có phản đối của hai bên và ngày xem lại (sau 6 tháng hoặc khi lượng thông báo vượt 5 lần hiện tại).</li>
+      <li><b>So chi phí:</b> spike 32 giờ so với 33 giờ đã tốn cho 3 tuần tranh cãi; quy trình 1 tuần dừng được khoản lãng phí đang tiếp diễn.</li>
+    </ol>
+<pre><code>Mở đầu buổi gặp chung:
+"Hai bạn đều là người mình tin nhất về kỹ thuật, và mình thấy cuộc tranh luận
+này đã kéo 3 tuần, làm cả team chia phe. Mình không muốn chọn người thắng.
+Mình đề nghị: (1) mỗi người nói lại điều tệ nhất sẽ xảy ra nếu phương án kia được chọn;
+(2) mình thống nhất 4 tiêu chí; (3) làm một spike 2 ngày đo điều đang tranh cãi;
+(4) thứ Sáu mình quyết và ghi ADR có ghi cả ý kiến của hai bạn. Hai bạn thấy được không?"</code></pre>
+    <p class="result"><b>Kết luận:</b> lợi ích chung (checkout không chậm, Trả góp đúng hạn) mở ra phương án thứ ba (C), được 420 điểm so với 335 và 290; spike 32 giờ thay cho tranh cãi tốn 33 giờ mỗi 3 tuần. Quy trình tách con người khỏi vấn đề: hai senior cùng làm spike, cùng đo, và quyết theo tiêu chí đã đồng ý trước.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Thực hành</p>
+    <p>Cần: một bất đồng đang có (với đồng nghiệp, PM, hoặc giữa hai người trong team), 30 phút chuẩn bị, 30 phút cuộc trò chuyện, và 5 phút ghi lại sau đó.</p>
+    <ol>
+      <li>Điền bảng:
+<pre><code>Bất đồng: ...
+Bên A (tên): Lập trường: ...   Lợi ích thật (3 điều): ...   Nỗi lo: ...
+Bên B (tên): Lập trường: ...   Lợi ích thật (3 điều): ...   Nỗi lo: ...
+Lợi ích chung: ...
+BATNA (nếu không thỏa thuận được, điều gì xảy ra, ai quyết): ...
+Phương án thứ ba có thể: ...</code></pre></li>
+      <li>Viết câu mở đầu 3 câu: mục đích chung, sự việc quan sát được, mời nói. Ví dụ: "Mình muốn trao đổi về cách mình và bạn chia việc review vì mình muốn làm việc tốt với bạn. Hai tuần nay mình thấy PR của mình nằm 2 ngày chưa có comment. Mình muốn nghe từ phía bạn."</li>
+      <li>Hẹn riêng 30 phút. Trong cuộc nói chuyện, nhắc lại ý đối phương trước khi nói ý mình ít nhất hai lần; hỏi "điều gì tệ nhất với bạn nếu mình làm như mình đề nghị?".</li>
+      <li>Cùng chọn một việc nhỏ làm khác trong 2 tuần và một ngày xem lại. Nếu có thể, thống nhất một tiêu chí khách quan.</li>
+      <li>Ghi lại sau cuộc nói chuyện: điều mình bất ngờ, điều mình làm tốt, điều mình sẽ làm khác lần sau.</li>
+      <li><b>Kết quả mong đợi:</b> bảng lập trường và lợi ích của hai bên, câu mở đầu đã viết, cuộc trò chuyện đã diễn ra, một việc làm khác và ngày xem lại đã thống nhất, và ghi chú ngắn của bạn.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Giả vờ xung đột không tồn tại hoặc chờ nó tự hết; nó chuyển sang ngầm và lớn hơn.</li>
+      <li>Chọn phe sớm ("bạn đúng rồi") khi chưa nghe đủ; bên kia mất lòng tin vào bạn như người quyết.</li>
+      <li>Giải quyết xung đột trong họp đông người; người ta phòng thủ và bảo vệ thể diện hơn là nghe.</li>
+      <li>Ép "dĩ hòa vi quý" bằng cách dập tắt tranh luận ("thôi mọi người đừng cãi nữa"); tranh luận về việc là lành mạnh khi có luật chơi.</li>
+      <li>Quyết xong không ghi lại và không theo dõi; vài tuần sau xung đột quay lại.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không dùng quy trình hòa giải này cho quấy rối, phân biệt đối xử, hành vi vi phạm quy định: chuyển ngay cho HR hoặc người có thẩm quyền.</li>
+      <li>Không thử nhỏ cho tranh cãi mà một cuộc nói chuyện 15 phút là đủ; hãy phân biệt quyết định nhỏ và quyết định lớn (xem <a href="#t-2-2">2.2</a>).</li>
+      <li>Không ép hai người "làm hòa" ngay khi một bên vừa bị tổn thương nặng; để họ bình tĩnh trước, nhưng đừng để quá vài ngày.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Roger Fisher và William Ury, <i>Getting to Yes</i> (đàm phán theo lợi ích, BATNA). Kerry Patterson và cộng sự, <i>Crucial Conversations</i>. Karen Jehn, các nghiên cứu về xung đột nhiệm vụ và xung đột quan hệ trong nhóm. Thêm: <a href="#t-2-2">2.2 Ra quyết định kỹ thuật</a>, <a href="#t-5-3">5.3 Feedback</a>.</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Xung đột về việc lành mạnh; xung đột về người gây hại; kéo cuộc nói chuyện về phương án và tiêu chí.</li>
+      <li>Tách lập trường khỏi lợi ích bằng câu hỏi "điều gì tệ nhất nếu phương án kia thắng?".</li>
+      <li>Hòa giải: gặp riêng, tóm tắt ý nhau, thống nhất tiêu chí và người quyết, thử nhỏ, quyết và ghi ADR.</li>
+      <li>Cuộc nói chuyện khó: chuẩn bị, mở đầu bằng mục đích chung, lắng nghe, chọn giải pháp theo tiêu chí, chốt và ghi lại.</li>
+      <li>Nhận ra xung đột ngầm trong "dĩ hòa vi quý"; nhờ người thứ ba khi có chênh lệch quyền lực, công kích cá nhân hoặc vi phạm quy định.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Phân biệt lập trường và lợi ích bằng một ví dụ.</p><details class="ans"><summary>Xem đáp án</summary><p>Lập trường: "phải tách service". Lợi ích: "không muốn mỗi lần deploy bị chặn bởi lịch release của cả hệ thống". Cùng lợi ích có thể thỏa bằng nhiều phương án (ví dụ worker tách process).</p></details></li>
+      <li><p>Với trọng số cô lập lỗi 40, vận hành 20, tốc độ 20, đảo ngược 20 và điểm của C là 4, 4, 4, 5, tổng của C?</p><details class="ans"><summary>Xem đáp án</summary><p>40 × 4 + 20 × 4 + 20 × 4 + 20 × 5 = 160 + 80 + 80 + 100 = 420.</p></details></li>
+      <li><p>BATNA là gì và áp dụng thế nào trong xung đột nội bộ?</p><details class="ans"><summary>Xem đáp án</summary><p>Phương án thay thế tốt nhất nếu không thỏa thuận được. Trong team, thường là "TL quyết"; biết điều đó cho hai bên động lực thỏa thuận trước và làm rõ quy tắc quyết.</p></details></li>
+      <li><p>Phỏng vấn: "Hai thành viên senior tranh cãi mãi không thôi. Anh/chị làm gì?"</p><details class="ans"><summary>Xem đáp án</summary><p>Gặp riêng từng người tìm lợi ích thật, gặp chung và để mỗi người tóm tắt ý của người kia, thống nhất tiêu chí và người quyết, thử nhỏ để có dữ liệu, quyết và ghi ADR có ý phản đối, theo dõi; nhờ người thứ ba nếu có công kích cá nhân hoặc chênh lệch quyền lực.</p></details></li>
+    </ol>
+  </details>
+</section>

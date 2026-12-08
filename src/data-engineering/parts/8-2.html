@@ -1,0 +1,174 @@
+<section class="topic" id="t-8-2">
+  <header class="t-head">
+    <p class="t-num">8.2</p>
+    <h3>Dữ liệu cho sản phẩm: reverse ETL, phân tích thời gian thực và feature store</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: đưa dữ liệu từ kho quay về hệ thống vận hành, chọn nơi phục vụ dashboard trong sản phẩm cho nhiều người xem cùng lúc, hiểu feature store, và tính tải bằng định luật Little.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill adv">Nâng cao</span></p>
+  </header>
+
+  <p class="why">Đến một lúc dữ liệu không chỉ để người trong công ty xem báo cáo mà trở thành một phần sản phẩm: người bán xem doanh số trong app, đội CSKH thấy phân khúc khách trong CRM, mô hình AI nhận đặc trưng lúc phục vụ. Khi đó chuẩn mực đổi: độ trễ, tính sẵn sàng và phân quyền phải như một dịch vụ, không như một báo cáo.</p>
+
+  <h4>Reverse ETL: dữ liệu quay về hệ thống vận hành</h4>
+  <p>ETL đưa dữ liệu từ hệ vận hành vào kho. Reverse ETL đi ngược chiều: lấy kết quả đã tính trong kho (phân khúc khách, điểm uy tín người bán, danh sách khách có nguy cơ rời bỏ) và đẩy vào công cụ mà người ta làm việc hằng ngày: CRM, hệ thống email, nền tảng quảng cáo, database của app. Lý do: kho đã có dữ liệu tích hợp từ mọi nguồn và logic nghiệp vụ được kiểm thử; thay vì mỗi đội tự viết một job kéo dữ liệu, ta định nghĩa một lần bằng SQL rồi đồng bộ đi.</p>
+  <p>Cách làm: một model SQL cho ra bảng "đích" với khóa ổn định (<code>seller_id</code>), job đồng bộ so với lần trước để chỉ gửi dòng đổi, ghi vào hệ đích bằng upsert theo khóa qua API hoặc ghi trực tiếp. Hệ đích thường có rate limit và không có giao dịch, nên cần retry có backoff, idempotency theo khóa (như ở <a href="#t-6-3">6.3 Exactly-once, dữ liệu trễ và streaming vào lakehouse</a>), và nhật ký những gì đã gửi. Có sản phẩm thương mại chuyên cho việc này; với đội nhỏ, một job Python trong orchestrator (<a href="#t-7-1">7.1 Điều phối pipeline: Airflow và Dagster</a>) thường đủ.</p>
+  <p>Hai lưu ý lớn. <mark>Dữ liệu cá nhân đang đi ra khỏi vùng bạn kiểm soát</mark>, nên chỉ gửi trường cần thiết và theo mục đích đã được đồng ý (xem <a href="#t-7-4">7.4</a>). Và hệ đích là nơi người ta hành động: số sai ở đây gây hậu quả thật (gửi nhầm khuyến mãi), nên cần chất lượng và kiểm tra như dữ liệu sản phẩm.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Reverse ETL: kho dữ liệu chứa phân khúc khách và điểm người bán, job reverse ETL so sánh thay đổi rồi upsert vào CRM, database của app và nền tảng quảng cáo">
+      <g class="n hl" transform="translate(20,109)"><rect width="190" height="52" rx="10"/><use href="#i-warehouse" x="12" y="14" width="24" height="24"/><text x="44" y="27">Warehouse</text><text class="sub" x="44" y="42">phân khúc, điểm người bán</text></g>
+      <g class="n" transform="translate(270,109)"><rect width="190" height="52" rx="10"/><use href="#i-worker" x="12" y="14" width="24" height="24"/><text x="44" y="27">Reverse ETL</text><text class="sub" x="44" y="42">chỉ gửi dòng đã đổi</text></g>
+      <g class="n" transform="translate(520,24)"><rect width="190" height="52" rx="10"/><use href="#i-users" x="12" y="14" width="24" height="24"/><text x="44" y="27">CRM</text><text class="sub" x="44" y="42">phân khúc khách</text></g>
+      <g class="n" transform="translate(520,109)"><rect width="190" height="52" rx="10"/><use href="#i-db" x="12" y="14" width="24" height="24"/><text x="44" y="27">Database của app</text><text class="sub" x="44" y="42">điểm uy tín người bán</text></g>
+      <g class="n alt" transform="translate(520,194)"><rect width="190" height="52" rx="10"/><use href="#i-cloud" x="12" y="14" width="24" height="24"/><text x="44" y="27">Nền tảng quảng cáo</text><text class="sub" x="44" y="42">tệp đối tượng</text></g>
+      <path class="e hl" d="M210 135 H270" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M460 125 L520 54" marker-end="url(#ah)"/>
+      <path class="e" d="M460 135 H520" marker-end="url(#ah)"/>
+      <path class="e" d="M460 145 L520 216" marker-end="url(#ah)"/>
+      <text class="el" x="240" y="127" text-anchor="middle">SQL</text>
+      <text class="el" x="490" y="127" text-anchor="middle">upsert</text>
+    </svg>
+    </div>
+    <figcaption>Reverse ETL biến kết quả trong kho thành dữ liệu sống trong công cụ người ta dùng hằng ngày; đồng bộ theo khóa, chỉ gửi phần đổi.</figcaption>
+  </figure>
+
+  <h4>Phân tích thời gian thực cho dashboard trong sản phẩm</h4>
+  <p>Dashboard nội bộ có vài chục người xem; dashboard trong sản phẩm có hàng nghìn người xem cùng lúc, mỗi người chỉ xem dữ liệu của mình, kỳ vọng phản hồi dưới một giây và dữ liệu mới trong vài chục giây. Warehouse không sinh ra cho tải này: nó tối ưu cho ít truy vấn nặng, độ trễ giây, giới hạn số truy vấn đồng thời. Có ba hướng:</p>
+  <ul>
+    <li><b>Bảng tổng hợp trong database vận hành (PostgreSQL):</b> job cập nhật bảng <code>seller_hourly</code> mỗi phút; truy vấn theo khóa và index trả về trong vài mili giây. Đơn giản nhất, đủ khi số chiều ít và khối lượng ghi vừa phải.</li>
+    <li><b>Database phân tích thời gian thực (ClickHouse, Apache Pinot, Apache Druid):</b> lưu cột, ingest từ Kafka, truy vấn tổng hợp trên hàng tỉ dòng trong vài chục đến vài trăm mili giây, chịu được nhiều truy vấn đồng thời. Đổi lại là một hệ thống nữa phải vận hành và một dữ liệu nữa phải giữ nhất quán với kho.</li>
+    <li><b>Phục vụ thẳng từ warehouse kèm cache:</b> chỉ hợp khi lượng người xem nhỏ hoặc dữ liệu cập nhật thưa.</li>
+  </ul>
+  <p>Để chọn, đừng nghĩ theo độ trễ của một truy vấn mà theo số truy vấn đồng thời cần xử lý, tính bằng định luật Little: <mark>số truy vấn đồng thời = tốc độ truy vấn mỗi giây × độ trễ mỗi truy vấn</mark>. Nếu hệ thống chỉ cho vài chục truy vấn chạy cùng lúc mà tải đòi hàng trăm, hàng đợi sẽ dài ra và dashboard treo, dù mỗi truy vấn riêng lẻ nhanh.</p>
+
+  <h4>ClickHouse trong một đoạn</h4>
+  <p>ClickHouse lưu theo cột, sắp xếp dữ liệu theo khóa <code>ORDER BY</code> của bảng MergeTree và dùng chỉ mục thưa: mỗi khoảng 8.192 dòng (một granule) có một mục chỉ mục. Hệ quả quan trọng: <mark>chọn khóa sắp xếp theo cách bạn lọc nhiều nhất</mark>. Nếu bảng đơn hàng sắp theo <code>(seller_id, created_at)</code>, truy vấn một người bán chỉ đọc vài granule; sắp theo <code>created_at</code> thì phải quét gần hết bảng. Materialized view trong ClickHouse chạy mỗi khi có dữ liệu chèn vào bảng nguồn và ghi kết quả tổng hợp vào bảng đích (thường dùng engine SummingMergeTree), nên dashboard đọc bảng tổng hợp nhỏ thay vì bảng thô. Lưu ý: view chỉ xử lý dữ liệu chèn sau khi tạo.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 290" role="img" aria-label="Kiến trúc dashboard cho người bán: Kafka đẩy vào ClickHouse có materialized view, API có cache Redis kiểm quyền theo người bán phục vụ app; warehouse backfill dữ liệu sửa vào ClickHouse">
+      <g class="n" transform="translate(20,50)"><rect width="140" height="52" rx="10"/><use href="#i-log" x="12" y="14" width="24" height="24"/><text x="44" y="27">Kafka</text><text class="sub" x="44" y="42">đơn, clickstream</text></g>
+      <g class="n hl" transform="translate(200,50)"><rect width="150" height="52" rx="10"/><use href="#i-db" x="12" y="14" width="24" height="24"/><text x="44" y="27">ClickHouse</text><text class="sub" x="44" y="42">view tổng hợp</text></g>
+      <g class="n" transform="translate(390,50)"><rect width="150" height="52" rx="10"/><use href="#i-server" x="12" y="14" width="24" height="24"/><text x="44" y="27">Seller API</text><text class="sub" x="44" y="42">quyền theo seller</text></g>
+      <g class="n" transform="translate(580,50)"><rect width="120" height="52" rx="10"/><use href="#i-mobile" x="12" y="14" width="24" height="24"/><text x="44" y="31">App</text></g>
+      <g class="n alt" transform="translate(200,170)"><rect width="150" height="52" rx="10"/><use href="#i-warehouse" x="12" y="14" width="24" height="24"/><text x="44" y="27">Warehouse</text><text class="sub" x="44" y="42">dữ liệu đầy đủ</text></g>
+      <g class="n" transform="translate(390,170)"><rect width="150" height="52" rx="10"/><use href="#i-cache" x="12" y="14" width="24" height="24"/><text x="44" y="27">Redis</text><text class="sub" x="44" y="42">TTL 30 giây</text></g>
+      <path class="e hl" d="M160 76 H200" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M350 76 H390" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M540 76 H580" marker-end="url(#ah)"/>
+      <path class="e dash" d="M275 170 V102" marker-end="url(#ah)"/>
+      <path class="e" d="M465 102 V170" marker-end="url(#ah)" marker-start="url(#ah-s)"/>
+      <text class="el" x="285" y="140">backfill, sửa</text>
+      <text class="sub" x="20" y="262">Tải đỉnh: 2.000 người xem, làm mới mỗi 30 giây, 4 truy vấn mỗi lần = khoảng 267 truy vấn/giây.</text>
+    </svg>
+    </div>
+    <figcaption>Dữ liệu chảy qua Kafka vào ClickHouse để trả lời nhanh; warehouse vẫn là nguồn đầy đủ dùng để sửa lại; API chặn quyền và cache.</figcaption>
+  </figure>
+
+  <h4>Feature store ở mức khái niệm</h4>
+  <p>Mô hình ML dùng đặc trưng (feature) như "số đơn của khách trong 30 ngày". Hai nơi cần cùng một đặc trưng: lúc huấn luyện (tính hàng loạt trên lịch sử, ở kho) và lúc phục vụ (tính hoặc tra trong vài mili giây khi có yêu cầu thật, ở kho khóa-giá-trị như Redis). Nếu hai nơi được viết hai lần bằng hai ngôn ngữ, chúng sẽ lệch nhau (training-serving skew) và mô hình chạy tệ ngoài đời dù đẹp khi huấn luyện. Feature store là lớp định nghĩa đặc trưng một lần, sinh cả bảng offline cho huấn luyện và đẩy vào kho online cho phục vụ (một cách là Feast, mã nguồn mở). Hai yêu cầu cốt lõi: <mark>point-in-time correctness</mark> (khi dựng tập huấn luyện, đặc trưng phải là giá trị tại thời điểm sự kiện, không dùng dữ liệu tương lai, nếu không là rò rỉ) và độ tươi của kho online. Với đội chưa có nhiều mô hình, một bảng đặc trưng trong kho cộng một job đẩy sang Redis đã là một feature store tối thiểu. Phần AI sâu hơn ở các mục liên quan của roadmap AI Engineering.</p>
+
+  <h4>API phục vụ dữ liệu và độ tin cậy</h4>
+  <p>Đừng cho app nói chuyện trực tiếp với database phân tích. Đặt một API mỏng giữa: nó xác thực, kiểm tra người gọi chỉ xem dữ liệu của chính họ (nếu thiếu, một người bán đổi số trong URL sẽ xem được doanh số của người khác, lỗi IDOR như ở <a href="../backend/index.html#t-4-3">Backend 4.3 Phân quyền: RBAC, ABAC và lỗi IDOR</a>), cache kết quả vài chục giây (xem <a href="../system-design/index.html#t-3-2">System Design 3.2 Caching toàn tập</a>), giới hạn tốc độ và giữ hợp đồng ổn định. Khi dữ liệu trở thành tính năng sản phẩm, nó cần SLA như dịch vụ: độ trễ, tính sẵn sàng, độ tươi, và người trực. Kiến trúc tổng quát giữa batch, stream và OLAP xem <a href="../system-design/index.html#t-4-6">System Design 4.6 Xử lý dữ liệu: batch, stream, OLTP và OLAP</a>.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">40.000 người bán cần xem dashboard doanh số của họ, cập nhật trong 1 phút. Đỉnh 2.000 người xem cùng lúc. Mỗi người mở dashboard thì trang tự làm mới mỗi 30 giây, mỗi lần gồm 4 truy vấn. So phục vụ từ warehouse, từ bảng tổng hợp PostgreSQL và từ ClickHouse; tính số truy vấn mỗi giây và chọn.</p>
+    <ol class="steps">
+      <li><b>Tải:</b> 2.000 người / 30 giây = khoảng 67 lần làm mới mỗi giây; mỗi lần 4 truy vấn nên khoảng 267 truy vấn/giây ở đỉnh.</li>
+      <li><b>Định luật Little cho từng phương án (độ trễ mỗi truy vấn là giả định, tự đo):</b> warehouse khoảng 2 giây: 267 × 2 = khoảng 534 truy vấn đồng thời, vượt xa số truy vấn đồng thời mà một warehouse thường cho phép (hãy kiểm tra giới hạn của dịch vụ bạn dùng). PostgreSQL bảng tổng hợp khoảng 5 ms: 267 × 0,005 = khoảng 1,3 truy vấn đồng thời, rất nhẹ. ClickHouse khoảng 50 ms: 267 × 0,05 = khoảng 13 truy vấn đồng thời, vẫn thoải mái.</li>
+      <li><b>Cập nhật 1 phút:</b> với dữ liệu đơn hàng, 2 triệu đơn mỗi tháng là khoảng 0,77 đơn/giây, tức khoảng 46 đơn mỗi phút (vài trăm ở đỉnh); job upsert vào bảng tổng hợp mỗi phút chỉ chạm vài chục đến vài trăm dòng, PostgreSQL xử lý dễ. Với dữ liệu lượt xem sản phẩm (50 triệu sự kiện/ngày, khoảng 579 sự kiện/giây, đỉnh gấp 4 là khoảng 2.300), upsert từng sự kiện vào PostgreSQL bắt đầu nặng; ClickHouse nạp từ Kafka hợp hơn.</li>
+      <li><b>Kích thước bảng tổng hợp theo giờ:</b> 40.000 người bán × 24 giờ = 960.000 dòng mỗi ngày; giữ 90 ngày là 86,4 triệu dòng, khoảng 5 GB nếu mỗi dòng khoảng 60 byte. PostgreSQL với index (seller_id, hour) vẫn ổn.</li>
+      <li><b>Chọn:</b> chỉ số doanh số và đơn (nguồn là PostgreSQL đơn hàng): giữ bảng tổng hợp PostgreSQL cộng API có cache 30 giây, ít bộ phận nhất. Chỉ số lượt xem và chuyển đổi từ clickstream (khối lượng lớn, nhiều chiều): đưa vào ClickHouse với materialized view. Không phục vụ trực tiếp từ warehouse.</li>
+      <li><b>Đánh đổi:</b> thêm ClickHouse là thêm một hệ thống và một nguồn có thể lệch số với kho; giảm rủi ro bằng cách đối soát hằng ngày với warehouse và dùng warehouse backfill khi sửa. Quyền theo người bán kiểm ở API, không tin client.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> tải đỉnh khoảng 267 truy vấn/giây; warehouse cần khoảng 534 truy vấn đồng thời nên không phù hợp, PostgreSQL bảng tổng hợp đủ cho doanh số, ClickHouse cho dữ liệu lượt xem.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker, khoảng 2 GB RAM trống, 40 phút. Quy mô: 10 triệu đơn (khoảng vài trăm MB trên đĩa sau nén). Làm trên máy của mình.</p>
+    <ol>
+      <li>Chạy ClickHouse và mở client:
+<pre><code>docker run -d --name ch -p 8123:8123 --ulimit nofile=262144:262144 clickhouse/clickhouse-server
+docker exec -it ch clickhouse-client</code></pre></li>
+      <li>Tạo bảng đơn (sắp theo người bán), bảng tổng hợp và materialized view <b>trước khi</b> nạp dữ liệu, vì view chỉ xử lý dữ liệu chèn sau khi tạo:
+<pre><code>CREATE TABLE orders (
+  order_id UInt64, seller_id UInt32, status LowCardinality(String),
+  total_vnd UInt64, created_at DateTime
+) ENGINE = MergeTree ORDER BY (seller_id, created_at);
+
+CREATE TABLE seller_daily (
+  seller_id UInt32, day Date, orders UInt64, revenue_vnd UInt64
+) ENGINE = SummingMergeTree ORDER BY (seller_id, day);
+
+CREATE MATERIALIZED VIEW seller_daily_mv TO seller_daily AS
+SELECT seller_id, toDate(created_at) AS day, count() AS orders,
+       sumIf(total_vnd, status = 'paid') AS revenue_vnd
+FROM orders GROUP BY seller_id, day;</code></pre></li>
+      <li>Nạp 10 triệu đơn của 40.000 người bán trải trong 30 ngày:
+<pre><code>INSERT INTO orders
+SELECT number, number % 40000 + 1, ['paid', 'paid', 'cancelled'][number % 3 + 1],
+       100000 + cityHash64(number) % 900000,
+       toDateTime('2026-11-01 00:00:00') + intDiv(number * 2592000, 10000000)
+FROM numbers(10000000);
+SELECT count() FROM orders;  SELECT count() FROM seller_daily;</code></pre></li>
+      <li>Đo truy vấn của một người bán (thoát client rồi chạy từ shell để thấy thời gian và số dòng đọc):
+<pre><code>docker exec ch clickhouse-client --time -q "SELECT day, sum(orders), sum(revenue_vnd)
+  FROM seller_daily WHERE seller_id = 12345 GROUP BY day ORDER BY day FORMAT Null"
+docker exec ch clickhouse-client -q "SELECT day, sum(orders), sum(revenue_vnd)
+  FROM seller_daily WHERE seller_id = 12345 GROUP BY day ORDER BY day FORMAT JSON" | grep -E 'rows_read|elapsed'</code></pre></li>
+      <li>Thấy tầm quan trọng của khóa sắp xếp: tạo bản sao sắp theo thời gian rồi chạy cùng truy vấn:
+<pre><code>docker exec ch clickhouse-client -q "CREATE TABLE orders_bytime AS orders ENGINE = MergeTree ORDER BY created_at"
+docker exec ch clickhouse-client -q "INSERT INTO orders_bytime SELECT * FROM orders"
+docker exec ch clickhouse-client -q "SELECT toDate(created_at) d, count() FROM orders_bytime WHERE seller_id = 12345 GROUP BY d FORMAT JSON" | grep -E 'rows_read|elapsed'
+docker exec ch clickhouse-client -q "SELECT toDate(created_at) d, count() FROM orders WHERE seller_id = 12345 GROUP BY d FORMAT JSON" | grep -E 'rows_read|elapsed'</code></pre></li>
+      <li><b>Kết quả mong đợi:</b> <code>orders</code> có 10.000.000 dòng; <code>seller_daily</code> có khoảng 1,2 triệu dòng (40.000 người bán × 30 ngày; con số này lệch đôi chút nếu chưa merge xong). Truy vấn một người bán trên <code>seller_daily</code> trả khoảng 30 dòng trong vài mili giây và <code>rows_read</code> cỡ vài nghìn (một granule). Trên <code>orders_bytime</code> truy vấn phải đọc gần toàn bộ bảng (<code>rows_read</code> gần 10 triệu) và chậm hơn nhiều lần so với trên <code>orders</code> (chỉ đọc vài granule vì sắp theo seller_id). Dọn dẹp: <code>docker rm -f ch</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Cho app truy vấn thẳng warehouse hoặc ClickHouse mà không có API kiểm quyền: lộ dữ liệu giữa các người bán.</li>
+      <li>Tạo materialized view sau khi đã nạp dữ liệu và ngạc nhiên vì bảng tổng hợp trống: phải backfill phần cũ bằng một câu INSERT SELECT riêng.</li>
+      <li>Reverse ETL ghi đè trường mà người dùng sửa tay trong CRM: cần quy ước hệ nào là nguồn sự thật của trường nào.</li>
+      <li>Hai nơi tính cùng một chỉ số (ClickHouse và warehouse) bằng hai logic: số lệch nhau. Một định nghĩa, hai nơi thực thi, đối soát hằng ngày.</li>
+      <li>Tính đặc trưng huấn luyện bằng dữ liệu tương lai so với thời điểm sự kiện: mô hình quá đẹp lúc thử, tệ lúc chạy thật.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Vài trăm người xem và dữ liệu cập nhật mỗi giờ: bảng tổng hợp PostgreSQL hoặc kết quả cache từ warehouse là đủ; đừng thêm ClickHouse.</li>
+      <li>Reverse ETL cho dữ liệu mà hệ đích có thể tính được từ chính dữ liệu của nó: thêm một luồng đồng bộ để duy trì.</li>
+      <li>Feature store đầy đủ khi chỉ có một hai mô hình và đặc trưng đơn giản: bảng đặc trưng cộng job đẩy sang Redis là đủ.</li>
+    </ul>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <p>Tài liệu ClickHouse về MergeTree, khóa sắp xếp và Materialized Views; tài liệu Apache Pinot và Apache Druid để so sánh kiến trúc; tài liệu Feast về offline store, online store và point-in-time join; sách "Designing Machine Learning Systems" của Chip Huyen (phần đặc trưng và training-serving skew).</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Reverse ETL đưa kết quả trong kho về CRM, app, quảng cáo; đồng bộ theo khóa, chỉ gửi phần đổi, cẩn thận dữ liệu cá nhân.</li>
+      <li>Chọn nơi phục vụ bằng định luật Little: số truy vấn đồng thời = tốc độ × độ trễ.</li>
+      <li>ClickHouse: chọn khóa sắp xếp theo cách lọc; materialized view tổng hợp lúc nạp.</li>
+      <li>Feature store định nghĩa đặc trưng một lần để tránh lệch huấn luyện và phục vụ; cần đúng theo thời điểm.</li>
+      <li>Dữ liệu thành tính năng sản phẩm thì cần API kiểm quyền, cache và SLA như một dịch vụ.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>1.200 người xem, làm mới mỗi 20 giây, 5 truy vấn mỗi lần. Tính số truy vấn mỗi giây. Nếu độ trễ 100 ms thì có bao nhiêu truy vấn đồng thời?</p><details class="ans"><summary>Xem đáp án</summary><p>1.200 / 20 = 60 lần làm mới/giây; × 5 = 300 truy vấn/giây. Đồng thời = 300 × 0,1 = 30 truy vấn.</p></details></li>
+      <li><p>Vì sao materialized view của ClickHouse tạo sau khi đã nạp dữ liệu lại cho bảng đích trống?</p><details class="ans"><summary>Xem đáp án</summary><p>Materialized view chỉ chạy trên các lô dữ liệu được chèn vào bảng nguồn sau khi view được tạo. Dữ liệu có sẵn cần được backfill riêng bằng INSERT INTO bảng đích SELECT ... từ bảng nguồn.</p></details></li>
+      <li><p>Phỏng vấn: dashboard trong app cho 40.000 người bán chạy chậm vào giờ cao điểm. Bạn xử lý thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Tính tải (truy vấn/giây) và số truy vấn đồng thời bằng định luật Little; kiểm tra truy vấn đang quét gì và hệ phục vụ có giới hạn đồng thời không. Chuyển sang bảng tổng hợp hoặc database phân tích thời gian thực với khóa sắp xếp theo seller, thêm cache ở API, giới hạn tốc độ làm mới và bảo đảm kiểm quyền theo người bán.</p></details></li>
+      <li><p>Training-serving skew là gì và feature store giúp thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Là lệch giữa đặc trưng lúc huấn luyện và lúc phục vụ, thường do hai nơi tính bằng hai logic hoặc dữ liệu khác thời điểm. Feature store định nghĩa đặc trưng một lần, sinh cả dữ liệu offline cho huấn luyện (đúng theo thời điểm) và kho online cho phục vụ.</p></details></li>
+    </ol>
+  </details>
+</section>

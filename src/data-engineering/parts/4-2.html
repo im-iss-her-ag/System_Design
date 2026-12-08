@@ -1,0 +1,239 @@
+<section class="topic" id="t-4-2">
+  <header class="t-head">
+    <p class="t-num">4.2</p>
+    <h3>Tối ưu truy vấn trên warehouse</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: giải thích vì sao một truy vấn tốn tiền, dùng partition, clustering và bảng tổng hợp để giảm dữ liệu quét hàng trăm lần, chọn kiểu join đúng và đọc được query profile.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Trên warehouse, truy vấn chậm thường cũng là truy vấn đắt: bạn trả theo dữ liệu quét hoặc theo thời gian máy chạy. Một dashboard viết ẩu, mở 200 lần mỗi ngày, có thể tốn hơn cả một team. Tối ưu ở đây ít khi là mẹo cú pháp; nó là câu hỏi "truy vấn này buộc engine phải đọc bao nhiêu byte".</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <p>Warehouse hiện đại là engine lưu cột và MPP (massive parallel processing, xử lý song song hàng loạt): dữ liệu chia thành nhiều phần, mỗi node xử lý phần của mình rồi gộp kết quả. Nền tảng lưu cột đã nói ở <a href="#t-1-5">1.5 Định dạng file và lưu trữ cột</a>: chỉ đọc các cột được hỏi, và dùng thống kê min/max để bỏ qua khối dữ liệu không liên quan. Từ đó có quy tắc gốc:</p>
+  <p><mark>Truy vấn nhanh và rẻ là truy vấn đọc ít dữ liệu nhất có thể; mọi kỹ thuật tối ưu quy về việc để engine bỏ qua phần không cần.</mark> Ba cách để engine bỏ qua dữ liệu:</p>
+  <ul>
+    <li><b>Bỏ qua cột:</b> không dùng <code>SELECT *</code>. Với bảng 25 cột, truy vấn cần 3 cột chỉ phải đọc khoảng 3/25 dữ liệu nếu các cột to xấp xỉ nhau.</li>
+    <li><b>Bỏ qua phân vùng (partition pruning):</b> chia bảng theo một cột (thường là ngày). Điều kiện <code>WHERE event_date &gt;= ...</code> làm engine không mở các phân vùng ngoài khoảng đó.</li>
+    <li><b>Bỏ qua khối (predicate pushdown và clustering):</b> trong một phân vùng, dữ liệu sắp xếp theo cột hay lọc (cluster key hoặc sort key) giúp min/max của mỗi khối hẹp, nên engine loại được nhiều khối. Tên gọi khác nhau theo engine (clustering, sort key, Z-order), ý tưởng giống nhau; xem tài liệu của engine bạn dùng.</li>
+  </ul>
+  <dl class="terms">
+    <dt>Partition (phân vùng)</dt><dd>Chia vật lý bảng theo giá trị một cột, thường là ngày. <mark>Chọn cột mà hầu hết truy vấn đều lọc, và mật độ vừa phải</mark>: quá nhiều phân vùng nhỏ sinh ra vấn đề file nhỏ.</dd>
+    <dt>Predicate pushdown</dt><dd>Đẩy điều kiện lọc xuống tầng đọc file để bỏ qua khối dữ liệu dựa trên thống kê, trước khi giải nén.</dd>
+    <dt>Query profile / plan</dt><dd>Bản mô tả cách engine thực thi truy vấn: toán tử nào, mỗi bước đọc và trả bao nhiêu dòng, mất bao lâu.</dd>
+  </dl>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 210" role="img" aria-label="Partition pruning: bảng sự kiện 3 năm chia theo ngày, truy vấn chỉ lọc 30 ngày gần nhất nên 1.065 phân vùng bị bỏ qua và chỉ 30 phân vùng được đọc">
+      <text x="40" y="34">Bảng events chia theo ngày: 1.095 phân vùng (3 năm)</text>
+      <g class="n alt" transform="translate(40,50)">
+        <rect width="520" height="52" rx="10"/>
+        <text x="260" y="31" text-anchor="middle">1.065 phân vùng bị bỏ qua, không mở file</text>
+      </g>
+      <g class="n hl" transform="translate(570,50)">
+        <rect width="110" height="52" rx="10"/>
+        <text x="55" y="31" text-anchor="middle">30 ngày</text>
+      </g>
+      <path class="e hl" d="M625 102 V132" marker-end="url(#ah-hl)"/>
+      <text class="el" x="640" y="122">được đọc</text>
+      <text x="40" y="152">Điều kiện: WHERE event_date &gt;= current_date - 30</text>
+      <text x="40" y="176">Dữ liệu quét: 20 TB x 30 / 1.095, khoảng 0,55 TB thay vì 20 TB</text>
+    </svg>
+    </div>
+    <figcaption>Nhờ partition theo ngày, điều kiện thời gian loại gần như toàn bộ 3 năm dữ liệu trước khi đọc byte nào.</figcaption>
+  </figure>
+
+  <h4>Join lớn: broadcast và shuffle</h4>
+  <p>Khi join một bảng fact lớn với một dimension nhỏ, có hai cách. <b>Broadcast join</b>: gửi một bản sao bảng nhỏ tới mọi node, mỗi node join cục bộ với phần fact của mình, nên fact không phải di chuyển qua mạng. <b>Shuffle join</b>: phân phối lại cả hai bảng theo khóa join để các dòng cùng khóa gặp nhau trên một node; đắt vì chuyển nhiều dữ liệu qua mạng (xem <a href="#t-1-6">1.6 Hệ phân tán cho người làm dữ liệu</a>). <mark>Nếu một bên đủ nhỏ để nằm gọn trong bộ nhớ mỗi node, hãy để engine broadcast bên đó.</mark> Engine thường tự chọn dựa trên thống kê, nên thống kê cũ hoặc thiếu làm nó chọn sai; cập nhật thống kê (analyze) và lọc trước khi join giúp ích. Trong Spark có cùng ý tưởng với cấu hình riêng, xem <a href="#t-4-4">4.4 Tối ưu Spark</a>.</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 290" role="img" aria-label="So sánh broadcast join, nơi bảng nhỏ được sao tới mọi node và fact đứng yên, với shuffle join, nơi cả hai bảng bị chia lại theo khóa qua mạng">
+      <rect class="zone" x="10" y="10" width="340" height="270" rx="14"/>
+      <text class="zl" x="26" y="32">Broadcast join</text>
+      <rect class="zone" x="370" y="10" width="340" height="270" rx="14"/>
+      <text class="zl" x="386" y="32">Shuffle join</text>
+
+      <g class="n hl" transform="translate(30,50)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-table" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">dim_seller</text>
+        <text class="sub" x="44" y="42">bảng nhỏ</text>
+      </g>
+      <g class="n" transform="translate(30,160)">
+        <rect width="90" height="52" rx="10"/>
+        <text x="45" y="27" text-anchor="middle">Node 1</text>
+        <text class="sub" x="45" y="42" text-anchor="middle">fact đứng yên</text>
+      </g>
+      <g class="n" transform="translate(130,160)">
+        <rect width="90" height="52" rx="10"/>
+        <text x="45" y="27" text-anchor="middle">Node 2</text>
+        <text class="sub" x="45" y="42" text-anchor="middle">fact đứng yên</text>
+      </g>
+      <g class="n" transform="translate(230,160)">
+        <rect width="90" height="52" rx="10"/>
+        <text x="45" y="27" text-anchor="middle">Node 3</text>
+        <text class="sub" x="45" y="42" text-anchor="middle">fact đứng yên</text>
+      </g>
+      <path class="e hl" d="M90 102 L75 160" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M110 102 L175 160" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M130 102 L275 160" marker-end="url(#ah-hl)"/>
+      <text x="30" y="252">Chỉ bản sao bảng nhỏ đi qua mạng</text>
+
+      <g class="n" transform="translate(390,50)">
+        <rect width="130" height="52" rx="10"/>
+        <text x="65" y="31" text-anchor="middle">Fact lớn</text>
+      </g>
+      <g class="n" transform="translate(560,50)">
+        <rect width="130" height="52" rx="10"/>
+        <text x="65" y="31" text-anchor="middle">Dim lớn</text>
+      </g>
+      <g class="n" transform="translate(390,160)">
+        <rect width="90" height="52" rx="10"/>
+        <text x="45" y="27" text-anchor="middle">Node 1</text>
+        <text class="sub" x="45" y="42" text-anchor="middle">khóa A</text>
+      </g>
+      <g class="n" transform="translate(490,160)">
+        <rect width="90" height="52" rx="10"/>
+        <text x="45" y="27" text-anchor="middle">Node 2</text>
+        <text class="sub" x="45" y="42" text-anchor="middle">khóa B</text>
+      </g>
+      <g class="n" transform="translate(590,160)">
+        <rect width="90" height="52" rx="10"/>
+        <text x="45" y="27" text-anchor="middle">Node 3</text>
+        <text class="sub" x="45" y="42" text-anchor="middle">khóa C</text>
+      </g>
+      <path class="e bad" d="M430 102 L435 160" marker-end="url(#ah-bad)"/>
+      <path class="e bad" d="M450 102 L535 160" marker-end="url(#ah-bad)"/>
+      <path class="e bad" d="M470 102 L625 160" marker-end="url(#ah-bad)"/>
+      <path class="e bad" d="M580 102 L450 160" marker-end="url(#ah-bad)"/>
+      <path class="e bad" d="M620 102 L545 160" marker-end="url(#ah-bad)"/>
+      <path class="e bad" d="M660 102 L635 160" marker-end="url(#ah-bad)"/>
+      <text x="390" y="252">Cả hai bảng bị chia lại qua mạng</text>
+    </svg>
+    </div>
+    <figcaption>Broadcast gửi bảng nhỏ tới dữ liệu lớn; shuffle phải đưa cả hai bên qua mạng để gặp nhau theo khóa.</figcaption>
+  </figure>
+
+  <h4>Tính trước, xấp xỉ và đọc profile</h4>
+  <ul>
+    <li><b>Bảng tổng hợp và materialized view.</b> Dashboard hỏi "sự kiện theo ngày, nền tảng, bước phễu" không cần đọc từng sự kiện. Một job chạy mỗi đêm tổng hợp theo ngày vào bảng nhỏ (hàng nghìn dòng), dashboard đọc bảng đó. Materialized view làm việc này tự động và tự làm mới ở các engine hỗ trợ; điều kiện và độ trễ khác nhau theo engine. <mark>Tính một lần, đọc hàng trăm lần là đòn bẩy lớn nhất khi cùng một truy vấn lặp lại.</mark></li>
+    <li><b>Đếm phân biệt xấp xỉ.</b> <code>COUNT(DISTINCT user_id)</code> trên hàng tỉ dòng phải giữ tập khóa trong bộ nhớ. Các hàm xấp xỉ dựa trên HyperLogLog (ví dụ <code>approx_count_distinct</code> trong DuckDB và nhiều engine) dùng bộ nhớ nhỏ cố định với sai số khoảng vài phần trăm. <mark>Chấp nhận được cho dashboard xu hướng, không dùng cho đối soát tiền.</mark></li>
+    <li><b>Lọc sớm, chiếu sớm.</b> Lọc và chọn cột trước khi join, không sau. Nhiều engine tự đẩy điều kiện xuống, nhưng khi truy vấn qua nhiều view lồng nhau, optimizer có thể không làm được.</li>
+    <li><b>Đọc query profile.</b> Nhìn: lượng dữ liệu quét so với tổng, số phân vùng quét trên tổng số phân vùng, toán tử nào chiếm thời gian nhiều nhất, có spill ra đĩa không, số dòng vào và ra mỗi bước (nếu join làm số dòng nổ lên bất thường thì khóa join không duy nhất, xem lỗi đếm trùng ở <a href="#t-2-2">2.2 Mô hình chiều: fact, dimension và grain</a>), và có node nào làm việc nhiều hơn hẳn các node khác không (skew).</li>
+  </ul>
+
+  <h4>Anti-pattern tốn tiền</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Anti-pattern</th><th>Vì sao tốn</th><th>Sửa</th></tr></thead>
+    <tbody>
+      <tr><td><code>SELECT *</code> trên bảng rộng</td><td>Đọc mọi cột dù chỉ cần vài cột</td><td>Liệt kê cột cần dùng</td></tr>
+      <tr><td>Bọc cột phân vùng trong hàm: <code>WHERE date(ts) = ...</code> hoặc <code>CAST</code></td><td>Có thể làm mất khả năng pruning vì engine không so được với giá trị phân vùng</td><td>So sánh trực tiếp cột phân vùng với hằng</td></tr>
+      <tr><td>Truy vấn không có điều kiện thời gian</td><td>Quét toàn bộ lịch sử mỗi lần</td><td>Bắt buộc lọc thời gian, đặt mặc định 30 ngày trong dashboard</td></tr>
+      <tr><td>Join hai bảng lớn rồi mới lọc</td><td>Shuffle lượng dữ liệu không cần</td><td>Lọc và tổng hợp từng bên trước</td></tr>
+      <tr><td><code>ORDER BY</code> toàn bảng không cần thiết</td><td>Sắp xếp toàn cục rất đắt</td><td>Chỉ sắp xếp kết quả cuối với <code>LIMIT</code></td></tr>
+      <tr><td>Chạy lại truy vấn nặng giống hệt cho mỗi lần mở dashboard</td><td>Trả tiền lặp lại cho cùng kết quả</td><td>Bảng tổng hợp, cache kết quả của BI</td></tr>
+    </tbody>
+  </table></div>
+  <p>Khi truy vấn chậm trên PostgreSQL (hệ nguồn) thì công cụ là index và <code>EXPLAIN</code>, xem <a href="../backend/index.html#t-2-3">Backend 2.3 Index và EXPLAIN: chữa query chậm</a>; ở warehouse cột, công cụ là giảm dữ liệu đọc. Chi phí cả nền tảng nói ở <a href="#t-7-5">7.5 Chi phí và hiệu năng của nền tảng dữ liệu</a>.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Dashboard phễu chạy truy vấn quét 3 năm dữ liệu sự kiện (khoảng 20 TB, 1.095 ngày, 25 cột) mỗi lần mở, 200 lần mỗi ngày. Truy vấn thực chất chỉ dùng 3 cột. Tính dữ liệu quét mỗi tháng và đề xuất cách giảm.</p>
+    <ol class="steps">
+      <li><b>Hiện trạng:</b> 20 TB x 200 lần = 4.000 TB mỗi ngày; x 30 ngày = 120.000 TB mỗi tháng, tức 120 PB.</li>
+      <li><b>Partition theo ngày, mặc định 30 ngày:</b> mỗi lần mở quét 20 TB x 30 / 1.095, khoảng 0,548 TB. Mỗi tháng: 0,548 x 200 x 30, khoảng 3.288 TB. Giảm 36,5 lần (1.095 / 30).</li>
+      <li><b>Chỉ đọc 3 trong 25 cột</b> (giả định các cột có kích thước ngang nhau, thực tế khác): 0,548 x 3 / 25, khoảng 0,0658 TB, tức 66 GB mỗi lần; mỗi tháng khoảng 395 TB.</li>
+      <li><b>Bảng tổng hợp theo ngày:</b> job đêm chỉ quét ngày hôm qua và 3 cột: 20 TB / 1.095 x 3 / 25, khoảng 2,2 GB mỗi ngày, 66 GB mỗi tháng. Dashboard đọc bảng tổng hợp vài nghìn dòng, gần như bằng không.</li>
+      <li><b>Đánh đổi:</b> số liệu chỉ mới sau khi job đêm chạy (hoặc tăng tần suất theo giờ); muốn hỏi thêm chiều phân tích mới phải sửa job tổng hợp; phải kiểm tra bảng tổng hợp khớp với dữ liệu thô.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> từ 120.000 TB xuống khoảng 66 GB mỗi tháng, giảm khoảng 1,8 triệu lần trên lý thuyết (120.000 TB / 0,066 TB). Cần đo lại trên engine thật, vì nén và kích thước từng cột không đều.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Python 3.12, <code>uv</code>, <code>uv add duckdb</code>. Dữ liệu 5 triệu dòng trong 90 ngày. Khoảng 40 phút.</p>
+    <ol>
+      <li>Sinh dữ liệu và ghi hai dạng: một file phẳng và thư mục chia theo ngày (hive partitioning):
+<pre><code>import duckdb
+con = duckdb.connect()
+con.sql("""create table ev as select
+  i as event_id,
+  date '2026-01-01' + (i % 90)::int as event_date,
+  ['page_view','add_to_cart','checkout'][1 + (i // 90) % 3] as event_name,
+  ['ios','android','web'][1 + (i // 270) % 3] as platform,
+  (i * 7919) % 200000 as user_id,
+  (i * 104729) % 5000000 as product_id,
+  repeat('x', 60) || i::varchar as user_agent
+  from range(5000000) t(i)""")
+con.sql("copy ev to 'events_flat.parquet' (format parquet)")
+con.sql("copy ev to 'events' (format parquet, partition_by (event_date), overwrite_or_ignore)")</code></pre></li>
+      <li>Đo thời gian bốn truy vấn: phẳng và chia ngày, mỗi loại có và không lọc ngày. Dùng hàm tiện ích:
+<pre><code>import time
+def t(label, sql):
+    s = time.perf_counter(); con.sql(sql).fetchall()
+    print(f"{label}: {time.perf_counter() - s:.3f}s")
+
+flat = "read_parquet('events_flat.parquet')"
+part = "read_parquet('events/*/*.parquet', hive_partitioning = true)"
+for name, src in [("flat", flat), ("part", part)]:
+    t(name + " tat ca", f"select event_name, count(*) from {src} group by 1")
+    t(name + " loc ngay", f"select event_name, count(*) from {src} where event_date &gt;= '2026-03-01' group by 1")</code></pre></li>
+      <li>So <code>select *</code> với chỉ cột cần trên nguồn phân vùng, cùng một ngày: <code>t("star", f"select * from {part} where event_date = '2026-03-15'")</code> và <code>t("mot cot", f"select event_name from {part} where event_date = '2026-03-15'")</code>. Hàm <code>t</code> gọi <code>fetchall()</code> nên dữ liệu thật sự được lấy về.</li>
+      <li>Xem plan: <code>print(con.sql("explain analyze select event_name, count(*) from " + part + " where event_date &gt;= '2026-03-01' group by 1").fetchall()[0][1])</code>. Làm tương tự với nguồn phẳng, so số dòng và thời gian ở toán tử quét (scan).</li>
+      <li>Tạo bảng tổng hợp và so với đếm phân biệt chính xác:
+<pre><code>con.sql("create table daily as select event_date, platform, event_name, count(*) n, approx_count_distinct(user_id) users from ev group by all")
+t("daily", "select event_name, sum(n) from daily where event_date &gt;= '2026-03-01' group by 1")
+print(con.sql("select count(distinct user_id), approx_count_distinct(user_id) from ev").fetchall())</code></pre></li>
+      <li><b>Kết quả mong đợi:</b> truy vấn có lọc ngày trên nguồn chia theo ngày nhanh hơn rõ so với tất cả ngày (lọc 31 ngày trên 90 ngày thì đọc khoảng một phần ba dữ liệu); trên file phẳng lọc ngày gần như không tiết kiệm vì mỗi row group chứa mọi ngày nên min/max không loại được gì; bảng <code>daily</code> trả lời trong vài mili giây; hai số đếm phân biệt khớp nhau trong sai số nhỏ. Thời gian cụ thể phụ thuộc máy bạn.</li>
+    </ol>
+  </div>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Đi sâu hơn</p>
+    <ul>
+      <li>Tài liệu DuckDB: các mục về Parquet (hive partitioning, filter pushdown) và <code>EXPLAIN ANALYZE</code>.</li>
+      <li>Tài liệu chính thức của warehouse bạn dùng về partitioning, clustering và đọc query profile (BigQuery, Snowflake, Redshift đều có mục riêng).</li>
+      <li>Sách "Designing Data-Intensive Applications" (Kleppmann), chương về xử lý theo lô và lưu trữ cột.</li>
+    </ul>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Phân vùng theo cột có quá nhiều giá trị (ví dụ <code>user_id</code>): hàng triệu file nhỏ, metadata phình ra, truy vấn chậm hơn.</li>
+      <li>Phân vùng theo cột mà không truy vấn nào lọc: tốn công quản lý mà không có lợi.</li>
+      <li>Tối ưu theo cảm giác thay vì đo: luôn so lượng dữ liệu quét và thời gian trước và sau.</li>
+      <li><code>LIMIT 10</code> không làm giảm dữ liệu quét trên nhiều engine cột khi có <code>ORDER BY</code> hoặc tổng hợp; engine vẫn đọc hết để sắp xếp.</li>
+      <li>Dashboard BI mở với bộ lọc thời gian mặc định "tất cả": thiết lập mặc định hợp lý là biện pháp rẻ nhất.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không tối ưu truy vấn chạy một lần mỗi tháng và mất 2 phút: thời gian của bạn đắt hơn.</li>
+      <li>Không dựng bảng tổng hợp cho truy vấn thăm dò, chưa rõ chiều phân tích: chờ có nhu cầu lặp lại.</li>
+      <li>Không dùng đếm xấp xỉ cho số liệu phải khớp kế toán.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Chi phí truy vấn tỉ lệ với dữ liệu quét: bỏ qua cột, phân vùng và khối.</li>
+      <li>Partition theo ngày cộng điều kiện thời gian bắt buộc là chiến thắng lớn nhất.</li>
+      <li>Broadcast bảng nhỏ thay vì shuffle bảng lớn.</li>
+      <li>Truy vấn lặp lại thì tính trước thành bảng tổng hợp.</li>
+      <li>Đo bằng query profile, đừng đoán.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao <code>WHERE date(event_ts) = '2026-03-15'</code> có thể làm mất partition pruning còn <code>WHERE event_date = '2026-03-15'</code> thì không?</p><details class="ans"><summary>Xem đáp án</summary><p>Khi cột phân vùng bị bọc trong hàm, engine có thể không suy ra được phân vùng nào thỏa điều kiện và phải quét hết. So sánh trực tiếp cột phân vùng với hằng cho phép loại phân vùng ngay từ plan. Mức độ phụ thuộc engine, nên kiểm tra bằng plan.</p></details></li>
+      <li><p>Bảng 5 TB có 20 cột, truy vấn dùng 2 cột và lọc 7 ngày trên 700 ngày dữ liệu phân vùng theo ngày. Ước lượng dữ liệu quét (cột to ngang nhau).</p><details class="ans"><summary>Xem đáp án</summary><p>5 TB x 7/700 = 0,05 TB = 50 GB theo ngày; x 2/20 = 5 GB.</p></details></li>
+      <li><p>Phỏng vấn: dashboard chậm và tốn tiền, bạn kiểm tra theo thứ tự nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Xem query profile: dữ liệu quét và phân vùng quét so với tổng; có điều kiện thời gian không; có SELECT * không; join có shuffle lớn không; truy vấn có lặp lại nhiều để làm bảng tổng hợp hoặc materialized view được không; cuối cùng mới tới xấp xỉ hay đổi kích thước máy.</p></details></li>
+      <li><p>Khi nào broadcast join không phù hợp?</p><details class="ans"><summary>Xem đáp án</summary><p>Khi bảng "nhỏ" thực ra không nhỏ: không vừa bộ nhớ từng node thì gây spill hoặc lỗi hết bộ nhớ, hoặc làm tốn băng thông sao chép tới nhiều node. Lúc đó dùng shuffle join hoặc lọc bớt bảng trước.</p></details></li>
+    </ol>
+  </details>
+</section>
