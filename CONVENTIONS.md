@@ -1,16 +1,23 @@
-# System Architect Roadmap: quy ước viết nội dung
+# Developer Roadmaps: quy ước viết nội dung
 
-Trang học System Architecture bằng tiếng Việt, đủ chất lượng để public cho developer Việt Nam.
-Người đọc chính: developer có 1–3 năm kinh nghiệm (đã làm FE/BE/deploy), muốn học kiến trúc hệ thống trong 7 ngày rồi ôn tiếp.
-Mỗi mục là một file HTML fragment trong `src/parts/<id>.html` (ví dụ `src/parts/3-2.html`). `src/build.py` ghép tất cả vào `index.html`.
-Bạn CHỈ ghi vào các file mục được giao. Không sửa file khác.
+Bộ trang học tiếng Việt gồm 5 roadmap: System Design, Backend, DevOps, Security, Embedded. Chất lượng đủ để public cho developer Việt Nam.
+Mỗi mục là một file HTML fragment `src/<slug>/parts/<id>.html` (ví dụ `src/backend/parts/2-3.html`). `src/build.py` ghép thành `<slug>/index.html`.
+
+Trước khi viết, đọc theo thứ tự:
+1. File này (quy ước chung cho mọi roadmap).
+2. `src/<slug>/brief.md` của roadmap bạn được giao: người đọc, ngôn ngữ code, bối cảnh ví dụ xuyên suốt, **quy tắc riêng** (bắt buộc, ưu tiên hơn file này nếu khác), và đề cương từng mục.
+3. Một mục mẫu đã hoàn chỉnh để nắm giọng văn và mật độ: `src/system-design/parts/3-2.html`.
+
+Bạn CHỈ ghi vào các file mục được giao. Không sửa file khác (kể cả brief, CONVENTIONS, build, check).
 
 ## 1. Ngôn ngữ và giọng văn
 - Tiếng Việt có dấu đầy đủ, rõ ràng, như một senior giỏi giảng cho đồng nghiệp. Thuật ngữ giữ tiếng Anh, lần đầu xuất hiện thì giải thích tiếng Việt: "replication (sao chép dữ liệu)".
 - Câu ngắn. Không sáo rỗng, không slogan, không emoji (cấm hoàn toàn ký tự emoji).
-- Chính xác kỹ thuật là ưu tiên số 1. Không bịa số liệu, không bịa kiến trúc nội bộ của công ty thật. Có thể dùng "một ứng dụng kiểu Grab/Shopee", nhưng không khẳng định họ làm như vậy. Số ước lượng ghi "khoảng". Con số kinh điển (latency numbers, số 9 availability) thì ghi đúng.
-- Ví dụ ưu tiên bối cảnh Việt Nam: thương mại điện tử, giao đồ ăn, ngân hàng, đặt lịch, ví điện tử, giờ cao điểm 11h–13h, flash sale 12/12, Tết.
-- Mỗi mục phải trả lời được: cái này là gì, vì sao cần, hoạt động thế nào (có sơ đồ), áp vào bài toán thật ra sao (có số), đánh đổi gì, khi nào KHÔNG dùng, phỏng vấn hay hỏi gì.
+- Chính xác kỹ thuật là ưu tiên số 1. Không bịa số liệu, phiên bản, tên lệnh, flag, API hay kiến trúc nội bộ của công ty thật. Không chắc thì viết chung hơn hoặc chỉ tới tài liệu gốc ("xem bảng ... trong datasheet", "xem tài liệu chính thức của Kubernetes"). Số ước lượng ghi "khoảng". Không ghi giá dịch vụ hay mức lương cụ thể.
+- Ví dụ ưu tiên bối cảnh Việt Nam và bối cảnh xuyên suốt ghi trong brief.md.
+- Mỗi mục phải trả lời được: cái này là gì, vì sao cần, hoạt động thế nào (có sơ đồ), áp vào bài toán thật ra sao (có số), tự tay làm thế nào (lab), đánh đổi gì, khi nào KHÔNG dùng, phỏng vấn hay hỏi gì.
+- Cách đọc đề cương trong brief.md: **Cốt lõi** là nội dung phải có (phần khái niệm và "hoạt động thế nào"); **Bài toán** thành khối `problem`; **Sơ đồ** thành `figure.dg`; **Thực hành** thành `callout lab`; **Liên kết** thành thẻ `a` trong bài. Được thêm ý đúng và cần thiết, nhưng không bỏ ý trong Cốt lõi.
+- Mục trùng chủ đề với roadmap khác (ví dụ Backend 4-1 và Security 2-6): đi theo góc nhìn của roadmap mình, phần còn lại link sang thay vì viết lại.
 
 ## 2. Khung của MỘT mục (bắt buộc, đúng thứ tự)
 
@@ -53,6 +60,16 @@ Bạn CHỈ ghi vào các file mục được giao. Không sửa file khác.
     <p class="result"><b>Kết luận:</b> ...</p>
   </div>
 
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Node 20, Docker (hoặc linh kiện cụ thể với embedded). Khoảng 30–60 phút.</p>
+    <ol>
+      <li>Bước làm cụ thể, có lệnh hoặc code chạy được.</li>
+      <li>...</li>
+      <li><b>Kết quả mong đợi:</b> người học thấy gì khi làm đúng (output, số đo, hành vi).</li>
+    </ol>
+  </div>
+
   <div class="callout warn">
     <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
     <ul><li>...</li></ul>
@@ -78,61 +95,84 @@ Bạn CHỈ ghi vào các file mục được giao. Không sửa file khác.
 
 Quy tắc:
 - `id` của section là `t-` + id file, dấu chấm đổi thành gạch: file `3-2.html` có `id="t-3-2"`, số hiển thị `3.2`.
-- Pill thời lượng: "NN phút". Pill loại: `<span class="pill core">Cốt lõi</span>`, `<span class="pill adv">Nâng cao</span>`, hoặc `<span class="pill case">Thực chiến</span>` (cho case study).
-- Callout có 3 loại: `warn` (cạm bẫy), `tip` (mẹo, khi nào không dùng), `note` (ghi chú, dùng icon `i-book`). Phải có ít nhất một `warn` và một `tip`.
+- Pill thời lượng: "NN phút" (thời gian đọc và làm lab; lý thuyết thường 45–70, case 75–100). Pill loại: `<span class="pill core">Cốt lõi</span>`, `<span class="pill adv">Nâng cao</span>`, hoặc `<span class="pill case">Thực chiến</span>` (cho case study).
+- Callout có 4 loại: `warn` (cạm bẫy), `tip` (mẹo, khi nào không dùng), `note` (ghi chú, dùng icon `i-book`), `lab` (thực hành). Phải có ít nhất một `warn` và một `tip`.
+- Khối `callout lab` "Thực hành" BẮT BUỘC ở mọi roadmap trừ System Design. Đặt sau khối `problem`. Icon `i-terminal` (Embedded dùng `i-chip`). Gồm: dòng "Cần: ..." (công cụ, phiên bản, linh kiện, thời gian), 3–7 bước đánh số chạy được thật trên laptop hoặc board, và bước cuối là kết quả mong đợi. Lệnh dài đặt trong `<pre><code>` ngay trong `li`. Nếu bước có thể gây hại (xóa dữ liệu, tấn công) thì ghi rõ chỉ làm trên máy hoặc lab của mình.
 - Quiz có 3–5 câu, trong đó ít nhất 1 câu dạng phỏng vấn ("Phỏng vấn: ...").
 - Bảng luôn bọc trong `<div class="scroll">`. Tối đa khoảng 5 cột.
-- Code bọc trong `<pre><code>`. PHẢI escape `<` `>` `&` thành `&lt;` `&gt;` `&amp;`. Code ngắn, tối đa khoảng 25 dòng. Dùng SQL, pseudo-code hoặc JS/TS.
-- Liên kết sang mục khác: `<a href="#t-2-5">2.5 Giao dịch phân tán</a>`. Chỉ dùng id có trong danh sách mục ở cuối file này.
+- Code bọc trong `<pre><code>`. PHẢI escape `<` `>` `&` thành `&lt;` `&gt;` `&amp;` (kể cả `#include &lt;stdint.h&gt;`, `1 &lt;&lt; 5`, `a &amp;&amp; b`, `2&gt;&amp;1`). Code ngắn, tối đa khoảng 25 dòng. Ngôn ngữ theo brief.md của roadmap. Code phải chạy được hoặc đúng cú pháp; không bịa tên hàm, flag hay API không tồn tại.
+- Liên kết trong cùng roadmap: `<a href="#t-2-5">2.5 Transaction</a>`. Liên kết sang roadmap khác: `<a href="../system-design/index.html#t-3-2">System Design 3.2 Caching</a>`. Slug hợp lệ: `system-design`, `backend`, `devops`, `security`, `embedded`. Chỉ dùng id có trong `src/<slug>/brief.md`. KHÔNG link ra ngoài Internet: tên tài liệu, trang web, sách ghi dạng chữ (ví dụ "PortSwigger Web Security Academy", "RM0390").
 - Icon trong chữ: `<svg class="ic" aria-hidden="true"><use href="#i-db"/></svg>`. Chỉ dùng icon trong danh sách ở mục 3.
 - KHÔNG dùng: thuộc tính `style=`, thẻ `<script>`, `<style>`, `<img>`, màu tự đặt (`fill="#..."`, `stroke="red"`...), emoji, h1/h2 (trang dùng h1/h2; mục dùng h3/h4/h5).
-- Độ dài: mục lý thuyết khoảng 1.000–1.800 từ, 1–2 sơ đồ. Case study khoảng 1.800–2.800 từ, 2–3 sơ đồ.
+- Độ dài: mục lý thuyết khoảng 1.000–1.800 từ, 1–2 sơ đồ. Case study / dự án (pill `case`) khoảng 1.800–2.800 từ, 2–3 sơ đồ. Đừng độn chữ để đủ số: thà ngắn mà chính xác.
 
 ## 3. Bộ icon (DUY NHẤT được dùng, đã có sẵn trong trang)
 Nét đơn, 24x24, cùng một phong cách. Dùng bằng `<use href="#i-TÊN"/>`.
 
 | id | nghĩa |
 |---|---|
-| i-user | một người dùng |
-| i-users | nhiều người dùng, team |
-| i-client | web client, trình duyệt, laptop |
-| i-mobile | app di động |
-| i-server | server, app server, API server |
-| i-db | database |
-| i-cache | cache (Redis, Memcached) |
-| i-queue | message queue (RabbitMQ, SQS) |
-| i-log | log / event stream (Kafka), commit log |
-| i-lb | load balancer |
-| i-gateway | API gateway, reverse proxy |
-| i-cdn | CDN, Internet, toàn cầu |
-| i-cloud | cloud, region |
-| i-storage | object storage (S3), file storage |
-| i-worker | worker, background job, consumer |
-| i-search | search engine, tìm kiếm |
-| i-lock | khóa, lock, mã hóa |
-| i-key | key, token, secret |
-| i-shield | bảo mật, firewall, WAF |
-| i-service | một service hoặc module |
-| i-event | event, pub/sub, broadcast |
-| i-clock | thời gian, TTL, scheduler, cron |
-| i-chart | metrics, monitoring, dashboard |
-| i-doc | tài liệu, file, ADR, log file |
-| i-bell | notification |
-| i-mail | email, SMS |
-| i-pin | vị trí, bản đồ, geo |
-| i-layers | tầng, layer |
-| i-branch | git, nhánh, version, deploy |
-| i-calendar | lịch, đặt lịch, batch theo ngày |
-| i-coin | chi phí, tiền, thanh toán |
-| i-code | code, function, serverless |
-| i-warn | cảnh báo, cạm bẫy, lỗi |
-| i-check | đúng, thành công |
-| i-x | sai, thất bại, bị chặn |
-| i-bulb | mẹo, ý tưởng |
-| i-target | mục tiêu |
-| i-clipboard | bài toán, đề bài |
-| i-book | ghi chú, đọc thêm |
-| i-help | câu hỏi |
+| i-user | Người dùng |
+| i-users | Nhiều người, team |
+| i-client | Web client |
+| i-mobile | App di động |
+| i-server | Server, API |
+| i-db | Database |
+| i-cache | Cache |
+| i-queue | Message queue |
+| i-log | Event stream, log |
+| i-lb | Load balancer |
+| i-gateway | API gateway, proxy |
+| i-cdn | CDN, Internet |
+| i-cloud | Cloud, region |
+| i-storage | Object storage |
+| i-worker | Worker, job |
+| i-search | Tìm kiếm |
+| i-lock | Khóa, mã hóa |
+| i-key | Key, token |
+| i-shield | Bảo mật |
+| i-service | Service, module |
+| i-event | Event, pub/sub |
+| i-clock | Thời gian, TTL |
+| i-chart | Metrics |
+| i-doc | Tài liệu, file |
+| i-bell | Thông báo |
+| i-mail | Email, SMS |
+| i-pin | Vị trí, bản đồ |
+| i-layers | Tầng, layer |
+| i-branch | Git, phiên bản |
+| i-calendar | Lịch |
+| i-coin | Chi phí, thanh toán |
+| i-code | Code, function |
+| i-warn | Cảnh báo, cạm bẫy |
+| i-check | Đúng, thành công |
+| i-x | Sai, thất bại |
+| i-bulb | Mẹo |
+| i-target | Mục tiêu |
+| i-clipboard | Bài toán |
+| i-book | Ghi chú, đọc thêm |
+| i-help | Câu hỏi |
+| i-terminal | Shell, dòng lệnh |
+| i-container | Container |
+| i-package | Artifact, gói |
+| i-tag | Tag, version |
+| i-pipeline | Pipeline CI/CD |
+| i-test | Kiểm thử |
+| i-bug | Lỗi, lỗ hổng |
+| i-eye | Giám sát, phát hiện |
+| i-network | Mạng, topology |
+| i-config | Cấu hình |
+| i-flag | Feature flag |
+| i-id | Danh tính |
+| i-wrench | Vận hành, sửa chữa |
+| i-chip | Vi điều khiển, chip |
+| i-memory | RAM, flash |
+| i-wave | Tín hiệu, xung |
+| i-antenna | Không dây, radio |
+| i-battery | Pin, năng lượng |
+| i-sensor | Cảm biến |
+| i-bus | Bus truyền thông |
+| i-power | Nguồn điện |
+| i-car | Ô tô, ECU |
 
 ## 4. Sơ đồ (inline SVG, phong cách thống nhất)
 
@@ -189,6 +229,8 @@ Các class được phép:
 - Vùng: `rect.zone` (nền xám nhạt, viền nét đứt) và nhãn `text.zl` ở góc trên trái của vùng. Vẽ zone TRƯỚC node để nằm dưới.
 - Số bước: `g.badge` gồm `circle r="11"` và `text` (đã căn giữa sẵn, đặt y="4").
 - Biểu đồ số liệu đơn giản: `line.axis`, `rect.bar`, `rect.bar.hl`, `polyline.line`, `polyline.line.hl`, `text.tick` (11px).
+- Dạng sóng tín hiệu (Embedded: GPIO, PWM, UART, I2C, SPI, CAN): mỗi tín hiệu một hàng, nhãn tên tín hiệu bên trái bằng `text` (x khoảng 20), trục thời gian `line.axis` ở dưới, sóng vuông vẽ bằng `polyline.line` (tín hiệu chính dùng `polyline.line.hl`) với các đoạn thẳng đứng/ngang, mức cao và thấp cách nhau khoảng 28px, hàng cách nhau khoảng 56px. Mốc thời gian và bit dùng `text.tick`. Vùng cần chú ý (start bit, ACK) dùng `rect.zone`.
+- Timeline (pipeline CI/CD, sự cố, event loop): trục ngang `line.axis`, các khối `g.n` không icon hoặc `rect.bar` đặt theo thời gian, mốc `text.tick`.
 - Chữ thường không có class trong SVG sẽ là 13px màu mực. Có thể dùng `text-anchor="middle"` hoặc `"end"`.
 - `viewBox` rộng 720 (tối đa 760), cao tùy nội dung. Bố cục trái sang phải cho luồng, trên xuống dưới cho tầng. Căn lưới: khoảng cách đều, node cùng hàng cùng y.
 - Bên trong SVG: KHÔNG dùng entity có tên (`&nbsp;`, `&rarr;`...). Chỉ dùng `&amp;` `&lt;` `&gt;`. Ký tự tiếng Việt, mũi tên Unicode (→) viết trực tiếp được.
@@ -197,67 +239,16 @@ Các class được phép:
 - Kiểm tra va chạm: tính tọa độ để nhãn không đè lên nhau, mũi tên dừng ở mép node.
 
 ## 5. Kiểm tra trước khi xong
-Chạy `python3 /mnt/sda1/hieubm/sysart/src/check.py /mnt/sda1/hieubm/sysart/src/parts/<id>.html` cho mỗi file bạn viết, rồi sửa đến khi báo OK. Script kiểm tra thẻ đóng mở, SVG hợp lệ, icon, liên kết, các khối bắt buộc, emoji và style cấm.
+Chạy cho mỗi file bạn viết, rồi sửa đến khi báo OK:
 
-## 6. Danh sách mục (id · tiêu đề · người viết)
+```
+python3 /mnt/sda1/hieubm/sysart/src/check.py /mnt/sda1/hieubm/sysart/src/<slug>/parts/<id>.html
+```
 
-Ngày 1. Nền móng (A)
-- 1-1 Kiến trúc hệ thống là gì và tư duy đánh đổi
-- 1-2 Mạng máy tính cho người làm kiến trúc
-- 1-3 Ước lượng nhanh bằng con số
-- 1-4 Bên trong database: index, transaction, isolation
-- 1-5 Chọn database và mô hình hóa dữ liệu
-- 1-6 Replication: sao chép dữ liệu
+Script kiểm tra thẻ đóng mở, SVG hợp lệ (role, aria-label, viewBox), icon, liên kết (cùng roadmap và sang roadmap khác), các khối bắt buộc (gồm `callout lab` với roadmap mới), emoji, style cấm, `<` chưa escape trong code. Cảnh báo `!` về số từ là gợi ý, không phải lỗi.
 
-Ngày 2. Hệ phân tán (A)
-- 2-1 Partitioning và sharding
-- 2-2 CAP, PACELC và các mô hình nhất quán
-- 2-3 Đồng thuận, bầu leader và distributed lock
-- 2-4 Thời gian, thứ tự và idempotency
-- 2-5 Giao dịch phân tán: 2PC, Saga, Outbox, CDC
+Sau khi check OK, tự đọc lại một lượt: số liệu trong bài toán tính lại có khớp không, lệnh trong lab có đúng cú pháp không, sơ đồ có nhãn đè nhau hay mũi tên xuyên qua node không.
 
-Ngày 3. Khối xây dựng (B)
-- 3-1 Load balancer, reverse proxy, API gateway
-- 3-2 Caching toàn tập
-- 3-3 Message queue và event streaming
-- 3-4 Lưu trữ file và object storage
-- 3-5 Tìm kiếm và dữ liệu địa lý
-- 3-6 Thời gian thực: polling, SSE, WebSocket
-- 3-7 Thiết kế API và rate limiting
-
-Ngày 4. Kiểu kiến trúc (B)
-- 4-1 Monolith, Modular Monolith, Microservices
-- 4-2 Event-driven, CQRS và Event Sourcing
-- 4-3 Kiến trúc bên trong code: Layered, Clean, Hexagonal
-- 4-4 Domain-Driven Design
-- 4-5 Cloud-native: container, Kubernetes, serverless
-- 4-6 Xử lý dữ liệu: batch, stream, OLTP và OLAP
-
-Ngày 5. Độ tin cậy và vận hành (C)
-- 5-1 Tính sẵn sàng: SLA, SLO, SLI và error budget
-- 5-2 Mẫu chịu lỗi: timeout, retry, circuit breaker, bulkhead
-- 5-3 Observability: logs, metrics, traces
-- 5-4 Triển khai an toàn: CI/CD, canary, feature flag, migration
-- 5-5 Backup, Disaster Recovery và multi-region
-- 5-6 Hiệu năng và mở rộng
-
-Ngày 6. Bảo mật, chi phí, phi chức năng (C)
-- 6-1 Xác thực và phân quyền
-- 6-2 Kiến trúc bảo mật và threat modeling
-- 6-3 Chi phí và FinOps
-- 6-4 Dữ liệu cá nhân, tuân thủ và audit
-- 6-5 Multi-tenancy cho SaaS
-
-Ngày 7. Ra quyết định và thực chiến
-- 7-1 Quy trình thiết kế hệ thống 5 bước (C)
-- 7-2 Ghi lại kiến trúc: C4 model và ADR (C)
-- 7-3 Cải tạo hệ thống cũ: Strangler Fig và Anti-corruption Layer (C)
-- 7-4 Kỹ năng của architect: stakeholder, build vs buy, Conway (C)
-- 7-5 Case: Rút gọn link (URL shortener) (A)
-- 7-6 Case: Đặt lịch cho chuỗi spa / phòng khám (A)
-- 7-7 Case: Chat thời gian thực (B)
-- 7-8 Case: Flash sale thương mại điện tử (B)
-- 7-9 Case: Theo dõi vị trí xe giao hàng (A)
-- 7-10 Case: News feed và hệ thống thông báo (C)
-
-Case study theo đúng 5 bước của mục 7-1: (1) làm rõ yêu cầu chức năng và phi chức năng, (2) ước lượng số, (3) thiết kế tổng thể có sơ đồ, (4) đi sâu 2–3 điểm khó, (5) đánh đổi, điểm nghẽn và cách mở rộng khi tăng 10 lần. Phần `problem` của case study là một biến thể hoặc câu hỏi mở rộng để người đọc tự làm.
+## 6. Danh sách mục
+Danh sách mục, người viết (A/B/C) và đề cương chi tiết nằm trong `src/<slug>/brief.md`, dòng dạng `### 2-3 Tiêu đề (B)`. Mục nằm ở tầng cuối có ghi pill `case` là case study / dự án: đi theo cấu trúc brief mô tả, khối `problem` là phần mở rộng để người đọc tự làm.
+Muốn link sang roadmap khác thì tra id trong brief.md của roadmap đó (System Design: `src/system-design/brief.md`).

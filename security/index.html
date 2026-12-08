@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Security Roadmap</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday study reference: calm, exact, dense where it teaches
+   IDEA an architect's section drawing: the roadmap is a building, learned from foundation to roof
+   PICTURE the building section, one floor per day, one room per topic, rooms turn safety yellow when learned
+   COLOUR white ground, black ink, concrete #d8d8d4 planes, safety yellow #ffe600 only for "learned" and the focus node; night #1a1a19
+   TYPE Hanken Grotesk 800 for titles, Hanken Grotesk 400/500 for text
+   LAYOUT laptop: modest title across the top, building full width beneath, then sticky contents + reading column; phone: title, building, contents folded, column */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1a1a19);--ink:light-dark(#111111,#ecece8);--muted:light-dark(#5a5a56,#a8a8a2);--concrete:light-dark(#d8d8d4,#3a3a37);--zone:light-dark(#f3f3f0,#232322);--soft:light-dark(#f6f6f4,#222221);--line:light-dark(#c6c6c0,#474743);--yellow:#ffe600;--red:light-dark(#c4321e,#ff6d58)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.62 "Hanken Grotesk",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration-thickness:1px;text-underline-offset:3px}
+a:hover{text-decoration-thickness:2px}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.band{padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+.ic{width:20px;height:20px;flex:none;vertical-align:-4px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.sprite{position:absolute;width:0;height:0;overflow:hidden}
+.mk{fill:var(--ink)}
+.mk-bad{fill:var(--red)}
+
+.topbar{border-bottom:1.5px solid var(--ink);font-size:14px}
+.topbar .in{display:flex;gap:6px 24px;align-items:center;justify-content:space-between;padding:11px 0;flex-wrap:wrap}
+.topbar .home{font-weight:800;text-decoration:none;letter-spacing:-.01em}
+.topbar ul{display:flex;gap:4px 18px;list-style:none;margin:0;padding:0;flex-wrap:wrap}
+.topbar ul a{text-decoration:none;color:var(--muted);padding:2px 0}
+.topbar ul a:hover{color:var(--ink)}
+.topbar ul a[aria-current]{color:var(--ink);font-weight:700;box-shadow:inset 0 -3px 0 var(--yellow)}
+/* hero */
+.hero{padding-top:clamp(28px,4vw,56px);padding-bottom:12px}
+.hero-top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:24px 48px;align-items:end}
+h1{font-size:clamp(36px,5.2vw,54px);line-height:1.04;letter-spacing:-.025em;font-weight:800;margin:0 0 14px;text-wrap:balance}
+.lede{font-size:19px;color:var(--muted);max-width:62ch;margin:0}
+.stats{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:baseline;justify-content:flex-end}
+.stat b{display:block;font-size:clamp(26px,3vw,34px);line-height:1.1;font-weight:800;letter-spacing:-.02em;white-space:nowrap}
+.stat span{font-size:14px;color:var(--muted)}
+.actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:22px}
+.btn{display:inline-flex;align-items:center;gap:8px;min-height:46px;padding:0 18px;border:1.5px solid var(--ink);border-radius:4px;font:600 16px/1 inherit;color:var(--ink);background:var(--bg);text-decoration:none;cursor:pointer}
+.btn.pri{background:var(--ink);color:var(--bg)}
+.btn:hover{text-decoration:none;background:var(--zone)}
+.btn.pri:hover{background:var(--ink);opacity:.88}
+.meter{height:8px;background:var(--zone);border:1px solid var(--line);margin-top:8px;width:min(260px,60vw)}
+.meter i{display:block;height:100%;width:0;background:var(--yellow);transition:width .4s}
+
+/* building */
+.bld{margin:34px 0 0;padding:0 6px}
+.roof{height:16px;background:var(--ink);margin:0 -6px}
+.fl{display:grid;grid-template-columns:210px minmax(0,1fr);border:3px solid var(--ink);border-top:0}
+.fl-l{padding:9px 14px;border-right:1.5px solid var(--ink);display:flex;flex-direction:column;justify-content:center;text-decoration:none}
+.fl-l b{font-size:15px;line-height:1.2}
+.fl-l span{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.rooms{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr))}
+.room{position:relative;display:flex;align-items:flex-end;min-height:58px;padding:6px 8px;border-left:1px solid var(--line);font-size:13px;color:var(--muted);text-decoration:none;font-variant-numeric:tabular-nums;background:var(--bg)}
+.room:first-child{border-left:0}
+.room::before{content:"";position:absolute;left:8px;top:8px;width:18px;height:12px;border:1.5px solid var(--line)}
+.room:hover{background:var(--zone);color:var(--ink)}
+.room.is-done{background:var(--yellow);color:#111}
+.room.is-done::before{border-color:#111}
+.room.next::after{content:"";position:absolute;right:8px;top:9px;width:9px;height:9px;border-radius:50%;background:var(--ink)}
+.room.is-done.next::after{background:#111}
+.ground{height:4px;background:var(--ink);margin:0 -24px}
+.fl.base{border-top:0}
+.fl.base .rooms,.fl.base .fl-l{background-image:repeating-linear-gradient(135deg,var(--concrete) 0 1.5px,transparent 1.5px 9px)}
+.fl.base .room{background:transparent}
+.fl.base .room.is-done{background:var(--yellow)}
+.bld-cap{font-size:15px;color:var(--muted);margin:12px 0 0}
+
+/* intro */
+.intro{padding-top:56px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:24px 56px}
+h2{font-size:clamp(30px,4.2vw,46px);line-height:1.06;letter-spacing:-.022em;font-weight:800;margin:0 0 14px;text-wrap:balance}
+.intro h2{font-size:clamp(26px,3vw,34px)}
+.rules{margin:0;padding-left:22px}
+.rules li{margin:6px 0}
+.sched td:nth-child(3),.sched td:nth-child(4),.sched th:nth-child(3),.sched th:nth-child(4){text-align:right;white-space:nowrap}
+.legend{margin-top:56px}
+.icons{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:2px 16px;margin-top:18px;padding:0;list-style:none}
+.icons li{display:flex;gap:10px;align-items:center;font-size:15px;padding:7px 0;border-bottom:1px solid var(--line)}
+.icons .ic{width:24px;height:24px}
+.icons code{font-size:13px;color:var(--muted);background:none;padding:0;margin-left:auto}
+
+/* layout */
+.wrap{display:grid;grid-template-columns:290px minmax(0,1fr);gap:56px;max-width:1240px;margin:0 auto}
+main{max-width:800px;padding-bottom:80px}
+.toc{margin-top:56px}
+.toc summary{list-style:none;cursor:pointer;font-weight:800;font-size:18px;display:flex;justify-content:space-between;align-items:center;min-height:44px}
+.toc summary::-webkit-details-marker{display:none}
+.toc summary::after{content:"+";font-weight:400;font-size:24px}
+.toc[open] summary::after{content:"−"}
+.search{width:100%;height:44px;font:16px inherit;padding:0 12px;border:1.5px solid var(--ink);border-radius:4px;background:var(--bg);color:var(--ink);margin:8px 0 14px}
+.grp{margin:0 0 14px}
+.grp-h{display:flex;justify-content:space-between;gap:8px;font-size:14px;font-weight:700;padding:6px 0;border-bottom:1.5px solid var(--ink)}
+.grp-h a{text-decoration:none}
+.grp-h span{color:var(--muted);font-weight:500;font-variant-numeric:tabular-nums}
+.grp ol{list-style:none;margin:0;padding:0}
+.grp li a{display:grid;grid-template-columns:2.6em minmax(0,1fr) 18px;gap:6px;align-items:baseline;padding:5px 4px;font-size:14px;line-height:1.35;text-decoration:none;color:var(--muted);border-radius:3px}
+.grp li a:hover{color:var(--ink);background:var(--zone)}
+.grp li a.cur{color:var(--ink);background:var(--zone);font-weight:700}
+.grp li .ok{width:16px;height:16px;visibility:hidden;align-self:center}
+.grp li.is-done .ok{visibility:visible}
+.grp li.is-done a{color:var(--ink)}
+@media(min-width:1001px){.toc-box{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto;padding-right:6px}.toc summary{pointer-events:none}.toc summary::after{content:""}}
+@media(max-width:1000px){.wrap{grid-template-columns:minmax(0,1fr);gap:0}.toc{border:1.5px solid var(--ink);border-radius:4px;padding:4px 14px}}
+
+/* day + topic */
+.day{margin-top:72px;padding-top:24px;border-top:6px solid var(--ink)}
+.day-n{font-weight:700;color:var(--muted);margin:0 0 4px}
+.day p.sum{font-size:19px;max-width:62ch;margin:0}
+.day-meta{display:flex;flex-wrap:wrap;gap:6px 24px;font-size:15px;color:var(--muted);margin-top:12px}
+.day-meta b{color:var(--ink)}
+.topic{margin-top:64px;padding-top:28px;border-top:1.5px solid var(--ink)}
+.t-num{font-size:15px;font-weight:700;color:var(--muted);margin:0;font-variant-numeric:tabular-nums}
+.topic h3{font-size:clamp(26px,3.4vw,34px);line-height:1.1;letter-spacing:-.02em;font-weight:800;margin:6px 0 10px;text-wrap:balance}
+.t-goal{font-size:17px;color:var(--muted);margin:0 0 12px}
+.t-meta{margin:0}
+.pill{display:inline-block;font-size:13px;line-height:1.4;padding:3px 10px;border:1px solid var(--line);border-radius:99px;margin:0 6px 6px 0;white-space:nowrap}
+.pill.core{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.pill.adv{border-color:var(--ink)}
+.pill.case{background:var(--yellow);color:#111;border-color:var(--yellow)}
+.mark{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;margin:8px 0 0;border:1.5px solid var(--ink);border-radius:4px;background:var(--bg);color:var(--ink);font:600 15px/1 inherit;cursor:pointer}
+.mark[aria-pressed=true]{background:var(--yellow);color:#111;border-color:#111}
+.mark:hover{background:var(--zone)}
+.mark[aria-pressed=true]:hover{background:var(--yellow)}
+.why{font-size:19px;line-height:1.55;margin:26px 0}
+.topic h4{font-size:21px;line-height:1.25;letter-spacing:-.01em;margin:38px 0 10px;display:flex;gap:10px;align-items:center}
+.topic h5{font-size:17px;margin:24px 0 6px}
+.topic p{margin:12px 0}
+.topic ul,.topic ol{padding-left:22px}
+.topic li{margin:6px 0}
+.terms{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr);gap:0 20px;margin:18px 0}
+.terms dt{font-weight:700;padding:9px 0;border-top:1px solid var(--line)}
+.terms dd{margin:0;padding:9px 0;border-top:1px solid var(--line);color:var(--muted)}
+.problem{background:var(--zone);border:1.5px solid var(--ink);border-radius:4px;padding:4px 24px 18px;margin:34px 0}
+.problem h4{margin-top:20px}
+.problem .ask{font-weight:600}
+.problem .steps li{margin:10px 0}
+.problem .result{border-top:1px solid var(--line);padding-top:12px;margin-bottom:0}
+.callout{border:1.5px solid var(--line);border-radius:4px;padding:6px 20px 8px;margin:26px 0}
+.callout.warn{border-color:var(--red)}
+.callout.tip{border-color:var(--ink)}
+.callout.note{background:var(--soft)}
+.callout.lab{border-style:dashed;border-color:var(--ink)}
+.callout.lab ol{margin:6px 0;padding-left:22px}
+.co-h{font-weight:700;display:flex;gap:8px;align-items:center;margin:10px 0 4px!important}
+.callout.warn .co-h .ic{color:var(--red)}
+.callout ul{margin:6px 0}
+.keys{background:var(--ink);color:var(--bg);border-radius:4px;padding:2px 24px 14px;margin:34px 0}
+.keys h4{margin-top:18px}
+.quiz{border-top:1.5px solid var(--ink);border-bottom:1.5px solid var(--ink);margin:30px 0}
+.quiz>summary{cursor:pointer;font-weight:800;font-size:18px;min-height:52px;display:flex;align-items:center;gap:10px}
+.quiz>ol{padding-bottom:10px}
+.quiz li p{margin:6px 0}
+.ans summary{cursor:pointer;color:var(--muted);font-size:15px;min-height:36px;display:flex;align-items:center}
+.ans[open] summary{color:var(--ink)}
+.ans p{border-left:2px solid var(--line);padding-left:14px}
+.pn{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-top:30px}
+.pn a{display:block;padding:12px 14px;border:1px solid var(--line);border-radius:4px;text-decoration:none;font-size:15px;line-height:1.35}
+.pn a:hover{border-color:var(--ink)}
+.pn a span{display:block;color:var(--muted);font-size:13px}
+.pn .nx{text-align:right;grid-column:2}
+.draft{border:1.5px dashed var(--line);padding:16px 20px;color:var(--muted)}
+
+/* tables, code */
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;line-height:1.45;margin:20px 0}
+th{text-align:left;font-weight:700;border-bottom:1.5px solid var(--ink);padding:8px 10px;vertical-align:bottom}
+td{border-bottom:1px solid var(--line);padding:9px 10px;vertical-align:top}
+td:first-child{font-weight:600}
+code{font:500 .9em/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:3px;overflow-wrap:anywhere}
+.code{position:relative;margin:18px 0}
+pre{margin:0;background:var(--soft);border:1px solid var(--line);border-radius:4px;padding:16px 18px;overflow-x:auto;font-size:14px;line-height:1.55}
+pre code{background:none;padding:0;overflow-wrap:normal;white-space:pre}
+.copy{position:absolute;top:6px;right:6px;min-height:34px;padding:0 12px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink);font:600 13px inherit;cursor:pointer}
+.copy:hover{border-color:var(--ink)}
+
+/* diagrams */
+.dg{margin:30px 0}
+.dg svg{display:block;width:100%;min-width:600px;height:auto;font-family:inherit}
+.dg figcaption{font-size:15px;color:var(--muted);margin-top:10px;max-width:70ch}
+.dg text{fill:var(--ink);font-size:13px}
+.dg .n rect{fill:var(--bg);stroke:var(--ink);stroke-width:1.5}
+.dg .n use{color:var(--ink);fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.dg .n.hl rect{fill:var(--yellow);stroke:#111}
+.dg .n.hl text{fill:#111}
+.dg .n.hl use{color:#111}
+.dg .n.hl .sub{fill:#3a3a36}
+.dg .n.alt rect{fill:var(--concrete)}
+.dg .n.bad rect{stroke:var(--red);stroke-width:2;stroke-dasharray:6 4}
+.dg .n.bad use{color:var(--red)}
+.dg .sub{font-size:11px;fill:var(--muted)}
+.dg .e{fill:none;stroke:var(--ink);stroke-width:1.5}
+.dg .e.hl{stroke-width:2.75}
+.dg .e.dash{stroke-dasharray:6 5}
+.dg .e.bad{stroke:var(--red)}
+.dg .el{font-size:12px;fill:var(--muted);paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
+.dg .zone{fill:var(--zone);stroke:var(--line);stroke-width:1.2;stroke-dasharray:4 4}
+.dg .zl{font-size:12px;font-weight:700;fill:var(--muted)}
+.dg .badge circle{fill:var(--ink)}
+.dg .badge text{fill:var(--bg);font-size:12px;font-weight:700;text-anchor:middle}
+.dg .axis{stroke:var(--line);stroke-width:1}
+.dg .bar{fill:var(--concrete)}
+.dg .bar.hl{fill:var(--yellow);stroke:#111}
+.dg .line{fill:none;stroke:var(--muted);stroke-width:2}
+.dg .line.hl{stroke:var(--ink);stroke-width:3}
+.dg .tick{font-size:11px;fill:var(--muted)}
+
+/* end */
+.end{margin-top:96px;padding-top:24px;border-top:6px solid var(--ink)}
+.books{list-style:none;padding:0;margin:14px 0}
+.books li{padding:10px 0;border-bottom:1px solid var(--line)}
+.books li span{display:block;color:var(--muted);font-size:15px}
+.plan{list-style:none;padding:0;margin:22px 0 40px}
+.plan li{display:grid;grid-template-columns:6em minmax(0,1fr) minmax(0,14em);gap:8px 20px;padding:12px 0;border-bottom:1px solid var(--line)}
+.plan em{font-style:normal;color:var(--muted)}
+.h2s{font-size:clamp(24px,2.6vw,30px)!important}
+footer{padding-top:28px;padding-bottom:40px;color:var(--muted);font-size:14px;border-top:1px solid var(--line)}
+
+@media(max-width:720px){.hero-top{grid-template-columns:minmax(0,1fr)}.stats{justify-content:flex-start}.fl{grid-template-columns:96px minmax(0,1fr)}.fl-l{padding:8px 10px}.fl-l .nm{display:none}}
+@media(max-width:600px){
+body{font-size:16px}
+.room{min-height:42px;padding:0}
+.room span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.room::before{left:50%;top:50%;width:10px;height:8px;transform:translate(-50%,-50%)}
+.room.next::after{right:3px;top:3px;width:7px;height:7px}
+.terms{grid-template-columns:minmax(0,1fr)}
+.terms dd{border-top:0;padding-top:0}
+.problem{padding:4px 16px 14px}
+.keys{padding:2px 16px 12px}
+.pn{grid-template-columns:minmax(0,1fr)}
+.plan li{grid-template-columns:minmax(0,1fr)}
+.pn .nx{grid-column:1}
+.topic table{font-size:14px}
+.topic thead{display:none}
+.topic table tr{display:grid;padding:8px 0;border-bottom:1px solid var(--line)}
+.topic table td{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:10px;border:0;padding:3px 0;font-weight:400}
+.topic table td::before{content:attr(data-l);color:var(--muted);font-weight:600}
+.topic table td:first-child{font-weight:700}
+.sched thead{display:none}
+.sched tr{display:grid;grid-template-columns:minmax(0,1fr) auto;padding:8px 0;border-bottom:1px solid var(--line)}
+.sched td{border:0;padding:2px 0}
+.sched td:nth-child(2),.sched td:nth-child(5){grid-column:1/-1;font-weight:400}
+.sched td:nth-child(3),.sched td:nth-child(4){text-align:left;color:var(--muted)}
+}
+@media(prefers-reduced-motion:reduce){.meter i{transition:none}}
+</style>
+</head>
+<body>
+<svg class="sprite" aria-hidden="true" focusable="false">
+<defs>
+<marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="mk" d="M0 0.8L10 5L0 9.2z"/></marker>
+<marker id="ah-s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="mk" d="M0 0.8L10 5L0 9.2z"/></marker>
+<marker id="ah-hl" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="13" markerHeight="13" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="mk" d="M0 0.5L10 5L0 9.5z"/></marker>
+<marker id="ah-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="mk-bad" d="M0 0.8L10 5L0 9.2z"/></marker>
+</defs>
+<symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></symbol>
+<symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.6 3.1-5.6 7-5.6s7 2 7 5.6"/><path d="M15.5 4.6a3.5 3.5 0 0 1 0 6.8"/><path d="M18 14.6c2.4.6 4 2.4 4 5.4"/></symbol>
+<symbol id="i-client" viewBox="0 0 24 24"><rect x="4" y="4.5" width="16" height="11.5" rx="1.5"/><path d="M2 19.5h20"/></symbol>
+<symbol id="i-mobile" viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2.2"/><path d="M11 18.3h2"/></symbol>
+<symbol id="i-server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01M11 7.5h.01M11 16.5h.01"/></symbol>
+<symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
+<symbol id="i-cache" viewBox="0 0 24 24"><path d="M13 2.5 4.5 13.5H11l-1 8 8.5-11H12z"/></symbol>
+<symbol id="i-queue" viewBox="0 0 24 24"><rect x="2.5" y="7" width="5" height="10" rx="1"/><rect x="9.5" y="7" width="5" height="10" rx="1"/><rect x="16.5" y="7" width="5" height="10" rx="1"/></symbol>
+<symbol id="i-log" viewBox="0 0 24 24"><path d="M3 6h13M3 12h13M3 18h13"/><path d="M19 9l3 3-3 3"/></symbol>
+<symbol id="i-lb" viewBox="0 0 24 24"><circle cx="4.5" cy="12" r="2.3"/><path d="M6.8 12H11M11 12l6.3-6.3M11 12h6.7M11 12l6.3 6.3"/><circle cx="19.5" cy="4.5" r="1.8"/><circle cx="19.5" cy="12" r="1.8"/><circle cx="19.5" cy="19.5" r="1.8"/></symbol>
+<symbol id="i-gateway" viewBox="0 0 24 24"><path d="M3.5 21V9l8.5-5.5L20.5 9v12"/><path d="M9 21v-6.5h6V21"/><path d="M2 21h20"/></symbol>
+<symbol id="i-cdn" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></symbol>
+<symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 19h10.5a4.5 4.5 0 0 0 .6-8.96A6 6 0 0 0 6.4 9.2 4.9 4.9 0 0 0 7 19z"/></symbol>
+<symbol id="i-storage" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9"/><path d="M10 13h4"/></symbol>
+<symbol id="i-worker" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.6"/><circle cx="12" cy="12" r="6.2"/><path d="M12 2.5v3.3M12 18.2v3.3M2.5 12h3.3M18.2 12h3.3M5.3 5.3l2.3 2.3M16.4 16.4l2.3 2.3M5.3 18.7l2.3-2.3M16.4 7.6l2.3-2.3"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10.5" rx="2"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/><path d="M12 14.5v2.5"/></symbol>
+<symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="4"/><path d="M10.4 12.6 20 3M16.5 6.5l3 3M14 9l2 2"/></symbol>
+<symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 2.8 20 6v6c0 4.6-3.4 8.2-8 9.2-4.6-1-8-4.6-8-9.2V6z"/><path d="M8.8 12.2l2.2 2.2 4.2-4.4"/></symbol>
+<symbol id="i-service" viewBox="0 0 24 24"><path d="M12 2.5 20.5 7.2v9.6L12 21.5l-8.5-4.7V7.2z"/><path d="M3.5 7.2 12 12l8.5-4.8M12 12v9.5"/></symbol>
+<symbol id="i-event" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M8.1 8.1a5.5 5.5 0 0 0 0 7.8M15.9 8.1a5.5 5.5 0 0 1 0 7.8M5.2 5.2a9.6 9.6 0 0 0 0 13.6M18.8 5.2a9.6 9.6 0 0 1 0 13.6"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/></symbol>
+<symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 20.5h18"/><path d="M6.5 20.5v-6M12 20.5V5M17.5 20.5v-10"/></symbol>
+<symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></symbol>
+<symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/></symbol>
+<symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/></symbol>
+<symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21.5s-7-6.1-7-11.6a7 7 0 0 1 14 0c0 5.5-7 11.6-7 11.6z"/><circle cx="12" cy="9.8" r="2.5"/></symbol>
+<symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 2.8 21 7.5l-9 4.7-9-4.7z"/><path d="m3 12 9 4.7 9-4.7"/><path d="m3 16.5 9 4.7 9-4.7"/></symbol>
+<symbol id="i-branch" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="7" r="2.2"/><path d="M6 7.2v9.6M18 9.2v.8a4 4 0 0 1-4 4H9.5A3.5 3.5 0 0 0 6 17.5"/></symbol>
+<symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+<symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6.5v11M15 9.3c-.6-.9-1.7-1.4-3-1.4-1.7 0-3 .9-3 2.1 0 2.8 6 1.4 6 4.1 0 1.2-1.3 2.1-3 2.1-1.3 0-2.4-.5-3-1.4"/></symbol>
+<symbol id="i-code" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></symbol>
+<symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3.5 22 20.5H2z"/><path d="M12 10v4.5M12 17.5h.01"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12.4 2.8 2.8L16.2 9.6"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/></symbol>
+<symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.1v.1h5v-.1c0-.8.4-1.6 1.1-2.1A6 6 0 0 0 12 3z"/></symbol>
+<symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/></symbol>
+<symbol id="i-clipboard" viewBox="0 0 24 24"><rect x="5" y="4.5" width="14" height="16.5" rx="2"/><rect x="9" y="2.5" width="6" height="4" rx="1"/><path d="M9 11.5h6M9 15.5h4"/></symbol>
+<symbol id="i-book" viewBox="0 0 24 24"><path d="M4 19.5v-15A1.5 1.5 0 0 1 5.5 3H20v15H5.5A1.5 1.5 0 0 0 4 19.5zm0 0A1.5 1.5 0 0 0 5.5 21H20v-3"/></symbol>
+<symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.4a2.6 2.6 0 1 1 3.6 2.4c-.7.3-1.1.9-1.1 1.6v.6M12 17h.01"/></symbol>
+<symbol id="i-terminal" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="2"/><path d="m6.5 9 3 3-3 3M12 15h5"/></symbol>
+<symbol id="i-container" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="1"/><path d="M7.2 6v12M12 6v12M16.8 6v12"/></symbol>
+<symbol id="i-package" viewBox="0 0 24 24"><rect x="3" y="6.5" width="18" height="14" rx="1.5"/><path d="M3 10.5h18"/><path d="M9.5 6.5v6.5l2.5-1.5 2.5 1.5V6.5"/><path d="M5.5 3.5h13"/></symbol>
+<symbol id="i-tag" viewBox="0 0 24 24"><path d="M3 12.2V3.5h8.7l9.3 9.3-8.7 8.7z"/><circle cx="7.6" cy="8" r="1.6"/></symbol>
+<symbol id="i-pipeline" viewBox="0 0 24 24"><circle cx="4.5" cy="12" r="2.5"/><circle cx="12" cy="12" r="2.5"/><circle cx="19.5" cy="12" r="2.5"/><path d="M7 12h2.5M14.5 12H17"/></symbol>
+<symbol id="i-test" viewBox="0 0 24 24"><path d="M9 3h6M10 3v6.2L4.6 18.6A1.6 1.6 0 0 0 6 21h12a1.6 1.6 0 0 0 1.4-2.4L14 9.2V3"/><path d="M7.4 15h9.2"/></symbol>
+<symbol id="i-bug" viewBox="0 0 24 24"><rect x="7" y="8" width="10" height="12.5" rx="5"/><path d="M9.5 8.3a2.5 2.5 0 0 1 5 0M12 12.5v8M3 13.5h4M17 13.5h4M4 7.5l3.2 2.2M20 7.5l-3.2 2.2M4 20l3.2-2.2M20 20l-3.2-2.2"/></symbol>
+<symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-network" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.3"/><circle cx="5" cy="18.5" r="2.3"/><circle cx="19" cy="18.5" r="2.3"/><path d="M10.9 7 6.1 16.5M13.1 7l4.8 9.5M7.3 18.5h9.4"/></symbol>
+<symbol id="i-config" viewBox="0 0 24 24"><path d="M3 6h11M18 6h3M3 12h5M12 12h9M3 18h13M20 18h1"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></symbol>
+<symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21.5V3.5"/><path d="M5 4h13l-3 4.5 3 4.5H5"/></symbol>
+<symbol id="i-id" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2"/><circle cx="8.5" cy="10.8" r="2.2"/><path d="M5.3 16.2c.6-1.6 1.7-2.4 3.2-2.4s2.6.8 3.2 2.4M14.5 10h4.5M14.5 13.5h3"/></symbol>
+<symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/></symbol>
+<symbol id="i-chip" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/><rect x="9.5" y="9.5" width="5" height="5"/><path d="M9 2.5V6M12 2.5V6M15 2.5V6M9 18v3.5M12 18v3.5M15 18v3.5M2.5 9H6M2.5 12H6M2.5 15H6M18 9h3.5M18 12h3.5M18 15h3.5"/></symbol>
+<symbol id="i-memory" viewBox="0 0 24 24"><rect x="2.5" y="6.5" width="19" height="10" rx="1"/><path d="M6 9.5h2.5v4H6zM10.8 9.5h2.5v4h-2.5zM15.5 9.5H18v4h-2.5z"/><path d="M5.5 16.5v3M9.5 16.5v3M14.5 16.5v3M18.5 16.5v3"/></symbol>
+<symbol id="i-wave" viewBox="0 0 24 24"><path d="M2 16.5h3.5v-9h4.5v9h4.5v-9h4.5v9H22"/></symbol>
+<symbol id="i-antenna" viewBox="0 0 24 24"><path d="M12 11v10.5M8.5 21.5h7"/><circle cx="12" cy="9" r="1.7"/><path d="M8.6 5.6a4.8 4.8 0 0 0 0 6.8M15.4 5.6a4.8 4.8 0 0 1 0 6.8M5.8 2.8a8.8 8.8 0 0 0 0 12.4M18.2 2.8a8.8 8.8 0 0 1 0 12.4"/></symbol>
+<symbol id="i-battery" viewBox="0 0 24 24"><rect x="2.5" y="7" width="17" height="10" rx="2"/><path d="M21.5 10.5v3M6 10.5v3M9.5 10.5v3"/></symbol>
+<symbol id="i-sensor" viewBox="0 0 24 24"><path d="M10 14.4V5a2 2 0 1 1 4 0v9.4a4 4 0 1 1-4 0z"/><path d="M12 9v7.5"/></symbol>
+<symbol id="i-bus" viewBox="0 0 24 24"><path d="M2 10h20M2 14h20M6 10V5.6M12 14v4.4M18 10V5.6"/><circle cx="6" cy="4" r="1.6"/><circle cx="12" cy="20" r="1.6"/><circle cx="18" cy="4" r="1.6"/></symbol>
+<symbol id="i-power" viewBox="0 0 24 24"><path d="M9 2.5v5M15 2.5v5M6.5 7.5h11V11a5.5 5.5 0 0 1-11 0z"/><path d="M12 16.5v5"/></symbol>
+<symbol id="i-car" viewBox="0 0 24 24"><path d="M3.5 16.5v-4.5l2.2-5h12.6l2.2 5v4.5z"/><path d="M3.5 12h17"/><circle cx="7.5" cy="16.5" r="2"/><circle cx="16.5" cy="16.5" r="2"/></symbol>
+</svg>
+
+<nav class="band topbar" aria-label="Các lộ trình"><div class="in"><a class="home" href="../index.html">Developer Roadmaps</a><ul><li><a href="../system-design/index.html">System Design</a></li><li><a href="../backend/index.html">Backend</a></li><li><a href="../devops/index.html">DevOps</a></li><li><a href="../security/index.html" aria-current="page">Security</a></li><li><a href="../embedded/index.html">Embedded</a></li></ul></div></nav>
+<header class="band hero">
+<div class="in">
+  <div class="hero-top">
+    <div>
+      <h1>Security Roadmap</h1>
+      <p class="lede">Lộ trình bảo mật cho developer: hiểu cách hệ thống bị tấn công để xây và phòng thủ tốt hơn. Mọi bài thực hành chỉ làm trên lab hợp pháp hoặc hệ thống của chính bạn.</p>
+      <div class="actions">
+        <a class="btn pri" id="go" href="#t-1-1"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg><span>Bắt đầu từ 1.1</span></a>
+        <a class="btn" href="#cach-hoc">Cách học</a>
+      </div>
+    </div>
+    <div class="stats">
+      <p class="stat"><b>32 mục</b><span>trong 7 tầng</span></p>
+      <p class="stat"><b>~28 giờ</b><span>thời lượng đọc và làm bài</span></p>
+      <div class="stat"><b id="pct">0%</b><span>đã học</span><div class="meter" aria-hidden="true"><i id="meter"></i></div></div>
+    </div>
+  </div>
+  <div class="bld" role="navigation" aria-label="Sơ đồ tòa nhà: mỗi tầng là một tầng, mỗi ô là một mục">
+    <div class="roof"></div>
+    <div class="fl"><a class="fl-l" href="#d-7"><b>Tầng 7 <span class="nm">· Thực chiến</span></b><span data-day-prog="7">0/4</span></a><div class="rooms" style="--n:4"><a class="room" data-t="7-1" href="#t-7-1" title="7.1 Case: Đánh giá bảo mật một ứng dụng thương mại điện tử"><span>7.1</span></a><a class="room" data-t="7-2" href="#t-7-2" title="7.2 Case: Ứng phó vụ lộ dữ liệu khách hàng"><span>7.2</span></a><a class="room" data-t="7-3" href="#t-7-3" title="7.3 Case: Thiết kế bảo mật cho ví điện tử"><span>7.3</span></a><a class="room" data-t="7-4" href="#t-7-4" title="7.4 Lộ trình nghề bảo mật cho developer"><span>7.4</span></a></div></div>
+    <div class="fl"><a class="fl-l" href="#d-6"><b>Tầng 6 <span class="nm">· Pentest</span></b><span data-day-prog="6">0/3</span></a><div class="rooms" style="--n:3"><a class="room" data-t="6-1" href="#t-6-1" title="6.1 Quy trình pentest"><span>6.1</span></a><a class="room" data-t="6-2" href="#t-6-2" title="6.2 Trinh sát và quét"><span>6.2</span></a><a class="room" data-t="6-3" href="#t-6-3" title="6.3 Leo thang đặc quyền và di chuyển ngang"><span>6.3</span></a></div></div>
+    <div class="fl"><a class="fl-l" href="#d-5"><b>Tầng 5 <span class="nm">· Phòng thủ</span></b><span data-day-prog="5">0/5</span></a><div class="rooms" style="--n:5"><a class="room" data-t="5-1" href="#t-5-1" title="5.1 Log bảo mật và SIEM"><span>5.1</span></a><a class="room" data-t="5-2" href="#t-5-2" title="5.2 Phát hiện xâm nhập và MITRE ATT&amp;CK"><span>5.2</span></a><a class="room" data-t="5-3" href="#t-5-3" title="5.3 Ứng cứu sự cố"><span>5.3</span></a><a class="room" data-t="5-4" href="#t-5-4" title="5.4 Malware, phishing và ransomware"><span>5.4</span></a><a class="room" data-t="5-5" href="#t-5-5" title="5.5 Quản lý lỗ hổng"><span>5.5</span></a></div></div>
+    <div class="fl"><a class="fl-l" href="#d-4"><b>Tầng 4 <span class="nm">· Hạ tầng</span></b><span data-day-prog="4">0/4</span></a><div class="rooms" style="--n:4"><a class="room" data-t="4-1" href="#t-4-1" title="4.1 Hardening server và mạng"><span>4.1</span></a><a class="room" data-t="4-2" href="#t-4-2" title="4.2 Bảo mật cloud"><span>4.2</span></a><a class="room" data-t="4-3" href="#t-4-3" title="4.3 Bảo mật container và Kubernetes"><span>4.3</span></a><a class="room" data-t="4-4" href="#t-4-4" title="4.4 Quản lý secret và mã hóa dữ liệu"><span>4.4</span></a></div></div>
+    <div class="fl"><a class="fl-l" href="#d-3"><b>Tầng 3 <span class="nm">· Quy trình</span></b><span data-day-prog="3">0/4</span></a><div class="rooms" style="--n:4"><a class="room" data-t="3-1" href="#t-3-1" title="3.1 Secure SDLC và threat modeling"><span>3.1</span></a><a class="room" data-t="3-2" href="#t-3-2" title="3.2 Kiểm thử bảo mật tự động: SAST, DAST, SCA, secret scanning"><span>3.2</span></a><a class="room" data-t="3-3" href="#t-3-3" title="3.3 An ninh chuỗi cung ứng phần mềm"><span>3.3</span></a><a class="room" data-t="3-4" href="#t-3-4" title="3.4 Review code dưới góc nhìn bảo mật"><span>3.4</span></a></div></div>
+    <div class="fl"><a class="fl-l" href="#d-2"><b>Tầng 2 <span class="nm">· Web</span></b><span data-day-prog="2">0/7</span></a><div class="rooms" style="--n:7"><a class="room" data-t="2-1" href="#t-2-1" title="2.1 Web bị tấn công thế nào: OWASP Top 10 và proxy chặn bắt"><span>2.1</span></a><a class="room" data-t="2-2" href="#t-2-2" title="2.2 Injection"><span>2.2</span></a><a class="room" data-t="2-3" href="#t-2-3" title="2.3 XSS, CSRF và chính sách bảo mật của trình duyệt"><span>2.3</span></a><a class="room" data-t="2-4" href="#t-2-4" title="2.4 Lỗi kiểm soát truy cập và logic nghiệp vụ"><span>2.4</span></a><a class="room" data-t="2-5" href="#t-2-5" title="2.5 SSRF, upload file, path traversal và XXE"><span>2.5</span></a><a class="room" data-t="2-6" href="#t-2-6" title="2.6 Lỗi xác thực và quản lý phiên"><span>2.6</span></a><a class="room" data-t="2-7" href="#t-2-7" title="2.7 Bảo mật API"><span>2.7</span></a></div></div>
+    <div class="ground"></div>
+    <div class="fl base"><a class="fl-l" href="#d-1"><b>Tầng 1 <span class="nm">· Nền tảng</span></b><span data-day-prog="1">0/5</span></a><div class="rooms" style="--n:5"><a class="room" data-t="1-1" href="#t-1-1" title="1.1 Bản đồ nghề bảo mật và tư duy của kẻ tấn công"><span>1.1</span></a><a class="room" data-t="1-2" href="#t-1-2" title="1.2 Mạng dưới góc nhìn bảo mật"><span>1.2</span></a><a class="room" data-t="1-3" href="#t-1-3" title="1.3 Hệ điều hành cho người làm bảo mật"><span>1.3</span></a><a class="room" data-t="1-4" href="#t-1-4" title="1.4 Mật mã học ứng dụng"><span>1.4</span></a><a class="room" data-t="1-5" href="#t-1-5" title="1.5 Xác thực và danh tính"><span>1.5</span></a></div></div>
+  </div>
+  <p class="bld-cap">Mỗi tầng là một chặng, mỗi ô là một mục. Học từ móng lên mái; ô tô vàng là mục đã học, chấm đen là mục nên học tiếp. Bấm vào ô để đi tới mục đó.</p>
+</div>
+</header>
+
+<section class="band intro" id="cach-hoc">
+<div class="in">
+  <div class="cols">
+    <div>
+      <h2>Cách học</h2>
+      <ol class="rules">
+        <li><b>Chỉ thực hành trên lab hợp pháp</b> (PortSwigger Academy, Juice Shop, TryHackMe, Hack The Box) hoặc hệ thống của chính bạn. Thử trên hệ thống của người khác khi chưa được cho phép bằng văn bản là vi phạm pháp luật.</li>
+        <li><b>Học theo tầng.</b> Tầng 1 và 2 là nền cho mọi hướng; sau đó chọn đi sâu phòng thủ (tầng 4, 5) hay kiểm thử (tầng 6).</li>
+        <li><b>Mỗi lỗ hổng học theo ba câu:</b> vì sao xảy ra, phát hiện thế nào, sửa trong code ra sao. Biết khai thác mà không biết sửa thì chưa đủ.</li>
+        <li><b>Làm phần tự kiểm tra,</b> rồi bấm "Đánh dấu đã học". Tiến độ lưu trên trình duyệt này.</li>
+        <li><b>Nhịp hợp lý:</b> khoảng 1–2 giờ mỗi ngày thì xong trong 6–8 tuần; lab trên PortSwigger có thể kéo dài hơn và rất đáng.</li>
+      </ol>
+    </div>
+    <div>
+      <h2>Lịch học</h2>
+      <div class="scroll"><table class="sched">
+        <thead><tr><th>Tầng</th><th>Chủ đề</th><th>Mục</th><th>Thời lượng</th><th>Cuối tầng làm được</th></tr></thead>
+        <tbody>
+          <tr><td>Tầng 1</td><td>Nền tảng bảo mật</td><td>5</td><td>~4,2 giờ</td><td>Nói được một hệ thống có bề mặt tấn công nào và mật mã nào dùng cho việc gì.</td></tr>
+          <tr><td>Tầng 2</td><td>Bảo mật ứng dụng web</td><td>7</td><td>~5,8 giờ</td><td>Tìm và sửa được lỗi injection, XSS, phân quyền và SSRF trên lab.</td></tr>
+          <tr><td>Tầng 3</td><td>Bảo mật trong quy trình phát triển</td><td>4</td><td>~3,3 giờ</td><td>Đưa được bảo mật vào pipeline mà không làm team chậm lại.</td></tr>
+          <tr><td>Tầng 4</td><td>Hạ tầng và cloud</td><td>4</td><td>~3,3 giờ</td><td>Khóa chặt được một VPS và một tài khoản cloud.</td></tr>
+          <tr><td>Tầng 5</td><td>Phòng thủ và phát hiện</td><td>5</td><td>~4,2 giờ</td><td>Phát hiện được dấu hiệu tấn công và xử lý sự cố theo quy trình.</td></tr>
+          <tr><td>Tầng 6</td><td>Kiểm thử xâm nhập có ủy quyền</td><td>3</td><td>~2,5 giờ</td><td>Lập được kế hoạch và viết được báo cáo pentest đúng chuẩn.</td></tr>
+          <tr><td>Tầng 7</td><td>Thực chiến và nghề</td><td>4</td><td>~4,6 giờ</td><td>Đánh giá được bảo mật của một sản phẩm và có kế hoạch nghề rõ ràng.</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </div>
+
+  <div class="legend">
+    <h2>Ngôn ngữ hình vẽ</h2>
+    <p>Mọi sơ đồ trong lộ trình dùng chung một bộ ký hiệu, để bạn đọc sơ đồ nào cũng nhận ra ngay vai trò của từng khối.</p>
+    <figure class="dg">
+      <div class="scroll">
+      <svg viewBox="0 0 720 176" role="img" aria-label="Chú giải: bốn kiểu khối và bốn kiểu mũi tên dùng trong toàn bộ lộ trình">
+        <g class="n" transform="translate(10,16)"><rect width="156" height="52" rx="10"/><use href="#i-server" x="12" y="14" width="24" height="24"/><text x="44" y="27">Thành phần</text><text class="sub" x="44" y="42">khối thông thường</text></g>
+        <g class="n hl" transform="translate(190,16)"><rect width="156" height="52" rx="10"/><use href="#i-cache" x="12" y="14" width="24" height="24"/><text x="44" y="27">Trọng tâm</text><text class="sub" x="44" y="42">khối đang bàn tới</text></g>
+        <g class="n alt" transform="translate(370,16)"><rect width="156" height="52" rx="10"/><use href="#i-cloud" x="12" y="14" width="24" height="24"/><text x="44" y="27">Hạ tầng phụ</text><text class="sub" x="44" y="42">bên thứ ba, managed</text></g>
+        <g class="n bad" transform="translate(550,16)"><rect width="156" height="52" rx="10"/><use href="#i-server" x="12" y="14" width="24" height="24"/><text x="44" y="27">Đang lỗi</text><text class="sub" x="44" y="42">sập, chậm, sai</text></g>
+        <path class="e" d="M20 116 H150" marker-end="url(#ah)"/><text class="el" x="85" y="144" text-anchor="middle">gọi đồng bộ</text>
+        <path class="e hl" d="M200 116 H330" marker-end="url(#ah-hl)"/><text class="el" x="265" y="144" text-anchor="middle">luồng chính</text>
+        <path class="e dash" d="M380 116 H510" marker-end="url(#ah)"/><text class="el" x="445" y="144" text-anchor="middle">bất đồng bộ</text>
+        <path class="e bad" d="M560 116 H690" marker-end="url(#ah-bad)"/><text class="el" x="625" y="144" text-anchor="middle">luồng lỗi</text>
+      </svg>
+      </div>
+      <figcaption>Vùng xám nét đứt gom các khối cùng một tầng hoặc một vùng mạng; vòng tròn đen đánh số thứ tự các bước.</figcaption>
+    </figure>
+    <ul class="icons">
+      <li><svg class="ic" aria-hidden="true"><use href="#i-user"/></svg><span>Người dùng</span><code>user</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg><span>Nhiều người, team</span><code>users</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-client"/></svg><span>Web client</span><code>client</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-mobile"/></svg><span>App di động</span><code>mobile</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-server"/></svg><span>Server, API</span><code>server</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-db"/></svg><span>Database</span><code>db</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-cache"/></svg><span>Cache</span><code>cache</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-queue"/></svg><span>Message queue</span><code>queue</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-log"/></svg><span>Event stream, log</span><code>log</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-lb"/></svg><span>Load balancer</span><code>lb</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-gateway"/></svg><span>API gateway, proxy</span><code>gateway</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-cdn"/></svg><span>CDN, Internet</span><code>cdn</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-cloud"/></svg><span>Cloud, region</span><code>cloud</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-storage"/></svg><span>Object storage</span><code>storage</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-worker"/></svg><span>Worker, job</span><code>worker</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span>Tìm kiếm</span><code>search</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg><span>Khóa, mã hóa</span><code>lock</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-key"/></svg><span>Key, token</span><code>key</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><span>Bảo mật</span><code>shield</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-service"/></svg><span>Service, module</span><code>service</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-event"/></svg><span>Event, pub/sub</span><code>event</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg><span>Thời gian, TTL</span><code>clock</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg><span>Metrics</span><code>chart</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-doc"/></svg><span>Tài liệu, file</span><code>doc</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg><span>Thông báo</span><code>bell</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-mail"/></svg><span>Email, SMS</span><code>mail</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-pin"/></svg><span>Vị trí, bản đồ</span><code>pin</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg><span>Tầng, layer</span><code>layers</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-branch"/></svg><span>Git, phiên bản</span><code>branch</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-calendar"/></svg><span>Lịch</span><code>calendar</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-coin"/></svg><span>Chi phí, thanh toán</span><code>coin</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg><span>Code, function</span><code>code</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg><span>Cảnh báo, cạm bẫy</span><code>warn</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span>Đúng, thành công</span><code>check</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg><span>Sai, thất bại</span><code>x</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg><span>Mẹo</span><code>bulb</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg><span>Mục tiêu</span><code>target</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg><span>Bài toán</span><code>clipboard</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg><span>Ghi chú, đọc thêm</span><code>book</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-help"/></svg><span>Câu hỏi</span><code>help</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg><span>Shell, dòng lệnh</span><code>terminal</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-container"/></svg><span>Container</span><code>container</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-package"/></svg><span>Artifact, gói</span><code>package</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-tag"/></svg><span>Tag, version</span><code>tag</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-pipeline"/></svg><span>Pipeline CI/CD</span><code>pipeline</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-test"/></svg><span>Kiểm thử</span><code>test</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-bug"/></svg><span>Lỗi, lỗ hổng</span><code>bug</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-eye"/></svg><span>Giám sát, phát hiện</span><code>eye</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-network"/></svg><span>Mạng, topology</span><code>network</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-config"/></svg><span>Cấu hình</span><code>config</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-flag"/></svg><span>Feature flag</span><code>flag</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-id"/></svg><span>Danh tính</span><code>id</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-wrench"/></svg><span>Vận hành, sửa chữa</span><code>wrench</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-chip"/></svg><span>Vi điều khiển, chip</span><code>chip</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-memory"/></svg><span>RAM, flash</span><code>memory</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-wave"/></svg><span>Tín hiệu, xung</span><code>wave</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-antenna"/></svg><span>Không dây, radio</span><code>antenna</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-battery"/></svg><span>Pin, năng lượng</span><code>battery</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-sensor"/></svg><span>Cảm biến</span><code>sensor</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-bus"/></svg><span>Bus truyền thông</span><code>bus</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-power"/></svg><span>Nguồn điện</span><code>power</code></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-car"/></svg><span>Ô tô, ECU</span><code>car</code></li>
+    </ul>
+  </div>
+</div>
+</section>
+
+<div class="band">
+<div class="wrap">
+  <aside>
+    <div class="toc-box">
+    <details class="toc" open>
+      <summary>Mục lục</summary>
+      <input class="search" id="q" type="search" placeholder="Tìm mục, ví dụ: cache, saga" aria-label="Tìm mục" autocomplete="off">
+      <div class="grp"><p class="grp-h"><a href="#d-1">Tầng 1 · Nền tảng</a><span data-day-prog="1">0/5</span></p><ol><li data-t="1-1"><a href="#t-1-1"><span>1.1</span><span>Bản đồ nghề bảo mật và tư duy của kẻ tấn công</span><svg class="ic ok" aria-hidden="true"><use href="#i-check"/></svg></a></li><li data-t="1-2"><a href="#t-1-2"><span>1.2</span><span>Mạng dưới góc nhìn bảo mật</span><svg class="ic ok" aria-hidden="true"><use href="#i-check"/></svg></a></li><li data-t="1-3"><a href="#t-1-3"><span>1.3</span><span>Hệ điều hành cho người làm bảo mật</span><svg class="ic ok" aria-hidden="true"><use href="#i-check"/></svg></a></li><li data-t="1-4"><a href="#t-1-4"><span>1.4</span><span>Mật mã học ứng dụng</span><svg class="ic ok" aria-hidden="true"><use href="#i-check"/></svg></a></li><li data-t="1-5"><a href="#t-1-5"><span>1.5</span><span>Xác thực và danh tính</span><svg class="ic ok" aria-hidden="true"><use href="#i-check"/></svg></a></li></ol></div>
+      <div class="grp"><p class="grp-h"><a href="#d-2">Tầng 2 · Web</a><span data-day-prog="2">0/7</span></p><ol><li data-t="2-1"><a href="#t-2-1"><span>2.1</span><span>Web bị tấn công thế nào: OWASP Top 10 và proxy chặn bắt</span><svg class="ic ok" aria-hidden="true"><use href="#i-check"/></svg></a></li><li data-t="2-2"><a href="#t-2-2"><span>2.2</span><span>Injection</span><svg class="ic ok" aria-hidden="true"><use href="#i-check"/></svg></a></li><li data-t="2-3"><a href="#t-2-3"><span>2.3</span><span>XSS, CSRF và chính sách bảo mật của trình duyệt</span><svg class="ic ok" aria-hidden="true"><use href="#i-check"/></svg></a></li><li data-t="2-4"><a href="#t-2-4"><span>2.4</span><span>Lỗi kiểm soát truy cập và logic nghiệp vụ</span><svg class="ic ok" aria-hidden="true"><use href="#i-check"/></svg></a></li><li data-t="2-5"><a href="#t-2-5"><span>2.5</span><span>SSRF, upload file, path traversal và XXE</span><svg class="ic ok" aria-hidden="true"><use href="#i-check"/></svg></a></li><li data-t="2-6"><a href="#t-2-6"><span>2.6</span><span>Lỗi xác thực và quản lý phiên</span><svg class="ic ok" aria-hidden="true"><use href="#i-check"/></svg></a></li><li data-t="2-7"><a href="#t-2-7"><span>2.7</span><span>Bảo mật API</span><svg class="ic ok" aria-hidden="true"><use href="#i-check"/></svg></a></li></ol></div>
+      <div class="grp"><p class="grp-h"><a href="#d-3">Tầng 3 · Quy trình</a><span data-day-prog="3">0/4</span></p><ol><li data-t="3-1"><a href="#t-3-1"><span>3.1</span><span>Secure SDLC và threat modeling</span><svg class="ic ok" aria-hidden="true"><use href="#i-check"/></svg></a></li><li data-t="3-2"><a href="#t-3-2"><span>3.2</span><span>Kiểm thử bảo mật tự động: SAST, DAST, SCA, secret scanning</span><svg class="ic ok" aria-hidden="true"><use href="#i-check"/></svg></a></li><li data-t="3-3"><a href="#t-3-3"><span>3.3</span><span>An ninh chuỗi cung ứng phần mềm</span><svg class="ic ok" aria-hidden="true"><use href="#i-check"/></svg></a></li><li data-t="3-4"><a href="#t-3-4"><span>3.4</span><span>Review code dưới góc nhìn bảo mật</span><svg class="ic ok" aria-hidden="true"><use href="#i-check"/></svg></a></li></ol></div>
+      <div class="grp"><p class="grp-h"><a href="#d-4">Tầng 4 · Hạ tầng</a><span data-day-prog="4">0/4</span></p><ol><li data-t="4-1"><a href="#t-4-1"><span>4.1</span><span>Hardening server và mạng</span><svg class="ic ok" aria-hidden="true"><use href="#i-check"/></svg></a></li><li data-t="4-2"><a href="#t-4-2"><span>4.2</span><span>Bảo mật cloud</span><svg class="ic ok" aria-hidden="true"><use href="#i-check"/></svg></a></li><li data-t="4-3"><a href="#t-4-3"><span>4.3</span><span>Bảo mật container và Kubernetes</span><svg class="ic ok" aria-hidden="true"><use href="#i-check"/></svg></a></li><li data-t="4-4"><a href="#t-4-4"><span>4.4</span><span>Quản lý secret và mã hóa dữ liệu</span><svg class="ic ok" aria-hidden="true"><use href="#i-check"/></svg></a></li></ol></div>
+      <div class="grp"><p class="grp-h"><a href="#d-5">Tầng 5 · Phòng thủ</a><span data-day-prog="5">0/5</span></p><ol><li data-t="5-1"><a href="#t-5-1"><span>5.1</span><span>Log bảo mật và SIEM</span><svg class="ic ok" aria-hidden="true"><use href="#i-check"/></svg></a></li><li data-t="5-2"><a href="#t-5-2"><span>5.2</span><span>Phát hiện xâm nhập và MITRE ATT&amp;CK</span><svg class="ic ok" aria-hidden="true"><use href="#i-check"/></svg></a></li><li data-t="5-3"><a href="#t-5-3"><span>5.3</span><span>Ứng cứu sự cố</span><svg class="ic ok" aria-hidden="true"><use href="#i-check"/></svg></a></li><li data-t="5-4"><a href="#t-5-4"><span>5.4</span><span>Malware, phishing và ransomware</span><svg class="ic ok" aria-hidden="true"><use href="#i-check"/></svg></a></li><li data-t="5-5"><a href="#t-5-5"><span>5.5</span><span>Quản lý lỗ hổng</span><svg class="ic ok" aria-hidden="true"><use href="#i-check"/></svg></a></li></ol></div>
+      <div class="grp"><p class="grp-h"><a href="#d-6">Tầng 6 · Pentest</a><span data-day-prog="6">0/3</span></p><ol><li data-t="6-1"><a href="#t-6-1"><span>6.1</span><span>Quy trình pentest</span><svg class="ic ok" aria-hidden="true"><use href="#i-check"/></svg></a></li><li data-t="6-2"><a href="#t-6-2"><span>6.2</span><span>Trinh sát và quét</span><svg class="ic ok" aria-hidden="true"><use href="#i-check"/></svg></a></li><li data-t="6-3"><a href="#t-6-3"><span>6.3</span><span>Leo thang đặc quyền và di chuyển ngang</span><svg class="ic ok" aria-hidden="true"><use href="#i-check"/></svg></a></li></ol></div>
+      <div class="grp"><p class="grp-h"><a href="#d-7">Tầng 7 · Thực chiến</a><span data-day-prog="7">0/4</span></p><ol><li data-t="7-1"><a href="#t-7-1"><span>7.1</span><span>Case: Đánh giá bảo mật một ứng dụng thương mại điện tử</span><svg class="ic ok" aria-hidden="true"><use href="#i-check"/></svg></a></li><li data-t="7-2"><a href="#t-7-2"><span>7.2</span><span>Case: Ứng phó vụ lộ dữ liệu khách hàng</span><svg class="ic ok" aria-hidden="true"><use href="#i-check"/></svg></a></li><li data-t="7-3"><a href="#t-7-3"><span>7.3</span><span>Case: Thiết kế bảo mật cho ví điện tử</span><svg class="ic ok" aria-hidden="true"><use href="#i-check"/></svg></a></li><li data-t="7-4"><a href="#t-7-4"><span>7.4</span><span>Lộ trình nghề bảo mật cho developer</span><svg class="ic ok" aria-hidden="true"><use href="#i-check"/></svg></a></li></ol></div>
+    </details>
+    </div>
+  </aside>
+  <main>
+<section class="day" id="d-1"><p class="day-n">Tầng 1</p><h2>Nền tảng bảo mật</h2><p class="sum">Nghề bảo mật, mạng, hệ điều hành, mật mã học và danh tính dưới góc nhìn người phòng thủ.</p><p class="day-meta"><span><b>5 mục</b></span><span>khoảng 4,2 giờ</span><span>Cuối tầng: Nói được một hệ thống có bề mặt tấn công nào và mật mã nào dùng cho việc gì.</span></p></section>
+<section class="topic" id="t-1-1"><header class="t-head"><p class="t-num">1.1</p><h3>Bản đồ nghề bảo mật và tư duy của kẻ tấn công</h3><button class="mark" type="button" data-id="1-1" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span>Đánh dấu đã học</span></button></header><p class="draft">Mục này đang được viết.</p><nav class="pn" aria-label="Chuyển mục"><a class="nx" href="#t-1-2"><span>Mục sau</span>1.2 Mạng dưới góc nhìn bảo mật</a></nav></section>
+<section class="topic" id="t-1-2"><header class="t-head"><p class="t-num">1.2</p><h3>Mạng dưới góc nhìn bảo mật</h3><button class="mark" type="button" data-id="1-2" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span>Đánh dấu đã học</span></button></header><p class="draft">Mục này đang được viết.</p><nav class="pn" aria-label="Chuyển mục"><a href="#t-1-1"><span>Mục trước</span>1.1 Bản đồ nghề bảo mật và tư duy của kẻ tấn công</a><a class="nx" href="#t-1-3"><span>Mục sau</span>1.3 Hệ điều hành cho người làm bảo mật</a></nav></section>
+<section class="topic" id="t-1-3"><header class="t-head"><p class="t-num">1.3</p><h3>Hệ điều hành cho người làm bảo mật</h3><button class="mark" type="button" data-id="1-3" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span>Đánh dấu đã học</span></button></header><p class="draft">Mục này đang được viết.</p><nav class="pn" aria-label="Chuyển mục"><a href="#t-1-2"><span>Mục trước</span>1.2 Mạng dưới góc nhìn bảo mật</a><a class="nx" href="#t-1-4"><span>Mục sau</span>1.4 Mật mã học ứng dụng</a></nav></section>
+<section class="topic" id="t-1-4"><header class="t-head"><p class="t-num">1.4</p><h3>Mật mã học ứng dụng</h3><button class="mark" type="button" data-id="1-4" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span>Đánh dấu đã học</span></button></header><p class="draft">Mục này đang được viết.</p><nav class="pn" aria-label="Chuyển mục"><a href="#t-1-3"><span>Mục trước</span>1.3 Hệ điều hành cho người làm bảo mật</a><a class="nx" href="#t-1-5"><span>Mục sau</span>1.5 Xác thực và danh tính</a></nav></section>
+<section class="topic" id="t-1-5"><header class="t-head"><p class="t-num">1.5</p><h3>Xác thực và danh tính</h3><button class="mark" type="button" data-id="1-5" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span>Đánh dấu đã học</span></button></header><p class="draft">Mục này đang được viết.</p><nav class="pn" aria-label="Chuyển mục"><a href="#t-1-4"><span>Mục trước</span>1.4 Mật mã học ứng dụng</a><a class="nx" href="#t-2-1"><span>Mục sau</span>2.1 Web bị tấn công thế nào: OWASP Top 10 và proxy chặn bắt</a></nav></section>
+<section class="day" id="d-2"><p class="day-n">Tầng 2</p><h2>Bảo mật ứng dụng web</h2><p class="sum">Các lớp lỗ hổng web và API phổ biến nhất: cơ chế, cách kiểm thử trên lab và cách sửa trong code.</p><p class="day-meta"><span><b>7 mục</b></span><span>khoảng 5,8 giờ</span><span>Cuối tầng: Tìm và sửa được lỗi injection, XSS, phân quyền và SSRF trên lab.</span></p></section>
+<section class="topic" id="t-2-1"><header class="t-head"><p class="t-num">2.1</p><h3>Web bị tấn công thế nào: OWASP Top 10 và proxy chặn bắt</h3><button class="mark" type="button" data-id="2-1" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span>Đánh dấu đã học</span></button></header><p class="draft">Mục này đang được viết.</p><nav class="pn" aria-label="Chuyển mục"><a href="#t-1-5"><span>Mục trước</span>1.5 Xác thực và danh tính</a><a class="nx" href="#t-2-2"><span>Mục sau</span>2.2 Injection</a></nav></section>
+<section class="topic" id="t-2-2"><header class="t-head"><p class="t-num">2.2</p><h3>Injection</h3><button class="mark" type="button" data-id="2-2" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span>Đánh dấu đã học</span></button></header><p class="draft">Mục này đang được viết.</p><nav class="pn" aria-label="Chuyển mục"><a href="#t-2-1"><span>Mục trước</span>2.1 Web bị tấn công thế nào: OWASP Top 10 và proxy chặn bắt</a><a class="nx" href="#t-2-3"><span>Mục sau</span>2.3 XSS, CSRF và chính sách bảo mật của trình duyệt</a></nav></section>
+<section class="topic" id="t-2-3"><header class="t-head"><p class="t-num">2.3</p><h3>XSS, CSRF và chính sách bảo mật của trình duyệt</h3><button class="mark" type="button" data-id="2-3" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span>Đánh dấu đã học</span></button></header><p class="draft">Mục này đang được viết.</p><nav class="pn" aria-label="Chuyển mục"><a href="#t-2-2"><span>Mục trước</span>2.2 Injection</a><a class="nx" href="#t-2-4"><span>Mục sau</span>2.4 Lỗi kiểm soát truy cập và logic nghiệp vụ</a></nav></section>
+<section class="topic" id="t-2-4"><header class="t-head"><p class="t-num">2.4</p><h3>Lỗi kiểm soát truy cập và logic nghiệp vụ</h3><button class="mark" type="button" data-id="2-4" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span>Đánh dấu đã học</span></button></header><p class="draft">Mục này đang được viết.</p><nav class="pn" aria-label="Chuyển mục"><a href="#t-2-3"><span>Mục trước</span>2.3 XSS, CSRF và chính sách bảo mật của trình duyệt</a><a class="nx" href="#t-2-5"><span>Mục sau</span>2.5 SSRF, upload file, path traversal và XXE</a></nav></section>
+<section class="topic" id="t-2-5"><header class="t-head"><p class="t-num">2.5</p><h3>SSRF, upload file, path traversal và XXE</h3><button class="mark" type="button" data-id="2-5" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span>Đánh dấu đã học</span></button></header><p class="draft">Mục này đang được viết.</p><nav class="pn" aria-label="Chuyển mục"><a href="#t-2-4"><span>Mục trước</span>2.4 Lỗi kiểm soát truy cập và logic nghiệp vụ</a><a class="nx" href="#t-2-6"><span>Mục sau</span>2.6 Lỗi xác thực và quản lý phiên</a></nav></section>
+<section class="topic" id="t-2-6"><header class="t-head"><p class="t-num">2.6</p><h3>Lỗi xác thực và quản lý phiên</h3><button class="mark" type="button" data-id="2-6" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span>Đánh dấu đã học</span></button></header><p class="draft">Mục này đang được viết.</p><nav class="pn" aria-label="Chuyển mục"><a href="#t-2-5"><span>Mục trước</span>2.5 SSRF, upload file, path traversal và XXE</a><a class="nx" href="#t-2-7"><span>Mục sau</span>2.7 Bảo mật API</a></nav></section>
+<section class="topic" id="t-2-7"><header class="t-head"><p class="t-num">2.7</p><h3>Bảo mật API</h3><button class="mark" type="button" data-id="2-7" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span>Đánh dấu đã học</span></button></header><p class="draft">Mục này đang được viết.</p><nav class="pn" aria-label="Chuyển mục"><a href="#t-2-6"><span>Mục trước</span>2.6 Lỗi xác thực và quản lý phiên</a><a class="nx" href="#t-3-1"><span>Mục sau</span>3.1 Secure SDLC và threat modeling</a></nav></section>
+<section class="day" id="d-3"><p class="day-n">Tầng 3</p><h2>Bảo mật trong quy trình phát triển</h2><p class="sum">Threat modeling, công cụ quét tự động, chuỗi cung ứng phần mềm và review code bảo mật.</p><p class="day-meta"><span><b>4 mục</b></span><span>khoảng 3,3 giờ</span><span>Cuối tầng: Đưa được bảo mật vào pipeline mà không làm team chậm lại.</span></p></section>
+<section class="topic" id="t-3-1"><header class="t-head"><p class="t-num">3.1</p><h3>Secure SDLC và threat modeling</h3><button class="mark" type="button" data-id="3-1" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span>Đánh dấu đã học</span></button></header><p class="draft">Mục này đang được viết.</p><nav class="pn" aria-label="Chuyển mục"><a href="#t-2-7"><span>Mục trước</span>2.7 Bảo mật API</a><a class="nx" href="#t-3-2"><span>Mục sau</span>3.2 Kiểm thử bảo mật tự động: SAST, DAST, SCA, secret scanning</a></nav></section>
+<section class="topic" id="t-3-2"><header class="t-head"><p class="t-num">3.2</p><h3>Kiểm thử bảo mật tự động: SAST, DAST, SCA, secret scanning</h3><button class="mark" type="button" data-id="3-2" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span>Đánh dấu đã học</span></button></header><p class="draft">Mục này đang được viết.</p><nav class="pn" aria-label="Chuyển mục"><a href="#t-3-1"><span>Mục trước</span>3.1 Secure SDLC và threat modeling</a><a class="nx" href="#t-3-3"><span>Mục sau</span>3.3 An ninh chuỗi cung ứng phần mềm</a></nav></section>
+<section class="topic" id="t-3-3"><header class="t-head"><p class="t-num">3.3</p><h3>An ninh chuỗi cung ứng phần mềm</h3><button class="mark" type="button" data-id="3-3" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span>Đánh dấu đã học</span></button></header><p class="draft">Mục này đang được viết.</p><nav class="pn" aria-label="Chuyển mục"><a href="#t-3-2"><span>Mục trước</span>3.2 Kiểm thử bảo mật tự động: SAST, DAST, SCA, secret scanning</a><a class="nx" href="#t-3-4"><span>Mục sau</span>3.4 Review code dưới góc nhìn bảo mật</a></nav></section>
+<section class="topic" id="t-3-4"><header class="t-head"><p class="t-num">3.4</p><h3>Review code dưới góc nhìn bảo mật</h3><button class="mark" type="button" data-id="3-4" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span>Đánh dấu đã học</span></button></header><p class="draft">Mục này đang được viết.</p><nav class="pn" aria-label="Chuyển mục"><a href="#t-3-3"><span>Mục trước</span>3.3 An ninh chuỗi cung ứng phần mềm</a><a class="nx" href="#t-4-1"><span>Mục sau</span>4.1 Hardening server và mạng</a></nav></section>
+<section class="day" id="d-4"><p class="day-n">Tầng 4</p><h2>Hạ tầng và cloud</h2><p class="sum">Hardening server, cấu hình cloud, container và Kubernetes, quản lý secret và mã hóa.</p><p class="day-meta"><span><b>4 mục</b></span><span>khoảng 3,3 giờ</span><span>Cuối tầng: Khóa chặt được một VPS và một tài khoản cloud.</span></p></section>
+<section class="topic" id="t-4-1"><header class="t-head"><p class="t-num">4.1</p><h3>Hardening server và mạng</h3><button class="mark" type="button" data-id="4-1" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span>Đánh dấu đã học</span></button></header><p class="draft">Mục này đang được viết.</p><nav class="pn" aria-label="Chuyển mục"><a href="#t-3-4"><span>Mục trước</span>3.4 Review code dưới góc nhìn bảo mật</a><a class="nx" href="#t-4-2"><span>Mục sau</span>4.2 Bảo mật cloud</a></nav></section>
+<section class="topic" id="t-4-2"><header class="t-head"><p class="t-num">4.2</p><h3>Bảo mật cloud</h3><button class="mark" type="button" data-id="4-2" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span>Đánh dấu đã học</span></button></header><p class="draft">Mục này đang được viết.</p><nav class="pn" aria-label="Chuyển mục"><a href="#t-4-1"><span>Mục trước</span>4.1 Hardening server và mạng</a><a class="nx" href="#t-4-3"><span>Mục sau</span>4.3 Bảo mật container và Kubernetes</a></nav></section>
+<section class="topic" id="t-4-3"><header class="t-head"><p class="t-num">4.3</p><h3>Bảo mật container và Kubernetes</h3><button class="mark" type="button" data-id="4-3" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span>Đánh dấu đã học</span></button></header><p class="draft">Mục này đang được viết.</p><nav class="pn" aria-label="Chuyển mục"><a href="#t-4-2"><span>Mục trước</span>4.2 Bảo mật cloud</a><a class="nx" href="#t-4-4"><span>Mục sau</span>4.4 Quản lý secret và mã hóa dữ liệu</a></nav></section>
+<section class="topic" id="t-4-4"><header class="t-head"><p class="t-num">4.4</p><h3>Quản lý secret và mã hóa dữ liệu</h3><button class="mark" type="button" data-id="4-4" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span>Đánh dấu đã học</span></button></header><p class="draft">Mục này đang được viết.</p><nav class="pn" aria-label="Chuyển mục"><a href="#t-4-3"><span>Mục trước</span>4.3 Bảo mật container và Kubernetes</a><a class="nx" href="#t-5-1"><span>Mục sau</span>5.1 Log bảo mật và SIEM</a></nav></section>
+<section class="day" id="d-5"><p class="day-n">Tầng 5</p><h2>Phòng thủ và phát hiện</h2><p class="sum">Log bảo mật, phát hiện xâm nhập, ứng cứu sự cố, malware, phishing và quản lý lỗ hổng.</p><p class="day-meta"><span><b>5 mục</b></span><span>khoảng 4,2 giờ</span><span>Cuối tầng: Phát hiện được dấu hiệu tấn công và xử lý sự cố theo quy trình.</span></p></section>
+<section class="topic" id="t-5-1"><header class="t-head"><p class="t-num">5.1</p><h3>Log bảo mật và SIEM</h3><button class="mark" type="button" data-id="5-1" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span>Đánh dấu đã học</span></button></header><p class="draft">Mục này đang được viết.</p><nav class="pn" aria-label="Chuyển mục"><a href="#t-4-4"><span>Mục trước</span>4.4 Quản lý secret và mã hóa dữ liệu</a><a class="nx" href="#t-5-2"><span>Mục sau</span>5.2 Phát hiện xâm nhập và MITRE ATT&amp;CK</a></nav></section>
+<section class="topic" id="t-5-2"><header class="t-head"><p class="t-num">5.2</p><h3>Phát hiện xâm nhập và MITRE ATT&amp;CK</h3><button class="mark" type="button" data-id="5-2" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span>Đánh dấu đã học</span></button></header><p class="draft">Mục này đang được viết.</p><nav class="pn" aria-label="Chuyển mục"><a href="#t-5-1"><span>Mục trước</span>5.1 Log bảo mật và SIEM</a><a class="nx" href="#t-5-3"><span>Mục sau</span>5.3 Ứng cứu sự cố</a></nav></section>
+<section class="topic" id="t-5-3"><header class="t-head"><p class="t-num">5.3</p><h3>Ứng cứu sự cố</h3><button class="mark" type="button" data-id="5-3" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span>Đánh dấu đã học</span></button></header><p class="draft">Mục này đang được viết.</p><nav class="pn" aria-label="Chuyển mục"><a href="#t-5-2"><span>Mục trước</span>5.2 Phát hiện xâm nhập và MITRE ATT&amp;CK</a><a class="nx" href="#t-5-4"><span>Mục sau</span>5.4 Malware, phishing và ransomware</a></nav></section>
+<section class="topic" id="t-5-4"><header class="t-head"><p class="t-num">5.4</p><h3>Malware, phishing và ransomware</h3><button class="mark" type="button" data-id="5-4" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span>Đánh dấu đã học</span></button></header><p class="draft">Mục này đang được viết.</p><nav class="pn" aria-label="Chuyển mục"><a href="#t-5-3"><span>Mục trước</span>5.3 Ứng cứu sự cố</a><a class="nx" href="#t-5-5"><span>Mục sau</span>5.5 Quản lý lỗ hổng</a></nav></section>
+<section class="topic" id="t-5-5"><header class="t-head"><p class="t-num">5.5</p><h3>Quản lý lỗ hổng</h3><button class="mark" type="button" data-id="5-5" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span>Đánh dấu đã học</span></button></header><p class="draft">Mục này đang được viết.</p><nav class="pn" aria-label="Chuyển mục"><a href="#t-5-4"><span>Mục trước</span>5.4 Malware, phishing và ransomware</a><a class="nx" href="#t-6-1"><span>Mục sau</span>6.1 Quy trình pentest</a></nav></section>
+<section class="day" id="d-6"><p class="day-n">Tầng 6</p><h2>Kiểm thử xâm nhập có ủy quyền</h2><p class="sum">Quy trình pentest, trinh sát và leo thang đặc quyền: hiểu kẻ tấn công để phòng thủ tốt hơn.</p><p class="day-meta"><span><b>3 mục</b></span><span>khoảng 2,5 giờ</span><span>Cuối tầng: Lập được kế hoạch và viết được báo cáo pentest đúng chuẩn.</span></p></section>
+<section class="topic" id="t-6-1"><header class="t-head"><p class="t-num">6.1</p><h3>Quy trình pentest</h3><button class="mark" type="button" data-id="6-1" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span>Đánh dấu đã học</span></button></header><p class="draft">Mục này đang được viết.</p><nav class="pn" aria-label="Chuyển mục"><a href="#t-5-5"><span>Mục trước</span>5.5 Quản lý lỗ hổng</a><a class="nx" href="#t-6-2"><span>Mục sau</span>6.2 Trinh sát và quét</a></nav></section>
+<section class="topic" id="t-6-2"><header class="t-head"><p class="t-num">6.2</p><h3>Trinh sát và quét</h3><button class="mark" type="button" data-id="6-2" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span>Đánh dấu đã học</span></button></header><p class="draft">Mục này đang được viết.</p><nav class="pn" aria-label="Chuyển mục"><a href="#t-6-1"><span>Mục trước</span>6.1 Quy trình pentest</a><a class="nx" href="#t-6-3"><span>Mục sau</span>6.3 Leo thang đặc quyền và di chuyển ngang</a></nav></section>
+<section class="topic" id="t-6-3"><header class="t-head"><p class="t-num">6.3</p><h3>Leo thang đặc quyền và di chuyển ngang</h3><button class="mark" type="button" data-id="6-3" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span>Đánh dấu đã học</span></button></header><p class="draft">Mục này đang được viết.</p><nav class="pn" aria-label="Chuyển mục"><a href="#t-6-2"><span>Mục trước</span>6.2 Trinh sát và quét</a><a class="nx" href="#t-7-1"><span>Mục sau</span>7.1 Case: Đánh giá bảo mật một ứng dụng thương mại điện tử</a></nav></section>
+<section class="day" id="d-7"><p class="day-n">Tầng 7</p><h2>Thực chiến và nghề</h2><p class="sum">Ba tình huống trọn vẹn và lộ trình nghề bảo mật cho developer.</p><p class="day-meta"><span><b>4 mục</b></span><span>khoảng 4,6 giờ</span><span>Cuối tầng: Đánh giá được bảo mật của một sản phẩm và có kế hoạch nghề rõ ràng.</span></p></section>
+<section class="topic" id="t-7-1"><header class="t-head"><p class="t-num">7.1</p><h3>Case: Đánh giá bảo mật một ứng dụng thương mại điện tử</h3><button class="mark" type="button" data-id="7-1" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span>Đánh dấu đã học</span></button></header><p class="draft">Mục này đang được viết.</p><nav class="pn" aria-label="Chuyển mục"><a href="#t-6-3"><span>Mục trước</span>6.3 Leo thang đặc quyền và di chuyển ngang</a><a class="nx" href="#t-7-2"><span>Mục sau</span>7.2 Case: Ứng phó vụ lộ dữ liệu khách hàng</a></nav></section>
+<section class="topic" id="t-7-2"><header class="t-head"><p class="t-num">7.2</p><h3>Case: Ứng phó vụ lộ dữ liệu khách hàng</h3><button class="mark" type="button" data-id="7-2" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span>Đánh dấu đã học</span></button></header><p class="draft">Mục này đang được viết.</p><nav class="pn" aria-label="Chuyển mục"><a href="#t-7-1"><span>Mục trước</span>7.1 Case: Đánh giá bảo mật một ứng dụng thương mại điện tử</a><a class="nx" href="#t-7-3"><span>Mục sau</span>7.3 Case: Thiết kế bảo mật cho ví điện tử</a></nav></section>
+<section class="topic" id="t-7-3"><header class="t-head"><p class="t-num">7.3</p><h3>Case: Thiết kế bảo mật cho ví điện tử</h3><button class="mark" type="button" data-id="7-3" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span>Đánh dấu đã học</span></button></header><p class="draft">Mục này đang được viết.</p><nav class="pn" aria-label="Chuyển mục"><a href="#t-7-2"><span>Mục trước</span>7.2 Case: Ứng phó vụ lộ dữ liệu khách hàng</a><a class="nx" href="#t-7-4"><span>Mục sau</span>7.4 Lộ trình nghề bảo mật cho developer</a></nav></section>
+<section class="topic" id="t-7-4"><header class="t-head"><p class="t-num">7.4</p><h3>Lộ trình nghề bảo mật cho developer</h3><button class="mark" type="button" data-id="7-4" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span>Đánh dấu đã học</span></button></header><p class="draft">Mục này đang được viết.</p><nav class="pn" aria-label="Chuyển mục"><a href="#t-7-3"><span>Mục trước</span>7.3 Case: Thiết kế bảo mật cho ví điện tử</a></nav></section>
+    <section class="end" id="di-tiep">
+      <p class="day-n">Sau lộ trình</p>
+      <h2>Ôn tập và đi tiếp</h2>
+      <p class="sum">Bảo mật là nghề luyện tập liên tục. Ba tháng tiếp theo biến kiến thức thành kỹ năng có bằng chứng.</p>
+      <ol class="plan">
+        <li><b>Tháng 1</b><span>Làm hết các lab mức Apprentice và Practitioner của PortSwigger cho các chủ đề tầng 2. Viết writeup cho 5 bài khó nhất.</span><em>5 writeup công khai</em></li>
+        <li><b>Tháng 2</b><span>Áp vào chính sản phẩm bạn đang làm: threat model một tính năng, bật SAST, SCA, secret scanning trong CI, sửa các lỗi tìm được.</span><em>Một báo cáo AppSec nội bộ</em></li>
+        <li><b>Tháng 3</b><span>Chơi một giải CTF, thử một chương trình bug bounty có chính sách rõ ràng, chọn một chứng chỉ theo hướng bạn muốn đi.</span><em>Portfolio cho phỏng vấn bảo mật</em></li>
+      </ol>
+      <h2 class="h2s">Đọc sâu hơn</h2>
+      <ul class="books">
+        <li><b>PortSwigger Web Security Academy</b> (miễn phí)<span>Bài giảng và lab tốt nhất cho tầng 2.</span></li>
+        <li><b>OWASP ASVS và OWASP Cheat Sheet Series</b><span>Checklist yêu cầu và cách làm đúng cho từng chủ đề.</span></li>
+        <li><b>The Web Application Hacker's Handbook</b> (Stuttard, Pinto)<span>Kinh điển về kiểm thử web, vẫn đáng đọc phần tư duy.</span></li>
+        <li><b>Serious Cryptography</b> (Jean-Philippe Aumasson)<span>Mật mã ở mức developer cần, đi cùng mục 1.4.</span></li>
+        <li><b>Threat Modeling: Designing for Security</b> (Adam Shostack)<span>Đi cùng mục 3.1.</span></li>
+        <li><b>Alice and Bob Learn Application Security</b> (Tanya Janca)<span>AppSec cho developer, dễ đọc.</span></li>
+      </ul>
+    </section>
+  </main>
+</div>
+</div>
+<footer class="band"><div class="in"><a href="../index.html">Developer Roadmaps</a> · Security Roadmap · bản 12/2026 · Tiến độ học chỉ lưu trên trình duyệt của bạn.</div></footer>
+
+<script>
+{
+const KEY = 'rm-security-v1';
+let done = new Set();
+try { done = new Set(JSON.parse(localStorage.getItem(KEY) || '[]')); } catch (e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify([...done])); } catch (e) {} };
+const ids = [...document.querySelectorAll('section.topic')].map(s => s.id.slice(2));
+const fold = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().trim();
+
+for (const p of document.querySelectorAll('main pre')) {
+  const w = document.createElement('div'); w.className = 'code'; p.before(w); w.append(p);
+  const b = document.createElement('button'); b.className = 'copy'; b.type = 'button'; b.textContent = 'Chép'; w.prepend(b);
+}
+for (const t of document.querySelectorAll('.topic table')) {
+  const h = [...t.querySelectorAll('thead th')].map(th => th.textContent.trim());
+  for (const tr of t.querySelectorAll('tbody tr')) [...tr.children].forEach((td, i) => { td.dataset.l = h[i] || ''; });
+}
+
+function render() {
+  for (const b of document.querySelectorAll('button.mark')) {
+    const on = done.has(b.dataset.id);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    b.querySelector('span').textContent = on ? 'Đã học' : 'Đánh dấu đã học';
+  }
+  for (const el of document.querySelectorAll('[data-t]')) el.classList.toggle('is-done', done.has(el.dataset.t));
+  for (const el of document.querySelectorAll('[data-day-prog]')) {
+    const list = ids.filter(i => i.split('-')[0] === el.dataset.dayProg);
+    el.textContent = list.filter(i => done.has(i)).length + '/' + list.length;
+  }
+  const n = ids.filter(i => done.has(i)).length;
+  const pct = ids.length ? Math.round(100 * n / ids.length) : 0;
+  document.getElementById('pct').textContent = pct + '%';
+  document.getElementById('meter').style.width = pct + '%';
+  const next = ids.find(i => !done.has(i)) || ids[0];
+  const go = document.getElementById('go');
+  go.href = '#t-' + next;
+  go.querySelector('span').textContent = n === 0 ? 'Bắt đầu từ 1.1' : (n === ids.length ? 'Đã học hết, ôn lại từ 1.1' : 'Học tiếp ' + next.replace('-', '.'));
+  for (const r of document.querySelectorAll('.room')) r.classList.toggle('next', r.dataset.t === next && n < ids.length);
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('button.mark');
+  if (b) { const id = b.dataset.id; if (done.has(id)) done.delete(id); else done.add(id); save(); render(); return; }
+  const c = e.target.closest('button.copy');
+  if (c) {
+    const code = c.parentElement.querySelector('code');
+    const ok = () => { c.textContent = 'Đã chép'; setTimeout(() => { c.textContent = 'Chép'; }, 1500); };
+    try { navigator.clipboard.writeText(code.textContent).then(ok, () => { c.textContent = 'Không chép được'; }); } catch (err) { c.textContent = 'Không chép được'; }
+  }
+});
+
+const q = document.getElementById('q');
+q.addEventListener('input', () => {
+  const v = fold(q.value);
+  for (const li of document.querySelectorAll('.toc li[data-t]')) li.hidden = !!v && !fold(li.textContent).includes(v);
+  for (const g of document.querySelectorAll('.toc .grp')) g.hidden = !!v && ![...g.querySelectorAll('li[data-t]')].some(li => !li.hidden);
+});
+
+const toc = document.querySelector('details.toc');
+const wide = matchMedia('(min-width:1001px)');
+if (!wide.matches) toc.removeAttribute('open');
+toc.addEventListener('click', e => { if (!wide.matches && e.target.closest('li a')) toc.removeAttribute('open'); });
+
+const box = document.querySelector('.toc-box');
+const links = new Map([...document.querySelectorAll('.toc li a')].map(a => [a.getAttribute('href').slice(1), a]));
+const spy = new IntersectionObserver(entries => {
+  for (const en of entries) {
+    if (!en.isIntersecting) continue;
+    const a = links.get(en.target.id);
+    if (!a) continue;
+    for (const x of links.values()) x.classList.remove('cur');
+    a.classList.add('cur');
+    if (wide.matches) {
+      const top = a.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+      if (top < box.scrollTop || top > box.scrollTop + box.clientHeight - 40) box.scrollTop = top - box.clientHeight / 2;
+    }
+  }
+}, { rootMargin: '-15% 0px -75% 0px' });
+document.querySelectorAll('section.topic').forEach(s => spy.observe(s));
+
+render();
+}
+</script>
+</body>
+</html>

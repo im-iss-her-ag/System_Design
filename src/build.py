@@ -1,54 +1,18 @@
 #!/usr/bin/env python3
-"""Assemble src/shell.html + src/parts/*.html into ../index.html."""
+"""Build every roadmap: src/shell.html + src/<slug>/parts/*.html -> <slug>/index.html, and the hub -> index.html.
+
+Usage: python3 src/build.py            (all)
+       python3 src/build.py backend    (one roadmap + hub)
+"""
 import html
+import json
 import os
 import re
+import sys
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(os.path.dirname(HERE), "index.html")
+from roadmaps import HERE, ICONS, ROADMAPS, load_topics
 
-DAYS = [
-    (1, "Nền móng", "Nền móng",
-     "Mạng, ước lượng bằng con số, database và replication. Mọi thứ phía trên đều đứng trên tầng này.",
-     "Ước lượng được QPS, dung lượng và chọn được database cho một ứng dụng."),
-    (2, "Hệ phân tán", "Hệ phân tán",
-     "Khi dữ liệu nằm trên nhiều máy: chia nhỏ, giữ nhất quán, đồng thuận, thứ tự và giao dịch xuyên service.",
-     "Giải thích được vì sao dữ liệu lệch nhau và cách giữ cho đúng."),
-    (3, "Khối xây dựng", "Khối xây dựng",
-     "Bảy viên gạch có mặt trong hầu hết hệ thống: load balancer, cache, queue, object storage, search, realtime, API.",
-     "Vẽ được đường đi của request qua từng khối và biết khi nào cần khối nào."),
-    (4, "Kiểu kiến trúc", "Kiểu kiến trúc",
-     "Cách ghép các khối lại với nhau: monolith hay microservices, event-driven, kiến trúc trong code, DDD, hạ tầng và dữ liệu.",
-     "Chọn và bảo vệ được kiểu kiến trúc phù hợp với một team cụ thể."),
-    (5, "Độ tin cậy và vận hành", "Độ tin cậy",
-     "Hệ thống chạy thật sẽ hỏng: đo thế nào, chịu lỗi ra sao, triển khai an toàn và phục hồi sau sự cố.",
-     "Tính được availability và thiết kế để một phần hỏng không kéo sập cả hệ thống."),
-    (6, "Bảo mật, chi phí và phi chức năng", "Bảo mật, chi phí",
-     "Những yêu cầu không ai ghi trong spec nhưng làm hỏng dự án nếu bỏ qua.",
-     "Threat model được một tính năng và ước được chi phí hạ tầng mỗi tháng."),
-    (7, "Ra quyết định và thực chiến", "Thực chiến",
-     "Quy trình thiết kế, ghi lại quyết định, cải tạo hệ thống cũ, kỹ năng của architect và sáu bài toán trọn vẹn.",
-     "Tự thiết kế trọn một hệ thống trong 45 phút và ghi lại bằng C4 và ADR."),
-]
-COUNTS = {1: 6, 2: 5, 3: 7, 4: 6, 5: 6, 6: 5, 7: 10}
-TITLES = {}
-for line in open(os.path.join(os.path.dirname(HERE), "CONVENTIONS.md"), encoding="utf-8"):
-    m = re.match(r"- (\d-\d+) (.+?)(?: \([ABC]\))?$", line.strip())
-    if m:
-        TITLES[m.group(1)] = m.group(2).strip()
-
-ICONS = [
-    ("user", "Người dùng"), ("users", "Nhiều người, team"), ("client", "Web client"), ("mobile", "App di động"),
-    ("server", "Server, API"), ("db", "Database"), ("cache", "Cache"), ("queue", "Message queue"),
-    ("log", "Event stream, log"), ("lb", "Load balancer"), ("gateway", "API gateway, proxy"), ("cdn", "CDN, Internet"),
-    ("cloud", "Cloud, region"), ("storage", "Object storage"), ("worker", "Worker, job"), ("search", "Tìm kiếm"),
-    ("lock", "Khóa, mã hóa"), ("key", "Key, token"), ("shield", "Bảo mật"), ("service", "Service, module"),
-    ("event", "Event, pub/sub"), ("clock", "Thời gian, TTL"), ("chart", "Metrics"), ("doc", "Tài liệu, file"),
-    ("bell", "Thông báo"), ("mail", "Email, SMS"), ("pin", "Vị trí, bản đồ"), ("layers", "Tầng, layer"),
-    ("branch", "Git, phiên bản"), ("calendar", "Lịch"), ("coin", "Chi phí, thanh toán"), ("code", "Code, function"),
-    ("warn", "Cảnh báo, cạm bẫy"), ("check", "Đúng, thành công"), ("x", "Sai, thất bại"), ("bulb", "Mẹo"),
-    ("target", "Mục tiêu"), ("clipboard", "Bài toán"), ("book", "Ghi chú, đọc thêm"), ("help", "Câu hỏi"),
-]
+ROOT = os.path.dirname(HERE)
 
 
 def esc(s):
@@ -59,18 +23,22 @@ def ic(name, cls="ic"):
     return '<svg class="%s" aria-hidden="true"><use href="#i-%s"/></svg>' % (cls, name)
 
 
-def load():
+def read(path, default=""):
+    return open(path, encoding="utf-8").read() if os.path.exists(path) else default
+
+
+def load(rm):
     topics = []
-    for d, *_ in DAYS:
-        for i in range(1, COUNTS[d] + 1):
-            tid = "%d-%d" % (d, i)
-            path = os.path.join(HERE, "parts", tid + ".html")
-            src = open(path, encoding="utf-8").read().strip() if os.path.exists(path) else ""
-            m = re.search(r"<h3>(.*?)</h3>", src, re.S)
-            title = re.sub(r"<[^>]+>", "", m.group(1)).strip() if m else TITLES.get(tid, tid)
-            mins = re.search(r'class="pill">\s*(\d+)\s*phút', src)
-            topics.append(dict(id=tid, day=d, num=tid.replace("-", "."), title=html.unescape(title),
-                               src=src, mins=int(mins.group(1)) if mins else (75 if d == 7 and i > 4 else 45)))
+    for tid, title, _owner in load_topics(rm["slug"]):
+        d = int(tid.split("-")[0])
+        src = read(os.path.join(HERE, rm["slug"], "parts", tid + ".html")).strip()
+        m = re.search(r"<h3>(.*?)</h3>", src, re.S)
+        if m:
+            title = html.unescape(re.sub(r"<[^>]+>", "", m.group(1)).strip())
+        mins = re.search(r'class="pill">\s*(\d+)\s*phút', src)
+        case = 'pill case' in src or title.startswith(("Case", "Dự án"))
+        topics.append(dict(id=tid, day=d, num=tid.replace("-", "."), title=title, src=src,
+                           mins=int(mins.group(1)) if mins else (75 if case else 50)))
     return topics
 
 
@@ -92,52 +60,119 @@ def decorate(t, prev, nxt):
     return src[:i] + pn + src[i:]
 
 
-def main():
-    shell = open(os.path.join(HERE, "shell.html"), encoding="utf-8").read()
-    topics = load()
-    by_day = {d: [t for t in topics if t["day"] == d] for d, *_ in DAYS}
+def topbar(current):
+    items = "".join('<li><a href="../%s/index.html"%s>%s</a></li>'
+                    % (r["slug"], ' aria-current="page"' if r["slug"] == current else "", esc(r["name"]))
+                    for r in ROADMAPS)
+    return ('<nav class="band topbar" aria-label="Các lộ trình"><div class="in">'
+            '<a class="home" href="../index.html">Developer Roadmaps</a><ul>%s</ul></div></nav>' % items)
+
+
+def hours_str(mins):
+    h = "%.1f" % (mins / 60)
+    return h.replace(".0", "").replace(".", ",")
+
+
+def card_info(rm, topics):
+    return dict(slug=rm["slug"], name=rm["name"], key=rm["key"], card=rm["card"],
+                floors=[(f[0], [t["id"] for t in topics if t["day"] == f[0]]) for f in rm["floors"]],
+                count=len(topics), hours=round(sum(t["mins"] for t in topics) / 60),
+                written=sum(1 for t in topics if t["src"]))
+
+
+def build_roadmap(rm, shell):
+    topics = load(rm)
+    unit, unitl = rm["unit"], rm["unit"].lower()
+    floors_cfg = rm["floors"]
+    by_day = {f[0]: [t for t in topics if t["day"] == f[0]] for f in floors_cfg}
 
     floors = []
-    for d, name, short, summ, out in reversed(DAYS):
+    for d, name, short, summ, out in reversed(floors_cfg):
         ts = by_day[d]
         rooms = "".join('<a class="room" data-t="%s" href="#t-%s" title="%s %s"><span>%s</span></a>'
                         % (t["id"], t["id"], t["num"], esc(t["title"]), t["num"]) for t in ts)
-        base = " base" if d == 1 else ""
         if d == 1:
             floors.append('    <div class="ground"></div>')
-        floors.append(('    <div class="fl%s"><a class="fl-l" href="#d-%d"><b>Ngày %d <span class="nm">· %s</span></b>'
+        floors.append(('    <div class="fl%s"><a class="fl-l" href="#d-%d"><b>%s %d <span class="nm">· %s</span></b>'
                        '<span data-day-prog="%d">0/%d</span></a><div class="rooms" style="--n:%d">%s</div></div>')
-                      % (base, d, d, esc(short), d, len(ts), len(ts), rooms))
+                      % (" base" if d == 1 else "", d, unit, d, esc(short), d, len(ts), len(ts), rooms))
 
     nav, sched, content = [], [], []
-    flat = topics
-    for d, name, short, summ, out in DAYS:
+    for d, name, short, summ, out in floors_cfg:
         ts = by_day[d]
-        mins = sum(t["mins"] for t in ts)
-        hours = "%.1f" % (mins / 60)
-        hours = hours.replace(".0", "").replace(".", ",")
-        nav.append('      <div class="grp"><p class="grp-h"><a href="#d-%d">Ngày %d · %s</a><span data-day-prog="%d">0/%d</span></p><ol>%s</ol></div>'
-                   % (d, d, esc(short), d, len(ts), "".join(
+        hours = hours_str(sum(t["mins"] for t in ts))
+        nav.append('      <div class="grp"><p class="grp-h"><a href="#d-%d">%s %d · %s</a><span data-day-prog="%d">0/%d</span></p><ol>%s</ol></div>'
+                   % (d, unit, d, esc(short), d, len(ts), "".join(
                        '<li data-t="%s"><a href="#t-%s"><span>%s</span><span>%s</span>%s</a></li>'
                        % (t["id"], t["id"], t["num"], esc(t["title"]), ic("check", "ic ok")) for t in ts)))
-        note = " Học 7.1–7.4 và hai case; các case còn lại để tuần 2." if d == 7 else ""
-        sched.append('          <tr><td>Ngày %d</td><td>%s</td><td>%d</td><td>~%s giờ</td><td>%s%s</td></tr>'
-                     % (d, esc(name), len(ts), hours, esc(out), note))
-        content.append('<section class="day" id="d-%d"><p class="day-n">Ngày %d</p><h2>%s</h2><p class="sum">%s</p>'
-                       '<p class="day-meta"><span><b>%d mục</b></span><span>khoảng %s giờ</span><span>Cuối ngày: %s</span></p></section>'
-                       % (d, d, esc(name), esc(summ), len(ts), hours, esc(out)))
+        sched.append('          <tr><td>%s %d</td><td>%s</td><td>%d</td><td>~%s giờ</td><td>%s%s</td></tr>'
+                     % (unit, d, esc(name), len(ts), hours, esc(out), rm["sched_note"].get(d, "")))
+        content.append('<section class="day" id="d-%d"><p class="day-n">%s %d</p><h2>%s</h2><p class="sum">%s</p>'
+                       '<p class="day-meta"><span><b>%d mục</b></span><span>khoảng %s giờ</span><span>Cuối %s: %s</span></p></section>'
+                       % (d, unit, d, esc(name), esc(summ), len(ts), hours, unitl, esc(out)))
         for t in ts:
-            k = flat.index(t)
-            content.append(decorate(t, flat[k - 1] if k else None, flat[k + 1] if k + 1 < len(flat) else None))
+            k = topics.index(t)
+            content.append(decorate(t, topics[k - 1] if k else None, topics[k + 1] if k + 1 < len(topics) else None))
 
     icons = "\n".join('      <li>%s<span>%s</span><code>%s</code></li>' % (ic(n), esc(m), n) for n, m in ICONS)
     total_h = round(sum(t["mins"] for t in topics) / 60)
-    out = (shell.replace("{{BUILDING}}", "\n".join(floors)).replace("{{NAV}}", "\n".join(nav))
-           .replace("{{SCHEDULE}}", "\n".join(sched)).replace("{{CONTENT}}", "\n".join(content))
-           .replace("{{ICONS}}", icons).replace("{{COUNT}}", str(len(topics))).replace("{{HOURS}}", str(total_h)))
-    open(OUT, "w", encoding="utf-8").write(out)
-    written = sum(1 for t in topics if t["src"])
-    print("built %s: %d/%d topics written, ~%d hours, %d KB" % (OUT, written, len(topics), total_h, len(out.encode()) // 1024))
+    what = "một ngày" if rm["slug"] == "system-design" else "một chặng"
+    cap = ("Mỗi tầng là %s, mỗi ô là một mục. Học từ móng lên mái; ô tô vàng là mục đã học, chấm đen là "
+           "mục nên học tiếp. Bấm vào ô để đi tới mục đó." % what)
+    sub = {
+        "TITLE": esc(rm["title"]), "LEDE": esc(rm["lede"]), "HOWTO_H": esc(rm["howto_h"]), "UNIT": unit, "UNITL": unitl,
+        "FLOORS": str(len(floors_cfg)), "BLD_CAP": cap, "END_ID": rm["end_id"], "END_N": esc(rm["end_n"]),
+        "KEY": rm["key"], "TOPBAR": topbar(rm["slug"]),
+        "HOWTO": read(os.path.join(HERE, rm["slug"], "howto.html")).rstrip(),
+        "END": read(os.path.join(HERE, rm["slug"], "end.html")).rstrip(),
+        "BUILDING": "\n".join(floors), "NAV": "\n".join(nav), "SCHEDULE": "\n".join(sched),
+        "CONTENT": "\n".join(content), "ICONS": icons, "COUNT": str(len(topics)), "HOURS": str(total_h),
+    }
+    out = re.sub(r"\{\{([A-Z_]+)\}\}", lambda m: sub[m.group(1)], shell)
+    os.makedirs(os.path.join(ROOT, rm["slug"]), exist_ok=True)
+    path = os.path.join(ROOT, rm["slug"], "index.html")
+    open(path, "w", encoding="utf-8").write(out)
+    info = card_info(rm, topics)
+    print("built %-28s %3d/%-3d topics, ~%d h, %d KB" % (rm["slug"] + "/index.html", info["written"], len(topics),
+                                                          total_h, len(out.encode()) // 1024))
+    return info
+
+
+def build_hub(shell, info):
+    sprite = re.search(r'<svg class="sprite".*?</svg>', shell, re.S).group(0)
+    css = re.search(r"<style>(.*?)</style>", shell, re.S).group(1)
+    blds = []
+    for r in info:
+        rows = []
+        for d, ids in reversed(r["floors"]):
+            rooms = "".join('<i data-t="%s"></i>' % i for i in ids)
+            rows.append('<div class="hf%s" style="--n:%d">%s</div>' % (" base" if d == 1 else "", len(ids), rooms))
+        wip = ('<p class="wip">Đã đủ nội dung</p>' if r["written"] == r["count"]
+               else '<p class="wip">Đang viết: %d/%d mục</p>' % (r["written"], r["count"]))
+        blds.append(
+            '      <li class="lot" data-key="%s" data-n="%d"><a href="%s/index.html">'
+            '<div class="tower" aria-hidden="true"><div class="cap"></div>%s<div class="gnd"></div></div>'
+            '<h3>%s</h3><p class="desc">%s</p><p class="meta"><span>%d mục · %d tầng · ~%d giờ</span><b data-pct>0%%</b></p>'
+            '%s</a></li>'
+            % (r["key"], r["count"], r["slug"], "".join(rows), esc(r["name"]), esc(r["card"]), r["count"],
+               len(r["floors"]), r["hours"], wip))
+    sub = {"CSS": css, "SPRITE": sprite, "CITY": "\n".join(blds), "TOTAL": str(sum(r["count"] for r in info)),
+           "HOURS": str(sum(r["hours"] for r in info)), "N": str(len(info))}
+    out = re.sub(r"\{\{([A-Z_]+)\}\}", lambda m: sub[m.group(1)], read(os.path.join(HERE, "hub.html")))
+    open(os.path.join(ROOT, "index.html"), "w", encoding="utf-8").write(out)
+    print("built index.html (hub): %d roadmaps, %s topics" % (len(info), sub["TOTAL"]))
+
+
+def main():
+    shell = read(os.path.join(HERE, "shell.html"))
+    only = set(sys.argv[1:])
+    info = []
+    for rm in ROADMAPS:
+        if only and rm["slug"] not in only:
+            info.append(card_info(rm, load(rm)))
+        else:
+            info.append(build_roadmap(rm, shell))
+    build_hub(shell, info)
 
 
 if __name__ == "__main__":

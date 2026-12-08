@@ -1,18 +1,16 @@
 #!/usr/bin/env python3
-"""Validate one or more topic fragments: python3 check.py src/parts/3-2.html [...]"""
+"""Validate topic fragments: python3 src/check.py src/<slug>/parts/3-2.html [...]"""
 import re
 import sys
 import os
 import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 
-ICONS = """user users client mobile server db cache queue log lb gateway cdn cloud storage worker search
-lock key shield service event clock chart doc bell mail pin layers branch calendar coin code warn check x
-bulb target clipboard book help""".split()
-TOPICS = (["1-%d" % i for i in range(1, 7)] + ["2-%d" % i for i in range(1, 6)] +
-          ["3-%d" % i for i in range(1, 8)] + ["4-%d" % i for i in range(1, 7)] +
-          ["5-%d" % i for i in range(1, 7)] + ["6-%d" % i for i in range(1, 6)] +
-          ["7-%d" % i for i in range(1, 11)])
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from roadmaps import ICON_IDS as ICONS, all_topic_ids  # noqa: E402
+
+ALL_TOPICS = all_topic_ids()
+
 MARKERS = {"ah", "ah-hl", "ah-bad", "ah-s"}
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
 EMOJI = re.compile("[\U0001F300-\U0001FAFF\U00002600-\U000026FF\U00002700-\U000027BF\U0001F000-\U0001F2FF️]")
@@ -60,8 +58,12 @@ def check(path):
     errs, warns = [], []
     src = open(path, encoding="utf-8").read()
     tid = os.path.basename(path)[:-5]
+    slug = os.path.basename(os.path.dirname(os.path.dirname(os.path.abspath(path))))
+    if slug not in ALL_TOPICS:
+        return ["path must be src/<slug>/parts/<id>.html with slug in %s" % sorted(ALL_TOPICS)], [], 0, 0
+    TOPICS = ALL_TOPICS[slug]
     if tid not in TOPICS:
-        errs.append("file name %s is not a known topic id" % tid)
+        errs.append("file name %s is not a topic id of %s" % (tid, slug))
     if not re.search(r'<section class="topic" id="t-%s">' % re.escape(tid), src):
         errs.append('missing <section class="topic" id="t-%s">' % tid)
     p = Tags()
@@ -73,7 +75,8 @@ def check(path):
             errs.append("line %d: <%s> never closed" % (l, t))
     for need in ['class="t-head"', 'class="t-num"', 'class="t-goal"', 'class="why"', 'class="problem"',
                  'class="callout warn"', 'class="callout tip"', 'class="keys"', 'class="quiz"',
-                 'class="dg"', 'class="ans"', 'class="pill"']:
+                 'class="dg"', 'class="ans"', 'class="pill"'] + (
+                     [] if slug == "system-design" else ['class="callout lab"']):
         if need not in src:
             errs.append("missing block %s" % need)
     for bad, msg in [(r"\sstyle=", "style= attribute"), (r"<script", "<script>"), (r"<style", "<style>"),
@@ -94,6 +97,15 @@ def check(path):
                 errs.append("link to unknown topic #%s" % ref)
         else:
             errs.append("unknown fragment link #%s" % ref)
+    for m in re.finditer(r'href="(?!#)([^"]*)"', src):
+        ref = m.group(1)
+        x = re.fullmatch(r"\.\./([a-z-]+)/index\.html#t-(\d+-\d+)", ref)
+        if not x:
+            errs.append('bad link href="%s" (use #t-x-y or ../<slug>/index.html#t-x-y)' % ref)
+        elif x.group(1) not in ALL_TOPICS or x.group(2) not in ALL_TOPICS[x.group(1)]:
+            errs.append("link to unknown topic %s" % ref)
+        elif x.group(1) == slug:
+            errs.append("same-roadmap link %s: use #t-%s" % (ref, x.group(2)))
     for m in re.finditer(r'url\(#([^)]+)\)', src):
         if m.group(1) not in MARKERS:
             errs.append("unknown marker #%s" % m.group(1))

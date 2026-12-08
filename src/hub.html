@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Developer Roadmaps</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+{{CSS}}
+/* hub: a street of buildings, one per roadmap, standing on one ground line */
+.street{margin:40px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0 28px;position:relative}
+.street::after{content:"";position:absolute;left:-24px;right:-24px;top:202px;height:4px;background:var(--ink)}
+.lot a{display:flex;flex-direction:column;height:100%;text-decoration:none;color:inherit;border-radius:2px}
+.lot a:focus-visible{outline:3px solid var(--ink);outline-offset:6px}
+.tower{height:206px;display:flex;flex-direction:column;justify-content:flex-end;padding:0 4px}
+.tower .cap{height:12px;background:var(--ink);margin:0 -4px;transition:transform .2s ease}
+.hf{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));height:22px;border:2.5px solid var(--ink);border-top:0;background:var(--bg)}
+.hf i{border-left:1px solid var(--line)}
+.hf i:first-child{border-left:0}
+.hf i.is-done{background:var(--yellow)}
+.hf.base{background-image:repeating-linear-gradient(135deg,var(--concrete) 0 1.5px,transparent 1.5px 7px)}
+.hf.base i.is-done{background:var(--yellow)}
+.tower .gnd{height:4px}
+.lot h3{font-size:24px;font-weight:800;letter-spacing:-.02em;margin:22px 0 6px}
+.lot .desc{font-size:15px;color:var(--muted);margin:0 0 12px;flex:1}
+.lot .meta{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:13px;color:var(--muted);margin:0;padding-top:10px;border-top:1.5px solid var(--ink);font-variant-numeric:tabular-nums}
+.lot .meta b{font-size:15px;color:var(--ink)}
+.lot .wip{font-size:13px;margin:6px 0 0;color:var(--muted)}
+.lot a:hover h3{text-decoration:underline;text-decoration-thickness:3px;text-decoration-color:var(--yellow);text-underline-offset:4px}
+.lot a:hover .cap{transform:translateY(-3px)}
+.paths{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 40px;margin:22px 0 0;padding:0;list-style:none}
+.paths li{border-top:1.5px solid var(--ink);padding-top:12px}
+.paths b{display:block;font-size:17px;margin-bottom:4px}
+.paths ol{margin:8px 0 0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
+.paths ol li{border:0;padding:0;display:flex;align-items:center;gap:8px;font-size:15px}
+.paths ol li+li::before{content:"";width:14px;height:1.5px;background:var(--ink)}
+.paths ol a{font-weight:600}
+.paths p{margin:0;color:var(--muted);font-size:15px}
+.hub-sec{padding-top:56px;padding-bottom:24px}
+.hub-sec h2{font-size:28px;font-weight:800;letter-spacing:-.02em;margin:0}
+.hub-sec .sum{max-width:720px}
+@media(max-width:1100px){.street{grid-template-columns:repeat(3,minmax(0,1fr));gap:48px 28px}.street::after{display:none}.tower .gnd{background:var(--ink);margin:0 -14px}}
+@media(max-width:720px){.street{grid-template-columns:repeat(2,minmax(0,1fr));gap:40px 20px}.paths{grid-template-columns:minmax(0,1fr)}.lot h3{font-size:20px}}
+@media(max-width:460px){.street{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.tower .cap{transition:none}}
+</style>
+</head>
+<body>
+{{SPRITE}}
+
+<header class="band hero">
+<div class="in">
+  <div class="hero-top">
+    <div>
+      <h1>Developer Roadmaps</h1>
+      <p class="lede">Năm lộ trình tự học bằng tiếng Việt cho developer. Mỗi lộ trình là một tòa nhà, học từ móng lên mái: mỗi tầng là một chặng, mỗi ô là một mục có sơ đồ, bài toán có số liệu, thực hành và câu hỏi tự kiểm tra. Học xong mục nào, ô đó sáng lên.</p>
+    </div>
+    <div class="stats">
+      <p class="stat"><b>{{N}} lộ trình</b><span>dùng chung một bộ ký hiệu</span></p>
+      <p class="stat"><b>{{TOTAL}} mục</b><span>khoảng {{HOURS}} giờ đọc và làm bài</span></p>
+    </div>
+  </div>
+  <ul class="street" aria-label="Các lộ trình">
+{{CITY}}
+  </ul>
+</div>
+</header>
+
+<section class="band hub-sec" id="thu-tu">
+<div class="in">
+  <h2>Nên học theo thứ tự nào</h2>
+  <p class="sum">Các lộ trình liên kết chéo với nhau: mục nào cần kiến thức của lộ trình khác đều có link sang. Chọn đường theo đích bạn muốn tới, không cần học hết cả năm.</p>
+  <ul class="paths">
+    <li><b>Developer web, muốn vững backend và kiến trúc</b><p>Đường phổ biến nhất cho người đi lên từ frontend.</p>
+      <ol><li><a href="backend/index.html">Backend</a></li><li><a href="system-design/index.html">System Design</a></li><li><a href="devops/index.html">DevOps</a></li><li><a href="security/index.html">Security</a></li></ol></li>
+    <li><b>Muốn làm DevOps hoặc SRE</b><p>Cần biết app chạy thế nào trước khi vận hành nó.</p>
+      <ol><li><a href="backend/index.html">Backend tầng 1–2</a></li><li><a href="devops/index.html">DevOps</a></li><li><a href="system-design/index.html#d-5">System Design ngày 5</a></li></ol></li>
+    <li><b>Muốn chuyển sang bảo mật</b><p>AppSec là cửa dễ nhất cho người đang viết code.</p>
+      <ol><li><a href="backend/index.html">Backend tầng 1–4</a></li><li><a href="security/index.html">Security</a></li><li><a href="devops/index.html#d-3">DevOps tầng 3</a></li></ol></li>
+    <li><b>Muốn làm phần cứng, IoT hoặc ô tô</b><p>Nhánh riêng, cần mua board và đồ đo.</p>
+      <ol><li><a href="embedded/index.html">Embedded</a></li><li><a href="security/index.html#t-1-4">Security 1.4</a></li><li><a href="system-design/index.html#t-3-3">System Design 3.3</a></li></ol></li>
+  </ul>
+</div>
+</section>
+
+<footer class="band"><div class="in">Developer Roadmaps · bản 12/2026 · Tiến độ học chỉ lưu trên trình duyệt của bạn.</div></footer>
+
+<script>
+{
+for (const lot of document.querySelectorAll('.lot')) {
+  let done = [];
+  try { done = JSON.parse(localStorage.getItem(lot.dataset.key) || '[]'); } catch (e) {}
+  const set = new Set(done);
+  let n = 0;
+  for (const i of lot.querySelectorAll('i[data-t]')) { const on = set.has(i.dataset.t); i.classList.toggle('is-done', on); if (on) n++; }
+  const total = +lot.dataset.n || 1;
+  lot.querySelector('[data-pct]').textContent = Math.round(100 * n / total) + '%';
+}
+}
+</script>
+</body>
+</html>
