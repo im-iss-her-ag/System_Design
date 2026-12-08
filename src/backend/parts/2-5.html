@@ -1,0 +1,279 @@
+<section class="topic" id="t-2-5">
+  <header class="t-head">
+    <p class="t-num">2.5</p>
+    <h3>ORM, N+1 và connection pool</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: chọn giữa ORM, query builder và SQL thuần, phát hiện và sửa N+1, và tính kích thước connection pool sao cho tổng kết nối không vượt max_connections của PostgreSQL.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Hai lỗi hiệu năng quen thuộc nhất của backend nằm ở đây: một trang gọi 101 query thay vì 2, và hệ thống chạy ổn với 3 instance nhưng sập khi mở rộng lên 10 vì database hết kết nối. Cả hai đều không hiện ra khi chạy thử một người dùng.</p>
+
+  <h4>ORM, query builder, SQL thuần</h4>
+  <p>ORM (Object-Relational Mapper) ánh xạ bảng thành đối tượng và sinh SQL cho bạn. Query builder cho bạn viết truy vấn bằng code có kiểu nhưng vẫn gần SQL. SQL thuần là tự viết chuỗi SQL và gửi qua driver.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Cách</th><th>Ví dụ</th><th>Ưu</th><th>Nhược</th></tr></thead>
+    <tbody>
+      <tr><td>ORM</td><td>Prisma, TypeORM, Drizzle (Node); Hibernate (Java), GORM (Go)</td><td>Nhanh cho CRUD, có kiểu, tích hợp migration</td><td>Che mất SQL thật; dễ sinh N+1; truy vấn phức tạp khó diễn đạt</td></tr>
+      <tr><td>Query builder</td><td>Knex, Kysely</td><td>Kiểm soát SQL, có kiểu, ít phép màu</td><td>Phải tự quản lý quan hệ và ánh xạ</td></tr>
+      <tr><td>SQL thuần</td><td><code>pg</code>, <code>postgres</code></td><td>Toàn quyền, tận dụng hết tính năng PostgreSQL (CTE, window, UPSERT)</td><td>Dài dòng, không có kiểm tra kiểu nếu không thêm công cụ sinh kiểu</td></tr>
+    </tbody>
+  </table></div>
+  <p>Chọn thực dụng: dùng ORM hoặc query builder cho phần CRUD chiếm đa số, và viết SQL thuần cho các báo cáo và truy vấn phức tạp (xem <a href="#t-2-1">2.1 SQL thực chiến</a>). Dù chọn gì, bạn vẫn phải đọc được SQL mà thư viện sinh ra, vì lỗi hiệu năng nằm ở đó.</p>
+
+  <h4>N+1 query</h4>
+  <p>N+1 xảy ra khi bạn lấy danh sách N dòng bằng 1 query, rồi lặp qua từng dòng để gọi thêm query lấy dữ liệu liên quan: tổng 1 + N query (hoặc 1 + 2N nếu có hai quan hệ). Mỗi query riêng lẻ nhanh nên không ai nghi, nhưng cộng lại là N vòng đi-về tới database. ORM làm lỗi này dễ xảy ra vì truy cập <code>order.customer</code> trông như đọc thuộc tính, thực chất là một query.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 310" role="img" aria-label="N+1 query: 101 câu lệnh cho 50 đơn so với 2 câu lệnh dùng JOIN và IN">
+      <rect class="zone" x="10" y="10" width="340" height="290" rx="14"/>
+      <text class="zl" x="26" y="32">N+1: 101 query</text>
+      <rect class="zone" x="370" y="10" width="340" height="290" rx="14"/>
+      <text class="zl" x="386" y="32">Sửa: 2 query</text>
+      <g class="n" transform="translate(30,50)">
+        <rect width="300" height="52" rx="6"/>
+        <text x="150" y="31" text-anchor="middle">1 query: lấy 50 đơn</text>
+      </g>
+      <g class="n bad" transform="translate(30,120)">
+        <rect width="300" height="52" rx="6"/>
+        <text x="150" y="31" text-anchor="middle">50 query: lấy khách theo id</text>
+      </g>
+      <g class="n bad" transform="translate(30,190)">
+        <rect width="300" height="52" rx="6"/>
+        <text x="150" y="31" text-anchor="middle">50 query: lấy dòng hàng theo order_id</text>
+      </g>
+      <g class="n hl" transform="translate(390,50)">
+        <rect width="300" height="52" rx="6"/>
+        <text x="150" y="31" text-anchor="middle">1 query: đơn JOIN khách</text>
+      </g>
+      <g class="n hl" transform="translate(390,120)">
+        <rect width="300" height="52" rx="6"/>
+        <text x="150" y="31" text-anchor="middle">1 query: dòng hàng WHERE order_id IN (...)</text>
+      </g>
+      <path class="e" d="M180 102 V120" marker-end="url(#ah)"/>
+      <path class="e" d="M180 172 V190" marker-end="url(#ah)"/>
+      <path class="e hl" d="M540 102 V120" marker-end="url(#ah-hl)"/>
+      <text x="180" y="272" text-anchor="middle">101 vòng đi-về tới database</text>
+      <text x="540" y="272" text-anchor="middle">2 vòng đi-về tới database</text>
+    </svg>
+    </div>
+    <figcaption>Cùng dữ liệu cho trang 50 đơn: N+1 tốn 101 query, còn dùng JOIN và IN chỉ cần 2.</figcaption>
+  </figure>
+
+  <p><b>Phát hiện:</b> bật log query (Drizzle: <code>drizzle(pool, { logger: true })</code>; Prisma: tùy chọn <code>log: ['query']</code>; TypeORM: <code>logging: true</code>) rồi gọi một endpoint và đếm số câu lệnh. Cùng một mẫu SQL lặp lại nhiều lần chỉ khác tham số là dấu hiệu rõ nhất. Có thể đếm query trong test để chặn hồi quy: khẳng định endpoint này dùng không quá 3 query. <b>Sửa:</b> (1) dùng JOIN hoặc tính năng nạp kèm của ORM (<code>include</code> trong Prisma, <code>with</code> trong Drizzle relational queries, <code>relations</code> trong TypeORM) để lấy dữ liệu liên quan trong cùng query; (2) hoặc truy vấn theo lô: gom ID rồi một query <code>WHERE order_id IN (...)</code> (hay <code>= ANY($1)</code>), sau đó ghép trong bộ nhớ. Nạp kèm bằng JOIN nhân bản dòng cha theo số dòng con nên với quan hệ một-nhiều lớn, truy vấn theo lô thường gọn hơn.</p>
+
+  <h4>Connection pool</h4>
+  <p>Mở một kết nối PostgreSQL tốn đáng kể (bắt tay TCP, xác thực, và phía server tạo một tiến trình riêng cho mỗi kết nối, mỗi cái ăn thêm bộ nhớ). Vì vậy app giữ sẵn một pool: một nhóm kết nối mở sẵn, request mượn ra dùng rồi trả về. Khi mọi kết nối đang bận, request kế tiếp xếp hàng chờ.</p>
+<pre><code>const pool = new pg.Pool({
+  connectionString: process.env.DATABASE_URL,
+  max: 10,                        // tối đa 10 kết nối mỗi instance
+  idleTimeoutMillis: 30_000,      // đóng kết nối rảnh sau 30 giây
+  connectionTimeoutMillis: 2_000, // chờ mượn quá 2 giây thì báo lỗi, không treo vô hạn
+});
+pool.on('error', (err) =&gt; console.error('pool error', err));</code></pre>
+  <p><b>Chọn kích thước:</b> đừng đặt thật lớn với suy nghĩ "càng nhiều càng nhanh". Database chỉ làm song song hiệu quả cỡ vài lần số core; thừa kết nối chỉ làm các truy vấn tranh nhau CPU và đĩa. Wiki PostgreSQL (mục Number of Database Connections) gợi ý điểm khởi đầu khoảng <code>(số core x 2) + số đĩa hiệu dụng</code> cho <b>toàn bộ</b> kết nối đang hoạt động tới server, không phải mỗi instance; ví dụ máy 8 core ra khoảng 17. Coi đó là điểm xuất phát rồi đo (Little's Law ở <a href="#t-1-3">1.3 Mô hình đồng thời</a>: kết nối đang dùng L = tốc độ query x thời gian mỗi query).</p>
+  <p><b>Giới hạn phía server:</b> tham số <code>max_connections</code> của PostgreSQL mặc định là 100, trong đó <code>superuser_reserved_connections</code> (mặc định 3) dành cho quản trị. Tổng của <b>mọi</b> instance, worker, job migration, công cụ giám sát và người dùng psql phải nằm dưới con số đó. Vượt quá, kết nối mới bị từ chối với lỗi <code>too many clients already</code>.</p>
+
+  <h4>PgBouncer</h4>
+  <p>PgBouncer là một proxy kết nối đứng trước PostgreSQL. Nhiều client (hàng trăm kết nối từ app) dùng chung một số ít kết nối thật tới database. Ở chế độ <b>transaction pooling</b>, kết nối thật chỉ được giữ trong lúc một transaction chạy, rồi cho client khác dùng. Rất hợp khi có nhiều instance hoặc môi trường serverless (mỗi lần gọi hàm mở kết nối riêng). Cái giá: ở chế độ này không dùng được các thứ gắn với phiên (<code>SET</code> kéo dài, advisory lock theo phiên, <code>LISTEN/NOTIFY</code>, prepared statement đặt tên tùy phiên bản PgBouncer; xem tài liệu chính thức của PgBouncer về chế độ pooling và tính năng được hỗ trợ).</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 300" role="img" aria-label="Nhiều instance ứng dụng, mỗi instance có pool 20, kết nối qua PgBouncer rồi tới PostgreSQL chỉ với 25 kết nối thật">
+      <g class="n" transform="translate(20,40)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">App 1</text>
+        <text class="sub" x="44" y="42">pool 20</text>
+      </g>
+      <g class="n" transform="translate(20,110)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">App 2</text>
+        <text class="sub" x="44" y="42">pool 20</text>
+      </g>
+      <g class="n" transform="translate(20,180)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">App 10</text>
+        <text class="sub" x="44" y="42">pool 20</text>
+      </g>
+      <g class="n hl" transform="translate(300,110)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-gateway" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">PgBouncer</text>
+        <text class="sub" x="44" y="42">giữ 25 kết nối thật</text>
+      </g>
+      <g class="n" transform="translate(530,110)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">PostgreSQL</text>
+        <text class="sub" x="44" y="42">max_connections 100</text>
+      </g>
+      <path class="e" d="M190 66 L300 122" marker-end="url(#ah)"/>
+      <path class="e" d="M190 136 H300" marker-end="url(#ah)"/>
+      <path class="e" d="M190 206 L300 150" marker-end="url(#ah)"/>
+      <path class="e hl" d="M470 136 H530" marker-end="url(#ah-hl)"/>
+      <text class="el" x="500" y="128" text-anchor="middle">25</text>
+      <text class="sub" x="20" y="262">Phía app: 10 x 20 = 200 kết nối</text>
+      <text class="sub" x="300" y="262">Gom 200 client vào 25 kết nối</text>
+      <text class="sub" x="530" y="262">Chỉ còn 25, dưới giới hạn 100</text>
+    </svg>
+    </div>
+    <figcaption>PgBouncer gom 200 kết nối phía app thành 25 kết nối thật, nên PostgreSQL không vượt max_connections.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Trang danh sách 50 đơn: với mỗi đơn lấy khách và các dòng hàng, thành 101 query. Đồng thời hệ thống chạy 10 instance, mỗi instance pool 20, còn PostgreSQL có <code>max_connections = 100</code>. Tính và sửa cả hai.</p>
+    <ol class="steps">
+      <li><b>N+1:</b> 1 query lấy đơn, rồi 50 query lấy khách và 50 query lấy dòng hàng: 1 + 50 + 50 = 101. Giả sử mỗi query đơn giản mất khoảng 1 ms kể cả mạng: 101 x 1 ms khoảng 101 ms chỉ riêng database. Sau khi sửa còn 2 query (JOIN đơn với khách; <code>IN</code> cho dòng hàng), khoảng 3 ms: nhanh khoảng 30 lần và giảm 101 xuống 2 vòng đi-về.</li>
+      <li><b>Ảnh hưởng tới pool:</b> nếu trang này nhận 200 request/giây, mỗi request giữ kết nối khoảng 0,1 giây: L = 200 x 0,1 = 20 kết nối đang bận chỉ cho trang này. Sau khi sửa: 200 x 0,003 = 0,6 kết nối. Sửa N+1 cũng là cách giảm áp lực lên pool.</li>
+      <li><b>Pool vượt giới hạn:</b> 10 x 20 = 200 kết nối tối đa nhưng server chỉ cho 100 và 3 dành riêng: còn 97. Nếu trừ thêm chỗ cho migration, giám sát, người vận hành (ví dụ 10), còn khoảng 87 cho app. Khi triển khai rolling, có thể có tạm thời 12 instance cùng chạy, càng thiếu.</li>
+      <li><b>Cách sửa A, giảm pool:</b> 87 / 10 = 8,7, chọn <code>max: 8</code> mỗi instance, tổng 80. Cần kiểm tra 8 kết nối đủ không: ở 200 request/giây với query 3 ms, mỗi instance chỉ cần rất ít. Nhưng khi thêm instance thứ 11 phải tính lại.</li>
+      <li><b>Cách sửa B, PgBouncer:</b> giữ pool 20 phía app (tổng 200 kết nối client tới PgBouncer), cấu hình PgBouncer giữ khoảng 25 kết nối thật tới PostgreSQL (gần mức 17 từ công thức với máy 8 core, làm tròn lên có dư địa). Thêm instance không làm tăng kết nối thật tới database. Đổi lại thêm một thành phần phải vận hành và các hạn chế của transaction pooling.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> sửa N+1 để mỗi trang chỉ cần vài query (101 xuống 2); giữ tổng pool nhỏ hơn max_connections (8 mỗi instance, hoặc dùng PgBouncer để 200 kết nối client chỉ tốn 25 kết nối thật).</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Node 20, Docker. Khoảng 40 phút. Dùng Drizzle làm ví dụ; nguyên tắc giống với Prisma hay TypeORM.</p>
+    <ol>
+      <li>Chạy PostgreSQL và nạp dữ liệu (100 khách, 500 đơn, mỗi đơn 3 dòng hàng):
+<pre><code>docker run --name pg-lab -e POSTGRES_PASSWORD=dev -p 5432:5432 -d postgres:16
+docker exec -i pg-lab psql -U postgres &lt; setup.sql</code></pre>
+      Lưu đoạn sau thành <code>setup.sql</code> trước khi chạy lệnh nạp ở trên:
+<pre><code>CREATE TABLE customers (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name text NOT NULL);
+CREATE TABLE orders (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  customer_id bigint NOT NULL REFERENCES customers (id),
+  total_vnd bigint NOT NULL);
+CREATE TABLE order_items (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  order_id bigint NOT NULL REFERENCES orders (id),
+  product_name text NOT NULL,
+  qty int NOT NULL);
+CREATE INDEX order_items_order_id_idx ON order_items (order_id);
+
+INSERT INTO customers (name) SELECT 'Khách ' || g FROM generate_series(1, 100) g;
+INSERT INTO orders (customer_id, total_vnd)
+SELECT 1 + g % 100, 100000 * (1 + g % 7) FROM generate_series(1, 500) g;
+INSERT INTO order_items (order_id, product_name, qty)
+SELECT o.id, 'Sản phẩm ' || k, 1 + (o.id + k) % 3
+FROM orders o CROSS JOIN generate_series(1, 3) k;</code></pre></li>
+      <li>Tạo dự án:
+<pre><code>mkdir orm-lab &amp;&amp; cd orm-lab
+npm init -y &amp;&amp; npm pkg set type=module
+npm i drizzle-orm pg
+npm i -D tsx typescript @types/pg @types/node</code></pre>
+      File <code>schema.ts</code>:
+<pre><code>import { bigint, integer, pgTable, text } from 'drizzle-orm/pg-core';
+
+export const customers = pgTable('customers', {
+  id: bigint('id', { mode: 'number' }).primaryKey(),
+  name: text('name').notNull(),
+});
+
+export const orders = pgTable('orders', {
+  id: bigint('id', { mode: 'number' }).primaryKey(),
+  customerId: bigint('customer_id', { mode: 'number' }).notNull(),
+  totalVnd: bigint('total_vnd', { mode: 'number' }).notNull(),
+});
+
+export const orderItems = pgTable('order_items', {
+  id: bigint('id', { mode: 'number' }).primaryKey(),
+  orderId: bigint('order_id', { mode: 'number' }).notNull(),
+  productName: text('product_name').notNull(),
+  qty: integer('qty').notNull(),
+});</code></pre></li>
+      <li>File <code>list.ts</code> có cả bản N+1 và bản đã sửa; <code>logger: true</code> in mỗi câu SQL:
+<pre><code>import { desc, eq, inArray } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import pg from 'pg';
+import { customers, orderItems, orders } from './schema.js';
+
+const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+const db = drizzle(pool, { logger: true }); // in mỗi câu SQL ra console
+
+// N+1: 1 query lấy 50 đơn, rồi 2 query cho mỗi đơn
+async function listOrdersNPlusOne() {
+  const rows = await db.select().from(orders).orderBy(desc(orders.id)).limit(50);
+  const result = [];
+  for (const o of rows) {
+    const [customer] = await db.select().from(customers).where(eq(customers.id, o.customerId));
+    const items = await db.select().from(orderItems).where(eq(orderItems.orderId, o.id));
+    result.push({ ...o, customer: customer?.name, items });
+  }
+  return result;
+}
+
+// Sửa: 1 query JOIN lấy đơn kèm khách, 1 query IN lấy mọi dòng hàng
+async function listOrdersFixed() {
+  const rows = await db
+    .select({ id: orders.id, totalVnd: orders.totalVnd, customer: customers.name })
+    .from(orders)
+    .innerJoin(customers, eq(customers.id, orders.customerId))
+    .orderBy(desc(orders.id))
+    .limit(50);
+  const items = await db
+    .select()
+    .from(orderItems)
+    .where(inArray(orderItems.orderId, rows.map((r) =&gt; r.id)));
+  return rows.map((o) =&gt; ({ ...o, items: items.filter((i) =&gt; i.orderId === o.id) }));
+}
+
+const mode = process.argv[2] ?? 'bad';
+const out = mode === 'fixed' ? await listOrdersFixed() : await listOrdersNPlusOne();
+console.log(`số đơn: ${out.length}`);
+await pool.end();</code></pre></li>
+      <li>Chạy và đếm query:
+<pre><code>export DATABASE_URL=postgres://postgres:dev@localhost:5432/postgres
+npx tsx list.ts bad   | grep -c '^Query:'
+npx tsx list.ts fixed | grep -c '^Query:'</code></pre></li>
+      <li>Thử pool: đổi <code>new pg.Pool({ ..., max: 2 })</code> và chạy 20 lời gọi song song với <code>Promise.all</code>; quan sát chúng xếp hàng thay vì lỗi. Rồi thêm <code>connectionTimeoutMillis: 50</code> để thấy lỗi timeout khi chờ mượn kết nối quá lâu.</li>
+      <li><b>Kết quả mong đợi:</b> bản <code>bad</code> in 101, bản <code>fixed</code> in 2, cả hai cùng in <code>số đơn: 50</code>. Dọn dẹp: <code>docker rm -f pg-lab</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Gọi hàm truy vấn bên trong <code>map</code> hoặc <code>for</code> trên một danh sách: N+1 trá hình. Kể cả <code>Promise.all(rows.map(...))</code> vẫn là N query, chỉ là chạy song song và dễ làm cạn pool.</li>
+      <li>Tăng <code>max</code> của pool để "chữa" chậm; thường làm database quá tải thêm. Nguyên nhân thật thường là query chậm hoặc N+1.</li>
+      <li>Quên rằng mỗi instance có pool riêng: pool 20 chạy tốt với 2 instance, vỡ với 10.</li>
+      <li>Giữ kết nối trong lúc gọi dịch vụ ngoài (xem <a href="#t-2-4">2.4 Transaction trong code ứng dụng</a>): kết nối bị chiếm mà không làm việc gì.</li>
+      <li>Rò rỉ kết nối do <code>pool.connect()</code> mà không <code>release()</code>; pool cạn dần và API bắt đầu timeout.</li>
+      <li>Dùng PgBouncer transaction pooling mà vẫn dựa vào <code>SET</code> hoặc advisory lock theo phiên.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không dùng ORM cho báo cáo nhiều bảng, window function, CTE: viết SQL thuần (hoặc query builder) và ánh xạ kết quả bằng tay.</li>
+      <li>Không cần PgBouncer khi chỉ có vài instance, tổng pool rõ ràng nhỏ hơn <code>max_connections</code>; đừng thêm thành phần vận hành khi chưa đau.</li>
+      <li>Không nạp kèm (eager load) mọi quan hệ mặc định: lấy cả dữ liệu không dùng đến cũng tốn băng thông và RAM. Chỉ lấy cái màn hình cần.</li>
+      <li>Đừng đổi ORM để chữa N+1; N+1 là cách bạn dùng, không phải lỗi của một thư viện cụ thể.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>ORM nhanh cho CRUD nhưng phải đọc được SQL nó sinh ra; báo cáo phức tạp viết SQL thuần.</li>
+      <li>N+1 phát hiện bằng log query, sửa bằng JOIN hoặc truy vấn theo lô với IN.</li>
+      <li>Pool: tổng kết nối của mọi instance và công cụ phải nhỏ hơn <code>max_connections</code>; chọn kích thước nhỏ rồi đo.</li>
+      <li>PgBouncer gom nhiều kết nối client vào ít kết nối thật, đổi lại hạn chế tính năng theo phiên.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Một API trả 20 đơn, mỗi đơn lấy khách (1 query) và dòng hàng (1 query). Tổng số query? Còn lại bao nhiêu nếu sửa theo lô?</p><details class="ans"><summary>Xem đáp án</summary><p>1 + 20 + 20 = 41 query. Sửa theo lô: 1 query đơn kèm khách (JOIN) và 1 query <code>IN</code> cho dòng hàng, tổng 2; hoặc 3 nếu lấy khách bằng một query <code>IN</code> riêng.</p></details></li>
+      <li><p>Vì sao đặt pool 100 cho mỗi instance thường là ý tồi?</p><details class="ans"><summary>Xem đáp án</summary><p>Database chỉ xử lý hiệu quả số truy vấn song song cỡ vài lần số core; thêm kết nối chỉ làm chúng tranh tài nguyên và tốn RAM mỗi kết nối. Ngoài ra tổng kết nối của mọi instance dễ vượt <code>max_connections</code>.</p></details></li>
+      <li><p>Phỏng vấn: ứng dụng chạy ổn, sau khi tăng từ 4 lên 12 instance thì báo <code>too many clients already</code>. Nguyên nhân và cách xử lý?</p><details class="ans"><summary>Xem đáp án</summary><p>Mỗi instance có pool riêng nên tổng kết nối tăng theo số instance (ví dụ 12 x 20 = 240 so với <code>max_connections</code> 100). Xử lý: giảm kích thước pool mỗi instance sao cho tổng nhỏ hơn giới hạn có chừa chỗ cho công cụ khác, hoặc đặt PgBouncer ở chế độ transaction pooling, đồng thời xem lại truy vấn chậm đang giữ kết nối lâu.</p></details></li>
+      <li><p>200 request/giây, mỗi request giữ kết nối trung bình 40 ms. Số kết nối đang bận trung bình?</p><details class="ans"><summary>Xem đáp án</summary><p>L = 200 x 0,04 = 8 kết nối. Pool nên có dư địa hơn con số đó (cho đỉnh tải) nhưng không cần gấp nhiều lần.</p></details></li>
+    </ol>
+  </details>
+</section>

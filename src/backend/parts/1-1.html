@@ -1,0 +1,250 @@
+<section class="topic" id="t-1-1">
+  <header class="t-head">
+    <p class="t-num">1.1</p>
+    <h3>Backend làm gì: đường đi của một request</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: kể được một request đi qua những chặng nào từ trình duyệt tới database, đo được thời gian từng chặng, và biết backend developer chịu trách nhiệm phần nào.</p>
+    <p class="t-meta"><span class="pill">50 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Khi người dùng nói "trang chậm" hoặc "bấm mua mà không thấy đơn", bạn phải biết lỗi nằm ở chặng nào. Không có bản đồ đường đi của request, bạn sẽ đoán mò và tối ưu nhầm chỗ.</p>
+
+  <h4>Backend là gì</h4>
+  <p>Backend là phần chương trình chạy trên máy chủ, nhận request từ client (trình duyệt, app di động, hệ thống khác), xử lý, rồi trả response. Với phần mềm bán hàng cho chuỗi cửa hàng nhỏ, đó là nơi lưu sản phẩm, tồn kho, đơn hàng, khách hàng và quyết định ai được làm gì. Frontend chỉ hiển thị và thu thập thao tác; mọi thứ đáng tin cậy phải nằm ở backend, vì client là nơi người dùng (hoặc kẻ xấu) kiểm soát được.</p>
+  <p>Backend chịu trách nhiệm năm việc:</p>
+  <ul>
+    <li><b>Dữ liệu đúng:</b> không bán âm tồn kho, không mất đơn, không trùng đơn khi người dùng bấm hai lần.</li>
+    <li><b>Phân quyền:</b> thu ngân chỉ thấy cửa hàng của mình; chỉ chủ mới xem được báo cáo doanh thu.</li>
+    <li><b>Hiệu năng:</b> trả lời trong thời gian chấp nhận được khi có nhiều người dùng cùng lúc.</li>
+    <li><b>Tích hợp bên ngoài:</b> cổng thanh toán, SMS, hóa đơn điện tử, đơn vị vận chuyển.</li>
+    <li><b>Vận hành được:</b> có log, có metric, triển khai và sửa lỗi được khi đang chạy thật.</li>
+  </ul>
+
+  <h4>Đường đi của một request</h4>
+  <p>Giả sử thu ngân mở trang <code>https://shop.example.vn/api/orders</code>. Từ lúc bấm đến lúc thấy dữ liệu, request đi qua các chặng sau. Chi tiết mạng nằm ở <a href="../system-design/index.html#t-1-2">System Design 1.2 Mạng máy tính cho người làm kiến trúc</a>; ở đây ta nhìn từ phía người viết server.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 340" role="img" aria-label="Đường đi request: trình duyệt hỏi DNS, kết nối TCP và TLS tới reverse proxy, chuyển tới app Node.js, app đọc Redis và PostgreSQL, response đi ngược lại">
+      <g class="n" transform="translate(40,20)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-client" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Trình duyệt</text>
+      </g>
+      <g class="n alt" transform="translate(330,20)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-network" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">DNS resolver</text>
+      </g>
+      <g class="n" transform="translate(40,100)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-gateway" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Reverse proxy</text>
+        <text class="sub" x="44" y="42">nginx, Caddy, LB</text>
+      </g>
+      <g class="n hl" transform="translate(40,180)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">App Node.js</text>
+        <text class="sub" x="44" y="42">middleware, handler</text>
+      </g>
+      <g class="n" transform="translate(40,260)">
+        <rect width="110" height="52" rx="10"/>
+        <use href="#i-cache" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Redis</text>
+      </g>
+      <g class="n" transform="translate(170,260)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">PostgreSQL</text>
+      </g>
+
+      <path class="e" d="M240 46 H330" marker-end="url(#ah)"/>
+      <g class="badge" transform="translate(285,30)"><circle r="11"/><text y="4">1</text></g>
+      <text class="el" x="285" y="66" text-anchor="middle">hỏi IP</text>
+
+      <path class="e hl" d="M140 72 V100" marker-start="url(#ah-s)" marker-end="url(#ah-hl)"/>
+      <g class="badge" transform="translate(172,86)"><circle r="11"/><text y="4">2</text></g>
+      <path class="e hl" d="M140 152 V180" marker-start="url(#ah-s)" marker-end="url(#ah-hl)"/>
+      <g class="badge" transform="translate(172,166)"><circle r="11"/><text y="4">3</text></g>
+      <path class="e" d="M90 232 V260" marker-start="url(#ah-s)" marker-end="url(#ah)"/>
+      <path class="e" d="M200 232 V260" marker-start="url(#ah-s)" marker-end="url(#ah)"/>
+      <g class="badge" transform="translate(145,246)"><circle r="11"/><text y="4">4</text></g>
+
+      <text x="290" y="122">Bắt tay TCP + TLS, giải mã HTTPS</text>
+      <text class="sub" x="290" y="140">nén, giới hạn tốc độ, chọn instance</text>
+      <text x="290" y="202">Middleware, rồi handler, rồi logic nghiệp vụ</text>
+      <text class="sub" x="290" y="220">response đi ngược lại đúng đường cũ</text>
+      <text x="350" y="283">Cache trước, dữ liệu gốc ở PostgreSQL</text>
+    </svg>
+    </div>
+    <figcaption>Bốn chặng của một request: DNS, kết nối an toàn tới proxy, chuyển vào app, app đọc dữ liệu; mũi tên hai đầu là chiều đi và chiều về.</figcaption>
+  </figure>
+
+  <dl class="terms">
+    <dt>DNS (hệ thống phân giải tên miền)</dt><dd>Đổi tên <code>shop.example.vn</code> thành địa chỉ IP. Kết quả được cache nhiều tầng nên lần sau gần như miễn phí.</dd>
+    <dt>TCP và TLS</dt><dd>TCP thiết lập kết nối tin cậy (cần khoảng một vòng đi-về, RTT). TLS bắt tay thêm để mã hóa và xác thực server (TLS 1.3 cần thêm một RTT). Kết nối giữ lại (keep-alive) thì request sau bỏ qua cả hai bước.</dd>
+    <dt>Reverse proxy</dt><dd>Server đứng trước app: kết thúc TLS, nén, phục vụ file tĩnh, chia tải giữa nhiều instance, chặn request quá lớn. App của bạn thường không nên đứng trực tiếp ra Internet.</dd>
+    <dt>Middleware</dt><dd>Chuỗi hàm chạy trước handler cho mọi request: ghi log, xác thực, kiểm tra quyền, validate đầu vào. Mỗi hàm có thể cho đi tiếp hoặc dừng và trả lỗi.</dd>
+    <dt>Handler</dt><dd>Hàm xử lý một route cụ thể, ví dụ <code>GET /orders</code>. Nó gọi logic nghiệp vụ, logic này gọi database hoặc cache.</dd>
+  </dl>
+
+  <h4>Bên trong app: chuỗi middleware</h4>
+  <p>Phần lớn framework Node (Fastify, Express, NestJS) tổ chức xử lý thành chuỗi. Request đi qua từng lớp theo thứ tự; lớp nào thấy vấn đề thì trả lỗi ngay, handler không bao giờ chạy với dữ liệu chưa kiểm tra. Cách xếp lớp này quyết định 401, 403, 422 do ai trả (xem <a href="#t-1-2">1.2 HTTP cho backend developer</a>).</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 210" role="img" aria-label="Chuỗi middleware: log, xác thực, phân quyền, validate, handler; ba lớp giữa có thể dừng sớm và trả 401, 403, 422">
+      <rect class="zone" x="14" y="10" width="692" height="190" rx="14"/>
+      <text class="zl" x="30" y="32">App Node.js: một request đi qua từng lớp</text>
+
+      <g class="n" transform="translate(30,50)">
+        <rect width="110" height="52" rx="10"/>
+        <text x="55" y="27" text-anchor="middle">Log</text>
+        <text class="sub" x="55" y="42" text-anchor="middle">request id</text>
+      </g>
+      <g class="n" transform="translate(168,50)">
+        <rect width="110" height="52" rx="10"/>
+        <text x="55" y="27" text-anchor="middle">Xác thực</text>
+        <text class="sub" x="55" y="42" text-anchor="middle">bạn là ai</text>
+      </g>
+      <g class="n" transform="translate(306,50)">
+        <rect width="110" height="52" rx="10"/>
+        <text x="55" y="27" text-anchor="middle">Phân quyền</text>
+        <text class="sub" x="55" y="42" text-anchor="middle">được làm không</text>
+      </g>
+      <g class="n" transform="translate(444,50)">
+        <rect width="110" height="52" rx="10"/>
+        <text x="55" y="27" text-anchor="middle">Validate</text>
+        <text class="sub" x="55" y="42" text-anchor="middle">đúng dạng</text>
+      </g>
+      <g class="n hl" transform="translate(582,50)">
+        <rect width="110" height="52" rx="10"/>
+        <text x="55" y="27" text-anchor="middle">Handler</text>
+        <text class="sub" x="55" y="42" text-anchor="middle">logic + DB</text>
+      </g>
+
+      <path class="e hl" d="M140 76 H168" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M278 76 H306" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M416 76 H444" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M554 76 H582" marker-end="url(#ah-hl)"/>
+
+      <g class="n bad" transform="translate(168,140)">
+        <rect width="110" height="40" rx="10"/>
+        <text x="55" y="25" text-anchor="middle">401</text>
+      </g>
+      <g class="n bad" transform="translate(306,140)">
+        <rect width="110" height="40" rx="10"/>
+        <text x="55" y="25" text-anchor="middle">403</text>
+      </g>
+      <g class="n bad" transform="translate(444,140)">
+        <rect width="110" height="40" rx="10"/>
+        <text x="55" y="25" text-anchor="middle">422</text>
+      </g>
+      <path class="e bad" d="M223 102 V140" marker-end="url(#ah-bad)"/>
+      <path class="e bad" d="M361 102 V140" marker-end="url(#ah-bad)"/>
+      <path class="e bad" d="M499 102 V140" marker-end="url(#ah-bad)"/>
+    </svg>
+    </div>
+    <figcaption>Mỗi lớp middleware chỉ lo một việc và có quyền dừng chuỗi; handler chỉ chạy khi mọi lớp trước đã cho qua.</figcaption>
+  </figure>
+
+  <h4>Ranh giới giữa các vai trò</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Vai trò</th><th>Chịu trách nhiệm</th><th>Giao với backend ở</th></tr></thead>
+    <tbody>
+      <tr><td>Frontend</td><td>Giao diện, trạng thái phía client, trải nghiệm</td><td>Hợp đồng API: URL, định dạng JSON, mã lỗi</td></tr>
+      <tr><td>Backend</td><td>Logic nghiệp vụ, API, truy cập dữ liệu, tích hợp</td><td>Là phần giữa của mọi ranh giới</td></tr>
+      <tr><td>DevOps / SRE</td><td>Hạ tầng, triển khai, giám sát, sao lưu</td><td>Cấu hình, health check, log, metric mà app phải cung cấp</td></tr>
+      <tr><td>DBA</td><td>Vận hành database, sao lưu, tinh chỉnh máy chủ</td><td>Schema, migration, index, query của bạn</td></tr>
+    </tbody>
+  </table></div>
+  <p>Ở công ty nhỏ, một người làm cả bốn việc. Dù vậy, backend developer tự viết query, tự thiết kế schema và tự bảo đảm app triển khai được; đừng chờ ai khác làm hộ.</p>
+
+  <h4>Bản đồ của roadmap này</h4>
+  <p>Roadmap đi từ trong ra ngoài. Tầng 1 (mục này) là nền tảng web và runtime. Tầng 2 là database trong code: SQL, schema, index, transaction. Tầng 3 là thiết kế API. Tầng 4 là xác thực, phân quyền, bảo mật. Tầng 5 là hiệu năng và dữ liệu ngoài SQL (Redis, queue, tìm kiếm). Tầng 6 là chất lượng code và kiểm thử. Tầng 7 là đưa lên production. Tầng 8 là các dự án thực chiến. Phần kiến trúc hệ thống lớn (sharding, microservices, CAP) nằm ở roadmap System Design; roadmap này đi vào mức code và vận hành của một service, và sẽ link sang khi cần.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Trang danh sách đơn của phần mềm bán hàng tải mất 1,2 giây. Chủ cửa hàng than chậm. Số đo từng chặng: DNS 50 ms, TCP 40 ms, TLS 80 ms, chờ server 800 ms, tải nội dung 230 ms. Trong 800 ms ở server: middleware và xác thực 20 ms, query A 30 ms, query B 40 ms, query C 380 ms, gọi API ngoài (tra trạng thái vận chuyển) 250 ms, dựng JSON 80 ms. Tối ưu chỗ nào trước?</p>
+    <ol class="steps">
+      <li><b>Kiểm tra tổng:</b> 50 + 40 + 80 + 800 + 230 = 1.200 ms. Trong 800 ms: 20 + 30 + 40 + 380 + 250 + 80 = 800 ms. Số khớp.</li>
+      <li><b>Tỷ trọng:</b> server chiếm 800 / 1.200 khoảng 67%. Mạng (DNS, TCP, TLS) chỉ 170 ms, khoảng 14%. Tối ưu mạng không phải ưu tiên.</li>
+      <li><b>Chỗ đáng nhất:</b> query C 380 ms, khoảng 32% tổng thời gian, hầu như chắc chắn thiếu index hoặc quét cả bảng. Chạy <code>EXPLAIN ANALYZE</code> (xem <a href="#t-2-3">2.3 Index và EXPLAIN</a>). Giả sử thêm index đưa nó xuống 10 ms: tiết kiệm 370 ms, còn 830 ms.</li>
+      <li><b>Chỗ thứ hai:</b> các lời gọi trong server đang chạy nối tiếp. Query A, B, C và API ngoài không phụ thuộc nhau, nên chạy song song bằng <code>Promise.all</code>. Thời gian chờ còn max(30, 40, 10, 250) = 250 ms thay vì 30 + 40 + 10 + 250 = 330 ms, tiết kiệm thêm 80 ms.</li>
+      <li><b>Kết quả:</b> chờ server còn 20 + 250 + 80 = 350 ms; tổng 50 + 40 + 80 + 350 + 230 = 750 ms. Muốn xuống nữa thì cache kết quả API ngoài vài chục giây, và nén response để giảm 230 ms tải nội dung.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> đo trước, rồi sửa chặng lớn nhất. Một index trị 370 ms hiệu quả hơn mọi tinh chỉnh mạng cộng lại.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Node 20, curl. Khoảng 30 phút.</p>
+    <ol>
+      <li>Tạo file <code>server.mjs</code>, một server HTTP không dùng framework:
+<pre><code>import { createServer } from 'node:http';
+
+const server = createServer(async (req, res) =&gt; {
+  const t0 = performance.now();
+  res.on('finish', () =&gt; {
+    const ms = (performance.now() - t0).toFixed(1);
+    console.log(`${req.method} ${req.url} ${res.statusCode} ${ms}ms`);
+  });
+  const url = new URL(req.url ?? '/', 'http://localhost');
+  if (req.method === 'GET' &amp;&amp; url.pathname === '/health') {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ ok: true }));
+  } else if (req.method === 'GET' &amp;&amp; url.pathname === '/slow') {
+    await new Promise((r) =&gt; setTimeout(r, 300)); // giả lập query chậm
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ orders: [] }));
+  } else {
+    res.writeHead(404, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ error: 'not_found' }));
+  }
+});
+server.listen(3000, () =&gt; console.log('listening on :3000'));</code></pre></li>
+      <li>Chạy <code>node server.mjs</code>. Ở terminal khác, đo từng chặng:
+<pre><code>curl -o /dev/null -s -w 'dns %{time_namelookup}\nconnect %{time_connect}\ntls %{time_appconnect}\nttfb %{time_starttransfer}\ntotal %{time_total}\n' http://localhost:3000/slow</code></pre></li>
+      <li>Đọc kết quả: các mốc là thời gian tích lũy tính từ đầu (giây), không phải thời gian riêng từng chặng. Muốn có thời gian riêng, lấy hiệu hai mốc liền nhau, ví dụ chờ server = <code>ttfb</code> trừ <code>tls</code> (với HTTP thường thì trừ <code>connect</code>).</li>
+      <li>Đo lại với <code>/health</code> và so sánh <code>ttfb</code>. Rồi đo một địa chỉ HTTPS thật bằng cùng lệnh để thấy <code>tls</code> lớn hơn <code>connect</code>.</li>
+      <li><b>Kết quả mong đợi:</b> với <code>/slow</code> trên localhost, <code>ttfb</code> khoảng 0,30 giây (300 ms giả lập cộng vài ms), <code>dns</code> và <code>connect</code> gần 0, <code>tls</code> bằng 0 vì dùng HTTP. Với <code>/health</code>, <code>ttfb</code> chỉ vài ms. Terminal chạy server in ra dòng log mỗi request kèm thời gian xử lý.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Tối ưu theo cảm giác: viết lại vòng lặp 2 ms trong khi một query chiếm 400 ms. Luôn đo trước.</li>
+      <li>Tin dữ liệu từ client (giá, quyền, ID người dùng trong body). Mọi thứ đáng tin phải được kiểm tra lại ở server.</li>
+      <li>Để app lộ thẳng ra Internet, không qua proxy: mất TLS, giới hạn kích thước body, chống request chậm.</li>
+      <li>Nhầm các mốc của <code>curl -w</code> là thời gian riêng từng chặng; chúng là tích lũy.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không cần tự viết server bằng <code>node:http</code> cho sản phẩm thật: dùng framework để có routing, validate, xử lý lỗi (xem <a href="#t-1-4">1.4 Cấu trúc một dự án backend</a>). Server trần chỉ để hiểu cơ chế.</li>
+      <li>Không cần chia nhỏ thành nhiều lớp proxy, gateway khi chỉ có một app và vài chục người dùng; một nginx hoặc Caddy là đủ.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Request đi qua DNS, TCP, TLS, reverse proxy, middleware, handler, rồi database hoặc cache, và quay về cùng đường.</li>
+      <li>Backend lo dữ liệu đúng, phân quyền, hiệu năng, tích hợp và khả năng vận hành.</li>
+      <li>Middleware là chuỗi lớp; mỗi lớp có thể dừng sớm và trả 401, 403, 422.</li>
+      <li>Đo từng chặng bằng <code>curl -w</code> và log, rồi sửa chặng lớn nhất trước.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao kiểm tra quyền và validate phải làm ở backend dù frontend đã kiểm tra?</p><details class="ans"><summary>Xem đáp án</summary><p>Client do người dùng kiểm soát; ai cũng có thể gọi API trực tiếp bằng curl và bỏ qua giao diện. Kiểm tra ở frontend chỉ để trải nghiệm tốt hơn, kiểm tra ở backend mới là ranh giới an toàn.</p></details></li>
+      <li><p>Mốc <code>time_appconnect</code> của curl nói lên điều gì và khác <code>time_connect</code> ra sao?</p><details class="ans"><summary>Xem đáp án</summary><p><code>time_connect</code> là thời điểm TCP kết nối xong; <code>time_appconnect</code> là thời điểm bắt tay TLS xong. Cả hai tích lũy từ đầu, nên thời gian TLS riêng là hiệu của hai mốc. Với HTTP thường, <code>time_appconnect</code> bằng 0.</p></details></li>
+      <li><p>Phỏng vấn: một API trả 900 ms. Bạn điều tra thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Chia theo chặng: mạng (DNS, TCP, TLS) hay chờ server hay tải nội dung. Nếu ở server, xem log hoặc tracing để chia tiếp thành từng query và từng lời gọi ngoài. Sửa chặng lớn nhất trước (thường là query thiếu index), rồi xem chỗ nào chạy nối tiếp mà có thể song song.</p></details></li>
+      <li><p>Bốn lời gọi độc lập có thời gian 30, 40, 10 và 250 ms. Chạy nối tiếp và song song mất bao lâu?</p><details class="ans"><summary>Xem đáp án</summary><p>Nối tiếp: 30 + 40 + 10 + 250 = 330 ms. Song song: lấy lời gọi lâu nhất, 250 ms.</p></details></li>
+    </ol>
+  </details>
+</section>

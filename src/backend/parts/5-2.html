@@ -1,0 +1,185 @@
+<section class="topic" id="t-5-2">
+  <header class="t-head">
+    <p class="t-num">5.2</p>
+    <h3>Background job, queue và lịch chạy</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: đưa việc chậm ra nền bằng job queue, cấu hình retry với backoff và dead-letter queue, chạy job định kỳ không bị trùng khi có nhiều instance, và tạo job an toàn sau khi transaction commit bằng outbox.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Gửi email, resize ảnh, xuất báo cáo, gọi cổng vận chuyển: những việc này chậm và hay lỗi. Làm chúng ngay trong request thì người dùng chờ lâu, và một nhà cung cấp chập chờn kéo cả API xuống theo. Đưa chúng ra nền cho request trả lời nhanh và việc được thử lại một cách có kiểm soát. Lý thuyết hàng đợi xem <a href="../system-design/index.html#t-3-3">System Design 3.3 Message queue và event streaming</a>.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <p>Mô hình gồm <b>producer</b> (đưa job vào hàng đợi, thường là API), <b>queue</b> (lưu job), <b>worker</b> (lấy job ra xử lý). Trong Node dùng <b>BullMQ</b> (hàng đợi trên Redis); các hệ sinh thái khác có Celery (Python), Sidekiq (Ruby). Queue chạy trên Redis nên cần Redis không bị đuổi dữ liệu (<code>maxmemory-policy noeviction</code>, xem <a href="#t-5-1">5.1 Redis trong code</a>).</p>
+  <dl class="terms">
+    <dt>At-least-once</dt><dd>Mỗi job được chạy ít nhất một lần, có thể nhiều hơn (worker chết giữa chừng thì job chạy lại). Vì vậy <b>job phải idempotent</b>: chạy hai lần cho cùng kết quả (xem <a href="#t-3-4">3.4 Idempotency, retry và webhook</a>).</dd>
+    <dt>Backoff</dt><dd>Khoảng chờ giữa các lần retry, thường tăng theo hàm mũ (2 giây, 4, 8, 16).</dd>
+    <dt>Dead-letter queue (DLQ)</dt><dd>Nơi đặt các job đã hết số lần thử mà vẫn lỗi, để người xem xét, sửa và chạy lại thay vì mất hoặc lặp vô hạn.</dd>
+    <dt>Concurrency và rate limit</dt><dd>Concurrency là số job một worker chạy song song. Rate limit là số job tối đa mỗi khoảng thời gian, để không vượt giới hạn của nhà cung cấp.</dd>
+  </dl>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 230" role="img" aria-label="API đưa job vào hàng đợi, worker xử lý và gọi nhà cung cấp email; job lỗi được retry, hết số lần thì vào dead-letter queue">
+      <g class="n" transform="translate(20,94)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">API</text>
+      </g>
+      <g class="n hl" transform="translate(210,94)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-queue" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Queue</text>
+        <text class="sub" x="44" y="42">BullMQ, Redis</text>
+      </g>
+      <g class="n" transform="translate(420,94)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Worker</text>
+        <text class="sub" x="44" y="42">90 job/giây</text>
+      </g>
+      <g class="n alt" transform="translate(590,94)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-mail" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Email API</text>
+      </g>
+      <g class="n bad" transform="translate(410,170)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-x" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Dead-letter</text>
+        <text class="sub" x="44" y="42">sau hết retry</text>
+      </g>
+      <path class="e hl" d="M160 112 H210" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M370 112 H420" marker-end="url(#ah-hl)"/>
+      <path class="e dash" d="M420 132 H370" marker-end="url(#ah)"/>
+      <text class="el" x="378" y="160">retry</text>
+      <path class="e" d="M550 120 H590" marker-end="url(#ah)"/>
+      <path class="e bad" d="M485 146 V170" marker-end="url(#ah-bad)"/>
+      <text class="el" x="497" y="164">hết lượt</text>
+    </svg>
+    </div>
+    <figcaption>Job đi qua hàng đợi tới worker; lỗi tạm thì quay lại hàng đợi sau một khoảng chờ, lỗi dai dẳng thì vào dead-letter để người xử lý.</figcaption>
+  </figure>
+
+  <h4>BullMQ: retry, backoff, DLQ và giới hạn tốc độ</h4>
+<pre><code>import { Queue, Worker, UnrecoverableError } from "bullmq";
+const connection = { host: "127.0.0.1", port: 6379 };
+
+export const emailQueue = new Queue("email", { connection, defaultJobOptions: {
+  attempts: 5, backoff: { type: "exponential", delay: 2000 },     // chờ 2s, 4s, 8s, 16s
+  removeOnComplete: { age: 3600 }, removeOnFail: false } });
+const deadQueue = new Queue("email-dead", { connection });
+
+export const worker = new Worker("email", async (job) =&gt; {
+  const res = await sendEmail(job.data);                          // gọi API nhà cung cấp
+  if (res.status === 429) {                                       // nhà cung cấp bảo chậm lại
+    await worker.rateLimit(Number(res.headers.get("retry-after") ?? 1) * 1000);
+    throw Worker.RateLimitError();                                // job quay lại hàng đợi, không tính là lỗi
+  }
+  if (res.status &gt;= 400 &amp;&amp; res.status &lt; 500) throw new UnrecoverableError(`provider ${res.status}`);  // không retry
+  if (!res.ok) throw new Error(`provider ${res.status}`);        // lỗi tạm: retry theo backoff
+}, { connection, concurrency: 20, limiter: { max: 90, duration: 1000 } });
+
+worker.on("failed", async (job, err) =&gt; {                        // hết lượt thì chuyển sang DLQ
+  if (job &amp;&amp; (err instanceof UnrecoverableError || job.attemptsMade &gt;= (job.opts.attempts ?? 1)))
+    await deadQueue.add("dead", { data: job.data, error: err.message });
+});
+
+// producer: jobId cố định để cùng một đơn không bị đưa vào hai lần
+await emailQueue.add("order-confirm", { orderId: 1001 }, { jobId: "order-confirm-1001" });</code></pre>
+  <p>BullMQ không có DLQ riêng sẵn: job hết lượt nằm ở trạng thái <code>failed</code>; đoạn trên chép chúng sang hàng đợi thứ hai để dễ giám sát và chạy lại. Về chi tiết API (ví dụ job scheduler cho job lặp lại), xem tài liệu BullMQ của phiên bản bạn dùng.</p>
+
+  <h4>Job định kỳ và chạy trùng</h4>
+  <p>Báo cáo cuối ngày, dọn dữ liệu cũ, nhắc lịch: cần chạy theo lịch (cron). Nếu mỗi instance của app tự chạy <code>setInterval</code> hay cron trong process thì việc chạy N lần với N instance. Hai cách thường dùng: (1) để hàng đợi giữ lịch: BullMQ lưu lịch trong Redis nên dù có bao nhiêu instance, mỗi lần tới giờ chỉ có một job được tạo; (2) khóa ở DB: đầu job gọi <code>SELECT pg_try_advisory_xact_lock(hashtext('daily-report'))</code> trong một transaction, instance nào nhận <code>true</code> thì chạy, các instance khác bỏ qua. Dùng bản <code>xact</code> (khóa nhả khi transaction kết thúc), vì khóa kiểu session có thể dính vào connection trong pool. Việc chạy dài hơn chu kỳ lặp cũng cần chống chồng lấp.</p>
+
+  <h4>Outbox: tạo job chỉ sau khi commit</h4>
+  <p>Giả sử API tạo đơn rồi <code>emailQueue.add(...)</code> ngay trong handler. Nếu <code>add</code> chạy trước <code>COMMIT</code> và commit thất bại, email xác nhận của một đơn không tồn tại được gửi; nếu <code>COMMIT</code> xong mà tiến trình chết trước <code>add</code>, đơn có mà không có email. Mẫu <b>outbox</b>: ghi ý định gửi vào bảng <code>outbox</code> <i>cùng transaction</i> với đơn. Một tiến trình relay đọc các dòng chưa gửi (<code>SELECT ... FOR UPDATE SKIP LOCKED</code>, để nhiều relay không giành nhau), đưa vào hàng đợi, rồi đánh dấu đã gửi. Hệ quả: at-least-once, nên job vẫn phải idempotent. Xem thêm <a href="../system-design/index.html#t-2-5">System Design 2.5 Giao dịch phân tán: 2PC, Saga, Outbox, CDC</a>.</p>
+
+  <h4>Giám sát</h4>
+  <p>Hai số quan trọng nhất: <b>độ dài hàng đợi</b> (số job chờ) và <b>tuổi của job cũ nhất đang chờ</b>. Độ dài tăng mãi nghĩa là worker không theo kịp; tuổi lớn nghĩa là người dùng đang chờ lâu. Đặt cảnh báo cho cả hai, cộng thêm số job trong DLQ. <code>queue.getJobCounts("waiting", "active", "delayed", "failed")</code> cho các số đếm này.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Ngày 12/12 cần gửi email xác nhận cho 50.000 đơn; nhà cung cấp email giới hạn 100 email mỗi giây. Tính thời gian và thiết kế queue có giới hạn tốc độ, retry khi nhà cung cấp trả 429.</p>
+    <ol class="steps">
+      <li><b>Thời gian tối thiểu:</b> 50.000 / 100 = 500 giây, khoảng 8 phút 20 giây.</li>
+      <li><b>Để dư an toàn:</b> đặt limiter 90 job mỗi giây thì 50.000 / 90 = khoảng 556 giây, tức khoảng 9 phút 16 giây. Chậm hơn chưa đến 1 phút nhưng ít chạm 429.</li>
+      <li><b>Concurrency:</b> nếu mỗi lần gọi mất khoảng 200 ms, Little's Law cho số lời gọi đồng thời cần có là 90 x 0,2 = 18; đặt concurrency 20.</li>
+      <li><b>Retry:</b> nếu 2% job nhận 429 (1.000 job), mỗi cái được thử lại sau backoff; thêm khoảng 1.000 / 90 = 11 giây. Khi nhận 429, <code>worker.rateLimit</code> giữ cả hàng đợi theo <code>Retry-After</code> thay vì để từng job tự thử lại.</li>
+      <li><b>An toàn:</b> <code>jobId</code> theo mã đơn để không gửi trùng, và job kiểm tra cột <code>confirmation_sent_at</code> trước khi gửi để idempotent khi worker chết giữa chừng.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> khoảng 9 đến 10 phút để gửi hết, API trả lời ngay, và nhà cung cấp chập chờn chỉ làm chậm hàng đợi chứ không làm hỏng đơn hàng.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker, Node 20. Khoảng 35 phút.</p>
+    <ol>
+      <li>Chạy Redis: <code>docker run --name redis -p 6379:6379 -d redis:7</code>. Tạo dự án và cài <code>npm i bullmq tsx</code>.</li>
+      <li>Lưu đoạn sau thành <code>demo.mts</code>:
+<pre><code>import { Queue, Worker } from "bullmq";
+const connection = { host: "127.0.0.1", port: 6379 };
+const q = new Queue("demo", { connection, defaultJobOptions: {
+  attempts: 3, backoff: { type: "exponential", delay: 500 } } });
+const dlq = new Queue("demo-dead", { connection });
+
+const w = new Worker("demo", async (job) =&gt; {
+  console.log(`job ${job.id} lần ${job.attemptsMade + 1}`);
+  if (job.data.n % 3 === 0) throw new Error("lỗi giả lập");      // n chia hết cho 3 luôn lỗi
+}, { connection, concurrency: 2, limiter: { max: 5, duration: 1000 } });
+
+w.on("failed", async (job, err) =&gt; {
+  if (job &amp;&amp; job.attemptsMade &gt;= (job.opts.attempts ?? 1))
+    await dlq.add("dead", { data: job.data, error: err.message });
+});
+
+for (let n = 1; n &lt;= 10; n++) await q.add("send", { n }, { jobId: `demo-${n}` });
+setTimeout(async () =&gt; {
+  console.log(await q.getJobCounts("waiting", "active", "delayed", "failed", "completed"));
+  console.log("DLQ:", await dlq.getJobCounts("waiting"));
+  process.exit(0);
+}, 8000);</code></pre></li>
+      <li>Chạy <code>npx tsx demo.mts</code>. Giữa các lần chạy, dọn Redis của máy lab: <code>docker exec redis redis-cli FLUSHALL</code> (vì <code>jobId</code> cố định nên job cũ chặn job mới trùng id).</li>
+      <li>Quan sát log: các job 3, 6, 9 xuất hiện ba lần với "lần 1", "lần 2", "lần 3" cách nhau khoảng 0,5 giây rồi 1 giây; mỗi giây chỉ xử lý tối đa 5 job.</li>
+      <li><b>Kết quả mong đợi:</b> sau 8 giây in ra khoảng <code>{ waiting: 0, active: 0, delayed: 0, failed: 3, completed: 7 }</code> và <code>DLQ: { waiting: 3 }</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Job không idempotent: worker chết rồi chạy lại, khách nhận hai email hoặc bị trừ tiền hai lần.</li>
+      <li>Retry ngay lập tức không backoff: một nhà cung cấp sập tạo bão request khi nó vừa hồi phục.</li>
+      <li>Nhét cả đối tượng lớn vào dữ liệu job: Redis phình to. Chỉ để id, worker tự đọc dữ liệu mới nhất từ DB.</li>
+      <li>Job chạy quá lâu so với thời gian khóa: hàng đợi tưởng worker chết và giao job cho worker khác (job bị chạy hai lần).</li>
+      <li>Quên giám sát DLQ: lỗi nằm im hàng tuần mà không ai biết.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Việc nhanh và người dùng cần kết quả ngay (tính tổng đơn, kiểm tra tồn kho): làm đồng bộ.</li>
+      <li>Cần đảm bảo thứ tự nghiêm ngặt và phát lại lịch sử: cân nhắc event streaming thay vì job queue.</li>
+      <li>Hệ thống nhỏ, vài việc đơn giản mỗi ngày: một bảng <code>jobs</code> trong PostgreSQL với <code>FOR UPDATE SKIP LOCKED</code> có thể đủ, đỡ thêm Redis.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Việc chậm hoặc hay lỗi đưa ra nền; request chỉ tạo job và trả lời.</li>
+      <li>Job chạy ít nhất một lần, nên phải idempotent; retry cần backoff, giới hạn số lần và có DLQ.</li>
+      <li>Job định kỳ cần cơ chế chỉ một instance chạy (lịch trong queue hoặc advisory lock).</li>
+      <li>Outbox tạo job cùng transaction với dữ liệu; theo dõi độ dài hàng đợi và tuổi job cũ nhất.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao job queue thường chỉ đảm bảo at-least-once chứ không phải exactly-once?</p><details class="ans"><summary>Xem đáp án</summary><p>Nếu worker chết sau khi làm xong việc nhưng trước khi báo xong, queue không biết nên giao lại job. Tránh trùng bằng cách làm job idempotent chứ không trông chờ queue.</p></details></li>
+      <li><p>Tính thời gian gửi 120.000 email với giới hạn 100/giây.</p><details class="ans"><summary>Xem đáp án</summary><p>120.000 / 100 = 1.200 giây = 20 phút ở mức tối đa; để chừa dư, ở 90/giây là khoảng 1.333 giây, tức hơn 22 phút.</p></details></li>
+      <li><p>Outbox giải quyết vấn đề gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Việc ghi DB và việc đưa job vào queue không nằm trong một transaction chung. Outbox ghi ý định vào cùng transaction với dữ liệu, một relay đưa vào queue sau đó, nên không có job "mồ côi" cũng không mất job khi tiến trình chết giữa hai bước.</p></details></li>
+      <li><p>Phỏng vấn: bạn có 3 instance app, mỗi cái có một cron "gửi báo cáo lúc 2 giờ". Điều gì xảy ra và bạn sửa thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Báo cáo gửi 3 lần. Sửa bằng lịch tập trung trong queue (một job mỗi lần), hoặc advisory lock trong DB để chỉ một instance chạy, và làm job idempotent (ví dụ ghi nhận đã gửi cho ngày đó).</p></details></li>
+    </ol>
+  </details>
+</section>

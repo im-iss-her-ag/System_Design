@@ -1,0 +1,170 @@
+<section class="topic" id="t-4-2">
+  <header class="t-head">
+    <p class="t-num">4.2</p>
+    <h3>OAuth 2.0 và OpenID Connect trong thực tế</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: hiểu các vai trò và luồng Authorization Code kèm PKCE, phân biệt access token với id_token, biết vai trò của state và nonce, và liên kết tài khoản "Đăng nhập bằng Google" an toàn.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">"Đăng nhập bằng Google" hay "Đăng nhập bằng Facebook" là yêu cầu gần như mặc định của app có người dùng cuối. OAuth 2.0 và OpenID Connect làm được việc đó mà bạn không bao giờ chạm vào mật khẩu Google của người dùng. Nhưng chi tiết sai một chút (thiếu kiểm tra state, liên kết tài khoản theo email chưa xác minh) là thành lỗ hổng chiếm tài khoản.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <p><b>OAuth 2.0</b> là khung <b>ủy quyền</b> (authorization): cho một ứng dụng quyền truy cập hạn chế vào tài nguyên của người dùng. Nó không nói "người dùng là ai". <b>OpenID Connect (OIDC)</b> là lớp <b>xác thực</b> xây trên OAuth 2.0: thêm <code>id_token</code> (một JWT) cho biết ai vừa đăng nhập.</p>
+  <dl class="terms">
+    <dt>Resource owner</dt><dd>Người dùng, chủ của dữ liệu.</dd>
+    <dt>Client</dt><dd>Ứng dụng muốn truy cập (app của bạn). <i>Confidential client</i> giữ được bí mật (backend); <i>public client</i> thì không (SPA, app mobile).</dd>
+    <dt>Authorization server (IdP)</dt><dd>Nơi người dùng đăng nhập và đồng ý, cấp token (Google, Keycloak, Auth0, Cognito).</dd>
+    <dt>Resource server</dt><dd>API nhận access token và trả dữ liệu.</dd>
+    <dt>Scope</dt><dd>Phạm vi quyền được xin, ví dụ <code>openid email profile</code>. Chỉ xin những gì cần.</dd>
+    <dt>Access token và id_token</dt><dd>Access token là "chìa khóa" gửi cho resource server. <code>id_token</code> dành cho <i>client</i> biết danh tính người dùng; không gửi nó làm access token cho API.</dd>
+  </dl>
+
+  <h4>Authorization Code kèm PKCE</h4>
+  <p>Đây là luồng chuẩn hiện hành cho web, SPA và mobile (khuyến nghị trong OAuth 2.0 Security Best Current Practice, RFC 9700, và là luồng duy nhất còn lại trong OAuth 2.1). Luồng <i>implicit</i> (token trả thẳng qua URL) và <i>password</i> (client nhận mật khẩu) không còn được khuyên dùng. <b>PKCE</b> (đọc "pixy", RFC 7636) gắn yêu cầu đăng nhập với đúng client đã khởi tạo nó, để kẻ chặn được <code>code</code> không đổi nó lấy token được.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 380" role="img" aria-label="Authorization Code với PKCE: client gửi code_challenge, nhận code, đổi code kèm code_verifier lấy token rồi gọi API">
+      <g class="n" transform="translate(20,16)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-client" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Client</text>
+      </g>
+      <g class="n hl" transform="translate(285,16)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-id" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">IdP</text>
+      </g>
+      <g class="n" transform="translate(540,16)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Resource API</text>
+      </g>
+      <path class="e dash" d="M95 68 V370"/>
+      <path class="e dash" d="M360 68 V370"/>
+      <path class="e dash" d="M620 68 V370"/>
+
+      <path class="e" d="M95 116 H360" marker-end="url(#ah)"/>
+      <text class="el" x="108" y="108">1. /authorize + challenge + state</text>
+      <text class="el" x="375" y="148">người dùng đăng nhập, đồng ý</text>
+      <path class="e" d="M360 190 H95" marker-end="url(#ah)"/>
+      <text class="el" x="108" y="182">2. redirect: code + state</text>
+      <path class="e hl" d="M95 244 H360" marker-end="url(#ah-hl)"/>
+      <text class="el" x="108" y="236">3. POST /token: code + verifier</text>
+      <path class="e" d="M360 282 H95" marker-end="url(#ah)"/>
+      <text class="el" x="108" y="274">4. id_token + access token</text>
+      <path class="e" d="M95 338 H620" marker-end="url(#ah)"/>
+      <text class="el" x="380" y="330">5. API + access token</text>
+    </svg>
+    </div>
+    <figcaption>Client giữ code_verifier bí mật, chỉ gửi băm của nó (challenge) lúc đầu; lúc đổi code mới đưa verifier để IdP đối chiếu.</figcaption>
+  </figure>
+
+  <ol>
+    <li>Client sinh <code>code_verifier</code> (chuỗi ngẫu nhiên 43 đến 128 ký tự), tính <code>code_challenge = BASE64URL(SHA256(verifier))</code> với <code>code_challenge_method=S256</code>; sinh <code>state</code> (chống CSRF) và <code>nonce</code> (chống phát lại id_token), lưu cả ba phía client (session hoặc cookie ngắn hạn).</li>
+    <li>Chuyển hướng người dùng tới IdP: <code>/authorize?response_type=code&amp;client_id=...&amp;redirect_uri=...&amp;scope=openid email&amp;state=...&amp;nonce=...&amp;code_challenge=...&amp;code_challenge_method=S256</code>.</li>
+    <li>Người dùng đăng nhập và đồng ý ở IdP. IdP chuyển hướng về <code>redirect_uri?code=...&amp;state=...</code>.</li>
+    <li>Client <b>so state</b> với giá trị đã lưu (khác thì dừng). Rồi gọi <code>POST /token</code> với <code>grant_type=authorization_code</code>, <code>code</code>, <code>redirect_uri</code>, <code>client_id</code> và <code>code_verifier</code> (kèm xác thực client nếu là confidential client).</li>
+    <li>IdP băm verifier, so với challenge đã nhận, khớp mới trả token. Client <b>xác minh id_token</b>: chữ ký (lấy khóa công khai từ <code>jwks_uri</code> trong tài liệu khám phá <code>/.well-known/openid-configuration</code>), <code>iss</code> đúng IdP, <code>aud</code> chứa <code>client_id</code> của bạn, <code>exp</code> chưa hết, <code>nonce</code> khớp.</li>
+  </ol>
+<pre><code>import { randomBytes, createHash } from "node:crypto";
+
+const verifier  = randomBytes(32).toString("base64url");                       // 43 ký tự
+const challenge = createHash("sha256").update(verifier).digest("base64url");
+const state = randomBytes(16).toString("base64url");
+const nonce = randomBytes(16).toString("base64url");
+
+const url = new URL("https://idp.example.com/authorize");
+url.search = new URLSearchParams({
+  response_type: "code", client_id: "pos-web", redirect_uri: "https://app.example.vn/callback",
+  scope: "openid email profile", state, nonce,
+  code_challenge: challenge, code_challenge_method: "S256",
+}).toString();</code></pre>
+  <p>Với app mobile, mở IdP bằng trình duyệt hệ thống (không dùng WebView nhúng) và nhận redirect qua đường dẫn App Link/Universal Link hoặc custom scheme. Với SPA, mẫu an toàn hơn là cho một backend nhỏ (BFF) làm confidential client, giữ token phía server và trao cho trình duyệt một session cookie.</p>
+
+  <h4>Dùng IdP có sẵn và máy với máy</h4>
+  <p>Tự viết authorization server rất dễ sai. Hãy dùng Keycloak (tự host), hoặc dịch vụ như Auth0, Cognito: họ lo đăng nhập, quên mật khẩu, MFA, nhật ký. Backend của bạn chỉ cần xác minh access token (chữ ký, <code>iss</code>, <code>aud</code>, <code>exp</code>, scope). Với giao tiếp máy với máy (không có người dùng), dùng <b>client credentials</b>: service gửi <code>client_id</code> và secret tới <code>/token</code> với <code>grant_type=client_credentials</code> và nhận access token cho chính nó.</p>
+
+  <h4>Liên kết tài khoản</h4>
+  <p>Khóa định danh ổn định của người dùng ở IdP là cặp <code>(iss, sub)</code>, không phải email (email có thể đổi hoặc tái sử dụng). Lưu ở bảng <code>identities(provider, subject, user_id)</code> với ràng buộc duy nhất trên <code>(provider, subject)</code>. Khi đăng nhập lần đầu bằng Google mà đã có tài khoản email cùng địa chỉ, chỉ tự động liên kết khi <b>cả hai bên đều xác minh email</b>: <code>email_verified = true</code> trong id_token <i>và</i> tài khoản cũ đã xác minh email. Nếu không, kẻ tấn công đăng ký trước tài khoản bằng email của nạn nhân (chưa xác minh) rồi chờ nạn nhân đăng nhập Google để chiếm tài khoản (pre-hijacking), hoặc dùng IdP lỏng lẻo trả email chưa xác minh. An toàn nhất: yêu cầu người dùng đăng nhập vào tài khoản cũ rồi bấm "liên kết Google" trong cài đặt.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Thêm "Đăng nhập bằng Google" cho app web và mobile của chuỗi cửa hàng; nhiều người dùng cũ đã có tài khoản bằng email. Nêu các bước và bẫy khi tự động liên kết.</p>
+    <ol class="steps">
+      <li><b>Cấu hình:</b> đăng ký client ở Google Cloud Console, khai báo <code>redirect_uri</code> chính xác cho web và mobile (so khớp đúng từng ký tự, không dùng wildcard).</li>
+      <li><b>Luồng web:</b> backend là confidential client, thực hiện đúng 5 bước ở trên; sau khi xác minh id_token thì tạo session như đăng nhập thường (<a href="#t-4-1">4.1 Mật khẩu, session và JWT</a>). Mobile: public client + PKCE qua trình duyệt hệ thống, gửi code về backend hoặc đổi trực tiếp.</li>
+      <li><b>Tra người dùng:</b> tìm <code>identities</code> theo <code>(google, sub)</code>. Có thì đăng nhập. Chưa có thì tìm theo email.</li>
+      <li><b>Bẫy:</b> nếu tìm thấy tài khoản cùng email nhưng tài khoản đó chưa xác minh email hoặc id_token có <code>email_verified = false</code>, không tự liên kết; bắt người dùng đăng nhập cũ và xác nhận. Không có tài khoản nào: tạo mới và ghi <code>identities</code>.</li>
+      <li><b>Đánh đổi:</b> thêm bước xác nhận làm một số người dùng cũ phàn nàn, đổi lại không có đường chiếm tài khoản.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> định danh theo <code>(iss, sub)</code>, chỉ liên kết khi email đã xác minh ở cả hai phía, mọi trường hợp nghi ngờ thì bắt người dùng chứng minh quyền sở hữu tài khoản cũ.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker, <code>curl</code>, <code>jq</code>, <code>openssl</code>, Node 20, trình duyệt. Khoảng 50 phút. Chỉ chạy trên máy của bạn.</p>
+    <ol>
+      <li>Chạy Keycloak:
+<pre><code>docker run --name kc -p 8080:8080 \
+  -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin \
+  quay.io/keycloak/keycloak:26.0 start-dev</code></pre>
+      Mở <code>http://localhost:8080</code>, đăng nhập admin. (Phiên bản 26.x trở lên dùng hai biến <code>KC_BOOTSTRAP_ADMIN_*</code>; bản cũ hơn dùng <code>KEYCLOAK_ADMIN</code>.)</li>
+      <li>Tạo realm <code>shop</code>. Tạo user (ví dụ <code>an</code>, bật Email verified), vào tab Credentials đặt mật khẩu và tắt Temporary. Tạo client <code>pos-web</code>: Client authentication tắt (public client), Standard flow bật, Valid redirect URIs là <code>http://localhost:3000/callback</code>. Trong Advanced, đặt PKCE Code Challenge Method là <code>S256</code>.</li>
+      <li>Xem tài liệu khám phá: <code>curl -s http://localhost:8080/realms/shop/.well-known/openid-configuration | jq '.authorization_endpoint,.token_endpoint,.jwks_uri'</code></li>
+      <li>Sinh verifier và challenge, rồi in URL đăng nhập:
+<pre><code>VERIFIER=$(openssl rand -base64 48 | tr -d '=+/\n' | cut -c1-64)
+CHALLENGE=$(printf '%s' "$VERIFIER" | openssl dgst -sha256 -binary | openssl base64 -A | tr '+/' '-_' | tr -d '=')
+echo "http://localhost:8080/realms/shop/protocol/openid-connect/auth?client_id=pos-web&amp;response_type=code&amp;scope=openid&amp;redirect_uri=http%3A%2F%2Flocalhost%3A3000%2Fcallback&amp;state=abc123&amp;nonce=n-0S6_WzA2Mj&amp;code_challenge=$CHALLENGE&amp;code_challenge_method=S256"</code></pre>
+      Dán URL vào trình duyệt, đăng nhập bằng <code>an</code>. Trình duyệt chuyển về <code>localhost:3000/callback?...</code> (trang báo lỗi kết nối là bình thường); sao chép giá trị <code>code</code> trên thanh địa chỉ và kiểm tra <code>state</code> đúng là <code>abc123</code>.</li>
+      <li>Đổi code lấy token (làm trong vài chục giây, code chỉ dùng một lần):
+<pre><code>CODE='dán-code-vào-đây'
+curl -s -X POST http://localhost:8080/realms/shop/protocol/openid-connect/token \
+  -d grant_type=authorization_code -d client_id=pos-web -d code="$CODE" \
+  --data-urlencode redirect_uri=http://localhost:3000/callback \
+  -d code_verifier="$VERIFIER" | jq 'keys'</code></pre></li>
+      <li>Giải mã payload của <code>id_token</code>: lưu kết quả bước trước vào biến (bỏ <code>| jq 'keys'</code> và thay bằng <code>| jq -r .id_token</code>), rồi chạy <code>node -e 'console.log(JSON.parse(Buffer.from(process.argv[1].split(".")[1], "base64url")))' "$ID_TOKEN"</code>. Thử lại bước 4 và 5 nhưng đổi một ký tự của <code>$VERIFIER</code> ở bước 5.</li>
+      <li><b>Kết quả mong đợi:</b> bước 5 trả các khóa gồm <code>access_token</code>, <code>id_token</code> (và thường cả <code>refresh_token</code>); payload id_token có <code>iss</code> là <code>http://localhost:8080/realms/shop</code>, <code>aud</code> là <code>pos-web</code>, <code>nonce</code> khớp giá trị bạn gửi; với verifier sai, token endpoint trả lỗi <code>invalid_grant</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Bỏ kiểm tra <code>state</code>: kẻ tấn công ép nạn nhân đăng nhập bằng code của kẻ tấn công (login CSRF).</li>
+      <li>Không kiểm tra <code>aud</code> và <code>iss</code> của id_token: token cấp cho app khác vẫn được chấp nhận.</li>
+      <li>Dùng <code>id_token</code> làm bearer token gọi API, hoặc chấp nhận bất kỳ access token nào mà không kiểm tra scope và <code>aud</code>.</li>
+      <li>Khai <code>redirect_uri</code> bằng wildcard hoặc không so khớp chính xác: kẻ tấn công lấy được code.</li>
+      <li>Định danh người dùng bằng email thay vì <code>sub</code>, hoặc tự liên kết theo email chưa xác minh.</li>
+      <li>Nhúng client secret vào app mobile hoặc SPA: bất kỳ ai cũng trích ra được; public client dùng PKCE, không có secret.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>App nội bộ một backend, một nhóm người dùng nhỏ, không cần đăng nhập mạng xã hội hay SSO: đăng nhập email và mật khẩu (mục 4.1) đơn giản hơn nhiều.</li>
+      <li>Tự dựng authorization server khi Keycloak hay dịch vụ có sẵn đáp ứng được: tự làm là tự gánh mọi lỗi bảo mật.</li>
+    </ul>
+  </div>
+  <p>Xem thêm: <a href="../system-design/index.html#t-6-1">System Design 6.1 Xác thực và phân quyền</a>.</p>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>OAuth 2.0 ủy quyền, OIDC xác thực; id_token cho client biết ai đăng nhập, access token để gọi API.</li>
+      <li>Dùng Authorization Code kèm PKCE (S256) cho mọi loại client; không dùng implicit và password.</li>
+      <li>Kiểm tra <code>state</code>, và xác minh id_token (chữ ký, <code>iss</code>, <code>aud</code>, <code>exp</code>, <code>nonce</code>).</li>
+      <li>Định danh theo <code>(iss, sub)</code>; chỉ liên kết theo email khi email đã xác minh ở cả hai phía.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>PKCE chống lại tấn công nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Chặn authorization code (ví dụ app độc hại cùng đăng ký custom scheme trên điện thoại). Kẻ tấn công có code nhưng không có <code>code_verifier</code> ban đầu nên không đổi được token.</p></details></li>
+      <li><p>Tham số <code>state</code> và <code>nonce</code> khác nhau thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p><code>state</code> gắn yêu cầu với phiên của trình duyệt và chống CSRF ở bước redirect về. <code>nonce</code> nằm trong id_token để chống phát lại token cũ trong cùng phiên đó.</p></details></li>
+      <li><p>Vì sao không nên liên kết tài khoản chỉ dựa vào email trả về từ IdP?</p><details class="ans"><summary>Xem đáp án</summary><p>Email có thể chưa được xác minh hoặc bị chiếm; nếu tài khoản cũ cũng chưa xác minh, kẻ tấn công đăng ký trước bằng email nạn nhân rồi chờ nạn nhân đăng nhập Google để thừa kế tài khoản. Cần <code>email_verified</code> ở cả hai phía, hoặc yêu cầu đăng nhập tài khoản cũ để liên kết.</p></details></li>
+      <li><p>Phỏng vấn: SPA có nên lưu access token trong <code>localStorage</code> sau khi đăng nhập OIDC không?</p><details class="ans"><summary>Xem đáp án</summary><p>Không nên vì XSS đọc được. Hoặc giữ trong bộ nhớ và dùng refresh có xoay vòng, hoặc tốt hơn là mẫu BFF: backend giữ token, trình duyệt chỉ có session cookie HttpOnly.</p></details></li>
+    </ol>
+  </details>
+</section>

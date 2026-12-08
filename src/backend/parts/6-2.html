@@ -1,0 +1,196 @@
+<section class="topic" id="t-6-2">
+  <header class="t-head">
+    <p class="t-num">6.2</p>
+    <h3>Integration test với database thật và test API</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: dựng PostgreSQL thật trong test bằng Testcontainers, quản lý dữ liệu test, gọi HTTP handler trong test và viết test chứng minh không bán âm kho khi nhiều request đến song song.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Lỗi nguy hiểm nhất của backend (SQL sai, thiếu ràng buộc, race condition khi trừ kho) không lộ ra khi mock database. Muốn bắt chúng, test phải chạy trên PostgreSQL thật, và việc đó giờ chỉ tốn vài giây khởi động một container.</p>
+
+  <h4>Testcontainers: database thật cho mỗi lần chạy test</h4>
+  <p>Testcontainers là thư viện khởi động container Docker từ code test và dọn chúng sau khi xong. Mỗi lần chạy bạn có một PostgreSQL sạch, đúng phiên bản như production, không cần cài tay, không dính dữ liệu của lần trước. Máy chạy test (laptop hoặc CI) cần có Docker. Với Node dùng gói <code>testcontainers</code> và các module như <code>@testcontainers/postgresql</code>. Redis hoặc dịch vụ khác dùng <code>GenericContainer</code>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 250" role="img" aria-label="Test runner Vitest dùng Testcontainers khởi động PostgreSQL và Redis trong Docker, gọi app bằng inject, app truy cập các container">
+      <rect class="zone" x="470" y="14" width="236" height="214" rx="14"/>
+      <text class="zl" x="486" y="38">Docker (Testcontainers)</text>
+
+      <g class="n hl" transform="translate(20,94)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-test" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Vitest</text>
+        <text class="sub" x="44" y="42">test runner</text>
+      </g>
+      <g class="n" transform="translate(240,94)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Fastify app</text>
+        <text class="sub" x="44" y="42">app.inject()</text>
+      </g>
+      <g class="n" transform="translate(500,56)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">PostgreSQL</text>
+        <text class="sub" x="44" y="42">postgres:16-alpine</text>
+      </g>
+      <g class="n" transform="translate(500,146)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-cache" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Redis</text>
+        <text class="sub" x="44" y="42">redis:7-alpine</text>
+      </g>
+
+      <path class="e hl" d="M150 120 H240" marker-end="url(#ah-hl)"/>
+      <text class="el" x="170" y="112">inject</text>
+      <path class="e" d="M390 112 L500 82" marker-end="url(#ah)"/>
+      <text class="el" x="418" y="84">SQL</text>
+      <path class="e" d="M390 128 L500 172" marker-end="url(#ah)"/>
+      <text class="el" x="418" y="168">cache</text>
+      <path class="e dash" d="M85 146 V212 H590 V198" marker-end="url(#ah)"/>
+      <text class="el" x="200" y="204">start / stop container</text>
+    </svg>
+    </div>
+    <figcaption>Test runner tự khởi động và dọn container; app trong test nói chuyện với PostgreSQL và Redis thật qua cổng ngẫu nhiên.</figcaption>
+  </figure>
+
+  <p>Hàm cần test: trừ một đơn vị tồn kho một cách nguyên tử (xem <a href="#t-2-4">2.4 Transaction trong code ứng dụng</a>). Câu <code>UPDATE ... WHERE stock &gt;= 1</code> chạy trọn trong một câu lệnh nên hai request không thể cùng trừ từ một giá trị cũ.</p>
+<pre><code>// src/inventory.ts
+import type { Pool } from 'pg';
+
+export async function buyOne(pool: Pool, productId: number): Promise&lt;boolean&gt; {
+  const r = await pool.query(
+    'UPDATE inventory SET stock = stock - 1 WHERE product_id = $1 AND stock &gt;= 1',
+    [productId],
+  );
+  return r.rowCount === 1;
+}</code></pre>
+<pre><code>// test/inventory.int.test.ts
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
+import { Pool } from 'pg';
+import { buyOne } from '../src/inventory';
+
+let container: StartedPostgreSqlContainer;
+let pool: Pool;
+
+beforeAll(async () =&gt; {
+  container = await new PostgreSqlContainer('postgres:16-alpine').start();
+  pool = new Pool({ connectionString: container.getConnectionUri(), max: 20 });
+  await pool.query(
+    'CREATE TABLE inventory (product_id bigint PRIMARY KEY, stock int NOT NULL CHECK (stock &gt;= 0))',
+  );
+}, 120_000);
+
+afterAll(async () =&gt; {
+  await pool.end();
+  await container.stop();
+});
+
+beforeEach(async () =&gt; {
+  await pool.query('TRUNCATE inventory');
+  await pool.query('INSERT INTO inventory VALUES (1, 10)');
+});
+
+describe('trừ kho', () =&gt; {
+  it('50 request song song chỉ bán đúng 10 cái và kho không âm', async () =&gt; {
+    const results = await Promise.all(Array.from({ length: 50 }, () =&gt; buyOne(pool, 1)));
+    expect(results.filter(Boolean)).toHaveLength(10);
+    const { rows } = await pool.query('SELECT stock FROM inventory WHERE product_id = 1');
+    expect(rows[0].stock).toBe(0);
+  });
+});</code></pre>
+  <p>Tham số thứ hai của <code>beforeAll</code> là timeout (mili giây): lần đầu kéo image có thể lâu, nên đặt rộng. Để chứng minh test của bạn thật sự bắt lỗi, thay tạm <code>buyOne</code> bằng bản "đọc rồi ghi" (<code>SELECT stock</code>, kiểm tra trong JavaScript, rồi <code>UPDATE ... SET stock = $2</code>). Race condition không xảy ra 100% mọi lần, nhưng với 50 request song song, test sẽ đỏ gần như chắc chắn: số request "thành công" lớn hơn 10.</p>
+
+  <h4>Quản lý dữ liệu test</h4>
+  <ul>
+    <li><b>Container dùng chung, dữ liệu dọn mỗi test:</b> khởi động container một lần cho cả bộ test (Vitest hỗ trợ <code>globalSetup</code>), rồi <code>TRUNCATE ... RESTART IDENTITY CASCADE</code> trước mỗi test. Đơn giản và an toàn.</li>
+    <li><b>Rollback transaction sau mỗi test:</b> nhanh hơn, nhưng code đang test phải dùng đúng connection đó và không tự mở transaction (hoặc dùng savepoint); không dùng được khi test đồng thời, vì cần nhiều connection thật.</li>
+    <li><b>Factory:</b> hàm <code>makeProduct({ price: 100_000 })</code> tạo bản ghi với giá trị mặc định hợp lệ, chỉ ghi đè trường mà test quan tâm. Tránh file SQL seed khổng lồ khiến không ai biết test cần dòng nào.</li>
+  </ul>
+
+  <h4>Test API qua HTTP</h4>
+  <p>Không cần mở cổng thật. Fastify có <code>app.inject()</code> giả lập request đi qua toàn bộ vòng đời (hook, validation, handler); với Express hoặc framework khác dùng <code>supertest</code>.</p>
+<pre><code>const res = await app.inject({
+  method: 'POST',
+  url: '/orders',
+  payload: { productId: 1, qty: 1 },
+});
+expect(res.statusCode).toBe(201);
+expect(res.json()).toMatchObject({ status: 'pending' });</code></pre>
+  <p>Test API nên kiểm tra cả đường lỗi: input sai (400 hoặc 422), thiếu token (401), sai quyền (403), không tìm thấy (404), hết hàng (409). Gắn thêm kiểm tra rằng dữ liệu trong DB đúng, không chỉ response đúng.</p>
+
+  <h4>Contract test và test migration</h4>
+  <p><b>Contract test</b> kiểm tra hai bên thống nhất định dạng dữ liệu: consumer-driven (frontend hoặc service gọi sang mô tả điều nó cần, backend chạy lại các mô tả đó, ví dụ bằng Pact), hoặc đơn giản hơn là kiểm tra response thật khớp schema OpenAPI (xem <a href="#t-3-2">3.2 Validation, serialization và hợp đồng API</a>). <b>Test migration</b>: trong CI, tạo container trống, chạy toàn bộ migration từ đầu và kiểm tra schema; thêm một lượt áp migration mới lên snapshot của phiên bản đang chạy ở production để bắt lỗi do dữ liệu cũ.</p>
+
+  <h4>Chạy trong CI</h4>
+  <p>Runner của các dịch vụ CI phổ biến (như GitHub Actions trên Ubuntu) thường có sẵn Docker nên Testcontainers chạy được mà không cần cấu hình thêm. Tách hai nhóm lệnh: <code>npm run test:unit</code> chạy mỗi commit, <code>npm run test:int</code> chạy trên pull request. Xem cách dựng pipeline ở <a href="../devops/index.html#t-3-1">DevOps 3.1 CI: build và test tự động</a>.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Viết test chứng minh luồng trừ kho không bán âm khi 50 request đến song song. Kho còn 10 sản phẩm.</p>
+    <ol class="steps">
+      <li><b>Điều cần chứng minh (bất biến):</b> số lần bán thành công đúng bằng 10; tồn kho cuối bằng 0; không có giá trị âm ở bất kỳ thời điểm nào.</li>
+      <li><b>Cách bán sai:</b> với "đọc rồi ghi", cả 50 request có thể cùng đọc <code>stock = 10</code> trước khi ai kịp ghi, và đều thấy "còn hàng". Trường hợp xấu nhất: 50 lần "thành công" với 10 sản phẩm, bán vượt 40 cái; kho cuối bằng 9 vì mỗi lần ghi đè giá trị 9. Ràng buộc <code>CHECK (stock &gt;= 0)</code> không cứu được, vì không câu lệnh nào làm kho âm.</li>
+      <li><b>Cách bán đúng:</b> <code>UPDATE ... WHERE stock &gt;= 1</code>: PostgreSQL khóa dòng khi cập nhật; request sau chờ rồi kiểm tra lại điều kiện trên giá trị mới. Đúng 10 request có <code>rowCount = 1</code>, 40 request có <code>rowCount = 0</code>.</li>
+      <li><b>Làm test đáng tin:</b> chạy kịch bản nhiều lần trong một test (ví dụ vòng lặp 20 lượt, mỗi lượt đặt lại kho về 10); đặt <code>max</code> của pool đủ lớn (20 trở lên) để các request thật sự chạy chồng nhau.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> một test chạy khoảng vài giây bắt được lỗi mà code review thường bỏ sót. Nó cũng là lưới an toàn khi sau này ai đó "tối ưu" câu UPDATE.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Node 20, Docker đang chạy, khoảng 30 phút (lần đầu kéo image PostgreSQL mất thêm vài phút).</p>
+    <ol>
+      <li>Tạo dự án và cài thư viện:
+<pre><code>mkdir stock-it &amp;&amp; cd stock-it &amp;&amp; npm init -y
+npm i pg
+npm i -D vitest typescript @types/pg @testcontainers/postgresql</code></pre></li>
+      <li>Tạo <code>src/inventory.ts</code> và <code>test/inventory.int.test.ts</code> như ở trên.</li>
+      <li>Chạy <code>npx vitest run</code>. Lần đầu Testcontainers kéo image rồi khởi động container.</li>
+      <li>Phá thử: viết <code>buyOneBroken</code> (SELECT rồi UPDATE) trong <code>src/inventory.ts</code>, đổi test gọi hàm đó và chạy lại vài lần.</li>
+      <li>Trong lúc test đang chạy, mở terminal khác chạy <code>docker ps</code> để thấy container; sau khi xong chạy lại để thấy container đã biến mất.</li>
+      <li><b>Kết quả mong đợi:</b> bản đúng xanh; bản đọc-rồi-ghi đỏ với số lần thành công lớn hơn 10 (thường gần 50). Container được tự dọn.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Dùng SQLite hoặc database trong bộ nhớ thay PostgreSQL: khác hành vi khóa, kiểu dữ liệu và SQL, test xanh nhưng production lỗi.</li>
+      <li>Khởi động một container cho từng test: chậm. Dùng một container cho cả bộ và dọn dữ liệu giữa các test.</li>
+      <li>Test dùng chung dữ liệu và chạy song song: đụng nhau. Mỗi test tự dựng dữ liệu của mình hoặc dùng database riêng.</li>
+      <li>Quên timeout cho bước khởi động: CI chậm hơn laptop và hook bị hủy giữa chừng.</li>
+      <li>Hardcode cổng 5432: dùng <code>getConnectionUri()</code>; cổng được ánh xạ ngẫu nhiên.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không dùng integration test cho logic thuần (tính tiền, định dạng): unit test nhanh hơn nhiều.</li>
+      <li>Không dùng container thật cho dịch vụ bên thứ ba (cổng thanh toán, SMS): dùng fake hoặc stub ở biên, hoặc môi trường sandbox của họ trong test riêng.</li>
+      <li>Môi trường không có Docker (một số CI cũ): dùng database dịch vụ do CI cung cấp, đừng chuyển sang database giả.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Testcontainers cho PostgreSQL và Redis thật với vài dòng code; bắt được lỗi SQL và race condition mà mock không thấy.</li>
+      <li>Một container cho cả bộ test, dọn dữ liệu giữa các test, factory cho dữ liệu.</li>
+      <li>Test HTTP bằng <code>app.inject()</code> hoặc supertest, kiểm tra cả đường lỗi và dữ liệu trong DB.</li>
+      <li>Test đồng thời cần pool đủ lớn và lặp nhiều lượt để chắc chắn.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao dùng SQLite trong test cho ứng dụng chạy PostgreSQL ở production là rủi ro?</p><details class="ans"><summary>Xem đáp án</summary><p>Hai hệ thống khác về cú pháp, kiểu dữ liệu, cơ chế khóa và isolation. Test xanh trên SQLite không bảo đảm gì về hành vi trên PostgreSQL, nhất là với đồng thời.</p></details></li>
+      <li><p>Test kiểm tra "không bán âm" nhưng chỉ chạy một request. Vì sao vô nghĩa?</p><details class="ans"><summary>Xem đáp án</summary><p>Race condition chỉ xuất hiện khi có nhiều request chồng nhau. Một request luôn đúng cả với code sai. Cần chạy song song và tuần tự đủ nhiều.</p></details></li>
+      <li><p>Khi nào nên rollback transaction sau mỗi test thay vì TRUNCATE, và hạn chế là gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Khi muốn test nhanh và code chạy trên một connection. Hạn chế: code tự mở transaction hoặc dùng nhiều connection (test đồng thời) sẽ không nằm trong cùng transaction, nên cách này không áp dụng được.</p></details></li>
+      <li><p>Phỏng vấn: Bạn thiết kế chiến lược test cho một API có PostgreSQL và Redis như thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Unit test cho logic thuần; integration test với PostgreSQL và Redis thật bằng Testcontainers cho các đường tiền, kho, quyền; test HTTP bằng inject; contract test với frontend; test migration từ đầu và từ snapshot; chạy unit mỗi commit và integration trên pull request; fake các dịch vụ bên ngoài ở biên.</p></details></li>
+    </ol>
+  </details>
+</section>

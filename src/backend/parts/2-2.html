@@ -1,0 +1,237 @@
+<section class="topic" id="t-2-2">
+  <header class="t-head">
+    <p class="t-num">2.2</p>
+    <h3>Thiết kế schema</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: chọn khóa chính và kiểu dữ liệu đúng, dùng ràng buộc làm tuyến phòng thủ cuối, và thiết kế schema bán hàng có lưu giá tại thời điểm mua.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Code có thể sửa hằng tuần, nhưng dữ liệu sai đã nằm trong database thì rất khó dọn. Schema tốt khiến dữ liệu sai không thể được ghi vào, bất kể code ứng dụng có bug hay không. Đổi schema trên bảng đã có hàng triệu dòng cũng đắt hơn nhiều so với nghĩ kỹ từ đầu (xem <a href="#t-2-6">2.6 Migration schema an toàn</a>).</p>
+
+  <h4>Khóa chính</h4>
+  <p>Khóa chính (primary key) định danh duy nhất mỗi dòng. Hai lựa chọn phổ biến:</p>
+  <ul>
+    <li><b><code>bigint GENERATED ALWAYS AS IDENTITY</code>:</b> số nguyên tự tăng, 8 byte, nhỏ, sắp theo thứ tự chèn nên index gọn và ghi nhanh. Nên dùng thay cho <code>serial</code> kiểu cũ. Nhược: đoán được (<code>/orders/1001</code> cho biết bạn có khoảng bao nhiêu đơn, và dễ bị dò ID), khó sinh ID ở nhiều nơi độc lập.</li>
+    <li><b>UUID:</b> 16 byte, sinh được ở bất kỳ đâu không cần hỏi database, không đoán được. UUID ngẫu nhiên (v4) làm chèn rải khắp index, tốn bộ nhớ đệm và chậm hơn. <b>UUIDv7</b> có phần đầu là thời gian nên gần như tăng dần, giữ được ưu điểm sinh phân tán mà chèn gần như nối đuôi; PostgreSQL 18 có sẵn hàm <code>uuidv7()</code>, bản cũ hơn thì sinh ở tầng ứng dụng.</li>
+  </ul>
+  <p>Quy mô để hình dung: 5 triệu đơn, cột <code>id</code> kiểu bigint chiếm 5.000.000 x 8 byte = 40 MB, kiểu UUID 80 MB, chưa kể mọi khóa ngoại trỏ tới nó (<code>order_items.order_id</code>) và mọi index đều nhân đôi theo. Mặc định hợp lý: bigint identity cho dữ liệu nội bộ; UUIDv7 khi ID phải lộ ra ngoài hoặc sinh ở nhiều nơi.</p>
+
+  <h4>Ràng buộc: tuyến phòng thủ cuối</h4>
+  <p>Validate ở tầng API chỉ phòng được request đi qua API. Script nhập liệu, job, dev sửa tay trong psql, hay một bug đều có thể ghi thẳng vào database. Ràng buộc là thứ duy nhất bảo vệ được mọi đường vào.</p>
+  <dl class="terms">
+    <dt>NOT NULL</dt><dd>Cột bắt buộc có giá trị. Đặt mặc định là NOT NULL; chỉ cho NULL khi "chưa biết" có nghĩa thật.</dd>
+    <dt>UNIQUE</dt><dd>Không trùng giá trị: email, SKU, mã đơn.</dd>
+    <dt>CHECK</dt><dd>Điều kiện tùy ý trên dòng: <code>CHECK (quantity &gt;= 0)</code> chặn tồn kho âm ngay ở database.</dd>
+    <dt>FOREIGN KEY</dt><dd>Cột phải trỏ tới dòng có thật ở bảng khác; không thể có <code>order_items</code> mồ côi. Mặc định xóa dòng cha khi còn dòng con sẽ báo lỗi (<code>NO ACTION</code>); chỉ dùng <code>ON DELETE CASCADE</code> khi dòng con thật sự vô nghĩa nếu thiếu cha.</dd>
+  </dl>
+  <p>Lưu ý: PostgreSQL tự tạo index cho khóa chính và UNIQUE, nhưng <b>không</b> tự tạo index cho cột khóa ngoại phía bảng con. Truy vấn "các dòng hàng của đơn X" cần index trên <code>order_items(order_id)</code> (ở lược đồ dưới, ràng buộc <code>UNIQUE (order_id, variant_id)</code> đã cho index có <code>order_id</code> đứng đầu). Xem <a href="#t-2-3">2.3 Index và EXPLAIN</a>.</p>
+
+  <h4>Chuẩn hóa và khi nào phi chuẩn hóa</h4>
+  <p>Chuẩn hóa (normalization) là tránh lưu cùng một sự thật ở nhiều nơi. Tới dạng chuẩn 3 (3NF), nhớ gọn: mỗi cột phải mô tả khóa, toàn bộ khóa, và không gì ngoài khóa. Ví dụ lưu <code>customer_name</code> trong mỗi dòng <code>orders</code> thì khi khách đổi tên phải sửa hàng nghìn dòng, và dễ lệch nhau. Tách ra bảng <code>customers</code>, chỉ lưu <code>customer_id</code>.</p>
+  <p>Phi chuẩn hóa (cố ý nhân bản) hợp lý khi: đọc rất nhiều, ghi ít, JOIN trở thành điểm nghẽn đã đo được; hoặc dữ liệu phải đóng băng theo thời điểm (phần snapshot bên dưới). Cái giá là bạn phải tự giữ các bản sao đồng nhất, tốt nhất trong cùng một transaction. Hãy chuẩn hóa trước, phi chuẩn hóa có chủ đích sau khi đo.</p>
+
+  <h4>Kiểu dữ liệu</h4>
+  <ul>
+    <li><b>Tiền:</b> không dùng <code>float</code> hay <code>double</code> (0,1 + 0,2 khác 0,3). VND không có phần lẻ, nên dùng <code>bigint</code> lưu theo đồng; <code>int</code> tối đa khoảng 2,1 tỷ có thể tràn với tổng doanh thu. Tiền tệ có phần lẻ thì lưu số nguyên theo đơn vị nhỏ nhất (cent) hoặc <code>numeric(p, s)</code>. Luôn lưu kèm loại tiền nếu hệ thống đa tiền tệ.</li>
+    <li><b>Thời gian:</b> dùng <code>timestamptz</code> (timestamp with time zone). Nó lưu một thời điểm tuyệt đối (nội bộ dạng UTC) và hiển thị theo múi giờ của phiên. Kiểu <code>timestamp</code> không múi giờ chỉ nên dùng cho giờ hẹn kiểu "9 giờ sáng, giờ địa phương" không gắn một thời điểm cụ thể. Ứng dụng nên lưu và truyền UTC, đổi sang giờ Việt Nam khi hiển thị.</li>
+    <li><b>Trạng thái:</b> ba cách. <code>text</code> kèm <code>CHECK (status IN (...))</code>: đơn giản, đủ cho phần lớn trường hợp. Kiểu <code>ENUM</code> của PostgreSQL: thêm giá trị dễ, xóa hoặc đổi tên khó. Bảng tra cứu với khóa ngoại: dùng khi trạng thái có thuộc tính riêng (nhãn hiển thị, thứ tự) hoặc người dùng tự thêm được.</li>
+    <li><b>Chuỗi:</b> <code>text</code> là đủ trong PostgreSQL; <code>varchar(n)</code> không nhanh hơn, chỉ thêm giới hạn độ dài khi nghiệp vụ cần.</li>
+  </ul>
+
+  <h4>Soft delete và quan hệ nhiều-nhiều</h4>
+  <p>Soft delete (xóa mềm) là thêm cột <code>deleted_at</code> thay vì xóa dòng, để giữ lịch sử hoặc cho phép khôi phục. Hệ quả: mọi truy vấn phải nhớ <code>WHERE deleted_at IS NULL</code>, và ràng buộc UNIQUE trở nên sai: khách bị xóa mềm vẫn "chiếm" số điện thoại. Cách xử lý là partial unique index: <code>CREATE UNIQUE INDEX ... ON customers (phone) WHERE deleted_at IS NULL</code>, chỉ áp dụng unique cho các dòng còn hoạt động. Chỉ xóa mềm cho dữ liệu thật sự cần giữ; với dữ liệu cá nhân, quy định bảo vệ dữ liệu có thể yêu cầu xóa thật.</p>
+  <p>Quan hệ nhiều-nhiều (một sản phẩm thuộc nhiều danh mục, một danh mục có nhiều sản phẩm) dùng bảng nối với khóa chính ghép: <code>product_categories(product_id, category_id, PRIMARY KEY (product_id, category_id))</code>, cả hai cột đều là khóa ngoại.</p>
+
+  <h4>Lưu giá tại thời điểm mua (snapshot)</h4>
+  <p>Dòng đơn hàng không được chỉ trỏ tới sản phẩm rồi lấy giá và tên hiện tại. Giá, tên, thuế, giảm giá có thể đổi, sản phẩm có thể bị xóa hoặc ngừng bán, nhưng đơn đã bán thì lịch sử phải đứng yên. Vì thế <code>order_items</code> chép <code>product_name</code>, <code>sku</code> và <code>unit_price_vnd</code> lúc mua. Đây là phi chuẩn hóa có chủ đích: hai dữ liệu trông giống nhau nhưng là hai sự thật khác nhau (giá niêm yết hôm nay và giá khách đã trả hôm đó).</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 340" role="img" aria-label="Sơ đồ ERD: orders tham chiếu customers và stores, order_items tham chiếu orders và product_variants, inventory nối stores với product_variants, product_variants thuộc products">
+      <g class="n" transform="translate(20,20)">
+        <rect width="170" height="56" rx="10"/>
+        <text x="85" y="25" text-anchor="middle">customers</text>
+        <text class="sub" x="85" y="42" text-anchor="middle">phone, deleted_at</text>
+      </g>
+      <g class="n" transform="translate(275,20)">
+        <rect width="170" height="56" rx="10"/>
+        <text x="85" y="25" text-anchor="middle">orders</text>
+        <text class="sub" x="85" y="42" text-anchor="middle">store_id, customer_id</text>
+      </g>
+      <g class="n" transform="translate(530,20)">
+        <rect width="170" height="56" rx="10"/>
+        <text x="85" y="25" text-anchor="middle">stores</text>
+        <text class="sub" x="85" y="42" text-anchor="middle">name</text>
+      </g>
+      <g class="n hl" transform="translate(275,140)">
+        <rect width="170" height="56" rx="10"/>
+        <text x="85" y="25" text-anchor="middle">order_items</text>
+        <text class="sub" x="85" y="42" text-anchor="middle">variant_id, tên, giá chụp</text>
+      </g>
+      <g class="n" transform="translate(530,140)">
+        <rect width="170" height="56" rx="10"/>
+        <text x="85" y="25" text-anchor="middle">inventory</text>
+        <text class="sub" x="85" y="42" text-anchor="middle">store_id, variant_id, qty</text>
+      </g>
+      <g class="n" transform="translate(275,260)">
+        <rect width="170" height="56" rx="10"/>
+        <text x="85" y="25" text-anchor="middle">product_variants</text>
+        <text class="sub" x="85" y="42" text-anchor="middle">sku, size, color, giá</text>
+      </g>
+      <g class="n" transform="translate(20,260)">
+        <rect width="170" height="56" rx="10"/>
+        <text x="85" y="25" text-anchor="middle">products</text>
+        <text class="sub" x="85" y="42" text-anchor="middle">name</text>
+      </g>
+
+      <path class="e" d="M275 48 H190" marker-end="url(#ah)"/>
+      <text class="el" x="232" y="40" text-anchor="middle">customer_id</text>
+      <path class="e" d="M445 48 H530" marker-end="url(#ah)"/>
+      <text class="el" x="487" y="40" text-anchor="middle">store_id</text>
+      <path class="e" d="M360 140 V76" marker-end="url(#ah)"/>
+      <text class="el" x="370" y="112">order_id</text>
+      <path class="e" d="M615 140 V76" marker-end="url(#ah)"/>
+      <text class="el" x="625" y="112">store_id</text>
+      <path class="e" d="M360 196 V260" marker-end="url(#ah)"/>
+      <text class="el" x="370" y="232">variant_id</text>
+      <path class="e" d="M615 196 V288 H445" marker-end="url(#ah)"/>
+      <text class="el" x="627" y="240">variant_id</text>
+      <path class="e" d="M275 288 H190" marker-end="url(#ah)"/>
+      <text class="el" x="232" y="280" text-anchor="middle">product_id</text>
+    </svg>
+    </div>
+    <figcaption>ERD của hệ thống bán hàng: mũi tên đi từ bảng con (giữ khóa ngoại) tới bảng cha; order_items nổi bật vì là nơi chụp lại giá và tên.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Thiết kế schema cho phần mềm bán hàng của chuỗi cửa hàng áo quần: sản phẩm có biến thể (size, màu), tồn kho theo từng cửa hàng, đơn hàng, khách hàng. Giải thích vì sao <code>order_items</code> lưu giá và tên sản phẩm tại thời điểm mua.</p>
+    <ol class="steps">
+      <li><b>Thực thể:</b> <code>products</code> là "áo thun basic"; <code>product_variants</code> là cái thực sự bán và có SKU (áo thun basic, size M, trắng), mang giá niêm yết; <code>stores</code>; <code>inventory</code> là số lượng của mỗi biến thể tại mỗi cửa hàng, nên khóa chính ghép <code>(store_id, variant_id)</code>; <code>customers</code>; <code>orders</code> và <code>order_items</code>.</li>
+      <li><b>Quan hệ:</b> một sản phẩm nhiều biến thể; một cửa hàng và một biến thể có nhiều dòng tồn kho (nhiều-nhiều qua <code>inventory</code>); một đơn thuộc một cửa hàng và có thể không có khách (khách vãng lai, nên <code>customer_id</code> cho phép NULL); một đơn nhiều dòng hàng.</li>
+      <li><b>Tiền:</b> mọi cột tiền kiểu <code>bigint</code> theo đồng, kèm <code>CHECK (&gt;= 0)</code>.</li>
+      <li><b>Vì sao snapshot:</b> áo giá 120.000 đồng, khách mua 2 cái, đơn có tổng 240.000. Tháng sau giá niêm yết đổi thành 150.000. Nếu <code>order_items</code> chỉ lưu <code>variant_id</code> và báo cáo lấy giá hiện tại thì đơn cũ bị tính lại thành 2 x 150.000 = 300.000, lệch 2 x (150.000 - 120.000) = 60.000 so với số tiền đã thu thật. Doanh thu quá khứ thay đổi theo bảng giá là lỗi nghiêm trọng về kế toán. Tên cũng vậy: sản phẩm đổi tên hoặc bị xóa thì hóa đơn in lại phải giữ nguyên.</li>
+      <li><b>Đánh đổi:</b> <code>order_items</code> có thêm vài cột trùng thông tin với <code>product_variants</code>; <code>orders.total_vnd</code> cũng là giá trị suy ra được từ các dòng hàng. Đổi lại, lịch sử đứng yên và báo cáo không cần JOIN lại bảng giá. Phải ghi <code>total_vnd</code> và các dòng hàng trong cùng một transaction để chúng không lệch (xem <a href="#t-2-4">2.4 Transaction trong code ứng dụng</a>).</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> chuẩn hóa dữ liệu hiện hành (sản phẩm, tồn kho), nhưng chụp lại dữ liệu lịch sử (giá, tên) vào dòng đơn hàng.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: PostgreSQL chạy sẵn (Docker: <code>docker run --name pg-lab -e POSTGRES_PASSWORD=dev -p 5432:5432 -d postgres:16</code>, rồi <code>docker exec -it pg-lab psql -U postgres</code>). Khoảng 35 phút.</p>
+    <ol>
+      <li>Dán DDL của toàn bộ schema:
+<pre><code>CREATE TABLE stores (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  name text NOT NULL
+);
+
+CREATE TABLE customers (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  name text NOT NULL,
+  phone text NOT NULL,
+  deleted_at timestamptz            -- NULL = còn hoạt động
+);
+-- số điện thoại chỉ cần duy nhất trong các khách chưa bị xóa mềm
+CREATE UNIQUE INDEX customers_phone_active_uq ON customers (phone) WHERE deleted_at IS NULL;
+
+CREATE TABLE products (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  name text NOT NULL
+);
+
+CREATE TABLE product_variants (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  product_id bigint NOT NULL REFERENCES products (id),
+  sku text NOT NULL UNIQUE,
+  size text,
+  color text,
+  price_vnd bigint NOT NULL CHECK (price_vnd &gt;= 0)
+);
+
+CREATE TABLE inventory (
+  store_id bigint NOT NULL REFERENCES stores (id),
+  variant_id bigint NOT NULL REFERENCES product_variants (id),
+  quantity int NOT NULL CHECK (quantity &gt;= 0),
+  PRIMARY KEY (store_id, variant_id)
+);
+
+CREATE TABLE orders (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  store_id bigint NOT NULL REFERENCES stores (id),
+  customer_id bigint REFERENCES customers (id),
+  status text NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending', 'paid', 'shipped', 'done', 'cancelled')),
+  total_vnd bigint NOT NULL CHECK (total_vnd &gt;= 0),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE order_items (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  order_id bigint NOT NULL REFERENCES orders (id),
+  variant_id bigint NOT NULL REFERENCES product_variants (id),
+  product_name text NOT NULL,        -- chụp lại lúc mua
+  sku text NOT NULL,                 -- chụp lại lúc mua
+  unit_price_vnd bigint NOT NULL CHECK (unit_price_vnd &gt;= 0),
+  qty int NOT NULL CHECK (qty &gt; 0),
+  UNIQUE (order_id, variant_id)
+);</code></pre></li>
+      <li>Nạp dữ liệu tối thiểu:
+<pre><code>INSERT INTO stores (name) VALUES ('Chi nhánh Q1');
+INSERT INTO products (name) VALUES ('Áo thun basic');
+INSERT INTO product_variants (product_id, sku, size, color, price_vnd)
+VALUES (1, 'AT-M-TRANG', 'M', 'trắng', 120000);
+INSERT INTO customers (name, phone) VALUES ('An', '0901234567');
+INSERT INTO inventory VALUES (1, 1, 10);</code></pre></li>
+      <li>Cố ý vi phạm từng ràng buộc và đọc thông báo lỗi:
+<pre><code>INSERT INTO customers (name, phone) VALUES (NULL, '0900000001');          -- NOT NULL
+INSERT INTO customers (name, phone) VALUES ('Bình', '0901234567');        -- UNIQUE một phần
+UPDATE inventory SET quantity = -1 WHERE store_id = 1 AND variant_id = 1; -- CHECK
+INSERT INTO inventory VALUES (1, 999, 5);                                 -- FOREIGN KEY
+INSERT INTO orders (store_id, status, total_vnd) VALUES (1, 'refunded', 0); -- CHECK trạng thái</code></pre></li>
+      <li>Kiểm tra xóa mềm: <code>UPDATE customers SET deleted_at = now() WHERE phone = '0901234567';</code> rồi chèn lại một khách có cùng số điện thoại. Lần này phải thành công. Thử bỏ <code>WHERE deleted_at IS NULL</code> khỏi index (tạo lại index) để thấy khác biệt.</li>
+      <li><b>Kết quả mong đợi:</b> bốn lệnh đầu và lệnh trạng thái đều báo lỗi, lần lượt chứa "violates not-null constraint", "duplicate key value violates unique constraint", "violates check constraint", "violates foreign key constraint", "violates check constraint". Chèn lại số điện thoại sau khi xóa mềm thành công. Lưu ý các lệnh lỗi vẫn làm identity nhảy số (id tiếp theo không liền mạch); đó là hành vi bình thường.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Lưu tiền bằng <code>float</code> hoặc <code>int</code> cho tổng. Làm tròn sai, tràn số.</li>
+      <li>Dùng <code>timestamp</code> không múi giờ rồi lưu giờ địa phương: đổi múi giờ server là dữ liệu lệch.</li>
+      <li>Soft delete mà quên partial unique index và quên lọc <code>deleted_at</code> ở mọi truy vấn.</li>
+      <li>Không có ràng buộc vì "app đã kiểm tra rồi". Một script nhập liệu sau này sẽ phá vỡ giả định đó.</li>
+      <li>Dùng bảng tên số nhiều và số ít lẫn lộn, cột <code>id</code> khi thì <code>order_id</code> khi thì <code>orderId</code>. Chọn một quy ước (<code>snake_case</code> là thông dụng nhất với PostgreSQL) và giữ.</li>
+      <li>Quên index cho cột khóa ngoại; JOIN và xóa dòng cha bị chậm.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không phi chuẩn hóa vì "JOIN chậm" khi chưa đo; phần lớn trường hợp thiếu index mới là nguyên nhân.</li>
+      <li>Không dùng UUID ngẫu nhiên làm khóa chính cho bảng ghi dày nếu không có nhu cầu sinh ID phân tán; bigint identity gọn hơn.</li>
+      <li>Không cột JSON để né thiết kế bảng cho dữ liệu bạn cần lọc, ràng buộc và JOIN; JSON hợp với dữ liệu thay đổi cấu trúc, ít truy vấn theo từng trường. Chọn mô hình dữ liệu khác nhau xem <a href="../system-design/index.html#t-1-5">System Design 1.5 Chọn database và mô hình hóa dữ liệu</a>.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Ràng buộc NOT NULL, UNIQUE, CHECK, FOREIGN KEY bảo vệ dữ liệu khỏi mọi đường ghi, không chỉ API.</li>
+      <li>Khóa chính mặc định: bigint identity; UUIDv7 khi cần ID sinh phân tán hoặc lộ ra ngoài.</li>
+      <li>Tiền là số nguyên (bigint đồng cho VND); thời gian là timestamptz lưu UTC.</li>
+      <li>Soft delete cần partial unique index.</li>
+      <li>Chuẩn hóa dữ liệu hiện hành, chụp lại dữ liệu lịch sử (giá, tên) trong dòng đơn hàng.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao thêm <code>CHECK (quantity &gt;= 0)</code> ở database khi code đã kiểm tra tồn kho?</p><details class="ans"><summary>Xem đáp án</summary><p>Code có thể có bug, hai request có thể đua nhau, hoặc ai đó sửa dữ liệu bằng script. Ràng buộc ở database là chốt chặn cuối: ghi sai thì lệnh bị từ chối thay vì để tồn kho âm lặng lẽ.</p></details></li>
+      <li><p>Khách bị xóa mềm và đăng ký lại bằng cùng số điện thoại bị lỗi trùng. Sửa thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Thay ràng buộc UNIQUE toàn bảng bằng partial unique index chỉ áp dụng cho dòng chưa xóa: <code>CREATE UNIQUE INDEX ... ON customers (phone) WHERE deleted_at IS NULL</code>.</p></details></li>
+      <li><p>Phỏng vấn: vì sao bảng <code>order_items</code> lưu <code>unit_price_vnd</code> thay vì lấy giá từ <code>product_variants</code>?</p><details class="ans"><summary>Xem đáp án</summary><p>Giá niêm yết đổi theo thời gian, còn đơn đã bán phải giữ giá khách đã trả. Nếu không chụp lại, báo cáo và hóa đơn của đơn cũ thay đổi theo bảng giá hiện tại, làm sai doanh thu quá khứ. Tương tự với tên sản phẩm có thể đổi hoặc bị xóa.</p></details></li>
+      <li><p>Tính độ chênh: 3 cái áo, giá lúc mua 90.000, giá hiện tại 110.000. Báo cáo tính theo giá hiện tại lệch bao nhiêu?</p><details class="ans"><summary>Xem đáp án</summary><p>Đúng: 3 x 90.000 = 270.000. Sai: 3 x 110.000 = 330.000. Lệch 60.000 đồng, chính là 3 x 20.000.</p></details></li>
+    </ol>
+  </details>
+</section>

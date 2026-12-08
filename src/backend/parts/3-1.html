@@ -1,0 +1,183 @@
+<section class="topic" id="t-3-1">
+  <header class="t-head">
+    <p class="t-num">3.1</p>
+    <h3>REST đúng cách</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: đặt tên resource gọn gàng, chọn đúng kiểu phân trang, trả lỗi theo chuẩn problem+json và giữ API tương thích ngược khi nó lớn dần.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">API là hợp đồng giữa backend và mọi client. Tên resource lộn xộn, phân trang chậm hay lỗi trả mỗi nơi một kiểu đều rất khó sửa sau khi app mobile đã phát hành, vì bạn không ép được người dùng cập nhật app.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <p>REST (Representational State Transfer) trong thực tế nghĩa là: mọi thứ là một <b>resource</b> (tài nguyên) có địa chỉ riêng, và bạn thao tác bằng các method HTTP chuẩn. Về method, status code và header, xem <a href="#t-1-2">1.2 HTTP cho backend developer</a>. Phần này nói về cách thiết kế bề mặt API.</p>
+  <dl class="terms">
+    <dt>Resource</dt><dd>Danh từ số nhiều: <code>/products</code>, <code>/orders</code>, <code>/orders/1001</code>. Không đặt động từ trong đường dẫn (<code>/getOrders</code>).</dd>
+    <dt>Sub-resource</dt><dd>Tài nguyên con chỉ có nghĩa trong cha: <code>/orders/1001/items</code>. Chỉ lồng tối đa hai cấp. Nếu cần ba cấp, đưa cấp cuối ra thành resource riêng với tham số lọc (<code>/items?orderId=1001</code>).</dd>
+    <dt>Hành động không vừa CRUD</dt><dd>Mô hình hóa thành sub-resource hoặc trạng thái: <code>POST /orders/1001/cancellation</code> hoặc <code>POST /orders/1001/cancel</code>. Chọn một quy ước và giữ nhất quán.</dd>
+    <dt>Cursor (con trỏ)</dt><dd>Một chuỗi mờ (opaque) đánh dấu "đang ở đâu" trong danh sách để lấy trang kế tiếp.</dd>
+  </dl>
+
+  <h4>Phân trang: offset và cursor</h4>
+  <p><b>Offset</b> là <code>?page=3&amp;limit=20</code>, tức <code>LIMIT 20 OFFSET 40</code>. Dễ viết, cho phép nhảy tới trang bất kỳ. Nhược điểm: để bỏ qua N dòng, PostgreSQL vẫn phải đọc N dòng đó rồi vứt đi, nên trang càng sâu càng chậm. Ngoài ra nếu có đơn mới chèn vào đầu danh sách trong lúc người dùng đang cuộn, các dòng bị lệch và xuất hiện trùng ở trang sau.</p>
+  <p><b>Cursor (keyset pagination)</b> dùng giá trị của dòng cuối cùng làm điểm bắt đầu cho trang sau: <code>WHERE (created_at, id) &lt; ($1, $2)</code>. Database dùng index để nhảy thẳng tới vị trí đó, chi phí gần như không đổi dù đang ở trang thứ mấy. Cần sắp xếp theo một tập cột ổn định và duy nhất, vì vậy luôn thêm <code>id</code> làm cột phá hòa.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 260" role="img" aria-label="So sánh OFFSET phải đọc rồi bỏ 100.000 dòng với cursor nhảy thẳng tới vị trí bằng index">
+      <rect class="zone" x="10" y="10" width="340" height="240" rx="14"/>
+      <text class="zl" x="26" y="34">OFFSET 100000</text>
+      <rect class="zone" x="370" y="10" width="340" height="240" rx="14"/>
+      <text class="zl" x="386" y="34">Cursor (keyset)</text>
+
+      <g class="n alt" transform="translate(30,62)">
+        <rect width="300" height="52" rx="10"/>
+        <text text-anchor="middle" x="150" y="27">Đọc rồi bỏ 100.000 dòng</text>
+        <text class="sub" text-anchor="middle" x="150" y="42">DB vẫn phải quét</text>
+      </g>
+      <g class="n hl" transform="translate(30,152)">
+        <rect width="300" height="52" rx="10"/>
+        <text text-anchor="middle" x="150" y="31">20 dòng trả về</text>
+      </g>
+      <path class="e" d="M180 114 V152" marker-end="url(#ah)"/>
+      <text class="el" x="192" y="138">quét tuần tự</text>
+      <text x="30" y="232">Chi phí tăng theo độ sâu: khoảng offset + 20</text>
+
+      <g class="n" transform="translate(390,62)">
+        <rect width="300" height="52" rx="10"/>
+        <text text-anchor="middle" x="150" y="27">Nhảy tới vị trí cursor</text>
+        <text class="sub" text-anchor="middle" x="150" y="42">(created_at, id) &lt; cursor</text>
+      </g>
+      <g class="n hl" transform="translate(390,152)">
+        <rect width="300" height="52" rx="10"/>
+        <text text-anchor="middle" x="150" y="31">20 dòng trả về</text>
+      </g>
+      <path class="e hl" d="M540 114 V152" marker-end="url(#ah-hl)"/>
+      <text class="el" x="552" y="138">seek theo index</text>
+      <text x="390" y="232">Chi phí gần như hằng số: khoảng 20 dòng</text>
+    </svg>
+    </div>
+    <figcaption>Offset phải đọc và bỏ mọi dòng phía trước; cursor dùng index để bắt đầu ngay tại vị trí cần.</figcaption>
+  </figure>
+
+  <h4>Cursor trong code</h4>
+  <p>Lấy <code>limit + 1</code> dòng: nếu nhận đủ <code>limit + 1</code> thì còn trang sau, và dòng thừa bị bỏ đi. Cursor là JSON mã hóa base64url để client coi nó là chuỗi mờ, không tự ghép. Lưu ý: node-postgres chuyển <code>timestamptz</code> thành <code>Date</code> của JavaScript, mà <code>Date</code> chỉ có độ chính xác mili giây còn PostgreSQL có micro giây. Cắt bớt sẽ làm trượt dòng, nên hãy lấy thêm một bản dạng text của cột thời gian để đưa vào cursor.</p>
+<pre><code>const enc = (o: object) =&gt; Buffer.from(JSON.stringify(o)).toString("base64url");
+const dec = (s: string) =&gt; JSON.parse(Buffer.from(s, "base64url").toString());
+
+async function listOrders(storeId: number, limit: number, cursor?: string) {
+  const c = cursor ? dec(cursor) : null;            // { ts: string, id: string }
+  const { rows } = await pool.query(
+    `SELECT id, total, created_at, created_at::text AS ts
+       FROM orders
+      WHERE store_id = $1
+        AND ($2::timestamptz IS NULL OR (created_at, id) &lt; ($2::timestamptz, $3::bigint))
+      ORDER BY created_at DESC, id DESC
+      LIMIT $4`,
+    [storeId, c?.ts ?? null, c?.id ?? null, limit + 1]);
+  const page = rows.slice(0, limit);
+  const last = page[page.length - 1];
+  return {
+    data: page,
+    next: rows.length &gt; limit ? enc({ ts: last.ts, id: last.id }) : null,
+  };
+}</code></pre>
+  <p>Điều kiện <code>$2 IS NULL OR ...</code> giúp một câu SQL phục vụ cả trang đầu. Ở quy mô lớn, nên tách thành hai câu để planner dùng index tốt nhất. Index phù hợp: <code>(store_id, created_at DESC, id DESC)</code>; xem cách đọc plan ở <a href="#t-2-3">2.3 Index và EXPLAIN</a>.</p>
+
+  <h4>Lọc, sắp xếp, chọn trường và lỗi</h4>
+  <ul>
+    <li><b>Lọc:</b> <code>GET /orders?status=paid&amp;from=2026-12-01</code>. Cho phép một danh sách lọc cố định (whitelist), không nhận tên cột tùy ý.</li>
+    <li><b>Sắp xếp:</b> <code>?sort=-created_at</code> (dấu trừ là giảm dần). Chỉ cho sắp theo các cột có index, và cursor phải gắn với đúng kiểu sắp xếp đã dùng.</li>
+    <li><b>Chọn trường:</b> <code>?fields=id,total</code> hữu ích cho mobile; nếu cần nhiều hơn thế, xem <a href="#t-3-3">3.3 GraphQL và gRPC</a>.</li>
+    <li><b>Mã trả về:</b> <code>201 Created</code> kèm header <code>Location: /orders/1001</code> khi tạo. <code>202 Accepted</code> khi việc chạy nền, kèm <code>Location</code> trỏ tới resource trạng thái (ví dụ <code>/exports/55</code>) để client hỏi lại.</li>
+    <li><b>Hàng loạt:</b> <code>POST /orders/batch</code> với mảng, trả kết quả từng phần tử. Đặt giới hạn số phần tử và quyết định rõ: tất cả hoặc không có gì, hay thành công từng phần.</li>
+  </ul>
+  <p>Lỗi nên theo RFC 9457 (Problem Details for HTTP APIs, thay thế RFC 7807), media type <code>application/problem+json</code>. Các trường chuẩn: <code>type</code>, <code>title</code>, <code>status</code>, <code>detail</code>, <code>instance</code>; thêm trường riêng tùy ý.</p>
+<pre><code>HTTP/1.1 422 Unprocessable Content
+Content-Type: application/problem+json
+
+{
+  "type": "https://api.example.vn/problems/out-of-stock",
+  "title": "Không đủ hàng",
+  "status": 422,
+  "detail": "Áo thun size M chỉ còn 2, bạn yêu cầu 5.",
+  "instance": "/orders",
+  "variantId": "8841"
+}</code></pre>
+
+  <h4>Versioning và tương thích ngược</h4>
+  <p>Có hai lựa chọn phổ biến: đưa phiên bản vào URL (<code>/v1/orders</code>, dễ thấy, dễ định tuyến) hoặc vào header/media type (URL sạch hơn, khó dùng thử bằng trình duyệt). Với đội nhỏ, <code>/v1</code> là đủ. Quan trọng hơn tên phiên bản là quy tắc: <b>thêm</b> trường, thêm endpoint, thêm giá trị tùy chọn là an toàn; <b>bỏ</b> trường, đổi kiểu, đổi nghĩa, siết điều kiện là phá vỡ. Cái sau cần phiên bản mới hoặc giai đoạn chuyển tiếp, kèm header <code>Deprecation</code> và <code>Sunset</code> báo ngày ngừng. Cách kiểm tra tự động xem <a href="#t-3-2">3.2 Validation, serialization và hợp đồng API</a>.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">API danh sách đơn hàng của chuỗi cửa hàng có 5 triệu dòng; app mobile cuộn vô hạn, mỗi lần lấy 20 đơn mới nhất trước. Vì sao <code>OFFSET 100000</code> chậm và thiết kế cursor thế nào?</p>
+    <ol class="steps">
+      <li><b>Làm rõ yêu cầu:</b> cuộn xuống liên tục, không cần nhảy tới trang số N; danh sách có đơn mới chèn vào đầu trong lúc cuộn.</li>
+      <li><b>Ước lượng:</b> trang 1 đọc 20 dòng. Với <code>OFFSET 100000 LIMIT 20</code> PostgreSQL đọc 100.020 dòng rồi trả 20, tức nhiều hơn khoảng 100.020 / 20 = 5.001 lần. Cuộn tới tận cuối 5 triệu dòng thì mỗi trang cuối đọc gần 5 triệu dòng.</li>
+      <li><b>Thiết kế:</b> sắp theo <code>(created_at DESC, id DESC)</code>, cursor chứa cặp giá trị của dòng cuối, mã hóa base64url. Index <code>(store_id, created_at DESC, id DESC)</code>. Truy vấn lấy 21 dòng để biết còn trang sau.</li>
+      <li><b>Đánh đổi:</b> mất khả năng nhảy tới trang N và không biết tổng số dòng nếu không đếm riêng (<code>COUNT(*)</code> trên bảng lớn cũng chậm, nên hiện "hơn 1.000 kết quả" hoặc đếm gần đúng). Đổi lại mọi trang đều nhanh và không bị trùng dòng khi có đơn mới.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> danh sách cuộn vô hạn dùng cursor; offset chỉ phù hợp bảng quản trị nhỏ cần nhảy trang.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker, Node 20, <code>psql</code>. Khoảng 40 phút.</p>
+    <ol>
+      <li>Chạy PostgreSQL: <code>docker run --name pg -e POSTGRES_PASSWORD=pw -p 5432:5432 -d postgres:16</code>, rồi <code>PGPASSWORD=pw psql -h localhost -U postgres</code>.</li>
+      <li>Tạo bảng và nạp 1 triệu dòng, chia cho 10 cửa hàng:
+<pre><code>CREATE TABLE orders (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  store_id int NOT NULL, created_at timestamptz NOT NULL, total bigint NOT NULL);
+INSERT INTO orders (store_id, created_at, total)
+SELECT 1 + g % 10, now() - g * interval '1 second', 50000 + (g % 500) * 1000
+FROM generate_series(1, 1000000) g;
+CREATE INDEX orders_store_created ON orders (store_id, created_at DESC, id DESC);
+ANALYZE orders;</code></pre></li>
+      <li>Đo offset sâu: <code>EXPLAIN ANALYZE SELECT * FROM orders WHERE store_id = 1 ORDER BY created_at DESC, id DESC OFFSET 90000 LIMIT 20;</code> Ghi lại <code>Execution Time</code>.</li>
+      <li>Lấy một dòng làm mốc: <code>SELECT id, created_at::text FROM orders WHERE store_id = 1 ORDER BY created_at DESC, id DESC OFFSET 90000 LIMIT 1;</code> rồi chạy cursor với mốc đó:
+<pre><code>EXPLAIN ANALYZE SELECT * FROM orders
+WHERE store_id = 1 AND (created_at, id) &lt; ('2026-12-01 10:00:00+00', 910000)
+ORDER BY created_at DESC, id DESC LIMIT 20;</code></pre>
+      Thay giá trị mốc bằng kết quả bước trước.</li>
+      <li>Gói <code>listOrders</code> ở trên vào một endpoint (Fastify hoặc <code>node:http</code>), gọi hai trang liên tiếp bằng <code>curl</code>, đưa <code>next</code> vào <code>?cursor=</code>.</li>
+      <li><b>Kết quả mong đợi:</b> câu offset chạy theo kiểu quét hàng chục nghìn dòng (cột <code>actual rows</code> của node con lớn, thời gian tính bằng chục mili giây trở lên); câu cursor là Index Scan chỉ đọc khoảng 20 dòng, nhanh hơn hẳn và không đổi khi mốc nằm sâu hơn. Con số tuyệt đối tùy máy.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Cursor chỉ theo <code>created_at</code> mà không có <code>id</code>: hai đơn cùng thời điểm khiến một đơn bị bỏ sót hoặc lặp.</li>
+      <li>Để client tự ghép cursor hoặc cho phép sắp xếp theo cột bất kỳ: lộ cấu trúc DB và mở đường cho truy vấn chậm.</li>
+      <li>Trả <code>200</code> kèm <code>{"error": ...}</code> cho lỗi, hoặc mỗi endpoint một dạng lỗi khác nhau; client không xử lý chung được.</li>
+      <li>Đổi tên trường "cho đẹp" mà không đổi phiên bản: app cũ vỡ ngay.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Cursor: khi người dùng cần nhảy thẳng tới trang N hoặc sắp theo cột không có index duy nhất; bảng nhỏ vài nghìn dòng thì offset vẫn ổn.</li>
+      <li>REST thuần: khi mỗi màn hình phải gọi nhiều API và cần các hình dạng dữ liệu rất khác nhau; cân nhắc BFF hoặc GraphQL.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Resource là danh từ số nhiều, lồng tối đa hai cấp.</li>
+      <li>Offset phải đọc rồi bỏ mọi dòng phía trước; cursor dùng cặp <code>(created_at, id)</code> và index để đi thẳng tới vị trí.</li>
+      <li>Lỗi trả theo RFC 9457, <code>application/problem+json</code>; tạo mới trả <code>201</code> kèm <code>Location</code>.</li>
+      <li>Thêm trường thì an toàn, bỏ hay đổi nghĩa trường thì phải có phiên bản mới.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao <code>OFFSET 100000</code> chậm dù có index?</p><details class="ans"><summary>Xem đáp án</summary><p>Index chỉ giúp xếp đúng thứ tự, còn để bỏ qua 100.000 dòng đầu, DB vẫn phải duyệt qua từng dòng đó (và thường phải đọc cả heap). Chi phí tăng tuyến tính theo offset.</p></details></li>
+      <li><p>Vì sao cursor cần cả <code>id</code> chứ không chỉ <code>created_at</code>?</p><details class="ans"><summary>Xem đáp án</summary><p>Nhiều dòng có thể cùng <code>created_at</code>. Không có cột phá hòa duy nhất thì điều kiện <code>&lt;</code> làm mất hoặc lặp dòng ở ranh giới trang.</p></details></li>
+      <li><p>Khi nào trả <code>202 Accepted</code> thay vì <code>201 Created</code>?</p><details class="ans"><summary>Xem đáp án</summary><p>Khi yêu cầu được nhận nhưng việc xử lý chưa xong (chạy nền, ví dụ xuất báo cáo). Kèm <code>Location</code> trỏ tới resource trạng thái để client hỏi lại.</p></details></li>
+      <li><p>Phỏng vấn: bạn thêm trường mới vào response và đổi kiểu một trường cũ từ number sang string. Cái nào phá vỡ tương thích?</p><details class="ans"><summary>Xem đáp án</summary><p>Đổi kiểu là phá vỡ: client cũ parse sai hoặc lỗi. Thêm trường thường an toàn vì client tốt bỏ qua trường lạ. Với thay đổi phá vỡ, ra phiên bản mới hoặc thêm trường mới song song rồi ngừng dùng trường cũ có thông báo.</p></details></li>
+    </ol>
+  </details>
+</section>

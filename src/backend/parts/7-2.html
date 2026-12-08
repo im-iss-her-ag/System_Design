@@ -1,0 +1,257 @@
+<section class="topic" id="t-7-2">
+  <header class="t-head">
+    <p class="t-num">7.2</p>
+    <h3>Observability từ trong code</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: đo RED metrics cho mỗi endpoint, thêm OpenTelemetry để có trace xuyên qua service, gắn trace id vào log và tránh bẫy cardinality của metric.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Khi production chậm hoặc lỗi, bạn không thể gắn debugger vào. Chỉ có dữ liệu mà code đã phát ra từ trước mới giúp bạn trả lời "chuyện gì đang xảy ra, ở đâu, từ khi nào". Observability (khả năng quan sát) là việc chuẩn bị dữ liệu đó ngay từ khi viết code.</p>
+
+  <h4>Ba loại tín hiệu</h4>
+  <dl class="terms">
+    <dt>Metric (số đo)</dt><dd>Con số tổng hợp theo thời gian: số request mỗi giây, tỷ lệ lỗi, p95. Rẻ, nhanh, hợp để vẽ dashboard và cảnh báo. Trả lời "có vấn đề không?".</dd>
+    <dt>Log</dt><dd>Bản ghi từng sự kiện, có chi tiết. Xem <a href="#t-6-3">6.3 Xử lý lỗi và log có cấu trúc</a>. Trả lời "chi tiết sự kiện đó là gì?".</dd>
+    <dt>Trace (dấu vết)</dt><dd>Hành trình của một request qua các thành phần, chia thành các span (đoạn) lồng nhau, mỗi span có thời gian. Trả lời "thời gian đi đâu, service nào chậm?".</dd>
+  </dl>
+  <p>Quy trình điều tra thường là: metric báo có vấn đề, trace chỉ ra chỗ chậm, log cho chi tiết. Muốn nhảy qua lại dễ dàng thì ba loại phải nối được với nhau bằng trace id.</p>
+
+  <h4>RED metrics cho mỗi endpoint</h4>
+  <p>RED là ba số tối thiểu cho mỗi dịch vụ phục vụ request: <b>Rate</b> (số request mỗi giây), <b>Errors</b> (số hoặc tỷ lệ request lỗi), <b>Duration</b> (thời gian xử lý, dạng phân bố). Duration phải là histogram (biểu đồ phân bố theo các khoảng, gọi là bucket) để tính được p95 và p99; số trung bình không đủ (xem <a href="#t-5-5">5.5 Đo và tối ưu hiệu năng</a>). Prometheus lưu số đếm theo bucket và tính percentile bằng <code>histogram_quantile</code>. Thư viện <code>prom-client</code> cho Node:</p>
+<pre><code>import client from 'prom-client';
+
+client.collectDefaultMetrics();   // CPU, bộ nhớ, event loop lag, GC của tiến trình
+
+const httpDuration = new client.Histogram({
+  name: 'http_request_duration_seconds',
+  help: 'Thời gian xử lý request HTTP',
+  labelNames: ['method', 'route', 'status'],
+  buckets: [0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5],
+});
+
+const started = new WeakMap&lt;object, bigint&gt;();
+app.addHook('onRequest', async (req) =&gt; { started.set(req, process.hrtime.bigint()); });
+app.addHook('onResponse', async (req, reply) =&gt; {
+  const t0 = started.get(req);
+  if (t0 === undefined) return;
+  const seconds = Number(process.hrtime.bigint() - t0) / 1e9;
+  httpDuration
+    .labels(req.method, req.routeOptions?.url ?? 'unknown', String(reply.statusCode))
+    .observe(seconds);
+});
+
+app.get('/metrics', async (_req, reply) =&gt;
+  reply.header('content-type', client.register.contentType).send(await client.register.metrics()));</code></pre>
+  <p>Hai truy vấn PromQL cho dashboard: p95 theo route <code>histogram_quantile(0.95, sum by (le, route) (rate(http_request_duration_seconds_bucket[5m])))</code> và tỷ lệ lỗi 5xx <code>sum(rate(http_request_duration_seconds_count{status=~"5.."}[5m])) / sum(rate(http_request_duration_seconds_count[5m]))</code>.</p>
+
+  <h4>Cardinality: bẫy lớn nhất của metric</h4>
+  <p>Mỗi tổ hợp giá trị label tạo ra một chuỗi thời gian (time series) riêng, tốn bộ nhớ và dung lượng ở hệ thống lưu metric. Label chỉ nên nhận một tập giá trị nhỏ và biết trước. Dùng mẫu route (<code>/orders/:id</code>), không dùng URL thật (<code>/orders/8812</code>). Không bao giờ đưa <code>user_id</code>, <code>order_id</code>, email, request id vào label: 200.000 người dùng nhân với mọi tổ hợp còn lại làm số chuỗi tăng hàng trăm nghìn lần và làm Prometheus hết bộ nhớ. Thông tin theo từng đối tượng thuộc về log và trace, không thuộc về metric. Về tên: dùng đơn vị cơ bản và hậu tố rõ ràng (<code>_seconds</code>, <code>_bytes</code>, <code>_total</code> cho counter).</p>
+
+  <h4>OpenTelemetry và trace</h4>
+  <p>OpenTelemetry (viết tắt OTel) là chuẩn mở gồm API, SDK và giao thức (OTLP) để phát trace, metric, log, không phụ thuộc nhà cung cấp. Với Node, <code>@opentelemetry/auto-instrumentations-node</code> tự đo các thư viện phổ biến (HTTP, Fastify, Express, pg, Redis...) và sinh span mà bạn không phải viết code. Mỗi request vào tạo một trace; mỗi lời gọi DB hay HTTP ra ngoài là span con. Khi service gọi service khác, trace context được truyền qua header <code>traceparent</code> theo chuẩn W3C có dạng <code>00-&lt;trace-id 32 hex&gt;-&lt;span-id 16 hex&gt;-01</code>, ví dụ <code>00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01</code>. Bên nhận đọc header này và nối span của mình vào cùng trace. Đây là phiên bản có chuẩn hóa của correlation id ở mục 6.3.</p>
+<pre><code>// tracing.js: nạp trước app, bằng node --require ./tracing.js app.js
+const { NodeSDK } = require('@opentelemetry/sdk-node');
+const { getNodeAutoInstrumentations } = require('@opentelemetry/auto-instrumentations-node');
+const { OTLPTraceExporter } = require('@opentelemetry/exporter-trace-otlp-http');
+
+const sdk = new NodeSDK({
+  traceExporter: new OTLPTraceExporter({ url: 'http://localhost:4318/v1/traces' }),
+  instrumentations: [getNodeAutoInstrumentations()],
+});
+sdk.start();
+process.on('SIGTERM', () =&gt; { sdk.shutdown().finally(() =&gt; process.exit(0)); });</code></pre>
+  <p>Tên service đặt bằng biến môi trường <code>OTEL_SERVICE_NAME</code>. Ví dụ dùng CommonJS cho đơn giản; với ESM cần thêm cấu hình hook, xem tài liệu OpenTelemetry JS. Trên production, đừng ghi 100% trace nếu lưu lượng lớn: dùng sampling (lấy mẫu), ví dụ <code>OTEL_TRACES_SAMPLER=parentbased_traceidratio</code> với <code>OTEL_TRACES_SAMPLER_ARG=0.1</code> để giữ khoảng 10%.</p>
+  <p>Thêm span cho đoạn code nghiệp vụ mà auto-instrumentation không thấy, và nối trace id vào log để từ một dòng log nhảy sang trace:</p>
+<pre><code>import { trace, SpanStatusCode } from '@opentelemetry/api';
+
+const tracer = trace.getTracer('shop-api');
+
+export function quoteShipping(p: Parcel): Promise&lt;number&gt; {
+  return tracer.startActiveSpan('shipping.quote', async (span) =&gt; {
+    try {
+      span.setAttribute('carrier', 'D');
+      return await carrierD.quote(p);
+    } catch (e) {
+      span.recordException(e as Error);
+      span.setStatus({ code: SpanStatusCode.ERROR });
+      throw e;
+    } finally {
+      span.end();
+    }
+  });
+}
+
+// pino: mỗi dòng log tự mang trace_id của span đang chạy
+const logger = pino({
+  mixin() {
+    const s = trace.getActiveSpan()?.spanContext();
+    return s ? { trace_id: s.traceId, span_id: s.spanId } : {};
+  },
+});</code></pre>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 740 240" role="img" aria-label="App gửi dữ liệu OTLP tới OTel Collector, Collector chuyển metrics tới Prometheus, traces tới Tempo hoặc Jaeger, logs tới Loki, và Grafana đọc cả ba">
+      <g class="n" transform="translate(10,94)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">shop-api</text>
+        <text class="sub" x="44" y="42">OTel SDK</text>
+      </g>
+      <g class="n hl" transform="translate(180,94)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-gateway" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">OTel Collector</text>
+        <text class="sub" x="44" y="42">nhận, xử lý, chuyển</text>
+      </g>
+      <g class="n" transform="translate(400,20)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-chart" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Prometheus</text>
+        <text class="sub" x="44" y="42">metrics</text>
+      </g>
+      <g class="n" transform="translate(400,94)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-search" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Tempo / Jaeger</text>
+        <text class="sub" x="44" y="42">traces</text>
+      </g>
+      <g class="n" transform="translate(400,168)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-log" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Loki</text>
+        <text class="sub" x="44" y="42">logs</text>
+      </g>
+      <g class="n alt" transform="translate(620,94)">
+        <rect width="110" height="52" rx="10"/>
+        <use href="#i-eye" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Grafana</text>
+      </g>
+
+      <path class="e hl" d="M130 120 H180" marker-end="url(#ah-hl)"/>
+      <text class="el" x="134" y="112">OTLP</text>
+      <path class="e" d="M350 112 L400 54" marker-end="url(#ah)"/>
+      <path class="e" d="M350 120 H400" marker-end="url(#ah)"/>
+      <path class="e" d="M350 128 L400 188" marker-end="url(#ah)"/>
+      <path class="e dash" d="M540 52 L620 106" marker-end="url(#ah)"/>
+      <path class="e dash" d="M580 120 H620" marker-end="url(#ah)"/>
+      <path class="e dash" d="M540 192 L620 134" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>App chỉ nói chuyện với một Collector; Collector phân phối tín hiệu tới backend lưu trữ, và Grafana gom cả ba để xem trên một màn hình.</figcaption>
+  </figure>
+  <p>Trên thực tế Prometheus thường tự kéo (scrape) endpoint <code>/metrics</code> của app, còn log thường được một agent thu từ stdout; sơ đồ vẽ đường qua Collector để cho thấy một điểm vào thống nhất. Cách dựng toàn bộ hệ thống giám sát ở <a href="../devops/index.html#t-6-1">DevOps 6.1 Monitoring và alerting</a>, lý thuyết chung ở <a href="../system-design/index.html#t-5-3">System Design 5.3 Observability</a>.</p>
+
+  <p><b>Dashboard tối thiểu cho một service:</b> request rate theo route; tỷ lệ lỗi 5xx; p50, p95, p99 của duration; CPU, bộ nhớ và event loop lag của tiến trình; số connection DB đang dùng trên tổng pool; thời gian và lỗi của từng phụ thuộc ngoài. Cảnh báo chỉ nên đặt trên triệu chứng người dùng thấy (tỷ lệ lỗi, p95), không đặt trên mọi chỉ số kỹ thuật.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Endpoint <code>POST /orders</code> thỉnh thoảng chậm 5 giây dù thường chỉ 300 ms. Dùng trace tìm nguyên nhân; sau đó thêm timeout, retry giới hạn và metric riêng cho phụ thuộc đó.</p>
+    <ol class="steps">
+      <li><b>Tìm bằng trace:</b> lọc trace có thời gian trên 4 giây. Cả ba trace mẫu cho thấy cùng một mô hình: span server 5,0 s, trong đó span HTTP client gọi API báo phí của hãng vận chuyển D chiếm 4,8 s; các span DB chỉ vài chục mili giây. Thủ phạm là phụ thuộc ngoài, không phải DB hay code của bạn.</li>
+      <li><b>Đo mức độ:</b> thêm histogram <code>carrier_request_duration_seconds</code> với label <code>carrier</code> và <code>outcome</code> (hai giá trị nhỏ). Sau một ngày thấy khoảng 2% lời gọi hãng D bị treo trên 4 giây.</li>
+      <li><b>Sửa:</b> timeout 1 giây cho mỗi lần gọi và tối đa 1 lần thử lại, chờ 100 ms giữa hai lần (chỉ thử lại thao tác đọc hoặc idempotent như báo phí, xem <a href="#t-3-4">3.4 Idempotency, retry và webhook</a>). Trường hợp xấu nhất: 1 + 0,1 + 1 = 2,1 s thay vì 5 s.</li>
+      <li><b>Tính hiệu quả:</b> nếu hai lần gọi độc lập và mỗi lần treo với xác suất 2%, xác suất cả hai cùng treo là 0,02 x 0,02 = 0,04%. Khoảng 99,96% lời gọi xong trong tối đa 2,1 s. Khi cả hai thất bại, trả báo phí dự phòng hoặc ẩn hãng D tại bước chọn, tùy nghiệp vụ.</li>
+      <li><b>Cảnh báo:</b> tỷ lệ <code>outcome="error"</code> của hãng D trên 5% trong 5 phút. Dashboard thêm p95 của lời gọi này.</li>
+    </ol>
+<pre><code>const carrierDuration = new client.Histogram({
+  name: 'carrier_request_duration_seconds',
+  help: 'Thời gian gọi API hãng vận chuyển',
+  labelNames: ['carrier', 'outcome'],
+  buckets: [0.1, 0.25, 0.5, 1, 2],
+});
+
+async function quoteCarrierD(body: unknown): Promise&lt;number&gt; {
+  for (let attempt = 1; attempt &lt;= 2; attempt++) {
+    const end = carrierDuration.startTimer({ carrier: 'D' });
+    try {
+      const res = await fetch(CARRIER_D_URL, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(1000),
+      });
+      if (!res.ok) throw new Error(`carrier D: ${res.status}`);
+      end({ outcome: 'ok' });
+      return ((await res.json()) as { fee: number }).fee;
+    } catch (err) {
+      end({ outcome: 'error' });
+      if (attempt === 2) throw err;
+      await new Promise((r) =&gt; setTimeout(r, 100));
+    }
+  }
+  throw new Error('unreachable');
+}</code></pre>
+    <p class="result"><b>Kết luận:</b> trace cho bạn biết chậm ở đâu trong vài phút, metric riêng cho phụ thuộc biết nó chậm bao nhiêu và có tệ đi không, timeout và retry giới hạn chặn đuôi chậm lan ra người dùng.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Node 20, Docker, khoảng 30 phút.</p>
+    <ol>
+      <li>Chạy Jaeger v2 (nhận OTLP qua cổng 4318, giao diện ở 16686). Image cũ <code>jaegertracing/all-in-one</code> thuộc Jaeger v1, đã ngừng phát triển; dùng image <code>jaegertracing/jaeger</code>:
+<pre><code>docker run --rm --name jaeger -p 16686:16686 -p 4318:4318 jaegertracing/jaeger:latest</code></pre></li>
+      <li>Tạo dự án và cài thư viện:
+<pre><code>mkdir otel-lab &amp;&amp; cd otel-lab &amp;&amp; npm init -y
+npm i @opentelemetry/api @opentelemetry/sdk-node \
+  @opentelemetry/auto-instrumentations-node @opentelemetry/exporter-trace-otlp-http</code></pre></li>
+      <li>Tạo <code>tracing.js</code> như ở trên và <code>app.js</code>:
+<pre><code>const http = require('node:http');
+const { trace } = require('@opentelemetry/api');
+const tracer = trace.getTracer('shop-api');
+const sleep = (ms) =&gt; new Promise((r) =&gt; setTimeout(r, ms));
+
+http.createServer(async (req, res) =&gt; {
+  await tracer.startActiveSpan('shipping.quote', async (span) =&gt; {
+    span.setAttribute('carrier', 'D');
+    await sleep(300 + Math.random() * 700);
+    span.end();
+  });
+  res.end('ok\n');
+}).listen(3000);</code></pre></li>
+      <li>Chạy app: <code>OTEL_SERVICE_NAME=shop-api node --require ./tracing.js app.js</code>. Gọi 10 lần: <code>for i in $(seq 1 10); do curl -s localhost:3000/; done</code>.</li>
+      <li>Mở <code>http://localhost:16686</code>, chọn service <code>shop-api</code>, bấm Find Traces (chờ vài giây vì SDK gửi theo lô).</li>
+      <li><b>Kết quả mong đợi:</b> 10 trace, mỗi trace có span server (tên dạng <code>GET</code>) chứa span con <code>shipping.quote</code> kéo dài khoảng 300 đến 1.000 ms. Bạn nhìn thấy ngay đoạn nào chiếm phần lớn thời gian.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Label có giá trị không giới hạn (user_id, URL thật, thông báo lỗi): bùng nổ cardinality.</li>
+      <li>Chỉ đo trung bình: che đuôi chậm; dùng histogram.</li>
+      <li>Ghi 100% trace ở lưu lượng lớn: tốn chi phí lưu trữ và làm chậm. Dùng sampling.</li>
+      <li>Đưa dữ liệu nhạy cảm vào thuộc tính span hoặc log (token, số thẻ).</li>
+      <li>Quên truyền trace context qua hàng đợi hoặc job nền: trace đứt ở đó.</li>
+      <li>Cảnh báo trên quá nhiều chỉ số: người trực quen và bỏ qua.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Ứng dụng nhỏ một instance: log có cấu trúc và vài metric RED có thể là đủ; chưa cần dựng cả Collector, Tempo, Loki.</li>
+      <li>Không dùng metric để lưu thông tin từng đối tượng (từng đơn, từng khách): dùng log hoặc DB.</li>
+      <li>Không tự viết hệ thống tracing: dùng OpenTelemetry và một backend có sẵn.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Metric cho biết có vấn đề; trace cho biết ở đâu; log cho biết chi tiết; nối chúng bằng trace id.</li>
+      <li>RED cho mỗi endpoint, duration bằng histogram.</li>
+      <li>Giữ cardinality thấp: label là tập giá trị nhỏ, biết trước; không bao giờ user_id.</li>
+      <li>OpenTelemetry auto-instrumentation cho span có sẵn; header <code>traceparent</code> nối trace giữa các service; đặt timeout, retry giới hạn và metric riêng cho từng phụ thuộc ngoài.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao đưa <code>user_id</code> vào label của metric là sai?</p><details class="ans"><summary>Xem đáp án</summary><p>Mỗi giá trị label tạo một chuỗi thời gian riêng. Hàng trăm nghìn người dùng tạo hàng trăm nghìn chuỗi (nhân với các label khác), làm hệ thống metric tốn bộ nhớ và chậm. Thông tin theo người dùng thuộc về log hoặc trace.</p></details></li>
+      <li><p>Header <code>traceparent</code> dùng để làm gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Mang trace id và span id của bên gọi sang bên nhận, để span của bên nhận nối vào cùng một trace. Nhờ đó nhìn được một request xuyên qua nhiều service.</p></details></li>
+      <li><p>Vì sao Duration nên là histogram chứ không chỉ là số trung bình?</p><details class="ans"><summary>Xem đáp án</summary><p>Histogram giữ phân bố nên tính được p95, p99 và cộng gộp được giữa nhiều instance. Trung bình che mất đuôi chậm và không gộp được thành percentile.</p></details></li>
+      <li><p>Phỏng vấn: Một endpoint chậm thất thường. Bạn tìm nguyên nhân như thế nào khi đã có metric, log, trace?</p><details class="ans"><summary>Xem đáp án</summary><p>Dùng metric xác định endpoint, thời điểm và mức độ (p95, p99). Lọc trace chậm của endpoint đó để xem span nào chiếm thời gian (DB, API ngoài, code). Dùng trace id nhảy sang log để xem chi tiết lỗi. Sau khi sửa, theo dõi lại metric để xác nhận.</p></details></li>
+    </ol>
+  </details>
+</section>

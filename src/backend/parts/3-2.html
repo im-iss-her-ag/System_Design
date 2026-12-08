@@ -1,0 +1,211 @@
+<section class="topic" id="t-3-2">
+  <header class="t-head">
+    <p class="t-num">3.2</p>
+    <h3>Validation, serialization và hợp đồng API</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: validate input ở biên bằng schema, tách DTO khỏi entity, biểu diễn tiền, số lớn và ngày giờ trong JSON đúng cách, và dùng OpenAPI để bắt lỗi lệch kiểu giữa FE và BE ngay trong CI.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Phần lớn lỗi "chạy trên máy tôi" giữa FE và BE đến từ việc hai bên hiểu khác nhau về kiểu dữ liệu: số hay chuỗi, có thể null hay không, múi giờ nào. Còn phần lớn lỗ hổng input đến từ việc tin dữ liệu client gửi lên. Cả hai được giải bằng cùng một công cụ: một schema máy đọc được.</p>
+
+  <h4>Không tin input: validate ở biên</h4>
+  <p>"Biên" là nơi dữ liệu từ ngoài đi vào code của bạn: body, query, path, header và cả dữ liệu từ webhook hay queue. Ở đó, parse input thành kiểu đã được kiểm chứng; phần còn lại của code chỉ làm việc với kiểu đó. TypeScript chỉ kiểm tra lúc biên dịch; dữ liệu thật chạy vào lúc runtime nên cần thư viện như zod hoặc JSON Schema (Ajv).</p>
+<pre><code>import { z } from "zod";
+
+export const CreateOrderBody = z.strictObject({      // strictObject: từ chối trường lạ
+  storeId: z.number().int().positive(),
+  items: z.array(z.strictObject({
+    variantId: z.string().regex(/^\d+$/),            // id bigint đi dưới dạng chuỗi
+    qty: z.number().int().min(1).max(100),
+  })).min(1).max(200),
+  note: z.string().max(500).optional(),
+});
+export type CreateOrderBody = z.infer&lt;typeof CreateOrderBody&gt;;
+
+// trong handler
+const r = CreateOrderBody.safeParse(req.body);
+if (!r.success) return reply.code(422).type("application/problem+json").send({
+  type: "about:blank", title: "Dữ liệu không hợp lệ", status: 422,
+  errors: r.error.issues.map(i =&gt; ({ path: i.path.join("."), message: i.message })),
+});</code></pre>
+  <p>Chú ý ba điều. Một: đặt giới hạn trên (độ dài chuỗi, kích thước mảng) để chặn request khổng lồ. Hai: mặc định zod bỏ các trường lạ khi parse; dùng <code>strictObject</code> nếu muốn từ chối hẳn. Ba: 400 hay 422 là chuyện quy ước, miễn nhất quán (xem <a href="#t-1-2">1.2 HTTP cho backend developer</a>).</p>
+
+  <h4>Mass assignment và DTO</h4>
+  <p><b>Mass assignment</b> xảy ra khi bạn gán thẳng body vào đối tượng lưu DB: client gửi thêm <code>"role": "owner"</code> hay <code>"price": 0</code> và bạn lưu luôn. Cách chữa: chỉ nhận danh sách trường cho phép. <b>DTO (data transfer object)</b> là kiểu dữ liệu riêng cho giao tiếp với bên ngoài, tách khỏi entity (hàng trong database). Có hai DTO cho mỗi thao tác: đầu vào (<code>CreateOrderBody</code>) và đầu ra (<code>OrderDto</code>). Tách ra để cột nội bộ như <code>password_hash</code>, <code>cost_price</code> không bao giờ vô tình lộ ra response, và để đổi tên cột DB không làm vỡ API.</p>
+<pre><code>interface OrderRow { id: string; store_id: number; total: string; created_at: Date; internal_note: string | null }
+interface OrderDto { id: string; storeId: number; total: number; currency: "VND"; createdAt: string }
+
+export const toOrderDto = (r: OrderRow): OrderDto =&gt; ({
+  id: r.id,                         // bigint luôn là chuỗi
+  storeId: r.store_id,
+  total: Number(r.total),           // VND: số nguyên đồng, nhỏ hơn 2^53
+  currency: "VND",
+  createdAt: r.created_at.toISOString(),
+});</code></pre>
+
+  <h4>Số, tiền và ngày giờ trong JSON</h4>
+  <dl class="terms">
+    <dt>Số nguyên lớn</dt><dd>JSON không có kiểu số nguyên; JavaScript dùng số thực 64 bit nên chỉ biểu diễn chính xác số nguyên tới 2<sup>53</sup> - 1 (khoảng 9 triệu tỷ). Id <code>bigint</code> vượt ngưỡng đó sẽ bị làm tròn khi <code>JSON.parse</code>. Quy ước: id và mọi số có thể lớn đi dưới dạng chuỗi. node-postgres vốn trả <code>bigint</code> (int8) và <code>count(*)</code> dưới dạng chuỗi vì lý do này. Lưu ý <code>JSON.stringify</code> ném lỗi <code>TypeError</code> nếu gặp kiểu <code>BigInt</code>.</dd>
+    <dt>Tiền</dt><dd>VND không có phần lẻ, nên số nguyên đồng (<code>125000</code>) là đủ, kèm <code>currency</code>. Với loại tiền có số lẻ, dùng số nguyên theo đơn vị nhỏ nhất (cent) hoặc chuỗi thập phân (<code>"12.50"</code>). Không bao giờ dùng số thực nhị phân cho tiền: <code>0.1 + 0.2</code> không bằng <code>0.3</code>.</dd>
+    <dt>Ngày giờ</dt><dd>ISO 8601 (RFC 3339) có múi giờ: <code>2026-12-12T09:30:00+07:00</code> hoặc <code>2026-12-12T02:30:00Z</code>. Không dùng chuỗi không có múi giờ và không dùng timestamp số khi không cần. Ngày thuần (sinh nhật) là <code>2026-12-12</code> không có giờ.</dd>
+    <dt>Null và thiếu</dt><dd>Quyết định rõ: trường vắng mặt khác trường <code>null</code>. Trong PATCH, vắng mặt nghĩa là "không đổi", <code>null</code> nghĩa là "xóa giá trị".</dd>
+  </dl>
+
+  <h4>OpenAPI làm hợp đồng</h4>
+  <p>OpenAPI (trước đây là Swagger) là file YAML hoặc JSON mô tả mọi endpoint, tham số, body và response. Làm theo hướng <b>schema-first</b>: viết hoặc sửa hợp đồng trước, rồi mọi thứ khác sinh ra hoặc bị kiểm tra theo nó.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 260" role="img" aria-label="File openapi.yaml sinh type cho FE, validator cho BE và tài liệu; CI so sánh với nhánh main để chặn thay đổi phá vỡ">
+      <g class="n hl" transform="translate(20,94)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">openapi.yaml</text>
+        <text class="sub" x="44" y="42">nguồn sự thật</text>
+      </g>
+      <g class="n" transform="translate(320,20)">
+        <rect width="230" height="52" rx="10"/>
+        <use href="#i-code" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Type cho FE</text>
+        <text class="sub" x="44" y="42">openapi-typescript</text>
+      </g>
+      <g class="n" transform="translate(320,94)">
+        <rect width="230" height="52" rx="10"/>
+        <use href="#i-shield" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Validator cho BE</text>
+        <text class="sub" x="44" y="42">Ajv hoặc zod</text>
+      </g>
+      <g class="n" transform="translate(320,168)">
+        <rect width="230" height="52" rx="10"/>
+        <use href="#i-book" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Tài liệu và mock</text>
+      </g>
+      <g class="n alt" transform="translate(20,190)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-pipeline" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">CI: oasdiff</text>
+        <text class="sub" x="44" y="42">chặn breaking</text>
+      </g>
+
+      <path class="e hl" d="M210 108 L320 50" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M210 120 H320" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M210 134 L320 192" marker-end="url(#ah)"/>
+      <path class="e dash" d="M115 190 V146" marker-end="url(#ah)"/>
+      <text class="el" x="127" y="173">so với main</text>
+    </svg>
+    </div>
+    <figcaption>Một file hợp đồng sinh ra type cho FE và validator cho BE; CI so sánh nó với nhánh main để chặn thay đổi phá vỡ.</figcaption>
+  </figure>
+
+  <ul>
+    <li><b>FE:</b> <code>npx openapi-typescript openapi.yaml -o src/api-types.ts</code> sinh type TypeScript. Đổi hợp đồng thì code FE báo lỗi biên dịch ngay.</li>
+    <li><b>BE:</b> nạp schema vào validator (Fastify dùng JSON Schema với Ajv; hoặc dùng công cụ sinh zod từ OpenAPI). Test bảo đảm response thật khớp schema.</li>
+    <li><b>CI:</b> công cụ như oasdiff so sánh file ở nhánh PR với nhánh chính và fail khi có breaking change, ví dụ <code>oasdiff breaking main.yaml pr.yaml --fail-on ERR</code>.</li>
+  </ul>
+  <p>Quy tắc tương thích giống mục <a href="#t-3-1">3.1 REST đúng cách</a>: thêm trường tùy chọn, thêm endpoint là an toàn. Bỏ trường, đổi kiểu, đổi nghĩa (ví dụ <code>total</code> từ chưa gồm thuế thành đã gồm thuế dù tên và kiểu vẫn y nguyên) thì không. Loại thứ hai không công cụ nào bắt được, chỉ có review và tài liệu bắt được.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">FE và BE lệch kiểu dữ liệu gây lỗi production khoảng 3 lần một tháng: FE nhận <code>total</code> là chuỗi trong khi nghĩ là số, BE nhận <code>qty</code> là chuỗi, ngày không có múi giờ. Đề xuất quy trình.</p>
+    <ol class="steps">
+      <li><b>Làm rõ yêu cầu:</b> thống kê 3 lỗi tháng trước: đều là "một bên đổi, bên kia không biết". Mục tiêu: phát hiện khi mở PR, không phải khi lên production.</li>
+      <li><b>Thiết kế:</b> đặt <code>openapi.yaml</code> trong repo chung hoặc repo riêng. Mọi thay đổi API bắt đầu bằng PR sửa file này, cả hai bên review. FE sinh type; BE validate request và test response theo schema. CI chạy oasdiff.</li>
+      <li><b>Ước lượng chi phí:</b> viết lại hợp đồng cho khoảng 40 endpoint hiện có mất vài ngày nếu sinh bản nháp từ code rồi sửa tay; sau đó mỗi thay đổi API thêm khoảng 5 phút sửa YAML.</li>
+      <li><b>Đánh đổi:</b> thêm một bước trước khi code, và file YAML có thể lệch code nếu không có test ép khớp. Vì vậy test phải dùng chính file đó.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> lỗi lệch kiểu chuyển từ production sang bước CI. Những thay đổi "nghĩa" vẫn cần review của người.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Node 20. Khoảng 30 phút.</p>
+    <ol>
+      <li>Tạo <code>openapi.yaml</code> với hai endpoint:
+<pre><code>openapi: 3.0.3
+info: { title: Shop API, version: 1.0.0 }
+paths:
+  /products/{id}:
+    get:
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^[0-9]+$' } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Product' }
+  /orders:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateOrder' }
+      responses:
+        '201': { description: Created }
+components:
+  schemas:
+    Product:
+      type: object
+      required: [id, name, price]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        price: { type: integer, description: Giá bằng đồng VND }
+    CreateOrder:
+      type: object
+      additionalProperties: false
+      required: [storeId, items]
+      properties:
+        storeId: { type: integer }
+        items:
+          type: array
+          items:
+            type: object
+            required: [variantId, qty]
+            properties: { variantId: { type: string }, qty: { type: integer, minimum: 1 } }</code></pre></li>
+      <li>Sinh type: <code>npx openapi-typescript openapi.yaml -o api-types.ts</code>. Mở file và tìm <code>Product</code>, <code>CreateOrder</code>.</li>
+      <li>Viết <code>check.ts</code> dùng type đó: <code>import type { components } from "./api-types"; const p: components["schemas"]["Product"] = { id: "1", name: "Áo", price: "100000" };</code> rồi chạy <code>npx -p typescript tsc --noEmit --strict check.ts</code>.</li>
+      <li>Sửa <code>price</code> thành <code>100000</code>, chạy lại. Sau đó đổi <code>price</code> trong YAML thành <code>type: string</code> và chạy lại để thấy FE báo lỗi ngay.</li>
+      <li>Tùy chọn: cài oasdiff, lưu bản gốc là <code>main.yaml</code>, xóa trường <code>name</code> khỏi <code>Product</code> trong bản mới và chạy <code>oasdiff breaking main.yaml openapi.yaml</code>.</li>
+      <li><b>Kết quả mong đợi:</b> lần đầu <code>tsc</code> báo <code>price</code> không gán được chuỗi cho số; sau khi sửa thì sạch; sau khi đổi hợp đồng thì lỗi lại xuất hiện ở đúng chỗ; oasdiff liệt kê việc bỏ trường là breaking.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Chỉ validate ở FE: bất kỳ ai cũng gọi thẳng API bằng curl. Validate ở BE là bắt buộc.</li>
+      <li>Trả cả hàng DB ra response (<code>SELECT *</code> rồi gửi nguyên): lộ cột nội bộ và buộc API phụ thuộc vào schema DB.</li>
+      <li>Dùng <code>number</code> cho id bigint hoặc cho tiền có số lẻ.</li>
+      <li>Ngày giờ không múi giờ: server và client hiểu khác nhau khi chạy ở máy khác múi giờ.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Quy trình schema-first đầy đủ cho prototype một người làm cả FE lẫn BE trong vài tuần; khi đó dùng zod chung một package là đủ.</li>
+      <li>Validate sâu trên đường nóng nhất khi dữ liệu đã được kiểm chứng ở lớp trước (giao tiếp nội bộ giữa module trong cùng process).</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Parse input thành kiểu đã kiểm chứng ở biên; chỉ nhận trường cho phép.</li>
+      <li>DTO tách khỏi entity: đầu vào và đầu ra có kiểu riêng.</li>
+      <li>Id lớn là chuỗi, tiền là số nguyên đơn vị nhỏ nhất, ngày giờ là ISO 8601 có múi giờ.</li>
+      <li>OpenAPI là hợp đồng duy nhất; CI so sánh với nhánh chính để bắt breaking change.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao TypeScript không thay được việc validate input?</p><details class="ans"><summary>Xem đáp án</summary><p>Type bị xóa khi biên dịch. Dữ liệu từ body, query hay webhook đến lúc runtime có thể là bất cứ thứ gì; chỉ code kiểm tra runtime (zod, Ajv) mới bảo đảm hình dạng.</p></details></li>
+      <li><p>Một id đơn hàng là <code>9007199254740993</code>. Điều gì xảy ra nếu API trả nó dưới dạng số JSON và FE gọi <code>JSON.parse</code>?</p><details class="ans"><summary>Xem đáp án</summary><p>Giá trị vượt 2<sup>53</sup> - 1 nên bị làm tròn thành <code>9007199254740992</code>; FE gọi sai đơn hàng mà không báo lỗi. Trả id dưới dạng chuỗi.</p></details></li>
+      <li><p>Thay đổi nào là breaking: thêm trường tùy chọn vào response, bỏ một trường khỏi response, đổi <code>qty</code> trong request từ tùy chọn sang bắt buộc?</p><details class="ans"><summary>Xem đáp án</summary><p>Thêm trường tùy chọn vào response: an toàn. Bỏ trường khỏi response: breaking. Đổi trường request thành bắt buộc: breaking, vì client cũ không gửi trường đó sẽ bị từ chối.</p></details></li>
+      <li><p>Phỏng vấn: mass assignment là gì và bạn chặn nó thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Là lỗi gán thẳng dữ liệu client gửi vào đối tượng lưu DB, cho phép sửa trường không được phép (role, giá). Chặn bằng schema liệt kê trường cho phép (strict), DTO đầu vào riêng và không bao giờ dùng <code>Object.assign(entity, body)</code>.</p></details></li>
+    </ol>
+  </details>
+</section>

@@ -1,0 +1,204 @@
+<section class="topic" id="t-3-3">
+  <header class="t-head">
+    <p class="t-num">3.3</p>
+    <h3>GraphQL và gRPC: khi nào thay REST</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: nói được GraphQL và gRPC giải quyết vấn đề gì, tránh N+1 trong resolver bằng DataLoader, và chọn giữa REST, BFF, GraphQL, gRPC cho từng tình huống.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">REST đủ cho phần lớn API. Nhưng khi một màn hình mobile phải gọi 7 endpoint qua mạng 4G, hoặc hai service nội bộ cần trao đổi hàng nghìn lời gọi mỗi giây, REST với JSON bắt đầu bộc lộ giới hạn. GraphQL và gRPC là hai lời giải cho hai vấn đề khác nhau, không phải "REST phiên bản mới".</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <dl class="terms">
+    <dt>GraphQL</dt><dd>Ngôn ngữ truy vấn cho API. Server công bố một <b>schema</b> có kiểu; client gửi một truy vấn mô tả chính xác các trường cần, server trả đúng hình dạng đó. Thường chỉ có một endpoint <code>POST /graphql</code>.</dd>
+    <dt>Resolver</dt><dd>Hàm chịu trách nhiệm lấy dữ liệu cho một trường trong schema.</dd>
+    <dt>gRPC</dt><dd>Khung gọi hàm từ xa dùng <b>Protocol Buffers</b> (protobuf, định dạng nhị phân có schema) qua HTTP/2. Hợp đồng viết trong file <code>.proto</code>, công cụ sinh code client và server cho nhiều ngôn ngữ. Hỗ trợ streaming hai chiều.</dd>
+    <dt>BFF (backend for frontend)</dt><dd>Một lớp backend mỏng dành riêng cho một loại client (ví dụ app mobile), gom nhiều lời gọi nội bộ thành một endpoint đúng hình dạng màn hình.</dd>
+  </dl>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 350" role="img" aria-label="Ba kiểu giao tiếp: REST với nhiều request, GraphQL với một truy vấn và gRPC giữa hai service sinh từ file proto">
+      <rect class="zone" x="10" y="10" width="700" height="100" rx="14"/>
+      <text class="zl" x="26" y="30">REST thuần: client tự ghép dữ liệu từ nhiều endpoint</text>
+      <g class="n" transform="translate(30,46)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-mobile" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Mobile</text>
+      </g>
+      <g class="n" transform="translate(320,46)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">REST API</text>
+        <text class="sub" x="44" y="42">products, orders, ...</text>
+      </g>
+      <g class="n alt" transform="translate(560,46)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-service" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Services</text>
+      </g>
+      <path class="e" d="M180 72 H320" marker-end="url(#ah)"/>
+      <text class="el" x="204" y="64">7 request</text>
+      <path class="e" d="M520 72 H560" marker-end="url(#ah)"/>
+
+      <rect class="zone" x="10" y="120" width="700" height="100" rx="14"/>
+      <text class="zl" x="26" y="140">GraphQL: một truy vấn, server gom dữ liệu</text>
+      <g class="n" transform="translate(30,156)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-mobile" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Mobile</text>
+      </g>
+      <g class="n hl" transform="translate(320,156)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-layers" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">GraphQL</text>
+        <text class="sub" x="44" y="42">resolver + DataLoader</text>
+      </g>
+      <g class="n alt" transform="translate(560,156)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-service" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Services</text>
+      </g>
+      <path class="e hl" d="M180 182 H320" marker-end="url(#ah-hl)"/>
+      <text class="el" x="204" y="174">1 query</text>
+      <path class="e" d="M520 182 H560" marker-end="url(#ah)"/>
+
+      <rect class="zone" x="10" y="230" width="700" height="100" rx="14"/>
+      <text class="zl" x="26" y="250">gRPC: service gọi service, hợp đồng sinh từ proto</text>
+      <g class="n" transform="translate(30,266)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-service" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Orders</text>
+      </g>
+      <g class="n" transform="translate(320,266)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-service" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Inventory</text>
+      </g>
+      <g class="n alt" transform="translate(560,266)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">.proto</text>
+      </g>
+      <path class="e hl" d="M200 292 H320" marker-end="url(#ah-hl)"/>
+      <text class="el" x="212" y="284">HTTP/2</text>
+      <path class="e dash" d="M560 292 H520" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>REST bắt client ghép nhiều lời gọi; GraphQL cho client mô tả hình dạng cần; gRPC dành cho giao tiếp giữa service với hợp đồng sinh code.</figcaption>
+  </figure>
+
+  <h4>GraphQL: sức mạnh và cái giá</h4>
+  <p>Với schema như sau, client chỉ lấy đúng thứ cần cho màn hình đơn hàng, trong một request:</p>
+<pre><code>type Query { orders(first: Int = 20): [Order!]! }
+type Order { id: ID!  total: Int!  customer: Customer!  items: [Item!]! }
+type Customer { id: ID!  name: String! }
+
+query { orders(first: 50) { id total customer { name } } }</code></pre>
+  <p>Cái bẫy kinh điển là <b>N+1</b>. Resolver <code>Order.customer</code> chạy cho từng đơn: 50 đơn thành 1 truy vấn lấy đơn cộng 50 truy vấn lấy khách. <b>DataLoader</b> gom các lời gọi <code>load(id)</code> trong cùng một lượt vòng lặp sự kiện thành một lời gọi theo lô:</p>
+<pre><code>import DataLoader from "dataloader";
+
+export const makeCustomerLoader = () =&gt;
+  new DataLoader&lt;string, { id: string; name: string }&gt;(async (ids) =&gt; {
+    const { rows } = await pool.query(
+      "SELECT id, name FROM customers WHERE id = ANY($1::bigint[])", [ids]);
+    const byId = new Map(rows.map((r) =&gt; [String(r.id), r]));
+    return ids.map((id) =&gt; byId.get(id) ?? new Error(`customer ${id} not found`));
+  });
+
+type Ctx = { loaders: { customer: ReturnType&lt;typeof makeCustomerLoader&gt; } };
+// resolver: ctx.loaders.customer được tạo MỚI cho mỗi request
+const resolvers = { Order: { customer: (o: { customerId: string }, _a: unknown, ctx: Ctx) =&gt; ctx.loaders.customer.load(o.customerId) } };</code></pre>
+  <p>Hàm batch phải trả mảng cùng độ dài và cùng thứ tự với <code>ids</code>. Tạo loader mới cho mỗi request, nếu không cache của nó sẽ lẫn dữ liệu giữa người dùng.</p>
+  <p>Các cái giá khác cần biết:</p>
+  <ul>
+    <li><b>Truy vấn do client viết</b>, nên một truy vấn lồng sâu (<code>customer { orders { customer { ... } } }</code>) có thể làm sập server. Cần giới hạn độ sâu, tính điểm độ phức tạp, giới hạn kích thước <code>first</code>, hoặc chỉ cho phép truy vấn đã đăng ký trước (persisted queries).</li>
+    <li><b>Cache HTTP khó hơn:</b> mọi thứ là POST tới một URL, nên CDN và <code>ETag</code> theo URL không dùng được như REST (xem <a href="#t-1-2">1.2 HTTP cho backend developer</a>). Phải cache ở tầng resolver hoặc client.</li>
+    <li><b>Phân quyền theo từng trường</b> và lỗi từng phần (HTTP 200 kèm mảng <code>errors</code>) làm giám sát và xử lý lỗi phức tạp hơn.</li>
+  </ul>
+
+  <h4>gRPC: hợp đồng nhị phân cho giao tiếp nội bộ</h4>
+<pre><code>syntax = "proto3";
+package inventory.v1;
+
+service Inventory {
+  rpc GetStock (GetStockRequest) returns (GetStockReply);
+  rpc WatchStock (GetStockRequest) returns (stream GetStockReply);  // server streaming
+}
+message GetStockRequest { int64 variant_id = 1; int64 store_id = 2; }
+message GetStockReply   { int64 variant_id = 1; int32 qty = 2; }</code></pre>
+  <p>Số thứ tự trường (<code>= 1</code>, <code>= 2</code>) là danh tính của trường trên đường truyền: không đổi và không dùng lại số của trường đã xóa. Thêm trường mới với số mới là tương thích ngược. gRPC dùng HTTP/2 nên nhiều lời gọi chạy song song trên một kết nối, có deadline (hạn chót) gắn theo lời gọi, và truyền được stream. Đổi lại: trình duyệt không gọi gRPC thẳng được (cần gRPC-Web và proxy), khó debug bằng curl, và cần công cụ hạ tầng hiểu HTTP/2. Vì vậy gRPC hợp cho giao tiếp giữa service (xem <a href="../system-design/index.html#t-3-7">System Design 3.7 Thiết kế API và rate limiting</a>), ít hợp cho API công khai.</p>
+
+  <div class="scroll"><table>
+    <thead><tr><th>Tiêu chí</th><th>REST</th><th>GraphQL</th><th>gRPC</th></tr></thead>
+    <tbody>
+      <tr><td>Hình dạng response</td><td>Server quyết định</td><td>Client quyết định</td><td>Server quyết định (protobuf)</td></tr>
+      <tr><td>Cache HTTP / CDN</td><td>Dễ</td><td>Khó</td><td>Không áp dụng</td></tr>
+      <tr><td>Client trình duyệt</td><td>Trực tiếp</td><td>Trực tiếp</td><td>Cần gRPC-Web</td></tr>
+      <tr><td>Streaming</td><td>Khó (SSE)</td><td>Subscription</td><td>Tốt, hai chiều</td></tr>
+      <tr><td>Dùng khi</td><td>API công khai, CRUD</td><td>Nhiều client, màn hình cần dữ liệu đa dạng</td><td>Giao tiếp nội bộ, hiệu năng cao</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Màn hình chính của app mobile cho nhân viên bán hàng gọi 7 API REST. Giả sử mạng 4G có RTT khoảng 150 ms; 2 trong 7 lời gọi cần id từ lời gọi trước. Chọn giữa BFF REST và GraphQL.</p>
+    <ol class="steps">
+      <li><b>Làm rõ yêu cầu:</b> một app mobile duy nhất, đội 4 người, màn hình ổn định.</li>
+      <li><b>Ước lượng:</b> 5 lời gọi độc lập chạy song song, 2 lời gọi phụ thuộc phải đợi nên có khoảng 3 đợt tuần tự: 3 x 150 ms = 450 ms chỉ riêng độ trễ mạng (chưa kể xử lý server, giả sử kết nối đã mở). Gộp thành một lời gọi: 1 x 150 ms = 150 ms, tiết kiệm khoảng 300 ms. Các lời gọi nội bộ giữa BFF và service trong cùng datacenter có RTT cỡ vài mili giây.</li>
+      <li><b>Thiết kế:</b> hai phương án đều cho 1 round trip. BFF REST: <code>GET /mobile/home</code> do backend viết riêng, trả đúng hình dạng màn hình, cache được theo HTTP. GraphQL: client tự chọn trường, linh hoạt nhưng cần DataLoader, giới hạn độ phức tạp và đội phải học thêm công cụ.</li>
+      <li><b>Đánh đổi:</b> với một client và màn hình ổn định, BFF REST đơn giản hơn nhiều. Khi có thêm web, tablet, đối tác cùng cần các hình dạng khác nhau và đội FE hay xin thêm trường, GraphQL bắt đầu đáng giá.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> chọn BFF REST cho đội này. Số 450 ms và 150 ms trên là giả định để so sánh, cần đo lại bằng mạng thật.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Node 20. Khoảng 40 phút, không cần database (dùng dữ liệu giả trong bộ nhớ).</p>
+    <ol>
+      <li>Tạo dự án: <code>npm init -y &amp;&amp; npm i graphql graphql-yoga dataloader tsx</code>.</li>
+      <li>Viết <code>server.ts</code> tạo schema như trên bằng <code>createSchema</code> của <code>graphql-yoga</code> (import <code>{ createSchema, createYoga }</code>), kèm hai mảng <code>orders</code> (50 phần tử, mỗi phần tử có <code>customerId</code>) và <code>customers</code>. Chạy bằng <code>createServer</code> của <code>node:http</code> với <code>createYoga({ schema })</code>.</li>
+      <li>Trong resolver <code>Order.customer</code>, ban đầu tra thẳng trong mảng <code>customers</code> và tăng biến đếm <code>queries</code> mỗi lần gọi; in biến đếm khi mỗi request kết thúc.</li>
+      <li>Gửi truy vấn: <code>curl -s localhost:4000/graphql -H 'content-type: application/json' -d '{"query":"{ orders(first: 50) { id customer { name } } }"}'</code> và ghi lại số lần tra cứu khách.</li>
+      <li>Thay bằng DataLoader (<code>makeCustomerLoader</code> tạo trong context cho mỗi request; hàm batch tăng biến đếm một lần mỗi lô). Gọi lại.</li>
+      <li><b>Kết quả mong đợi:</b> trước khi sửa, 50 lần tra cứu cho 50 đơn; sau khi dùng DataLoader chỉ 1 lần (một lô duy nhất) cho cùng truy vấn.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Dùng GraphQL mà không giới hạn độ sâu và độ phức tạp: client (hoặc kẻ tấn công) viết một truy vấn làm quá tải server.</li>
+      <li>Dùng một DataLoader dùng chung giữa các request: cache của nó trả dữ liệu của người này cho người khác.</li>
+      <li>Tái dùng số trường protobuf cho một ý nghĩa khác: dữ liệu cũ giải mã sai mà không báo lỗi.</li>
+      <li>Coi gRPC là đích thay thế cho API công khai, rồi mất thời gian làm proxy cho trình duyệt.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>GraphQL: API CRUD đơn giản, một client, cần cache CDN mạnh; hoặc đội nhỏ chưa có người nắm vững N+1 và phân quyền theo trường.</li>
+      <li>gRPC: API công khai cho đối tác và trình duyệt; hệ thống chỉ có một hai service.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>GraphQL cho client quyền chọn hình dạng dữ liệu; đổi lại phải xử lý N+1 (DataLoader), giới hạn độ phức tạp và chấp nhận cache khó hơn.</li>
+      <li>gRPC là hợp đồng nhị phân sinh code cho giao tiếp giữa service, chạy trên HTTP/2.</li>
+      <li>BFF REST thường là bước đầu rẻ nhất khi một màn hình gọi quá nhiều API.</li>
+      <li>Chọn theo vấn đề: nhiều client khác nhau thì GraphQL, service với service thì gRPC, còn lại REST.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>N+1 trong GraphQL xuất hiện ở đâu và DataLoader giải quyết thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Ở resolver của trường con chạy lặp cho từng phần tử cha (50 đơn gọi 50 lần lấy khách). DataLoader gom các <code>load(id)</code> trong cùng một lượt vòng lặp sự kiện thành một truy vấn theo lô và loại id trùng nhau.</p></details></li>
+      <li><p>Vì sao CDN khó cache GraphQL?</p><details class="ans"><summary>Xem đáp án</summary><p>Mọi truy vấn là POST tới cùng một URL, nội dung nằm trong body. Cache HTTP theo URL và method không phân biệt được; cần persisted queries dùng GET hoặc cache ở tầng ứng dụng.</p></details></li>
+      <li><p>Trong protobuf, vì sao không được đổi số thứ tự trường?</p><details class="ans"><summary>Xem đáp án</summary><p>Trên đường truyền, trường được nhận diện bằng số chứ không phải tên. Đổi hoặc dùng lại số làm dữ liệu cũ và code cũ hiểu sai trường.</p></details></li>
+      <li><p>Phỏng vấn: công ty có web, app iOS, app Android và 3 đối tác, mỗi bên cần dữ liệu đơn hàng theo hình dạng khác nhau. Bạn đề xuất gì?</p><details class="ans"><summary>Xem đáp án</summary><p>GraphQL là ứng viên tốt vì nhiều client cần hình dạng khác nhau; kèm giới hạn độ phức tạp, persisted queries và DataLoader. Có thể giữ REST cho đối tác cần API ổn định, dễ cache. Nêu rõ đánh đổi vận hành và phân quyền theo trường.</p></details></li>
+    </ol>
+  </details>
+</section>

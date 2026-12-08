@@ -1,0 +1,289 @@
+<section class="topic" id="t-1-4">
+  <header class="t-head">
+    <p class="t-num">1.4</p>
+    <h3>Cấu trúc một dự án backend</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: tổ chức dự án TypeScript theo module tính năng, giữ logic nghiệp vụ tách khỏi framework và database, và validate cấu hình để app chết sớm khi thiếu biến môi trường.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Dự án nào cũng bắt đầu gọn gàng. Sau một năm, nếu mọi thứ nằm lẫn trong controller thì mỗi thay đổi nhỏ đều làm vỡ chỗ khác, và không ai dám viết test. Cấu trúc tốt không phải để đẹp mà để sửa nhanh và ít sợ.</p>
+
+  <h4>Hai cách chia: theo layer và theo tính năng</h4>
+  <p>Cách quen thuộc nhất là chia theo layer (tầng kỹ thuật): thư mục <code>controllers/</code>, <code>services/</code>, <code>repositories/</code>. Để sửa tính năng "đơn hàng" bạn phải mở ba thư mục. Cách thứ hai là chia theo tính năng (module): mỗi tính năng một thư mục chứa đủ route, service, repository, schema. Sửa "đơn hàng" chỉ động vào một chỗ, và có thể thấy rõ module nào gọi module nào.</p>
+  <p>Khuyến nghị thực dụng: <b>chia theo module ở ngoài, theo layer ở trong</b>. Mỗi module vẫn có controller, service, repository, nhưng nằm cạnh nhau. Đây cũng là bước đầu của modular monolith (xem <a href="../system-design/index.html#t-4-1">System Design 4.1 Monolith, Modular Monolith, Microservices</a>).</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 340" role="img" aria-label="So sánh hai cây thư mục: chia theo layer với controllers, services, repositories và chia theo tính năng với modules orders, products">
+      <rect class="zone" x="10" y="10" width="340" height="320" rx="14"/>
+      <text class="zl" x="26" y="32">Theo layer</text>
+      <rect class="zone" x="370" y="10" width="340" height="320" rx="14"/>
+      <text class="zl" x="386" y="32">Theo tính năng (khuyến nghị)</text>
+
+      <text x="30" y="62">src/</text>
+      <text x="48" y="84">controllers/</text>
+      <text x="66" y="106">orders.controller.ts</text>
+      <text x="66" y="128">products.controller.ts</text>
+      <text x="48" y="150">services/</text>
+      <text x="66" y="172">orders.service.ts</text>
+      <text x="66" y="194">products.service.ts</text>
+      <text x="48" y="216">repositories/</text>
+      <text x="66" y="238">orders.repo.ts</text>
+      <text x="66" y="260">products.repo.ts</text>
+      <text x="48" y="282">main.ts</text>
+      <text class="sub" x="30" y="312">Sửa "đơn hàng" phải mở 3 thư mục</text>
+
+      <text x="390" y="62">src/</text>
+      <text x="408" y="84">modules/</text>
+      <text x="426" y="106">orders/</text>
+      <text x="444" y="128">orders.routes.ts</text>
+      <text x="444" y="150">orders.service.ts</text>
+      <text x="444" y="172">orders.repo.ts, orders.schema.ts</text>
+      <text x="426" y="194">products/  (cùng khuôn)</text>
+      <text x="408" y="216">shared/</text>
+      <text x="426" y="238">db.ts, errors.ts</text>
+      <text x="408" y="260">config.ts</text>
+      <text x="408" y="282">main.ts</text>
+      <text class="sub" x="390" y="312">Sửa "đơn hàng" chỉ động vào orders/</text>
+    </svg>
+    </div>
+    <figcaption>Cùng hai tính năng nhưng cây bên phải giữ mọi thứ của một tính năng ở một chỗ, nên dễ đọc, dễ sở hữu và dễ tách sau này.</figcaption>
+  </figure>
+
+  <h4>Hướng phụ thuộc: mũi tên chỉ vào lõi nghiệp vụ</h4>
+  <p>Quy tắc quan trọng hơn tên thư mục: <b>logic nghiệp vụ không được biết đến framework HTTP hay database cụ thể</b>. Service nhận dữ liệu thuần (object, số, chuỗi) và trả dữ liệu thuần; nó không đụng tới <code>req</code>, <code>res</code>, cũng không import <code>pg</code>. Thứ nó cần từ database được mô tả bằng một interface do chính service sở hữu; repository cài đặt interface đó. Nhờ vậy bạn test service mà không cần server hay database, và đổi framework hay ORM không phải viết lại luật nghiệp vụ. Đây là ý của các kiến trúc Layered, Clean, Hexagonal; xem phần lý thuyết ở <a href="../system-design/index.html#t-4-3">System Design 4.3 Kiến trúc bên trong code</a>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 262" role="img" aria-label="Phụ thuộc giữa các layer: controller gọi service, repository cài interface do service định nghĩa; service không biết framework và database">
+      <rect class="zone" x="240" y="30" width="210" height="130" rx="14"/>
+      <text class="zl" x="256" y="50">Lõi nghiệp vụ</text>
+
+      <g class="n" transform="translate(15,76)">
+        <rect width="155" height="52" rx="10"/>
+        <use href="#i-gateway" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Controller</text>
+        <text class="sub" x="44" y="42">HTTP, validate</text>
+      </g>
+      <g class="n hl" transform="translate(250,76)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-service" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Service</text>
+        <text class="sub" x="44" y="42">luật nghiệp vụ thuần</text>
+      </g>
+      <g class="n" transform="translate(540,76)">
+        <rect width="165" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Repository</text>
+        <text class="sub" x="44" y="42">SQL, pg</text>
+      </g>
+      <g class="n alt" transform="translate(540,190)">
+        <rect width="165" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">PostgreSQL</text>
+      </g>
+
+      <path class="e hl" d="M170 102 H250" marker-end="url(#ah-hl)"/>
+      <text class="el" x="210" y="94" text-anchor="middle">gọi</text>
+      <path class="e hl" d="M540 102 H440" marker-end="url(#ah-hl)"/>
+      <text class="el" x="490" y="94" text-anchor="middle">implements</text>
+      <path class="e" d="M622 128 V190" marker-end="url(#ah)"/>
+      <text class="el" x="634" y="164">SQL</text>
+
+      <text class="sub" x="15" y="206">Mũi tên là "phụ thuộc vào": mọi mũi tên đều chỉ về phía Service.</text>
+      <text class="sub" x="15" y="224">Service định nghĩa interface; Repository cài đặt; main.ts nối chúng lại.</text>
+    </svg>
+    </div>
+    <figcaption>Service không import controller hay repository cụ thể; ngược lại, controller và repository phụ thuộc vào service, nên lõi nghiệp vụ test được độc lập.</figcaption>
+  </figure>
+
+  <h4>Dependency injection thực dụng</h4>
+  <p>Dependency injection (tiêm phụ thuộc) chỉ là: thứ một hàm cần thì được truyền vào, không tự tạo bên trong. Bạn không cần framework nặng. Trong TypeScript, dùng hàm factory nhận <code>deps</code> là đủ; nơi duy nhất lắp ráp mọi thứ là <code>main.ts</code> (gọi là composition root). NestJS có sẵn container DI bằng decorator, hợp với đội lớn quen mô hình kiểu Angular; Fastify để bạn tự nối, nhẹ hơn và dễ hiểu hơn khi mới học. Cả hai đều theo cùng nguyên tắc.</p>
+
+  <h4>Config theo môi trường</h4>
+  <p>Cấu hình (URL database, cổng, khóa bí mật) đọc từ biến môi trường theo nguyên tắc của ứng dụng 12-factor, không ghi cứng trong code và không commit file chứa bí mật. Quan trọng: <b>validate toàn bộ config ngay lúc khởi động và thoát nếu sai</b>. App thiếu <code>DATABASE_URL</code> mà vẫn khởi động sẽ chỉ lộ lỗi lúc có người dùng đầu tiên gọi, tức là vào giờ tệ nhất. Việc này tiếp tục ở <a href="#t-7-1">7.1 Sẵn sàng production</a>.</p>
+
+  <h4>Quy ước và monorepo</h4>
+  <ul>
+    <li><b>Đặt tên:</b> file <code>kebab-case</code> hoặc <code>orders.service.ts</code> theo vai trò; một module chỉ lộ ra ngoài qua một điểm vào (<code>index.ts</code> hoặc hàm <code>createXxxService</code>); module khác không import sâu vào file nội bộ.</li>
+    <li><b>Quy ước nhỏ nhưng nhất quán:</b> repository trả object đã đổi tên cột (<code>store_id</code> thành <code>storeId</code>); tiền là số nguyên VND; lỗi nghiệp vụ là các lớp lỗi riêng, controller dịch sang status code.</li>
+    <li><b>Monorepo hay không:</b> một repo cho nhiều package (API, worker, thư viện dùng chung, frontend) giúp chia sẻ kiểu dữ liệu và thay đổi đồng bộ, đổi lại cần công cụ workspace và CI biết chỉ build phần bị đổi. Với đội dưới khoảng 10 người và một service, một package là đủ; tách khi có hai thứ thật sự cần chia sẻ code.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Dự án có 40 endpoint, 3 developer. Mỗi file controller dài khoảng 800 dòng, gọi thẳng SQL, trộn validate, luật nghiệp vụ và định dạng response. Đội phải tiếp tục ra tính năng. Lập kế hoạch tái cấu trúc thành module theo tính năng mà không dừng phát triển.</p>
+    <ol class="steps">
+      <li><b>Không viết lại cả dự án.</b> Viết lại 40 endpoint một lượt nghĩa là vài tuần không ra tính năng và rủi ro hồi quy lớn. Làm dần từng endpoint theo kiểu "bóc từng lớp".</li>
+      <li><b>Chia nhóm:</b> gom 40 endpoint thành 5 module theo tính năng, ví dụ orders (12), products (10), inventory (7), customers (6), reports (5): 12 + 10 + 7 + 6 + 5 = 40. Ưu tiên module hay bị sửa nhất để thấy lợi ích sớm.</li>
+      <li><b>Quy trình cho mỗi endpoint:</b> (a) viết vài test ở mức HTTP ghi lại hành vi hiện tại; (b) chuyển SQL sang <code>repo</code>; (c) chuyển luật nghiệp vụ sang <code>service</code> nhận dữ liệu thuần; (d) controller chỉ còn parse, gọi service, trả response; (e) chạy lại test, merge. Mỗi PR chỉ đổi một endpoint, merge trong ngày, không giữ nhánh dài.</li>
+      <li><b>Ước lượng:</b> khoảng nửa ngày mỗi endpoint thì cần 40 x 0,5 = 20 ngày công. Nếu mỗi người dành 30% thời gian: 3 x 0,3 = 0,9 ngày công mỗi ngày, nên xong sau khoảng 20 / 0,9 là 22 ngày làm việc, tức 4 đến 5 tuần, trong lúc tính năng vẫn ra.</li>
+      <li><b>Luật cho code mới:</b> tính năng mới viết ngay theo cấu trúc module. Ai sửa một endpoint cũ thì bóc luôn endpoint đó (quy tắc "để chỗ cắm trại sạch hơn lúc đến").</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> tái cấu trúc dần theo từng endpoint, có test bảo vệ, mỗi PR nhỏ; mất khoảng 4 đến 5 tuần mà không dừng đội.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Node 20, npm. Khoảng 40 phút.</p>
+    <ol>
+      <li>Khởi tạo dự án:
+<pre><code>mkdir shop-api &amp;&amp; cd shop-api
+npm init -y &amp;&amp; npm pkg set type=module
+npm i fastify zod
+npm i -D typescript tsx @types/node
+mkdir -p src/modules/products src/modules/orders</code></pre></li>
+      <li>Tạo <code>src/config.ts</code>, validate config bằng zod và thoát nếu sai:
+<pre><code>import { z } from 'zod';
+
+const schema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+  DATABASE_URL: z.string().url(),
+});
+
+const parsed = schema.safeParse(process.env);
+if (!parsed.success) {
+  console.error('Cấu hình sai:', parsed.error.flatten().fieldErrors);
+  process.exit(1); // chết sớm, không chạy với cấu hình thiếu
+}
+export const config = parsed.data;</code></pre></li>
+      <li>Module products. <code>products.service.ts</code> (interface repo do service sở hữu):
+<pre><code>export interface Product {
+  id: number;
+  name: string;
+  priceVnd: number; // số nguyên, VND không có phần lẻ
+}
+
+export interface ProductsRepo {
+  list(): Promise&lt;Product[]&gt;;
+  findById(id: number): Promise&lt;Product | undefined&gt;;
+}
+
+export function createProductsService(deps: { repo: ProductsRepo }) {
+  return {
+    list: () =&gt; deps.repo.list(),
+    findById: (id: number) =&gt; deps.repo.findById(id),
+  };
+}
+export type ProductsService = ReturnType&lt;typeof createProductsService&gt;;</code></pre>
+<code>products.repo.ts</code> (bản trong bộ nhớ, sau này thay bằng PostgreSQL) và <code>products.routes.ts</code>:
+<pre><code>import type { Product, ProductsRepo } from './products.service.js';
+
+// Bản trong bộ nhớ để chạy thử; sau này thay bằng bản dùng PostgreSQL.
+export function createMemoryProductsRepo(): ProductsRepo {
+  const rows: Product[] = [
+    { id: 1, name: 'Áo thun trắng', priceVnd: 120000 },
+    { id: 2, name: 'Quần jean', priceVnd: 350000 },
+  ];
+  return {
+    list: async () =&gt; rows,
+    findById: async (id) =&gt; rows.find((p) =&gt; p.id === id),
+  };
+}
+
+// products.routes.ts
+import type { FastifyInstance } from 'fastify';
+import type { ProductsService } from './products.service.js';
+
+export function registerProductRoutes(app: FastifyInstance, svc: ProductsService) {
+  app.get('/products', async () =&gt; ({ items: await svc.list() }));
+}</code></pre></li>
+      <li>Module orders, phụ thuộc vào <code>ProductsService</code> chứ không vào repository của products:
+<pre><code>// orders.service.ts
+import type { ProductsService } from '../products/products.service.js';
+
+export class NotFoundError extends Error {}
+
+export function createOrdersService(deps: { products: ProductsService }) {
+  return {
+    async quote(productId: number, qty: number) {
+      const product = await deps.products.findById(productId);
+      if (!product) throw new NotFoundError(`product ${productId}`);
+      return { productId, qty, totalVnd: product.priceVnd * qty };
+    },
+  };
+}
+export type OrdersService = ReturnType&lt;typeof createOrdersService&gt;;</code></pre>
+<pre><code>// orders.routes.ts
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { NotFoundError, type OrdersService } from './orders.service.js';
+
+const body = z.object({ productId: z.number().int(), qty: z.number().int().min(1) });
+
+export function registerOrderRoutes(app: FastifyInstance, svc: OrdersService) {
+  app.post('/orders/quote', async (req, reply) =&gt; {
+    const parsed = body.safeParse(req.body);
+    if (!parsed.success) return reply.code(422).send({ error: 'invalid_body' });
+    try {
+      return await svc.quote(parsed.data.productId, parsed.data.qty);
+    } catch (e) {
+      if (e instanceof NotFoundError) return reply.code(404).send({ error: 'not_found' });
+      throw e;
+    }
+  });
+}</code></pre></li>
+      <li>Nối mọi thứ trong <code>src/main.ts</code>:
+<pre><code>import Fastify from 'fastify';
+import { config } from './config.js';
+import { createMemoryProductsRepo } from './modules/products/products.repo.js';
+import { createProductsService } from './modules/products/products.service.js';
+import { registerProductRoutes } from './modules/products/products.routes.js';
+import { createOrdersService } from './modules/orders/orders.service.js';
+import { registerOrderRoutes } from './modules/orders/orders.routes.js';
+
+// composition root: nơi duy nhất biết cài đặt cụ thể nào được nối với cái gì
+const products = createProductsService({ repo: createMemoryProductsRepo() });
+const orders = createOrdersService({ products });
+
+const app = Fastify({ logger: true });
+registerProductRoutes(app, products);
+registerOrderRoutes(app, orders);
+
+await app.listen({ port: config.PORT, host: '0.0.0.0' });</code></pre></li>
+      <li>Chạy thử hai trường hợp. Thiếu biến thì chết sớm: <code>npx tsx src/main.ts</code>. Đủ biến thì chạy: <code>DATABASE_URL=postgres://u:p@localhost:5432/shop npx tsx src/main.ts</code>, rồi ở terminal khác <code>curl localhost:3000/products</code> và <code>curl -X POST -H 'content-type: application/json' -d '{"productId":2,"qty":3}' localhost:3000/orders/quote</code>.</li>
+      <li><b>Kết quả mong đợi:</b> lần chạy đầu in "Cấu hình sai" kèm <code>DATABASE_URL</code> và thoát với mã 1; lần hai trả danh sách sản phẩm, và <code>/orders/quote</code> trả <code>{"productId":2,"qty":3,"totalVnd":1050000}</code> (350.000 x 3). Gửi <code>productId</code> không có thì nhận 404, gửi <code>qty</code> bằng 0 thì nhận 422.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Service nhận <code>req</code> hoặc trả <code>reply</code>: lõi nghiệp vụ dính vào framework, không test riêng được.</li>
+      <li>Dùng <code>process.env.X</code> rải rác khắp nơi. Chỉ <code>config.ts</code> được đọc biến môi trường.</li>
+      <li>Thư mục <code>utils/</code> và <code>common/</code> phình thành bãi rác. Đặt hàm vào module sở hữu nó; chỉ cái thật sự dùng chung mới vào <code>shared/</code>.</li>
+      <li>Module này import file nội bộ của module kia, tạo phụ thuộc vòng. Chỉ gọi qua service được công bố.</li>
+      <li>Tách cả một "microservice" khi mới có 3 developer chỉ vì sợ cấu trúc rối: tách module trong một process đã đủ.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Script nhỏ, công cụ nội bộ, dự án thử nghiệm dưới vài trăm dòng: một file là đủ; đừng dựng bốn lớp cho một endpoint.</li>
+      <li>Đừng tạo interface cho mọi thứ "phòng khi sau này đổi". Chỉ tạo ở biên cần thay thế hoặc cần giả lập khi test (database, API ngoài, thời gian).</li>
+      <li>Chưa cần DI container hay NestJS nếu đội nhỏ và chưa thấy đau; hàm factory là đủ.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Chia theo tính năng ở ngoài, theo layer ở trong; mỗi module là một cụm kín.</li>
+      <li>Mũi tên phụ thuộc chỉ về lõi nghiệp vụ; service không biết framework hay database.</li>
+      <li>DI thực dụng là truyền <code>deps</code> vào hàm factory và lắp ráp ở <code>main.ts</code>.</li>
+      <li>Validate config lúc khởi động và thoát nếu sai.</li>
+      <li>Tái cấu trúc dần từng endpoint với test bảo vệ, không viết lại một lượt.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao nên để interface repository nằm trong module service thay vì cạnh implementation?</p><details class="ans"><summary>Xem đáp án</summary><p>Service là bên cần, nên nó định nghĩa thứ nó cần; repository chỉ việc cài đặt. Hướng phụ thuộc đi từ repository vào service, nên lõi nghiệp vụ không import gì về database và test được bằng bản giả.</p></details></li>
+      <li><p>App khởi động được dù thiếu <code>DATABASE_URL</code> thì sai ở đâu?</p><details class="ans"><summary>Xem đáp án</summary><p>Lỗi cấu hình chỉ lộ khi có request đầu tiên chạm database, thường lúc đã có người dùng. Phải validate config lúc khởi động và thoát nếu thiếu để triển khai lỗi bị phát hiện ngay (health check hoặc orchestrator thấy app không lên).</p></details></li>
+      <li><p>Phỏng vấn: bạn kế thừa controller 800 dòng gọi thẳng SQL. Bạn bắt đầu thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Thêm test ghi lại hành vi hiện tại, rồi bóc từng endpoint: SQL sang repository, luật nghiệp vụ sang service nhận dữ liệu thuần, controller chỉ còn parse và trả response. Mỗi PR một endpoint, merge nhanh, ưu tiên module hay sửa nhất; không dừng tính năng để viết lại tất cả.</p></details></li>
+      <li><p>20 ngày công công việc, 3 người, mỗi người dành 30% thời gian. Mất bao lâu?</p><details class="ans"><summary>Xem đáp án</summary><p>Năng lực mỗi ngày: 3 x 0,3 = 0,9 ngày công. 20 / 0,9 khoảng 22 ngày làm việc, tức khoảng 4 đến 5 tuần.</p></details></li>
+    </ol>
+  </details>
+</section>

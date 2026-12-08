@@ -1,0 +1,226 @@
+<section class="topic" id="t-7-1">
+  <header class="t-head">
+    <p class="t-num">7.1</p>
+    <h3>Sẵn sàng production: config, health check, graceful shutdown</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: cấu hình service theo 12-factor, viết liveness và readiness đúng, tắt service êm (graceful shutdown) để deploy không làm rơi request, và đặt timeout cho mọi lời gọi ra ngoài.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">App chạy tốt trên laptop chưa có nghĩa là sẵn sàng production. Khác biệt nằm ở những thứ "nhàm chán": config, health check, tắt êm, timeout. Thiếu chúng, mỗi lần deploy là một lần khách thấy lỗi 502.</p>
+
+  <h4>12-factor: bốn điều backend developer chạm hằng ngày</h4>
+  <ul>
+    <li><b>Config qua biến môi trường:</b> chuỗi kết nối DB, khóa API, cổng, mức log lấy từ môi trường, không viết cứng trong code, không commit lên git. Cùng một bản build chạy được ở dev, staging, production. Đọc và kiểm tra toàn bộ config ngay khi khởi động (ví dụ bằng zod, xem <a href="#t-1-4">1.4 Cấu trúc một dự án backend</a>) và chết sớm nếu thiếu, tốt hơn là chạy rồi lỗi lúc 2 giờ sáng.</li>
+    <li><b>Tiến trình không giữ trạng thái:</b> không lưu session, file upload, cache cần chia sẻ trong RAM hay đĩa cục bộ. Trạng thái nằm ở database, Redis, object storage. Nhờ vậy bạn thêm bớt instance hoặc khởi động lại tùy ý.</li>
+    <li><b>Log ra stdout:</b> app chỉ ghi log ra đầu ra chuẩn (dạng JSON, xem <a href="#t-6-3">6.3 Xử lý lỗi và log có cấu trúc</a>); việc gom, lưu và xoay vòng log là của hạ tầng.</li>
+    <li><b>Dùng xong bỏ được (disposability):</b> khởi động nhanh, tắt êm khi nhận tín hiệu.</li>
+  </ul>
+
+  <h4>Liveness và readiness</h4>
+  <dl class="terms">
+    <dt>Liveness (còn sống)</dt><dd>Trả lời "tiến trình có còn chạy, không bị treo không?". Nếu thất bại, nền tảng khởi động lại tiến trình. Chỉ nên kiểm tra bản thân tiến trình (ví dụ trả 200 ngay), không kiểm tra database: DB sập mà liveness cũng thất bại thì cả đàn instance bị restart liên tục và tình hình tệ hơn.</dd>
+    <dt>Readiness (sẵn sàng)</dt><dd>Trả lời "bây giờ có nên gửi request tới tôi không?". Kiểm tra những gì cần để phục vụ được: kết nối DB, đã khởi tạo xong. Thất bại thì load balancer tạm ngừng gửi request, nhưng không restart. Khi tắt êm, readiness chuyển sang thất bại trước tiên.</dd>
+  </dl>
+
+  <h4>Graceful shutdown</h4>
+  <p>Khi deploy, nền tảng gửi tín hiệu <code>SIGTERM</code> tới tiến trình cũ, đợi một khoảng (docker stop mặc định 10 giây, Kubernetes mặc định 30 giây) rồi gửi <code>SIGKILL</code> giết hẳn. Nếu app không bắt <code>SIGTERM</code>, Node thoát ngay: mọi request đang xử lý bị cắt giữa chừng, khách thấy lỗi. Tắt êm gồm bốn bước theo thứ tự:</p>
+  <ol>
+    <li>Đặt cờ <code>ready = false</code> để <code>/readyz</code> trả 503. Load balancer cần vài giây (chu kỳ kiểm tra nhân số lần thất bại) để nhận ra và ngừng gửi request mới. Trong lúc này vẫn nhận và xử lý request như thường.</li>
+    <li>Ngừng nhận kết nối mới và chờ các request đang chạy xong (<code>app.close()</code> của Fastify, <code>server.close()</code> của <code>node:http</code>).</li>
+    <li>Đóng tài nguyên: pool DB, kết nối Redis, flush log.</li>
+    <li>Thoát với mã 0. Có đồng hồ chốt chặn: quá thời hạn thì thoát cưỡng bức, nhỏ hơn thời hạn của nền tảng.</li>
+  </ol>
+<pre><code>let ready = true;
+
+app.get('/healthz', async () =&gt; ({ status: 'ok' }));          // liveness: không đụng DB
+
+app.get('/readyz', async (_req, reply) =&gt; {
+  if (!ready) return reply.code(503).send({ status: 'draining' });
+  try {
+    await pool.query('SELECT 1');
+    return { status: 'ready' };
+  } catch {
+    return reply.code(503).send({ status: 'db_down' });
+  }
+});
+
+async function shutdown(signal: string) {
+  app.log.info({ signal }, 'bắt đầu tắt êm');
+  ready = false;
+  setTimeout(() =&gt; process.exit(1), 25_000).unref();          // chốt chặn
+  await new Promise((r) =&gt; setTimeout(r, 5_000));             // chờ LB nhận ra
+  await app.close();                                          // xả request đang chạy
+  await pool.end();
+  process.exit(0);
+}
+process.on('SIGTERM', () =&gt; void shutdown('SIGTERM'));
+process.on('SIGINT', () =&gt; void shutdown('SIGINT'));</code></pre>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 240" role="img" aria-label="Dòng thời gian tắt êm: SIGTERM, chờ load balancer gỡ khoảng 5 giây, xả request khoảng 3 giây, đóng pool rồi thoát; SIGKILL ở giây thứ 10 của docker stop">
+      <text class="tick" x="60" y="22" text-anchor="middle">SIGTERM</text>
+      <g class="n hl" transform="translate(60,30)">
+        <rect width="200" height="40" rx="10"/>
+        <text x="100" y="25" text-anchor="middle">Chờ LB gỡ khỏi pool</text>
+      </g>
+      <g class="n" transform="translate(260,84)">
+        <rect width="120" height="40" rx="10"/>
+        <text x="60" y="25" text-anchor="middle">Xả request</text>
+      </g>
+      <g class="n" transform="translate(380,138)">
+        <rect width="40" height="40" rx="10"/>
+      </g>
+      <text x="272" y="50">readyz = 503</text>
+      <text x="392" y="108">dừng nhận mới, chờ request chạy xong</text>
+      <text x="372" y="163" text-anchor="end">đóng pool, exit(0)</text>
+
+      <path class="e bad" d="M460 24 V76"/>
+      <text class="el" x="470" y="56">docker stop: SIGKILL ở 10 s</text>
+
+      <line class="axis" x1="60" y1="200" x2="700" y2="200"/>
+      <line class="axis" x1="60" y1="196" x2="60" y2="204"/>
+      <line class="axis" x1="260" y1="196" x2="260" y2="204"/>
+      <line class="axis" x1="460" y1="196" x2="460" y2="204"/>
+      <line class="axis" x1="660" y1="196" x2="660" y2="204"/>
+      <text class="tick" x="60" y="220" text-anchor="middle">0 s</text>
+      <text class="tick" x="260" y="220" text-anchor="middle">5 s</text>
+      <text class="tick" x="460" y="220" text-anchor="middle">10 s</text>
+      <text class="tick" x="660" y="220" text-anchor="middle">15 s</text>
+    </svg>
+    </div>
+    <figcaption>Thứ tự tắt êm: báo chưa sẵn sàng trước, chờ load balancer gỡ, rồi xả request và đóng tài nguyên, tất cả trước mốc SIGKILL.</figcaption>
+  </figure>
+
+  <p>Lưu ý Dockerfile: dùng dạng <code>CMD ["node", "dist/server.js"]</code> (exec form) để Node là tiến trình số 1 và nhận được <code>SIGTERM</code>. Chạy qua <code>npm start</code> hoặc shell thường không chuyển tiếp tín hiệu cho Node.</p>
+<pre><code>FROM node:20-alpine AS build
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci
+COPY . .
+RUN npm run build
+
+FROM node:20-alpine
+WORKDIR /app
+ENV NODE_ENV=production
+COPY package*.json ./
+RUN npm ci --omit=dev
+COPY --from=build /app/dist ./dist
+USER node
+EXPOSE 3000
+CMD ["node", "dist/server.js"]</code></pre>
+  <p>Chi tiết đóng gói và triển khai container nằm ở <a href="../devops/index.html#t-2-2">DevOps 2.2 Docker</a>; cách Kubernetes dùng probe ở <a href="../devops/index.html#t-4-2">DevOps 4.2 Kubernetes</a>.</p>
+
+  <h4>Nginx phía trước và timeout cho mọi lời gọi ra ngoài</h4>
+  <p>Thường đặt Nginx làm reverse proxy (máy chủ trung gian) trước app: kết thúc TLS, nén, giới hạn kích thước body, và đệm cho client chậm. Bạn không cần nhớ hết cú pháp; cần biết các tham số hay quên.</p>
+<pre><code>upstream shop_api { server 127.0.0.1:3000; keepalive 32; }
+
+server {
+  listen 443 ssl;
+  server_name api.example.vn;
+  ssl_certificate     /etc/ssl/api.crt;
+  ssl_certificate_key /etc/ssl/api.key;
+  client_max_body_size 2m;
+  gzip on;
+  gzip_types application/json text/plain;
+
+  location / {
+    proxy_pass http://shop_api;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_connect_timeout 3s;
+    proxy_read_timeout 30s;
+  }
+}</code></pre>
+  <p>Timeout là điều dễ quên nhất. Một lời gọi ra ngoài không có timeout (cổng thanh toán treo) sẽ giữ request, connection DB và bộ nhớ vô thời hạn, rồi kéo sập cả service. Đặt timeout cho: HTTP ra ngoài (<code>AbortSignal.timeout(3000)</code> với <code>fetch</code>), lấy connection từ pool (<code>connectionTimeoutMillis</code> của thư viện <code>pg</code>), câu SQL (<code>statement_timeout</code>), và proxy (<code>proxy_read_timeout</code>). Quy tắc: timeout bên trong nhỏ hơn timeout bên ngoài, để lỗi sinh ra ở tầng gần nguyên nhân nhất và client nhận được thông báo rõ thay vì cắt kết nối.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Mỗi lần deploy có khoảng 0,5% request lỗi 502. Hệ thống chạy 2 instance sau Nginx, tổng 300 RPS, thời gian xử lý trung bình 200 ms, một lần deploy kéo dài khoảng 60 giây. Phân tích nguyên nhân, sửa, và tính số request lỗi mỗi lần deploy.</p>
+    <ol class="steps">
+      <li><b>Số request lỗi hiện tại:</b> 300 x 60 = 18.000 request trong lúc deploy; 0,5% là 90 request lỗi.</li>
+      <li><b>Nguyên nhân 1, không tắt êm:</b> mỗi instance nhận 150 RPS; theo Little's Law số request đang chạy là 150 x 0,2 = 30. Instance cũ bị dừng ngay, 30 request bị cắt; 2 instance thành 60 request lỗi.</li>
+      <li><b>Nguyên nhân 2, readiness sai:</b> instance mới báo sẵn sàng ngay khi tiến trình lên, trong khi pool DB chưa kết nối xong. Giả sử mất khoảng 0,1 s: 150 x 0,1 = 15 request lỗi mỗi instance, 2 instance là 30. Tổng 60 + 30 = 90, khớp với số đo.</li>
+      <li><b>Sửa:</b> bắt <code>SIGTERM</code> với chuỗi tắt êm ở trên (loại 60 request); <code>/readyz</code> chỉ trả 200 sau khi <code>SELECT 1</code> chạy được (loại 30 request); cấu hình nền tảng chờ readiness trước khi chuyển traffic sang instance mới và thời hạn dừng lớn hơn thời gian chờ cộng thời gian xả.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> từ khoảng 90 request lỗi mỗi lần deploy về gần 0. Phần còn lại chỉ là request chạy lâu hơn thời hạn cho phép, nên timeout của handler phải nhỏ hơn thời hạn tắt êm.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Node 20, khoảng 25 phút, hai terminal. Chỉ chạy trên máy của bạn.</p>
+    <ol>
+      <li>Tạo <code>server.js</code>:
+<pre><code>const http = require('node:http');
+const sleep = (ms) =&gt; new Promise((r) =&gt; setTimeout(r, ms));
+let ready = true;
+
+const server = http.createServer(async (req, res) =&gt; {
+  if (req.url === '/healthz') return res.end('ok\n');
+  if (req.url === '/readyz') {
+    res.statusCode = ready ? 200 : 503;
+    return res.end(ready ? 'ready\n' : 'draining\n');
+  }
+  if (req.url === '/slow') { await sleep(5000); return res.end('xong\n'); }
+  res.end('hello\n');
+});
+server.listen(3000, () =&gt; console.log('pid', process.pid));
+
+async function shutdown(signal) {
+  console.log(signal, '-&gt; ready=false');
+  ready = false;
+  setTimeout(() =&gt; process.exit(1), 20000).unref();
+  await sleep(3000);
+  server.close(() =&gt; { console.log('đã xả xong, thoát'); process.exit(0); });
+}
+process.on('SIGTERM', () =&gt; { shutdown('SIGTERM'); });</code></pre></li>
+      <li>Terminal 1: <code>node server.js</code> (ghi lại pid). Terminal 2: <code>curl -i localhost:3000/slow &amp;</code> rồi ngay sau đó <code>kill -TERM &lt;pid&gt;</code>.</li>
+      <li>Trong vòng 3 giây sau khi kill, chạy <code>curl -i localhost:3000/readyz</code>.</li>
+      <li>Làm lại từ bước 2 sau khi xóa dòng <code>process.on('SIGTERM', ...)</code>.</li>
+      <li><b>Kết quả mong đợi:</b> bản có handler: <code>/readyz</code> trả 503 "draining", và request <code>/slow</code> vẫn trả "xong" sau 5 giây rồi tiến trình mới thoát. Bản không có handler: tiến trình thoát ngay và <code>curl</code> báo lỗi (ví dụ "Empty reply from server").</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Liveness gọi DB: DB chậm làm mọi instance bị restart đồng loạt.</li>
+      <li>Đặt thời hạn dừng của nền tảng nhỏ hơn thời gian tắt êm: bị SIGKILL giữa chừng.</li>
+      <li>Chạy app bằng <code>npm start</code> trong container: tín hiệu không tới Node.</li>
+      <li>Quên đóng pool, hoặc để job nền chạy dở khi tắt: mất việc hoặc làm hai lần.</li>
+      <li>Không có timeout cho lời gọi ngoài; không có giới hạn <code>client_max_body_size</code> nên một request khổng lồ ăn hết RAM.</li>
+      <li>Commit file <code>.env</code> chứa khóa thật lên git.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Script chạy một lần hoặc job theo lịch ngắn: không cần readiness, chỉ cần thoát đúng mã.</li>
+      <li>Không cần Nginx riêng nếu nền tảng (cloud load balancer, ingress) đã làm TLS và nén; đừng chồng thêm một tầng chỉ vì thói quen.</li>
+      <li>Không đặt readiness kiểm tra mọi phụ thuộc không thiết yếu (dịch vụ gửi email): service vẫn phục vụ được thì nên báo sẵn sàng.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Config qua môi trường, kiểm tra khi khởi động, thiếu thì chết sớm; tiến trình không giữ trạng thái; log ra stdout.</li>
+      <li>Liveness không đụng phụ thuộc ngoài; readiness phản ánh khả năng phục vụ.</li>
+      <li>Tắt êm: readiness false, chờ LB gỡ, xả request, đóng pool, thoát; có chốt chặn thời gian.</li>
+      <li>Mọi lời gọi ra ngoài đều có timeout; timeout trong nhỏ hơn timeout ngoài.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao liveness không nên kiểm tra kết nối database?</p><details class="ans"><summary>Xem đáp án</summary><p>Khi DB có sự cố, liveness thất bại sẽ khiến nền tảng restart mọi instance, gây thêm tải khởi động và không sửa được gốc rễ. Việc "DB chưa sẵn sàng" là của readiness: ngừng gửi request chứ không restart.</p></details></li>
+      <li><p>Vì sao khi nhận SIGTERM phải đặt readiness false rồi chờ vài giây trước khi gọi <code>close()</code>?</p><details class="ans"><summary>Xem đáp án</summary><p>Load balancer chưa biết ngay là instance sắp tắt. Nếu đóng ngay, vài giây sau request vẫn tới và bị từ chối kết nối. Chờ cho LB nhận ra rồi mới ngừng nhận.</p></details></li>
+      <li><p>Một instance xử lý 100 RPS, thời gian trung bình 300 ms. Khi nhận SIGTERM có trung bình bao nhiêu request đang chạy cần xả?</p><details class="ans"><summary>Xem đáp án</summary><p>100 x 0,3 = 30 request (Little's Law). Nếu không tắt êm, khoảng 30 request bị cắt.</p></details></li>
+      <li><p>Phỏng vấn: Deploy xong, vài giây có lỗi 502 rồi tự hết. Bạn kiểm tra những gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Instance cũ có bắt SIGTERM và xả request không; readiness của instance mới có chỉ trả OK khi đã kết nối xong phụ thuộc không; thời hạn dừng của nền tảng so với thời gian tắt êm; timeout giữa proxy và app; log của proxy tại thời điểm lỗi để xem lỗi là connection refused hay reset.</p></details></li>
+    </ol>
+  </details>
+</section>

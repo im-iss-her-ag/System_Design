@@ -1,0 +1,426 @@
+<section class="topic" id="t-8-3">
+  <header class="t-head">
+    <p class="t-num">8.3</p>
+    <h3>Dự án: Đặt lịch hẹn và nhắc lịch</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: làm được hệ thống đặt lịch cho tiệm có nhiều nhân viên, trong đó chống đặt trùng bằng exclusion constraint của PostgreSQL, tìm khung giờ trống bằng SQL, xử lý múi giờ đúng và nhắc lịch trước 2 giờ bằng job bền vững.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill case">Thực chiến</span></p>
+  </header>
+
+  <p class="why">Đặt lịch trông đơn giản cho tới khi hai khách bấm cùng một khung giờ. Dự án này là bài tập tốt nhất để thấy vì sao ràng buộc đúng đặt trong database đáng tin hơn một câu <code>if</code> trong code, và vì sao mọi thứ liên quan đến giờ giấc đều dễ sai.</p>
+
+  <h4>Yêu cầu</h4>
+  <p>Chuỗi tiệm cắt tóc và spa nhỏ cần tính năng đặt lịch cho khách:</p>
+  <ul>
+    <li>Mỗi cửa hàng có nhiều nhân viên; mỗi dịch vụ có thời lượng (ví dụ cắt tóc 30 phút, gội và massage 60 phút).</li>
+    <li>Mỗi nhân viên có giờ làm việc theo thứ trong tuần. Khách chọn dịch vụ, nhân viên và giờ; hệ thống chỉ cho chọn các khung còn trống.</li>
+    <li>Không bao giờ có hai lịch chồng nhau của cùng một nhân viên, kể cả khi hai khách bấm cùng lúc.</li>
+    <li>Khách nhận tin nhắc lịch trước 2 giờ. Khách hủy hoặc đổi lịch được nếu còn ít nhất 2 giờ.</li>
+  </ul>
+  <p>Khác với phần thiết kế ở <a href="../system-design/index.html#t-7-6">System Design 7.6 Hệ thống đặt lịch và đặt chỗ</a>, mục này đi vào code và SQL. Phần job hẹn giờ dựa trên <a href="#t-5-2">5.2 Background job, queue và lịch chạy</a>.</p>
+
+  <h4>Schema</h4>
+  <p>Điểm mấu chốt là cột <code>slot</code> kiểu <code>tstzrange</code> (khoảng thời gian có múi giờ) thay vì hai cột <code>start_at</code> và <code>end_at</code>. Kiểu range có toán tử <code>&amp;&amp;</code> (chồng lấn) và dùng được trong exclusion constraint. Mặc định range dạng <code>[bắt đầu, kết thúc)</code>: gồm điểm đầu, không gồm điểm cuối, nên lịch 14:00 đến 14:30 và lịch 14:30 đến 15:00 không bị coi là chồng nhau.</p>
+<pre><code>CREATE EXTENSION IF NOT EXISTS btree_gist;
+
+CREATE TABLE stores (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  name text NOT NULL,
+  timezone text NOT NULL DEFAULT 'Asia/Ho_Chi_Minh'
+);
+CREATE TABLE staff (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  store_id bigint NOT NULL REFERENCES stores(id),
+  name text NOT NULL
+);
+CREATE TABLE services (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  store_id bigint NOT NULL REFERENCES stores(id),
+  name text NOT NULL,
+  duration_min int NOT NULL CHECK (duration_min &gt; 0),
+  price bigint NOT NULL CHECK (price &gt;= 0)
+);
+CREATE TABLE working_hours (
+  staff_id bigint NOT NULL REFERENCES staff(id),
+  weekday smallint NOT NULL CHECK (weekday BETWEEN 0 AND 6),   -- 0 = Chủ nhật, như EXTRACT(DOW)
+  start_time time NOT NULL,
+  end_time time NOT NULL,
+  CHECK (end_time &gt; start_time),
+  PRIMARY KEY (staff_id, weekday, start_time)
+);
+CREATE TABLE customers (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  phone text NOT NULL UNIQUE,
+  name text NOT NULL
+);
+CREATE TABLE appointments (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  staff_id bigint NOT NULL REFERENCES staff(id),
+  customer_id bigint NOT NULL REFERENCES customers(id),
+  service_id bigint NOT NULL REFERENCES services(id),
+  slot tstzrange NOT NULL CHECK (NOT isempty(slot)),
+  status text NOT NULL DEFAULT 'booked'
+    CHECK (status IN ('booked', 'cancelled', 'completed', 'no_show')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT no_double_booking
+    EXCLUDE USING gist (staff_id WITH =, slot WITH &amp;&amp;) WHERE (status = 'booked')
+);
+CREATE TABLE reminders (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  appointment_id bigint NOT NULL UNIQUE REFERENCES appointments(id) ON DELETE CASCADE,
+  send_at timestamptz NOT NULL,
+  status text NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending', 'sending', 'sent', 'failed', 'cancelled')),
+  attempts int NOT NULL DEFAULT 0,
+  locked_until timestamptz
+);
+CREATE INDEX reminders_due_idx ON reminders (send_at) WHERE status IN ('pending', 'sending');</code></pre>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 320" role="img" aria-label="Sơ đồ bảng: appointments tham chiếu staff, services, customers; staff và services thuộc stores; working_hours thuộc staff; reminders thuộc appointments">
+      <g class="n" transform="translate(20,30)">
+        <rect width="120" height="52" rx="10"/>
+        <text x="60" y="27" text-anchor="middle">stores</text>
+        <text class="sub" x="60" y="42" text-anchor="middle">timezone</text>
+      </g>
+      <g class="n" transform="translate(220,30)">
+        <rect width="120" height="52" rx="10"/>
+        <text x="60" y="27" text-anchor="middle">staff</text>
+        <text class="sub" x="60" y="42" text-anchor="middle">store_id</text>
+      </g>
+      <g class="n" transform="translate(440,30)">
+        <rect width="170" height="52" rx="10"/>
+        <text x="85" y="27" text-anchor="middle">working_hours</text>
+        <text class="sub" x="85" y="42" text-anchor="middle">weekday, start, end</text>
+      </g>
+      <g class="n" transform="translate(20,140)">
+        <rect width="120" height="52" rx="10"/>
+        <text x="60" y="27" text-anchor="middle">services</text>
+        <text class="sub" x="60" y="42" text-anchor="middle">duration_min</text>
+      </g>
+      <g class="n hl" transform="translate(220,140)">
+        <rect width="150" height="52" rx="10"/>
+        <text x="75" y="27" text-anchor="middle">appointments</text>
+        <text class="sub" x="75" y="42" text-anchor="middle">slot, EXCLUDE</text>
+      </g>
+      <g class="n" transform="translate(460,140)">
+        <rect width="130" height="52" rx="10"/>
+        <text x="65" y="27" text-anchor="middle">customers</text>
+        <text class="sub" x="65" y="42" text-anchor="middle">phone UNIQUE</text>
+      </g>
+      <g class="n" transform="translate(220,240)">
+        <rect width="150" height="52" rx="10"/>
+        <text x="75" y="27" text-anchor="middle">reminders</text>
+        <text class="sub" x="75" y="42" text-anchor="middle">send_at, status</text>
+      </g>
+
+      <path class="e" d="M220 56 H140" marker-end="url(#ah)"/>
+      <text class="el" x="152" y="48">store_id</text>
+      <path class="e" d="M440 56 H340" marker-end="url(#ah)"/>
+      <text class="el" x="356" y="48">staff_id</text>
+      <path class="e" d="M80 140 V82" marker-end="url(#ah)"/>
+      <text class="el" x="88" y="116">store_id</text>
+      <path class="e hl" d="M280 140 V82" marker-end="url(#ah-hl)"/>
+      <text class="el" x="288" y="116">staff_id</text>
+      <path class="e" d="M220 166 H140" marker-end="url(#ah)"/>
+      <text class="el" x="148" y="158">service_id</text>
+      <path class="e" d="M370 166 H460" marker-end="url(#ah)"/>
+      <text class="el" x="378" y="158">customer_id</text>
+      <path class="e" d="M295 240 V192" marker-end="url(#ah)"/>
+      <text class="el" x="303" y="222">appointment_id</text>
+    </svg>
+    </div>
+    <figcaption>Mũi tên đi từ bảng con (giữ khóa ngoại) tới bảng cha. Bảng appointments là nơi exclusion constraint bảo vệ tính đúng đắn.</figcaption>
+  </figure>
+
+  <h4>Danh sách API</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Endpoint</th><th>Việc làm</th><th>Lỗi chính</th></tr></thead>
+    <tbody>
+      <tr><td><code>GET /stores/:id/slots?staffId&amp;serviceId&amp;date=</code></td><td>Liệt kê khung giờ trống trong ngày</td><td>400 nếu ngày sai</td></tr>
+      <tr><td><code>POST /appointments</code></td><td>Đặt lịch (staffId, serviceId, startAt, tên và số điện thoại)</td><td>409 <code>SLOT_TAKEN</code>, 422 ngoài giờ làm</td></tr>
+      <tr><td><code>POST /appointments/:id/cancel</code></td><td>Hủy lịch, hủy nhắc lịch</td><td>409 nếu còn dưới 2 giờ</td></tr>
+      <tr><td><code>POST /appointments/:id/reschedule</code></td><td>Đổi sang giờ khác của cùng nhân viên</td><td>409 nếu trùng hoặc quá hạn</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Điểm khó 1: chống đặt trùng bằng database</h4>
+  <p>Cách ngây thơ: truy vấn "có lịch nào chồng không?", nếu không thì <code>INSERT</code>. Hai request chạy gần như cùng lúc đều thấy "không có" rồi cùng chèn: đặt trùng. Đây là cùng họ lỗi với bán âm kho ở <a href="#t-2-4">2.4 Transaction trong code ứng dụng</a>. Trong database, exclusion constraint <code>EXCLUDE USING gist (staff_id WITH =, slot WITH &amp;&amp;)</code> nói: không có hai dòng cùng <code>staff_id</code> mà <code>slot</code> chồng lấn. Mệnh đề <code>WHERE (status = 'booked')</code> làm lịch đã hủy không còn chiếm chỗ. PostgreSQL kiểm tra nguyên tử: nếu hai transaction cùng chèn khung chồng nhau, transaction sau chờ transaction trước kết thúc rồi thất bại với mã lỗi <code>23P01</code> (exclusion_violation). Extension <code>btree_gist</code> cần để dùng phép so bằng <code>=</code> của bigint trong chỉ mục GiST.</p>
+  <p>Code đặt lịch gói ba việc trong một transaction: tìm hoặc tạo khách, chèn lịch (độ dài lấy từ dịch vụ, và kiểm tra nhân viên cùng cửa hàng với dịch vụ), tạo nhắc lịch. Lỗi <code>23P01</code> được dịch thành lỗi nghiệp vụ 409 (kiểu <code>AppError</code> ở <a href="#t-6-3">6.3</a>).</p>
+<pre><code>export async function book(pool: Pool, i: BookInput): Promise&lt;number&gt; {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const c = await client.query(
+      `INSERT INTO customers (phone, name) VALUES ($1, $2)
+       ON CONFLICT (phone) DO UPDATE SET name = EXCLUDED.name RETURNING id`,
+      [i.phone, i.name],
+    );
+    const a = await client.query(
+      `INSERT INTO appointments (staff_id, customer_id, service_id, slot)
+       SELECT st.id, $2::bigint, s.id,
+              tstzrange($4::timestamptz, $4::timestamptz + make_interval(mins =&gt; s.duration_min))
+         FROM services s JOIN staff st ON st.store_id = s.store_id
+        WHERE s.id = $3::bigint AND st.id = $1::bigint
+       RETURNING id`,
+      [i.staffId, c.rows[0].id, i.serviceId, i.startAt],
+    );
+    if (a.rowCount === 0) throw new AppError('NOT_FOUND', 'Dịch vụ hoặc nhân viên không hợp lệ', 404);
+    await client.query(
+      `INSERT INTO reminders (appointment_id, send_at)
+       SELECT id, lower(slot) - interval '2 hours' FROM appointments
+        WHERE id = $1 AND lower(slot) - interval '2 hours' &gt; now()`,
+      [a.rows[0].id],
+    );
+    await client.query('COMMIT');
+    return a.rows[0].id;
+  } catch (e) {
+    await client.query('ROLLBACK');
+    if ((e as { code?: string }).code === '23P01') {
+      throw new AppError('SLOT_TAKEN', 'Khung giờ đã có người đặt', 409);
+    }
+    throw e;
+  } finally {
+    client.release();
+  }
+}</code></pre>
+  <p>Constraint chỉ chống chồng lấn; nó không biết giờ làm việc. Việc "giờ này nằm trong giờ làm của nhân viên" là kiểm tra tĩnh, thực hiện trước khi chèn bằng cách xem <code>startAt</code> có nằm trong danh sách khung trống ở phần sau hay không. Hai kiểm tra bổ sung nhau: kiểm tra giờ làm để báo lỗi đẹp, constraint để đảm bảo tuyệt đối.</p>
+
+  <h4>Điểm khó 2: múi giờ và tìm khung giờ trống</h4>
+  <p>Nguyên tắc: lưu mọi thời điểm dạng <code>timestamptz</code> (PostgreSQL lưu ở UTC bên trong), giờ làm việc lưu dạng giờ địa phương (<code>time</code>) kèm tên múi giờ của cửa hàng theo chuẩn IANA (<code>Asia/Ho_Chi_Minh</code>), không lưu độ lệch cố định như "+07:00". Việt Nam không dùng giờ mùa hè nên dễ nhầm là an toàn, nhưng nếu cửa hàng sau này mở ở nơi có DST thì chỉ tên múi giờ mới đúng. API nhận <code>startAt</code> là chuỗi ISO 8601 có độ lệch (<code>2026-12-10T14:30:00+07:00</code>), từ chối chuỗi không có múi giờ. Tìm khung trống: với mỗi khoảng giờ làm trong ngày, sinh các điểm bắt đầu cách nhau 30 phút, rồi loại những khung chồng với lịch đã đặt.</p>
+<pre><code>WITH params AS (
+  SELECT $1::bigint AS staff_id, $2::date AS day, $3::int AS dur_min, st.timezone AS tz
+    FROM staff s JOIN stores st ON st.id = s.store_id
+   WHERE s.id = $1::bigint
+), hours AS (
+  SELECT p.staff_id, p.dur_min,
+         (p.day + wh.start_time) AT TIME ZONE p.tz AS open_at,
+         (p.day + wh.end_time)   AT TIME ZONE p.tz AS close_at
+    FROM params p
+    JOIN working_hours wh
+      ON wh.staff_id = p.staff_id AND wh.weekday = EXTRACT(DOW FROM p.day)::int
+), candidates AS (
+  SELECT h.staff_id, g AS start_at, g + make_interval(mins =&gt; h.dur_min) AS end_at
+    FROM hours h
+   CROSS JOIN LATERAL generate_series(
+          h.open_at, h.close_at - make_interval(mins =&gt; h.dur_min), interval '30 minutes') AS g
+)
+SELECT c.start_at, c.end_at
+  FROM candidates c
+ WHERE c.start_at &gt; now()
+   AND NOT EXISTS (
+     SELECT 1 FROM appointments a
+      WHERE a.staff_id = c.staff_id AND a.status = 'booked'
+        AND a.slot &amp;&amp; tstzrange(c.start_at, c.end_at))
+ ORDER BY c.start_at;</code></pre>
+  <p>Giải thích ngắn: <code>day + start_time</code> ghép ngày với giờ thành <code>timestamp</code> không múi giờ; <code>AT TIME ZONE tz</code> diễn giải nó theo múi giờ cửa hàng và trả về <code>timestamptz</code>. Chỉ mục GiST của constraint cũng phục vụ phép <code>&amp;&amp;</code> trong truy vấn này. Khi trả về frontend, gửi ISO 8601 và để frontend hiển thị theo múi giờ cửa hàng.</p>
+
+  <h4>Điểm khó 3: nhắc lịch trước 2 giờ</h4>
+  <p>Đừng dùng <code>setTimeout</code> trong RAM cho mỗi lịch: khởi động lại là mất sạch. Dùng bảng <code>reminders</code> làm hàng đợi bền: lúc đặt lịch ghi sẵn <code>send_at = giờ hẹn - 2 giờ</code> (bỏ qua nếu hẹn trong vòng chưa tới 2 giờ). Một worker chạy mỗi 30 giây nhận việc đến hạn. Để nhiều instance chạy song song mà không gửi trùng, nhận việc bằng <code>FOR UPDATE SKIP LOCKED</code> và đánh dấu <code>sending</code> kèm thời hạn khóa (lease), rồi gửi tin bên ngoài transaction (không giữ khóa trong lúc gọi mạng, xem <a href="#t-2-4">2.4</a>). Worker chết giữa chừng thì sau khi hết lease, việc được nhận lại. Hệ quả: tin có thể gửi hai lần trong tình huống hiếm; truyền khóa idempotency cho nhà cung cấp nếu họ hỗ trợ.</p>
+<pre><code>export interface MessageProvider {            // bọc nhà cung cấp SMS hoặc tin nhắn OTT
+  send(to: string, text: string, idempotencyKey: string): Promise&lt;void&gt;;
+}
+
+export async function runReminderBatch(pool: Pool, provider: MessageProvider) {
+  const { rows } = await pool.query(
+    `UPDATE reminders r
+        SET status = 'sending', attempts = attempts + 1,
+            locked_until = now() + interval '5 minutes'
+      WHERE r.id IN (
+        SELECT id FROM reminders
+         WHERE send_at &lt;= now() AND attempts &lt; 5
+           AND (status = 'pending' OR (status = 'sending' AND locked_until &lt; now()))
+         ORDER BY send_at LIMIT 50
+         FOR UPDATE SKIP LOCKED)
+      RETURNING r.id, r.appointment_id`,
+  );
+  for (const r of rows) {
+    try {
+      const q = await pool.query(
+        `SELECT c.phone, lower(a.slot) AS start_at, s.timezone
+           FROM appointments a JOIN customers c ON c.id = a.customer_id
+           JOIN staff st ON st.id = a.staff_id JOIN stores s ON s.id = st.store_id
+          WHERE a.id = $1 AND a.status = 'booked'`,
+        [r.appointment_id],
+      );
+      if (q.rowCount === 0) {
+        await pool.query(`UPDATE reminders SET status = 'cancelled' WHERE id = $1`, [r.id]);
+        continue;
+      }
+      const { phone, start_at, timezone } = q.rows[0];
+      const when = new Intl.DateTimeFormat('vi-VN', {
+        dateStyle: 'short', timeStyle: 'short', timeZone: timezone,
+      }).format(start_at);
+      await provider.send(phone, `Nhắc lịch hẹn lúc ${when}. Trả lời HUY nếu cần đổi.`, `reminder-${r.id}`);
+      await pool.query(`UPDATE reminders SET status = 'sent' WHERE id = $1`, [r.id]);
+    } catch {
+      await pool.query(
+        `UPDATE reminders
+            SET status = CASE WHEN attempts &gt;= 5 THEN 'failed' ELSE 'pending' END,
+                send_at = now() + attempts * interval '2 minutes'
+          WHERE id = $1`,
+        [r.id],
+      );
+    }
+  }
+}</code></pre>
+  <p>Về nhà cung cấp tin nhắn: có thể là SMS (thường tính phí từng tin và có quy định về đăng ký tên người gửi và nội dung) hoặc tin nhắn qua ứng dụng nhắn tin (OTT). Hãy bọc sau interface như trên để đổi nhà cung cấp mà không sửa nghiệp vụ, và xem điều khoản của nhà cung cấp bạn chọn, không giả định API.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 240" role="img" aria-label="Luồng đặt lịch và nhắc lịch: khách gọi API, API chèn vào PostgreSQL có exclusion constraint, báo 409 nếu trùng, worker nhận việc từ PostgreSQL và gửi tin qua nhà cung cấp SMS">
+      <g class="n" transform="translate(20,40)">
+        <rect width="110" height="52" rx="10"/>
+        <use href="#i-mobile" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Khách</text>
+      </g>
+      <g class="n" transform="translate(180,40)">
+        <rect width="110" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">API</text>
+      </g>
+      <g class="n hl" transform="translate(340,40)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">PostgreSQL</text>
+        <text class="sub" x="44" y="42">EXCLUDE slot</text>
+      </g>
+      <g class="n" transform="translate(340,160)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Reminder worker</text>
+      </g>
+      <g class="n alt" transform="translate(560,160)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-mail" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">SMS provider</text>
+      </g>
+
+      <path class="e hl" d="M130 66 H180" marker-end="url(#ah-hl)"/>
+      <text class="el" x="134" y="58">1. đặt</text>
+      <path class="e hl" d="M290 66 H340" marker-end="url(#ah-hl)"/>
+      <text class="el" x="288" y="30">2. INSERT</text>
+      <path class="e bad" d="M180 82 H130" marker-end="url(#ah-bad)"/>
+      <text class="el" x="144" y="104">409</text>
+      <path class="e" d="M410 160 V92" marker-end="url(#ah)"/>
+      <text class="el" x="420" y="130">3. nhận việc</text>
+      <path class="e dash" d="M520 186 H560" marker-end="url(#ah)"/>
+      <text class="el" x="522" y="178">4. gửi</text>
+    </svg>
+    </div>
+    <figcaption>Đặt lịch đi qua một INSERT duy nhất; trùng thì database từ chối và API trả 409. Worker nhận việc nhắc lịch từ chính database, nên khởi động lại không mất việc.</figcaption>
+  </figure>
+
+  <h4>Hủy và đổi lịch</h4>
+  <p>Hủy là đổi trạng thái chứ không xóa dòng, để có lịch sử và để constraint (chỉ tính <code>booked</code>) trả chỗ cho người khác. Quy tắc "còn ít nhất 2 giờ" nằm ngay trong câu <code>UPDATE</code> để kiểm tra và đổi trạng thái là một thao tác nguyên tử:</p>
+<pre><code>UPDATE appointments SET status = 'cancelled'
+ WHERE id = $1 AND status = 'booked' AND lower(slot) &gt; now() + interval '2 hours'
+RETURNING id;   -- 0 dòng nghĩa là không hủy được: báo 409
+
+UPDATE reminders SET status = 'cancelled'
+ WHERE appointment_id = $1 AND status IN ('pending', 'sending');</code></pre>
+  <p>Đổi lịch là <code>UPDATE appointments SET slot = tstzrange($2, $2 + (upper(slot) - lower(slot)))</code> trong cùng transaction với việc đặt lại <code>send_at</code> của nhắc lịch. Exclusion constraint không coi một dòng xung đột với chính nó khi cập nhật, nên dời lịch sang khung chồng một phần với chính khung cũ vẫn hợp lệ; nếu khung mới trùng người khác thì <code>UPDATE</code> thất bại với <code>23P01</code>, dữ liệu cũ nguyên vẹn.</p>
+
+  <h4>Kiểm thử</h4>
+  <p>Test quan trọng nhất là hai người cùng đặt một khung giờ. Dùng PostgreSQL thật bằng Testcontainers như ở <a href="#t-6-2">6.2 Integration test với database thật</a>.</p>
+<pre><code>it('hai người đặt cùng khung giờ: đúng một người thành công', async () =&gt; {
+  const startAt = '2026-12-10T14:30:00+07:00';
+  const results = await Promise.allSettled([
+    book(pool, { staffId, serviceId, startAt, phone: '0901000001', name: 'An' }),
+    book(pool, { staffId, serviceId, startAt, phone: '0901000002', name: 'Bình' }),
+  ]);
+  expect(results.filter((r) =&gt; r.status === 'fulfilled')).toHaveLength(1);
+  const failed = results.find((r) =&gt; r.status === 'rejected') as PromiseRejectedResult;
+  expect(failed.reason).toMatchObject({ code: 'SLOT_TAKEN' });
+});</code></pre>
+  <p>Thêm test cho: khung kề nhau (14:00 đến 14:30 rồi 14:30 đến 15:00) đều thành công; lịch đã hủy trả chỗ; không có nhắc lịch khi hẹn trong chưa tới 2 giờ; worker không gửi hai lần khi chạy hai batch song song; truy vấn khung trống không trả khung đã đặt và không trả khung ngoài giờ làm.</p>
+
+  <h4>Triển khai và mở rộng</h4>
+  <ul>
+    <li><b>Triển khai:</b> worker nhắc lịch chạy như một tiến trình riêng hoặc chung với API, cần tắt êm như ở <a href="#t-7-1">7.1</a> để không bỏ dở một batch. Theo dõi số nhắc lịch ở trạng thái <code>pending</code> quá hạn và <code>failed</code> bằng metric (xem <a href="#t-7-2">7.2</a>).</li>
+    <li><b>Mở rộng:</b> khách chọn "bất kỳ nhân viên nào" (tìm nhân viên rảnh đầu tiên); dịch vụ gồm nhiều bước với nhiều nhân viên; thời gian đệm giữa hai lịch (thêm vào <code>slot</code>); ngày nghỉ và nghỉ phép; danh sách chờ; lịch lặp lại.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán mở rộng: đặt cọc giữ chỗ</h4>
+    <p class="ask">Một số dịch vụ đắt (ví dụ 600.000 đồng) bị khách đặt rồi không đến. Yêu cầu: khách phải đặt cọc 20% (120.000 đồng) trong vòng 10 phút để giữ chỗ; hết hạn mà chưa thanh toán thì nhả chỗ. Hãy tự làm.</p>
+    <ol class="steps">
+      <li><b>Trạng thái mới:</b> thêm <code>held</code> (đang giữ chỗ, chờ cọc) và cột <code>hold_expires_at</code>. Đổi điều kiện của constraint thành <code>WHERE (status IN ('booked', 'held'))</code> để chỗ đang giữ cũng chiếm chỗ.</li>
+      <li><b>Vì sao không dùng <code>now()</code> trong constraint:</b> predicate của chỉ mục phải bất biến, <code>now()</code> thì không. Chỗ hết hạn vẫn chiếm cho tới khi có người đổi trạng thái. Cách xử lý: trước mỗi lần chèn, chạy <code>UPDATE ... SET status = 'expired' WHERE staff_id = $1 AND status = 'held' AND hold_expires_at &lt; now() AND slot &amp;&amp; $khung_moi</code>, cộng một job quét định kỳ cho chỗ còn lại; truy vấn khung trống bỏ qua các chỗ <code>held</code> đã quá hạn.</li>
+      <li><b>Thanh toán:</b> tạo giao dịch cọc 120.000 đồng (số nguyên đồng) và nhận kết quả bằng webhook idempotent như ở <a href="#t-8-2">8.2 Thanh toán online và đối soát</a>. Khi nhận "đã thanh toán", chuyển <code>held</code> sang <code>booked</code> chỉ nếu chỗ chưa bị nhả; nếu đã nhả thì xử lý như đơn hủy có tiền về (hoàn cọc hoặc đặt lại).</li>
+      <li><b>Nhắc lịch:</b> chỉ tạo nhắc lịch khi lịch chuyển sang <code>booked</code>. Chính sách hủy: hủy trước 24 giờ hoàn cọc, sau đó giữ cọc; ghi rõ cho khách khi đặt.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> mô hình giữ chỗ có hạn là cùng một họ vấn đề với giữ kho trong 8.2; điểm khác là thứ bị giữ là một khoảng thời gian chứ không phải một số lượng.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker, khoảng 30 phút. Chỉ chạy trên máy của bạn.</p>
+    <ol>
+      <li>Chạy PostgreSQL và mở hai cửa sổ psql (sẽ dùng ở bước 5):
+<pre><code>docker run --name pgbook -e POSTGRES_PASSWORD=pw -p 5432:5432 -d postgres:16
+docker exec -it pgbook psql -U postgres</code></pre></li>
+      <li>Tạo bảng tối giản chứa constraint:
+<pre><code>CREATE EXTENSION IF NOT EXISTS btree_gist;
+CREATE TABLE appointments (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  staff_id bigint NOT NULL,
+  slot tstzrange NOT NULL,
+  status text NOT NULL DEFAULT 'booked',
+  CONSTRAINT no_double_booking
+    EXCLUDE USING gist (staff_id WITH =, slot WITH &amp;&amp;) WHERE (status = 'booked')
+);</code></pre></li>
+      <li>Chèn lịch đầu tiên, rồi một lịch chồng lên nó:
+<pre><code>INSERT INTO appointments (staff_id, slot) VALUES (1, tstzrange('2026-12-10 14:00+07', '2026-12-10 14:30+07'));
+INSERT INTO appointments (staff_id, slot) VALUES (1, tstzrange('2026-12-10 14:15+07', '2026-12-10 14:45+07'));</code></pre></li>
+      <li>Thử khung kề nhau và nhân viên khác (cả hai phải thành công), rồi hủy lịch 1 và đặt lại đúng khung 14:00 đến 14:30:
+<pre><code>INSERT INTO appointments (staff_id, slot) VALUES (1, tstzrange('2026-12-10 14:30+07', '2026-12-10 15:00+07'));
+INSERT INTO appointments (staff_id, slot) VALUES (2, tstzrange('2026-12-10 14:15+07', '2026-12-10 14:45+07'));
+UPDATE appointments SET status = 'cancelled' WHERE id = 1;
+INSERT INTO appointments (staff_id, slot) VALUES (1, tstzrange('2026-12-10 14:00+07', '2026-12-10 14:30+07'));</code></pre></li>
+      <li>Mô phỏng đua tranh: ở cửa sổ A chạy <code>BEGIN;</code> rồi chèn khung 16:00 đến 16:30 của nhân viên 1 (chưa commit); ở cửa sổ B chạy <code>BEGIN;</code> và chèn đúng khung đó. Cửa sổ B sẽ đứng chờ. Ở A chạy <code>COMMIT;</code>.</li>
+      <li><b>Kết quả mong đợi:</b> lệnh chèn thứ hai ở bước 3 báo <code>ERROR: conflicting key value violates exclusion constraint "no_double_booking"</code>; các lệnh ở bước 4 đều thành công; ở bước 5 sau khi A commit, B nhận cùng lỗi exclusion violation (mã 23P01) mà không cần viết dòng code kiểm tra nào.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Kiểm tra trùng bằng <code>SELECT</code> rồi <code>INSERT</code> trong code: hai request chạy chồng nhau cùng qua kiểm tra.</li>
+      <li>Quên <code>btree_gist</code>: câu <code>CREATE TABLE</code> báo không có operator class cho phép <code>=</code> trên bigint trong gist.</li>
+      <li>Lưu giờ địa phương dạng chuỗi hoặc <code>timestamp</code> không múi giờ: sai khi đổi máy chủ hoặc múi giờ. Lưu <code>timestamptz</code>.</li>
+      <li>Dùng độ lệch cố định thay cho tên múi giờ IANA khi chuyển giờ làm việc.</li>
+      <li>Gửi tin nhắc lịch từ <code>setTimeout</code> trong RAM, hoặc gọi nhà cung cấp tin nhắn trong lúc giữ transaction mở.</li>
+      <li>Xóa dòng lịch khi hủy: mất lịch sử và khó đối soát.</li>
+      <li>Nhớ rằng range dạng <code>[)</code>: dùng nhầm <code>[]</code> làm hai lịch kề nhau bị coi là trùng.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Exclusion constraint chỉ bảo vệ trong một database. Nếu nhân viên có lịch ở hai hệ thống khác nhau, cần cơ chế khác (khóa phân tán hoặc một nơi sở hữu duy nhất).</li>
+      <li>Không cần job hẹn giờ phức tạp nếu số lịch nhỏ và cho phép nhắc theo lô mỗi giờ: một cron duy nhất đủ.</li>
+      <li>Tài nguyên có sức chứa lớn hơn 1 (lớp học 20 chỗ) không dùng exclusion constraint; dùng bộ đếm chỗ trống cập nhật nguyên tử như trừ kho.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Để database chặn đặt trùng bằng exclusion constraint trên <code>tstzrange</code>; code chỉ cần dịch lỗi 23P01 thành 409.</li>
+      <li>Lưu <code>timestamptz</code>, giờ làm việc dạng <code>time</code> kèm tên múi giờ IANA, chuyển đổi bằng <code>AT TIME ZONE</code>.</li>
+      <li>Nhắc lịch là hàng đợi bền trong DB, nhận việc bằng <code>SKIP LOCKED</code> với lease, gửi tin ngoài transaction.</li>
+      <li>Hủy là đổi trạng thái; đổi lịch là cập nhật nguyên tử cùng nhắc lịch.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao <code>SELECT</code> kiểm tra trùng rồi <code>INSERT</code> vẫn có thể đặt trùng?</p><details class="ans"><summary>Xem đáp án</summary><p>Hai transaction chạy chồng nhau cùng thấy "chưa có lịch chồng" trước khi bên nào chèn, rồi cả hai chèn. Kiểm tra và ghi không nguyên tử. Exclusion constraint kiểm tra ngay lúc chèn bên trong database nên không có khe hở.</p></details></li>
+      <li><p>Lịch 14:00 đến 14:30 và 14:30 đến 15:00 có bị coi là chồng nhau không? Vì sao?</p><details class="ans"><summary>Xem đáp án</summary><p>Không. Range mặc định dạng <code>[)</code>: gồm điểm đầu, không gồm điểm cuối, nên hai khoảng chỉ chạm nhau tại 14:30 mà không chung điểm nào.</p></details></li>
+      <li><p>Vì sao nhận việc nhắc lịch bằng <code>FOR UPDATE SKIP LOCKED</code> và lease, thay vì chỉ <code>SELECT</code> rồi gửi?</p><details class="ans"><summary>Xem đáp án</summary><p>Khi có nhiều worker, <code>SKIP LOCKED</code> làm mỗi worker nhận tập việc khác nhau, không gửi trùng. Lease (<code>locked_until</code>) cho phép nhận lại việc nếu worker chết giữa chừng, mà không giữ khóa trong lúc gọi mạng.</p></details></li>
+      <li><p>Phỏng vấn: Thiết kế hệ thống đặt lịch cho phòng khám có nhiều bác sĩ, tránh đặt trùng và nhắc lịch.</p><details class="ans"><summary>Xem đáp án</summary><p>Lưu khoảng thời gian bằng <code>tstzrange</code>; exclusion constraint theo bác sĩ trên các lịch còn hiệu lực; giờ làm theo múi giờ cơ sở; truy vấn khung trống từ giờ làm trừ lịch đã đặt; nhắc lịch bằng bảng job bền với <code>SKIP LOCKED</code>; hủy và đổi lịch nguyên tử; kiểm thử đua tranh bằng integration test với database thật.</p></details></li>
+    </ol>
+  </details>
+</section>

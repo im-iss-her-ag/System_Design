@@ -1,0 +1,202 @@
+<section class="topic" id="t-3-5">
+  <header class="t-head">
+    <p class="t-num">3.5</p>
+    <h3>File: upload, xuất báo cáo lớn và streaming</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: cho client upload thẳng lên object storage bằng presigned URL, kiểm tra file bằng magic bytes, và xuất báo cáo hàng triệu dòng bằng streaming mà không làm cạn RAM.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">File là nơi backend dễ chết nhất: một lần upload 200 MB chiếm một kết nối và RAM của server, một lần xuất báo cáo đọc cả bảng vào mảng làm tiến trình Node hết bộ nhớ và kéo theo mọi request khác. Quy tắc chung: byte của file không nên đi qua RAM của app, hoặc nếu đi qua thì đi từng khúc nhỏ.</p>
+
+  <h4>Hai cách upload</h4>
+  <p><b>Qua server:</b> client gửi <code>multipart/form-data</code> tới API, API kiểm tra rồi ghi lên storage. Đơn giản, kiểm soát được mọi thứ, nhưng mọi byte đi qua server và chiếm băng thông cùng kết nối của nó. Hợp cho file nhỏ (avatar vài trăm KB). <b>Thẳng lên storage:</b> API chỉ ký một <b>presigned URL</b> (URL có chữ ký, hết hạn sau vài phút) cho phép client <code>PUT</code> trực tiếp vào object storage (xem <a href="../system-design/index.html#t-3-4">System Design 3.4 Lưu trữ file và object storage</a>). Server không chạm vào nội dung file.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 250" role="img" aria-label="Upload bằng presigned URL: client xin URL từ API, tải thẳng lên object storage, storage báo sự kiện cho worker xử lý ảnh">
+      <g class="n" transform="translate(20,94)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-client" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Client</text>
+      </g>
+      <g class="n" transform="translate(300,20)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">API</text>
+        <text class="sub" x="44" y="42">ký presigned URL</text>
+      </g>
+      <g class="n hl" transform="translate(300,168)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-storage" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Object storage</text>
+      </g>
+      <g class="n" transform="translate(560,168)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Worker ảnh</text>
+      </g>
+      <path class="e" d="M160 108 L300 50" marker-end="url(#ah)" marker-start="url(#ah-s)"/>
+      <text class="el" x="165" y="60">1. xin URL ký</text>
+      <path class="e hl" d="M160 130 L300 192" marker-end="url(#ah-hl)"/>
+      <text class="el" x="196" y="196">2. PUT file</text>
+      <path class="e dash" d="M490 194 H560" marker-end="url(#ah)"/>
+      <text class="el" x="496" y="186">sự kiện</text>
+    </svg>
+    </div>
+    <figcaption>Byte của file đi thẳng từ client vào object storage; API chỉ cấp quyền tạm thời, worker xử lý sau.</figcaption>
+  </figure>
+
+<pre><code>import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { randomUUID } from "node:crypto";
+
+const s3 = new S3Client({ region: "ap-southeast-1" });
+
+export async function createUploadUrl(userId: string) {
+  const key = `uploads/${userId}/${randomUUID()}`;        // tên do server đặt, không dùng tên file của người dùng
+  const url = await getSignedUrl(
+    s3, new PutObjectCommand({ Bucket: "shop-files", Key: key, ContentType: "image/jpeg" }),
+    { expiresIn: 300 });                                    // 5 phút
+  return { key, url };
+}</code></pre>
+  <p>Lưu ý: presigned <code>PUT</code> không tự giới hạn dung lượng. Nếu cần chặn file quá lớn, dùng presigned <code>POST</code> với điều kiện <code>content-length-range</code> (<code>createPresignedPost</code> trong <code>@aws-sdk/s3-presigned-post</code>), hoặc cấu hình giới hạn ở tầng storage, và luôn kiểm tra lại sau khi upload xong.</p>
+
+  <h4>Kiểm tra file không tin đuôi và Content-Type</h4>
+  <p>Đuôi file và header <code>Content-Type</code> do client tự khai. Hãy đọc vài byte đầu của file (<b>magic bytes</b>, chữ ký định dạng) và đối chiếu với loại bạn cho phép. Một số chữ ký phổ biến: JPEG bắt đầu <code>FF D8 FF</code>; PNG <code>89 50 4E 47 0D 0A 1A 0A</code>; PDF <code>25 50 44 46 2D</code> (chữ "%PDF-"). Sau đó:</p>
+  <ul>
+    <li>Giới hạn kích thước (ở reverse proxy, ở framework, ở storage) và số file mỗi người.</li>
+    <li>Đặt tên mới do server sinh; không bao giờ ghép tên file người dùng vào đường dẫn (xem path traversal ở <a href="#t-4-4">4.4 Checklist bảo mật</a>).</li>
+    <li>Phục vụ file người dùng tải lên từ một domain riêng hoặc kèm <code>Content-Disposition: attachment</code> và <code>X-Content-Type-Options: nosniff</code>, để trình duyệt không thực thi nội dung do người dùng đưa lên.</li>
+    <li>Xử lý ảnh (resize, bỏ metadata EXIF, chuyển WebP) ở nền bằng worker (xem <a href="#t-5-2">5.2 Background job</a>), không trong request.</li>
+  </ul>
+
+  <h4>Xuất báo cáo lớn bằng streaming</h4>
+  <p>Thay vì <code>SELECT *</code> rồi dựng mảng và <code>JSON.stringify</code> hay xây cả file trong RAM, đọc từng lô dòng bằng <b>cursor</b> phía server (PostgreSQL gửi dần từng lô), biến mỗi dòng thành một dòng CSV và ghi ngay xuống đầu ra. Node có <b>backpressure</b> (áp lực ngược): khi đầu ra chậm, <code>pipeline</code> tạm ngừng đọc DB, nên bộ nhớ luôn nhỏ và không đổi.</p>
+<pre><code>import { Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import type { ServerResponse } from "node:http";
+import QueryStream from "pg-query-stream";
+
+const cell = (v: unknown) =&gt; {
+  const s = String(v ?? "");
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+
+export async function exportOrders(res: ServerResponse, storeId: number) {
+  const client = await pool.connect();
+  try {
+    const rows = client.query(new QueryStream(
+      "SELECT id, created_at, total FROM orders WHERE store_id = $1 ORDER BY id", [storeId], { batchSize: 1000 }));
+    const toCsv = new Transform({
+      writableObjectMode: true,
+      transform(r, _enc, cb) { cb(null, [r.id, r.created_at.toISOString(), r.total].map(cell).join(",") + "\n"); },
+    });
+    res.writeHead(200, { "Content-Type": "text/csv; charset=utf-8",
+      "Content-Disposition": 'attachment; filename="orders.csv"' });
+    res.write("﻿id,created_at,total\n");               // BOM để Excel đọc đúng tiếng Việt
+    await pipeline(rows, toCsv, res);
+  } finally { client.release(); }
+}</code></pre>
+  <p>Với file Excel (<code>.xlsx</code>), thư viện như ExcelJS có chế độ ghi dạng stream; xem tài liệu của nó. Với báo cáo lớn hơn, chạy ở nền: job đọc cursor, stream thẳng lên object storage bằng multipart upload (<code>Upload</code> của <code>@aws-sdk/lib-storage</code>), rồi báo cho người dùng một link tải có hạn.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 150" role="img" aria-label="Job xuất báo cáo đọc PostgreSQL bằng cursor theo lô, stream lên object storage, rồi gửi link hết hạn cho người dùng">
+      <g class="n" transform="translate(20,50)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Job</text>
+      </g>
+      <g class="n" transform="translate(180,50)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">PostgreSQL</text>
+        <text class="sub" x="44" y="42">cursor, lô 1.000</text>
+      </g>
+      <g class="n hl" transform="translate(370,50)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-storage" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Storage</text>
+        <text class="sub" x="44" y="42">multipart upload</text>
+      </g>
+      <g class="n" transform="translate(570,50)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-mail" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Email</text>
+        <text class="sub" x="44" y="42">link 24 giờ</text>
+      </g>
+      <path class="e" d="M150 76 H180" marker-end="url(#ah)"/>
+      <path class="e" d="M340 76 H370" marker-end="url(#ah)"/>
+      <path class="e dash" d="M540 76 H570" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Dữ liệu chảy qua theo từng lô nhỏ từ DB tới storage; RAM của job không phụ thuộc số dòng.</figcaption>
+  </figure>
+
+  <h4>Tải file có tiếp tục</h4>
+  <p>Header <code>Range: bytes=1000-1999</code> cho phép lấy một đoạn; server trả <code>206 Partial Content</code> kèm <code>Content-Range: bytes 1000-1999/50000</code> và đã báo trước <code>Accept-Ranges: bytes</code>. Object storage và CDN hỗ trợ sẵn; chỉ tự cài đặt khi bạn trả file từ chính server.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Xuất báo cáo 1 triệu dòng đơn hàng. Tính RAM nếu dồn cả vào bộ nhớ, và thiết kế job nền với link tải hết hạn sau 24 giờ.</p>
+    <ol class="steps">
+      <li><b>Ước lượng RAM (dồn hết):</b> một dòng thành đối tượng JavaScript với khoảng 10 trường chiếm cỡ 0,5 đến 1 KB (số ước lượng, phụ thuộc kiểu trường). 1.000.000 x 0,5 đến 1 KB = khoảng 500 MB đến 1 GB, chưa kể chuỗi CSV (khoảng 100 đến 200 byte một dòng, tức 100 đến 200 MB) và bản sao khi ghép chuỗi. Heap mặc định của Node thường thấp hơn mức này nên tiến trình có thể chết vì hết bộ nhớ.</li>
+      <li><b>Ước lượng RAM (streaming):</b> mỗi lô 1.000 dòng x khoảng 1 KB = khoảng 1 MB, cộng bộ đệm của stream; tổng vài chục MB, không đổi theo số dòng.</li>
+      <li><b>Thiết kế:</b> API tạo bản ghi <code>exports</code> (trạng thái <code>queued</code>) và trả <code>202</code> kèm <code>Location: /exports/55</code>. Worker đọc cursor, stream CSV lên storage, cập nhật <code>done</code>, rồi tạo presigned GET URL với <code>expiresIn: 86400</code> (24 giờ) và gửi email.</li>
+      <li><b>Đánh đổi:</b> người dùng chờ vài phút thay vì tải ngay; đổi lại API không bị chiếm kết nối lâu và không cạn RAM. Lưu ý: nếu worker dùng thông tin xác thực tạm thời (như vai trò IAM), presigned URL hết hạn sớm hơn khi phiên đó hết hạn.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> chạy nền, đọc bằng cursor, stream thẳng lên storage; RAM cỡ vài chục MB thay vì cỡ GB.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker, Node 20. Khoảng 40 phút. Chỉ chạy trên máy của bạn.</p>
+    <ol>
+      <li>Chạy PostgreSQL (<code>docker run --name pg -e POSTGRES_PASSWORD=pw -p 5432:5432 -d postgres:16</code>), tạo bảng <code>orders(id bigint generated always as identity primary key, store_id int, created_at timestamptz, total bigint)</code> và nạp 1 triệu dòng bằng <code>generate_series(1, 1000000)</code> với <code>store_id</code> cố định là 1.</li>
+      <li><code>npm i pg pg-query-stream tsx</code>. Viết <code>server.ts</code>: tạo <code>Pool</code> (<code>connectionString: "postgres://postgres:pw@localhost:5432/postgres"</code>), <code>createServer</code> của <code>node:http</code>, gọi <code>exportOrders(res, 1)</code> cho <code>GET /export</code> (hàm ở trên).</li>
+      <li>Chạy <code>npx tsx server.ts</code>. Ở terminal khác lấy PID: <code>pgrep -f "tsx.*server.ts"</code> (chọn tiến trình Node đang chạy mã của bạn nếu có nhiều dòng), rồi theo dõi: <code>watch -n 0.5 'ps -o rss= -p PID'</code>.</li>
+      <li>Tải file: <code>curl -s -o /tmp/orders.csv localhost:3000/export; wc -l /tmp/orders.csv</code>.</li>
+      <li>So sánh: viết thêm <code>GET /export-bad</code> dùng <code>pool.query("SELECT ... ")</code> rồi ghép <code>rows.map(...).join("\n")</code> và thử lại.</li>
+      <li><b>Kết quả mong đợi:</b> file có 1.000.001 dòng (kể cả dòng tiêu đề); RSS của bản streaming tăng ít và ổn định; bản dồn bộ nhớ tăng vọt hàng trăm MB. Số cụ thể tùy máy.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Tin <code>Content-Type</code> hoặc đuôi file: kẻ tấn công đổi tên <code>.html</code> thành <code>.jpg</code>.</li>
+      <li>Dùng tên file của người dùng làm đường dẫn: path traversal (<code>../../etc/passwd</code>).</li>
+      <li>Giữ kết nối DB (cursor) trong lúc đợi client tải chậm: nghẽn pool. Với báo cáo lớn hãy ghi ra storage ở nền rồi mới cho tải.</li>
+      <li>CSV mở bằng Excel bị mất dấu tiếng Việt vì thiếu BOM, hoặc ô bắt đầu bằng <code>=</code>, <code>+</code>, <code>-</code>, <code>@</code> bị Excel hiểu là công thức (CSV injection); thêm dấu nháy đơn phía trước với dữ liệu do người dùng nhập.</li>
+      <li>Presigned URL hết hạn quá dài hoặc cho phép ghi đè khóa đã có.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Presigned URL: khi cần xử lý hoặc từ chối file trước khi lưu (quét virus đồng bộ). Khi đó cho upload vào khu vực cách ly rồi mới chuyển.</li>
+      <li>Streaming trực tiếp trong request: báo cáo chạy hàng chục giây tới hàng phút, nên chuyển sang job nền.</li>
+      <li>Streaming cho dữ liệu vài trăm dòng: nhồi cả mảng là đủ và đơn giản hơn.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Upload thẳng lên storage bằng presigned URL để byte không đi qua server.</li>
+      <li>Kiểm tra magic bytes và kích thước; đặt tên file ở server.</li>
+      <li>Xuất file lớn bằng cursor và stream; backpressure giữ RAM phẳng.</li>
+      <li>Báo cáo lớn chạy nền, trả link có hạn; <code>Range</code> cho phép tải tiếp.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao presigned URL giúp server nhẹ hơn?</p><details class="ans"><summary>Xem đáp án</summary><p>Client gửi file thẳng tới object storage nên server không giữ kết nối dài, không đệm byte của file và không tốn băng thông; nó chỉ ký URL trong vài mili giây.</p></details></li>
+      <li><p>Vì sao kiểm tra đuôi file là chưa đủ? Kiểm tra gì thay thế?</p><details class="ans"><summary>Xem đáp án</summary><p>Đuôi do người dùng tự đặt. Đọc magic bytes ở đầu file để xác định định dạng thật, đặt giới hạn kích thước, và với ảnh nên mã hóa lại bằng thư viện xử lý ảnh.</p></details></li>
+      <li><p>Backpressure trong Node stream giúp gì khi xuất CSV?</p><details class="ans"><summary>Xem đáp án</summary><p>Khi đầu ra (mạng, đĩa) chậm hơn đầu vào, stream báo ngừng đọc DB cho tới khi bộ đệm vơi, nên số dòng nằm trong RAM luôn bị chặn.</p></details></li>
+      <li><p>Phỏng vấn: người dùng bấm xuất báo cáo năm 3 triệu dòng, mất 4 phút. Bạn thiết kế thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Không chạy trong request. Trả 202 với id job; worker đọc cursor, stream lên storage; người dùng nhận thông báo kèm presigned URL có hạn. Giới hạn số job đồng thời mỗi người và theo dõi tiến độ qua endpoint trạng thái.</p></details></li>
+    </ol>
+  </details>
+</section>

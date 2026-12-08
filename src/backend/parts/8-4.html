@@ -1,0 +1,350 @@
+<section class="topic" id="t-8-4">
+  <header class="t-head">
+    <p class="t-num">8.4</p>
+    <h3>Dự án: Biến app thành SaaS cho nhiều cửa hàng</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: biến một app bán hàng một khách thành hệ thống nhiều tenant (mỗi chuỗi cửa hàng là một tenant) với cô lập dữ liệu bằng Row-Level Security của PostgreSQL, tenant lấy từ subdomain, gói cước, tạo tenant mới và biện pháp chống noisy neighbor.</p>
+    <p class="t-meta"><span class="pill">100 phút</span><span class="pill case">Thực chiến</span></p>
+  </header>
+
+  <p class="why">Bán phần mềm cho từng chuỗi cửa hàng bằng cách triển khai một bản riêng cho mỗi khách tốn công vận hành tăng theo số khách. SaaS (software as a service: phần mềm dùng chung, thuê bao hằng tháng) cho một hệ thống phục vụ nhiều khách. Rủi ro lớn nhất khi đó là lộ dữ liệu của khách này cho khách khác, nên cô lập dữ liệu là bài toán số một.</p>
+
+  <h4>Yêu cầu</h4>
+  <ul>
+    <li>Mỗi tenant (chuỗi cửa hàng khách hàng) có địa chỉ riêng <code>acme.shop.example</code>, dữ liệu riêng: sản phẩm, đơn hàng, khách, nhân viên.</li>
+    <li>Không có bất kỳ đường nào để tenant này thấy hoặc sửa dữ liệu tenant khác, kể cả khi lập trình viên quên một mệnh đề <code>WHERE</code>.</li>
+    <li>Gói cước (dùng thử, cơ bản, nâng cao) với giới hạn: số cửa hàng, số đơn mỗi tháng. Thu tiền hằng tháng, quá hạn thì khóa.</li>
+    <li>Tạo tenant mới tự động; xuất dữ liệu của một tenant; một tenant dùng nặng không làm chậm tenant khác.</li>
+  </ul>
+  <p>Mục này nối tiếp app ở <a href="#t-8-1">8.1 API bán hàng cho cửa hàng nhỏ</a>. Lý thuyết kiến trúc multi-tenant nằm ở <a href="../system-design/index.html#t-6-5">System Design 6.5 Multi-tenancy</a>; ở đây ta đi vào code và SQL.</p>
+
+  <h4>Chọn mức cô lập</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Mô hình</th><th>Cô lập</th><th>Vận hành và migration</th><th>Hợp khi</th></tr></thead>
+    <tbody>
+      <tr><td>Chung bảng, cột <code>tenant_id</code> (kèm RLS)</td><td>Logic, do ứng dụng và RLS bảo đảm</td><td>Một schema, một lần migration cho tất cả. Rẻ nhất</td><td>Hàng trăm đến hàng nghìn tenant nhỏ</td></tr>
+      <tr><td>Schema riêng mỗi tenant</td><td>Mạnh hơn, vẫn chung database</td><td>Migration chạy N lần; catalog phình khi N lớn</td><td>Vài chục đến vài trăm tenant, cần tách rõ hơn</td></tr>
+      <tr><td>Database riêng mỗi tenant</td><td>Mạnh nhất, tài nguyên tách hẳn</td><td>N database để sao lưu, migrate, giám sát. Đắt nhất</td><td>Tenant lớn, yêu cầu hợp đồng hoặc tuân thủ</td></tr>
+    </tbody>
+  </table></div>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 310" role="img" aria-label="Ba mức cô lập tenant: chung bảng có cột tenant_id và RLS, schema riêng trong cùng database, và database riêng cho mỗi tenant">
+      <rect class="zone" x="10" y="14" width="220" height="250" rx="14"/>
+      <text class="zl" x="26" y="38">Chung bảng + RLS</text>
+      <rect class="zone" x="250" y="14" width="220" height="250" rx="14"/>
+      <text class="zl" x="266" y="38">Schema riêng</text>
+      <rect class="zone" x="490" y="14" width="220" height="250" rx="14"/>
+      <text class="zl" x="506" y="38">Database riêng</text>
+
+      <g class="n" transform="translate(30,52)">
+        <rect width="180" height="52" rx="10"/>
+        <text x="90" y="31" text-anchor="middle">Một database</text>
+      </g>
+      <g class="n hl" transform="translate(30,122)">
+        <rect width="180" height="52" rx="10"/>
+        <text x="90" y="27" text-anchor="middle">Bảng orders</text>
+        <text class="sub" x="90" y="42" text-anchor="middle">cột tenant_id</text>
+      </g>
+      <g class="n" transform="translate(30,192)">
+        <rect width="180" height="52" rx="10"/>
+        <text x="90" y="27" text-anchor="middle">Chính sách RLS</text>
+        <text class="sub" x="90" y="42" text-anchor="middle">lọc theo tenant</text>
+      </g>
+
+      <g class="n" transform="translate(270,52)">
+        <rect width="180" height="52" rx="10"/>
+        <text x="90" y="31" text-anchor="middle">Một database</text>
+      </g>
+      <g class="n" transform="translate(270,122)">
+        <rect width="180" height="52" rx="10"/>
+        <text x="90" y="27" text-anchor="middle">schema acme</text>
+        <text class="sub" x="90" y="42" text-anchor="middle">bảng orders riêng</text>
+      </g>
+      <g class="n" transform="translate(270,192)">
+        <rect width="180" height="52" rx="10"/>
+        <text x="90" y="27" text-anchor="middle">schema beta</text>
+        <text class="sub" x="90" y="42" text-anchor="middle">bảng orders riêng</text>
+      </g>
+
+      <g class="n" transform="translate(510,52)">
+        <rect width="180" height="52" rx="10"/>
+        <text x="90" y="31" text-anchor="middle">Database acme</text>
+      </g>
+      <g class="n" transform="translate(510,122)">
+        <rect width="180" height="52" rx="10"/>
+        <text x="90" y="31" text-anchor="middle">Database beta</text>
+      </g>
+      <g class="n" transform="translate(510,192)">
+        <rect width="180" height="52" rx="10"/>
+        <text x="90" y="31" text-anchor="middle">Database gamma</text>
+      </g>
+
+      <text x="120" y="290" text-anchor="middle">Rẻ nhất, cô lập yếu nhất</text>
+      <text x="360" y="290" text-anchor="middle">Vừa, migration nhân N lần</text>
+      <text x="600" y="290" text-anchor="middle">Cô lập nhất, đắt nhất</text>
+    </svg>
+    </div>
+    <figcaption>Từ trái sang phải: cô lập càng mạnh thì chi phí vận hành và số thứ phải nhân lên càng lớn. Dự án này chọn mức trái để bắt đầu, với đường lui sang mức phải cho tenant lớn.</figcaption>
+  </figure>
+
+  <p>Ta chọn mô hình thứ nhất: chung bảng, cột <code>tenant_id</code> trong mọi bảng nghiệp vụ, và Row-Level Security (RLS: bảo mật mức dòng) làm lưới an toàn thứ hai. Nếu chỉ dựa vào việc nhớ viết <code>WHERE tenant_id = ?</code> ở mọi truy vấn thì đến một lúc ai đó sẽ quên, và đó là sự cố lộ dữ liệu.</p>
+
+  <h4>Schema</h4>
+  <p>Bảng <code>tenants</code> và <code>plans</code> là dữ liệu của hệ thống, không thuộc về một tenant nào. Mọi bảng nghiệp vụ có <code>tenant_id</code>. Các ràng buộc duy nhất phải tính cả <code>tenant_id</code> (hai tenant được phép cùng có SKU "AO-01"). Khóa ngoại nên là khóa ghép <code>(tenant_id, id)</code> để một dòng không thể tham chiếu sang dòng của tenant khác.</p>
+<pre><code>CREATE TABLE plans (
+  code text PRIMARY KEY,                          -- 'trial', 'basic', 'pro'
+  max_stores int NOT NULL,
+  max_orders_per_month int NOT NULL,
+  monthly_fee bigint NOT NULL CHECK (monthly_fee &gt;= 0)    -- đồng, số nguyên
+);
+CREATE TABLE tenants (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  slug text NOT NULL UNIQUE CHECK (slug ~ '^[a-z0-9][a-z0-9-]{1,30}$'),
+  name text NOT NULL,
+  plan_code text NOT NULL REFERENCES plans(code),
+  status text NOT NULL DEFAULT 'trial'
+    CHECK (status IN ('trial', 'active', 'suspended', 'cancelled')),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE products (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  tenant_id bigint NOT NULL REFERENCES tenants(id)
+    DEFAULT nullif(current_setting('app.tenant_id', true), '')::bigint,
+  sku text NOT NULL,
+  name text NOT NULL,
+  UNIQUE (tenant_id, sku),
+  UNIQUE (tenant_id, id)                          -- đích cho khóa ngoại ghép
+);
+-- order_items tham chiếu sản phẩm cùng tenant:
+--   FOREIGN KEY (tenant_id, product_id) REFERENCES products (tenant_id, id)</code></pre>
+  <p>Cột <code>tenant_id</code> có giá trị mặc định lấy từ biến phiên <code>app.tenant_id</code> (xem bên dưới), nên code <code>INSERT</code> không cần nhớ truyền nó. Mọi index quan trọng nên bắt đầu bằng <code>tenant_id</code>, ví dụ <code>(tenant_id, created_at)</code>, vì hầu hết truy vấn lọc theo tenant trước.</p>
+
+  <h4>Row-Level Security</h4>
+  <p>Chính sách (policy) là điều kiện PostgreSQL tự thêm vào mọi truy vấn trên bảng: <code>USING</code> lọc dòng được đọc, sửa, xóa; <code>WITH CHECK</code> chặn ghi dòng không thỏa điều kiện. Tenant hiện tại được truyền qua biến cấu hình <code>app.tenant_id</code>. Dùng <code>nullif(..., '')</code> vì biến tùy chỉnh sau khi hết transaction có thể trả về chuỗi rỗng thay vì NULL; chuỗi rỗng ép sang bigint sẽ lỗi, còn NULL làm điều kiện không bao giờ đúng, tức là không thấy dòng nào (an toàn theo hướng "đóng" khi quên đặt tenant).</p>
+<pre><code>ALTER TABLE products ENABLE ROW LEVEL SECURITY;
+ALTER TABLE products FORCE ROW LEVEL SECURITY;
+
+CREATE POLICY tenant_isolation ON products
+  USING      (tenant_id = nullif(current_setting('app.tenant_id', true), '')::bigint)
+  WITH CHECK (tenant_id = nullif(current_setting('app.tenant_id', true), '')::bigint);
+
+CREATE ROLE app_user LOGIN PASSWORD 'doi-mat-khau-nay';   -- không superuser, không BYPASSRLS
+GRANT SELECT, INSERT, UPDATE, DELETE ON products TO app_user;
+GRANT SELECT ON tenants, plans TO app_user;</code></pre>
+  <p>Điều kiện để RLS có tác dụng: app phải kết nối bằng một role không phải superuser, không có thuộc tính <code>BYPASSRLS</code>, và không phải chủ của bảng (hoặc bảng có <code>FORCE ROW LEVEL SECURITY</code>). Dùng role riêng cho migration (chủ bảng) và role <code>app_user</code> cho ứng dụng. Nếu app kết nối bằng <code>postgres</code> thì RLS bị bỏ qua hoàn toàn và test của bạn xanh giả. Thao tác quản trị (tạo tenant, đổi gói) dùng role quản trị riêng, không phải <code>app_user</code>, vì <code>app_user</code> chỉ cần đọc <code>tenants</code>.</p>
+
+  <h4>Đưa tenant vào context của request</h4>
+  <p>Tenant lấy từ subdomain của header <code>Host</code>; Nginx phải chuyển nguyên Host (<code>proxy_set_header Host $host;</code>) và dùng chứng chỉ wildcard cho <code>*.shop.example</code>. Không bao giờ tin tenant do client gửi trong body hoặc header tùy ý. Nếu người dùng đã đăng nhập, mã thông báo (token) cũng mang tenant; hai nơi phải khớp, lệch thì từ chối 403. Sau khi xác định tenant, mọi truy vấn chạy trong một transaction đã đặt <code>app.tenant_id</code> bằng <code>set_config(..., true)</code> (tham số <code>true</code> nghĩa là chỉ trong transaction, tự mất khi kết thúc nên không rò sang request khác dùng chung connection trong pool).</p>
+<pre><code>declare module 'fastify' { interface FastifyRequest { tenantId: number } }
+app.decorateRequest('tenantId', 0);
+
+app.addHook('onRequest', async (req) =&gt; {
+  const slug = req.hostname.split(':')[0].split('.')[0];
+  const tenant = await tenantBySlug(slug);                  // có cache TTL ngắn
+  if (!tenant || tenant.status === 'cancelled') throw new AppError('TENANT_NOT_FOUND', 'Không tìm thấy cửa hàng', 404);
+  if (tenant.status === 'suspended') throw new AppError('TENANT_SUSPENDED', 'Tài khoản tạm khóa do chưa thanh toán', 402);
+  req.tenantId = tenant.id;
+});
+
+export async function withTenant&lt;T&gt;(
+  pool: Pool, tenantId: number, fn: (db: PoolClient) =&gt; Promise&lt;T&gt;,
+): Promise&lt;T&gt; {
+  const db = await pool.connect();
+  try {
+    await db.query('BEGIN');
+    await db.query("SELECT set_config('app.tenant_id', $1, true)", [String(tenantId)]);
+    await db.query("SELECT set_config('statement_timeout', '5s', true)");   // chống truy vấn chạy mãi
+    const out = await fn(db);
+    await db.query('COMMIT');
+    return out;
+  } catch (e) {
+    await db.query('ROLLBACK');
+    throw e;
+  } finally {
+    db.release();
+  }
+}</code></pre>
+  <p>Việc nền (job gửi email, job hủy đơn hết hạn) cũng phải mang <code>tenantId</code> trong dữ liệu của job và chạy qua <code>withTenant</code>; job quét toàn hệ thống (tính cước) chạy bằng role quản trị và lặp qua từng tenant. Việc phân quyền trong tenant (chủ, quản lý, thu ngân) vẫn như ở <a href="#t-4-3">4.3 Phân quyền: RBAC, ABAC và lỗi IDOR</a>: RLS lo ranh giới giữa các tenant, phân quyền lo bên trong một tenant.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 740 240" role="img" aria-label="Luồng request mang tenant: trình duyệt gọi subdomain acme, Nginx giữ Host, API tra tenant từ Host, rồi đặt biến app.tenant_id trong transaction và PostgreSQL lọc dòng bằng RLS">
+      <g class="n" transform="translate(20,94)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-client" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Trình duyệt</text>
+        <text class="sub" x="44" y="42">acme.shop.example</text>
+      </g>
+      <g class="n alt" transform="translate(230,94)">
+        <rect width="110" height="52" rx="10"/>
+        <use href="#i-gateway" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Nginx</text>
+      </g>
+      <g class="n hl" transform="translate(390,94)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">API</text>
+        <text class="sub" x="44" y="42">tenant từ Host</text>
+      </g>
+      <g class="n" transform="translate(580,94)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">PostgreSQL</text>
+        <text class="sub" x="44" y="42">RLS theo tenant</text>
+      </g>
+
+      <path class="e" d="M180 120 H230" marker-end="url(#ah)"/>
+      <path class="e" d="M340 120 H390" marker-end="url(#ah)"/>
+      <path class="e hl" d="M530 120 H580" marker-end="url(#ah-hl)"/>
+      <g class="badge" transform="translate(205,100)"><circle r="11"/><text y="4">1</text></g>
+      <g class="badge" transform="translate(365,100)"><circle r="11"/><text y="4">2</text></g>
+      <g class="badge" transform="translate(555,100)"><circle r="11"/><text y="4">3</text></g>
+
+      <text class="sub" x="20" y="190">1. Subdomain xác định tenant; Nginx giữ nguyên header Host.</text>
+      <text class="sub" x="20" y="208">2. API tra tenant_id từ slug, kiểm tra trạng thái gói, gắn vào request.</text>
+      <text class="sub" x="20" y="226">3. set_config trong transaction rồi truy vấn; RLS chỉ cho thấy dòng của tenant đó.</text>
+    </svg>
+    </div>
+    <figcaption>Tenant được xác định một lần ở rìa, đi cùng request tới tận database, và database tự lọc dòng nên một truy vấn thiếu WHERE cũng không lộ dữ liệu.</figcaption>
+  </figure>
+
+  <h4>Gói cước, giới hạn và thanh toán hằng tháng</h4>
+  <p>Giới hạn gói kiểm tra ngay lúc tạo tài nguyên. Hai request cùng tạo cửa hàng cuối cùng của gói có thể cùng thấy "còn chỗ", nên tuần tự hóa các lần tạo của cùng một tenant bằng khóa tư vấn (advisory lock) theo <code>tenant_id</code>; khóa này tự nhả khi transaction kết thúc. Cùng ý tưởng với việc chặn bán âm kho ở <a href="#t-2-4">2.4</a>, nhưng ở đây không có dòng nào để khóa nên dùng khóa tư vấn. Lưu ý đừng dùng cùng khóa số cho mục đích khác.</p>
+<pre><code>export async function assertCanCreateStore(db: PoolClient, tenantId: number) {
+  await db.query('SELECT pg_advisory_xact_lock($1)', [tenantId]);
+  const { rows: [r] } = await db.query(
+    `SELECT p.max_stores, (SELECT count(*) FROM stores)::int AS used
+       FROM tenants t JOIN plans p ON p.code = t.plan_code
+      WHERE t.id = $1`,
+    [tenantId],
+  );
+  if (r.used &gt;= r.max_stores) throw new AppError('PLAN_LIMIT', 'Gói hiện tại đã dùng hết số cửa hàng', 402);
+}</code></pre>
+  <p>Thu tiền hằng tháng là một job chạy ngày đầu tháng: với mỗi tenant đang hoạt động, tạo một hóa đơn kỳ đó, với ràng buộc <code>UNIQUE (tenant_id, period_start)</code> và <code>INSERT ... ON CONFLICT DO NOTHING</code> để job chạy lại không tạo trùng. Gửi liên kết thanh toán, nhận kết quả bằng webhook idempotent, ghi sổ như ở <a href="#t-8-2">8.2 Thanh toán online và đối soát</a>. Hóa đơn quá hạn (ví dụ 7 ngày) chuyển tenant sang <code>suspended</code>: chặn ghi, cho xem và xuất dữ liệu, rồi giữ dữ liệu thêm một thời gian trước khi xóa. Quy trình nhắc nợ cần thông báo rõ ràng tới chủ cửa hàng trước mỗi bước.</p>
+
+  <h4>Tạo tenant mới, xuất và sao lưu theo tenant</h4>
+  <p><b>Tạo tenant</b> là một transaction duy nhất bằng role quản trị: chèn <code>tenants</code> (gói dùng thử), đặt <code>app.tenant_id</code> vừa nhận, tạo người dùng chủ, cửa hàng mặc định, dữ liệu mẫu. Slug kiểm tra bằng regex và danh sách tên dành riêng (<code>www</code>, <code>api</code>, <code>admin</code>); trùng slug thì lỗi <code>23505</code> trả 409. Cả quy trình idempotent theo slug để thử lại an toàn.</p>
+  <p><b>Xuất dữ liệu</b> là quyền của khách (và là yêu cầu khi họ rời đi): job nền chạy từng bảng, ghi CSV rồi nén, đưa lên object storage và gửi liên kết có hạn (xem <a href="#t-3-5">3.5 File: upload, xuất báo cáo lớn và streaming</a>). Ví dụ một bảng bằng psql: <code>\copy (SELECT * FROM orders WHERE tenant_id = 42) TO 'orders_42.csv' CSV HEADER</code>. <b>Sao lưu:</b> <code>pg_dump</code> và sao lưu vật lý bảo vệ cả database, không lọc theo hàng. Khôi phục dữ liệu của một tenant (khách xóa nhầm) nghĩa là khôi phục bản sao lưu vào database tạm rồi sao chép các dòng của tenant đó về. Hãy tập quy trình này trước khi cần.</p>
+
+  <h4>Noisy neighbor</h4>
+  <p>Noisy neighbor (hàng xóm ồn ào) là một tenant dùng nặng làm chậm tất cả: báo cáo cuối năm quét hàng triệu dòng, hoặc import 100.000 sản phẩm. Các lớp phòng thủ, từ rẻ đến đắt:</p>
+  <ul>
+    <li><b>Giới hạn tốc độ theo tenant</b> ở API (token bucket theo <code>tenant_id</code>, xem <a href="#t-5-1">5.1 Redis trong code</a>); mức giới hạn gắn với gói cước.</li>
+    <li><b>Timeout truy vấn</b> bằng <code>statement_timeout</code> như trong <code>withTenant</code>; truy vấn báo cáo chạy trên bản đọc (read replica) hoặc tách pool riêng.</li>
+    <li><b>Công bằng ở hàng đợi job:</b> giới hạn số job chạy đồng thời của mỗi tenant để một tenant không chiếm hết worker (xem <a href="#t-5-2">5.2</a>).</li>
+    <li><b>Giám sát theo tenant:</b> ghi <code>tenant_id</code> vào log và trace để biết ai gây tải; với metric chỉ gắn nhãn tenant khi số tenant ở mức vài trăm, và tuyệt đối không gắn khi lên hàng nghìn (xem cardinality ở <a href="#t-7-2">7.2</a>).</li>
+    <li><b>Tách hẳn</b> tenant quá lớn sang database riêng (bài toán mở rộng bên dưới).</li>
+  </ul>
+
+  <h4>Kiểm thử cô lập</h4>
+  <p>Test này quan trọng hơn mọi test chức năng của dự án. Chạy với PostgreSQL thật (xem <a href="#t-6-2">6.2</a>), và quan trọng nhất là pool của test phải kết nối bằng <code>app_user</code>, không phải superuser.</p>
+<pre><code>it('tenant A không đọc được dữ liệu của tenant B', async () =&gt; {
+  await withTenant(appPool, tenantA, (db) =&gt; db.query('INSERT INTO products (sku, name) VALUES ($1, $2)', ['AO-01', 'Áo']));
+  const { rows } = await withTenant(appPool, tenantB, (db) =&gt; db.query('SELECT * FROM products'));
+  expect(rows).toHaveLength(0);
+});
+
+it('không đặt tenant thì không thấy dòng nào', async () =&gt; {
+  const { rows } = await appPool.query('SELECT * FROM products');
+  expect(rows).toHaveLength(0);
+});</code></pre>
+  <p>Thêm test ghi chéo (chèn dòng mang <code>tenant_id</code> của tenant khác phải bị từ chối bởi <code>WITH CHECK</code>) và một bước trong CI duyệt toàn bộ bảng có cột <code>tenant_id</code> để chắc chắn bảng nào cũng đã bật RLS. Kiểm tra bằng truy vấn catalog: <code>SELECT relname FROM pg_class WHERE relrowsecurity</code> so với danh sách bảng có cột <code>tenant_id</code>.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán mở rộng: khách lớn đòi database riêng</h4>
+    <p class="ask">Một chuỗi 120 cửa hàng chiếm khoảng 40% tải hệ thống và yêu cầu database riêng vì quy định nội bộ của họ. Hiện dữ liệu của họ khoảng 10 GB. Hãy tự thiết kế đường chuyển, ước lượng thời gian và nêu đánh đổi.</p>
+    <ol class="steps">
+      <li><b>Làm rõ lý do:</b> yêu cầu tuân thủ, hiệu năng hay hợp đồng? Nếu chỉ là hiệu năng, thử trước các biện pháp noisy neighbor và pool riêng cho tenant này. Nếu là hợp đồng, tính giá tương xứng với chi phí vận hành thêm.</li>
+      <li><b>Định tuyến:</b> thêm cột <code>db_url</code> (hoặc khóa trỏ tới cấu hình bí mật) vào <code>tenants</code>; lớp truy cập dữ liệu chọn pool theo tenant (giữ một bộ nhớ đệm các pool, đóng pool lâu không dùng). Tenant mặc định dùng database chung.</li>
+      <li><b>Di chuyển dữ liệu:</b> dựng database mới cùng schema, bật chế độ chỉ đọc cho tenant (cửa sổ bảo trì), sao chép các dòng <code>WHERE tenant_id = X</code> từng bảng bằng <code>COPY</code>, kiểm tra số dòng và tổng kiểm (checksum) từng bảng, chuyển cờ định tuyến, mở lại ghi. Ước lượng: 10 GB với tốc độ hiệu dụng khoảng 50 MB/s là 10.000 / 50 = 200 giây để chép, cộng thời gian dựng lại index và kiểm tra, nên lên kế hoạch cửa sổ khoảng 1 giờ.</li>
+      <li><b>Hậu quả vận hành:</b> migration phải chạy trên N database (viết công cụ lặp và báo cáo tiến độ, lỗi một database không chặn các database khác); sao lưu và giám sát nhân lên; dữ liệu cũ trong database chung giữ ở chế độ chỉ đọc vài ngày rồi xóa.</li>
+      <li><b>Đánh đổi:</b> cô lập và hiệu năng tốt hơn, đổi lại chi phí và độ phức tạp. Đặt chính sách: chỉ đồng ý khi gói đủ lớn.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> thiết kế ban đầu (mọi truy cập đi qua <code>withTenant</code>) khiến việc chuyển này là thay đổi ở một lớp, không phải viết lại ứng dụng. Đó là lý do nên gom việc chọn kết nối về một chỗ ngay từ đầu.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker, khoảng 35 phút. Chỉ chạy trên máy của bạn.</p>
+    <ol>
+      <li>Chạy PostgreSQL và mở psql bằng superuser:
+<pre><code>docker run --name pgsaas -e POSTGRES_PASSWORD=pw -p 5432:5432 -d postgres:16
+docker exec -it pgsaas psql -U postgres</code></pre></li>
+      <li>Tạo schema, hai tenant, chính sách RLS và role ứng dụng:
+<pre><code>CREATE TABLE tenants (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, slug text NOT NULL UNIQUE);
+INSERT INTO tenants (slug) VALUES ('acme'), ('beta');
+CREATE TABLE orders (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  tenant_id bigint NOT NULL REFERENCES tenants(id)
+    DEFAULT nullif(current_setting('app.tenant_id', true), '')::bigint,
+  total bigint NOT NULL
+);
+ALTER TABLE orders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE orders FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON orders
+  USING      (tenant_id = nullif(current_setting('app.tenant_id', true), '')::bigint)
+  WITH CHECK (tenant_id = nullif(current_setting('app.tenant_id', true), '')::bigint);
+CREATE ROLE app_user LOGIN PASSWORD 'app';
+GRANT SELECT ON tenants TO app_user;
+GRANT SELECT, INSERT, UPDATE, DELETE ON orders TO app_user;</code></pre></li>
+      <li>Mở một phiên khác với role ứng dụng: <code>docker exec -it pgsaas psql "postgresql://app_user:app@localhost:5432/postgres"</code>. Chèn dữ liệu cho tenant 1 và tenant 2:
+<pre><code>BEGIN; SELECT set_config('app.tenant_id', '1', true);
+INSERT INTO orders (total) VALUES (100000), (250000);
+COMMIT;
+BEGIN; SELECT set_config('app.tenant_id', '2', true);
+INSERT INTO orders (total) VALUES (999000);
+SELECT id, tenant_id, total FROM orders;
+COMMIT;</code></pre></li>
+      <li>Thử các trường hợp vi phạm, vẫn bằng <code>app_user</code>:
+<pre><code>SELECT count(*) FROM orders;                         -- chưa đặt tenant
+BEGIN; SELECT set_config('app.tenant_id', '2', true);
+UPDATE orders SET total = 0;                         -- chỉ ảnh hưởng dòng của tenant 2
+INSERT INTO orders (tenant_id, total) VALUES (1, 5); -- ghi chéo sang tenant 1
+ROLLBACK;</code></pre></li>
+      <li>Quay lại phiên superuser và chạy <code>SELECT tenant_id, count(*) FROM orders GROUP BY 1;</code> để thấy superuser bỏ qua RLS.</li>
+      <li><b>Kết quả mong đợi:</b> truy vấn trong bước 3 với tenant 2 chỉ trả 1 dòng (999000). Bước 4: <code>count(*)</code> trả 0; <code>UPDATE</code> báo <code>UPDATE 1</code>; lệnh chèn chéo báo <code>ERROR: new row violates row-level security policy for table "orders"</code>. Bước 5 thấy cả hai tenant: tenant 1 có 2 dòng, tenant 2 có 1 dòng.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>App kết nối bằng superuser hoặc chủ bảng: RLS không có tác dụng mà test vẫn xanh. Luôn dùng role riêng.</li>
+      <li>Đặt <code>app.tenant_id</code> bằng <code>SET</code> (không <code>LOCAL</code>) trên connection của pool: giá trị rò sang request kế tiếp. Dùng <code>set_config(..., true)</code> trong transaction.</li>
+      <li>Thêm bảng mới quên <code>tenant_id</code> hoặc quên bật RLS: bảng đó dùng chung cho mọi tenant. Có test hoặc bước CI kiểm tra.</li>
+      <li>Ràng buộc <code>UNIQUE</code> không kèm <code>tenant_id</code>: tenant này chiếm mất SKU của tenant khác, và lộ thông tin qua thông báo lỗi trùng.</li>
+      <li>Cache (Redis) dùng khóa không có tenant, ví dụ <code>product:12</code>: trả dữ liệu của tenant khác. Mọi khóa cache phải có tiền tố tenant.</li>
+      <li>Tin tenant từ header hoặc body do client gửi.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Chưa có khách thứ hai thì chưa cần multi-tenant: thêm <code>tenant_id</code> và RLS là chi phí thật. Nhưng nếu biết sẽ cần, thêm cột <code>tenant_id</code> từ sớm rẻ hơn nhiều so với vá sau.</li>
+      <li>Ít khách nhưng mỗi khách rất lớn hoặc có yêu cầu pháp lý nghiêm ngặt: database riêng ngay từ đầu.</li>
+      <li>Không coi RLS là lớp bảo mật duy nhất: nó bổ sung cho kiểm tra ở ứng dụng, không thay thế.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Chọn mức cô lập theo số tenant và yêu cầu: chung bảng cho nhiều tenant nhỏ, database riêng cho tenant lớn.</li>
+      <li>Mọi bảng nghiệp vụ có <code>tenant_id</code>, ràng buộc duy nhất và khóa ngoại tính cả tenant, và bật RLS; app kết nối bằng role không bỏ qua RLS.</li>
+      <li>Tenant xác định ở rìa (subdomain), truyền qua <code>set_config(..., true)</code> trong transaction.</li>
+      <li>Gói cước kiểm tra lúc tạo tài nguyên; thu tiền bằng job idempotent; chống noisy neighbor bằng giới hạn tốc độ, timeout và công bằng ở hàng đợi.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao RLS không có tác dụng khi app kết nối bằng superuser?</p><details class="ans"><summary>Xem đáp án</summary><p>Superuser và role có thuộc tính BYPASSRLS bỏ qua mọi chính sách; chủ bảng cũng bỏ qua trừ khi bảng bật FORCE ROW LEVEL SECURITY. Vì vậy app phải dùng role thường, và test cũng phải dùng đúng role đó.</p></details></li>
+      <li><p>Vì sao dùng <code>set_config('app.tenant_id', ..., true)</code> thay vì <code>SET</code> thường?</p><details class="ans"><summary>Xem đáp án</summary><p>Tham số thứ ba là true làm giá trị chỉ có hiệu lực trong transaction hiện tại. Connection trong pool được dùng lại cho request khác; nếu giá trị còn lại thì request sau có thể chạy với tenant của request trước.</p></details></li>
+      <li><p>Hai tenant cùng muốn SKU "AO-01". Thiết kế ràng buộc thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p><code>UNIQUE (tenant_id, sku)</code> thay vì <code>UNIQUE (sku)</code>. Khóa ngoại tham chiếu sản phẩm cũng dùng cặp <code>(tenant_id, product_id)</code>.</p></details></li>
+      <li><p>Phỏng vấn: Bạn thiết kế dữ liệu cho SaaS có 1.000 tenant nhỏ và 3 tenant rất lớn như thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Dùng chung bảng với <code>tenant_id</code> và RLS cho nhóm nhỏ; định tuyến tenant lớn sang database riêng qua trường cấu hình trong bảng tenants; mọi truy cập đi qua một lớp chọn kết nối theo tenant; migration chạy trên mọi database; giới hạn tốc độ, timeout và hàng đợi công bằng chống noisy neighbor; tính giá phản ánh chi phí.</p></details></li>
+    </ol>
+  </details>
+</section>

@@ -1,0 +1,530 @@
+<section class="topic" id="t-2-1">
+  <header class="t-head">
+    <p class="t-num">2.1</p>
+    <h3>SQL thực chiến</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: viết được báo cáo bằng JOIN, GROUP BY, CTE và window function, dùng UPSERT với RETURNING, và tránh các bẫy NULL làm kết quả sai mà không báo lỗi.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Phần lớn logic của một ứng dụng bán hàng là dữ liệu: doanh thu, tồn kho, khách quay lại. Gom và lọc trong database nhanh hơn nhiều so với kéo cả bảng về Node rồi lặp. Một câu SQL tốt thay được hàng trăm dòng code, còn một câu SQL sai về NULL cho ra con số sai mà không ai thấy.</p>
+
+  <h4>JOIN</h4>
+  <p>JOIN ghép hai bảng theo điều kiện. <b>INNER JOIN</b> chỉ giữ các dòng có cặp ở cả hai bên. <b>LEFT JOIN</b> giữ mọi dòng bên trái; nếu không có cặp thì các cột bên phải là NULL. Nhớ rằng đơn của khách vãng lai có <code>customer_id</code> NULL: INNER JOIN với <code>customers</code> làm đơn đó biến mất khỏi báo cáo.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 390" role="img" aria-label="Minh họa JOIN: bảng orders và customers, INNER JOIN bỏ đơn của khách vãng lai, LEFT JOIN giữ đơn đó với tên NULL">
+      <rect class="zone" x="10" y="10" width="340" height="170" rx="14"/>
+      <text class="zl" x="26" y="32">orders (3 dòng)</text>
+      <rect class="zone" x="370" y="10" width="340" height="170" rx="14"/>
+      <text class="zl" x="386" y="32">customers (3 dòng)</text>
+      <rect class="zone" x="10" y="200" width="340" height="180" rx="14"/>
+      <text class="zl" x="26" y="222">INNER JOIN: 2 dòng</text>
+      <rect class="zone" x="370" y="200" width="340" height="180" rx="14"/>
+      <text class="zl" x="386" y="222">LEFT JOIN: 3 dòng</text>
+      <g class="n alt" transform="translate(40,46)">
+        <rect width="70" height="28" rx="6"/>
+        <text x="35" y="19" text-anchor="middle">id</text>
+      </g>
+      <g class="n alt" transform="translate(110,46)">
+        <rect width="130" height="28" rx="6"/>
+        <text x="65" y="19" text-anchor="middle">customer_id</text>
+      </g>
+      <g class="n" transform="translate(40,74)">
+        <rect width="70" height="28" rx="6"/>
+        <text x="35" y="19" text-anchor="middle">1</text>
+      </g>
+      <g class="n" transform="translate(110,74)">
+        <rect width="130" height="28" rx="6"/>
+        <text x="65" y="19" text-anchor="middle">10</text>
+      </g>
+      <g class="n" transform="translate(40,102)">
+        <rect width="70" height="28" rx="6"/>
+        <text x="35" y="19" text-anchor="middle">2</text>
+      </g>
+      <g class="n" transform="translate(110,102)">
+        <rect width="130" height="28" rx="6"/>
+        <text x="65" y="19" text-anchor="middle">11</text>
+      </g>
+      <g class="n" transform="translate(40,130)">
+        <rect width="70" height="28" rx="6"/>
+        <text x="35" y="19" text-anchor="middle">3</text>
+      </g>
+      <g class="n" transform="translate(110,130)">
+        <rect width="130" height="28" rx="6"/>
+        <text x="65" y="19" text-anchor="middle">NULL</text>
+      </g>
+      <g class="n alt" transform="translate(400,46)">
+        <rect width="70" height="28" rx="6"/>
+        <text x="35" y="19" text-anchor="middle">id</text>
+      </g>
+      <g class="n alt" transform="translate(470,46)">
+        <rect width="130" height="28" rx="6"/>
+        <text x="65" y="19" text-anchor="middle">name</text>
+      </g>
+      <g class="n" transform="translate(400,74)">
+        <rect width="70" height="28" rx="6"/>
+        <text x="35" y="19" text-anchor="middle">10</text>
+      </g>
+      <g class="n" transform="translate(470,74)">
+        <rect width="130" height="28" rx="6"/>
+        <text x="65" y="19" text-anchor="middle">An</text>
+      </g>
+      <g class="n" transform="translate(400,102)">
+        <rect width="70" height="28" rx="6"/>
+        <text x="35" y="19" text-anchor="middle">11</text>
+      </g>
+      <g class="n" transform="translate(470,102)">
+        <rect width="130" height="28" rx="6"/>
+        <text x="65" y="19" text-anchor="middle">Bình</text>
+      </g>
+      <g class="n" transform="translate(400,130)">
+        <rect width="70" height="28" rx="6"/>
+        <text x="35" y="19" text-anchor="middle">12</text>
+      </g>
+      <g class="n" transform="translate(470,130)">
+        <rect width="130" height="28" rx="6"/>
+        <text x="65" y="19" text-anchor="middle">Chi</text>
+      </g>
+      <g class="n alt" transform="translate(40,238)">
+        <rect width="60" height="28" rx="6"/>
+        <text x="30" y="19" text-anchor="middle">order</text>
+      </g>
+      <g class="n alt" transform="translate(100,238)">
+        <rect width="100" height="28" rx="6"/>
+        <text x="50" y="19" text-anchor="middle">cust_id</text>
+      </g>
+      <g class="n alt" transform="translate(200,238)">
+        <rect width="110" height="28" rx="6"/>
+        <text x="55" y="19" text-anchor="middle">name</text>
+      </g>
+      <g class="n" transform="translate(40,266)">
+        <rect width="60" height="28" rx="6"/>
+        <text x="30" y="19" text-anchor="middle">1</text>
+      </g>
+      <g class="n" transform="translate(100,266)">
+        <rect width="100" height="28" rx="6"/>
+        <text x="50" y="19" text-anchor="middle">10</text>
+      </g>
+      <g class="n" transform="translate(200,266)">
+        <rect width="110" height="28" rx="6"/>
+        <text x="55" y="19" text-anchor="middle">An</text>
+      </g>
+      <g class="n" transform="translate(40,294)">
+        <rect width="60" height="28" rx="6"/>
+        <text x="30" y="19" text-anchor="middle">2</text>
+      </g>
+      <g class="n" transform="translate(100,294)">
+        <rect width="100" height="28" rx="6"/>
+        <text x="50" y="19" text-anchor="middle">11</text>
+      </g>
+      <g class="n" transform="translate(200,294)">
+        <rect width="110" height="28" rx="6"/>
+        <text x="55" y="19" text-anchor="middle">Bình</text>
+      </g>
+      <g class="n alt" transform="translate(400,238)">
+        <rect width="60" height="28" rx="6"/>
+        <text x="30" y="19" text-anchor="middle">order</text>
+      </g>
+      <g class="n alt" transform="translate(460,238)">
+        <rect width="100" height="28" rx="6"/>
+        <text x="50" y="19" text-anchor="middle">cust_id</text>
+      </g>
+      <g class="n alt" transform="translate(560,238)">
+        <rect width="110" height="28" rx="6"/>
+        <text x="55" y="19" text-anchor="middle">name</text>
+      </g>
+      <g class="n" transform="translate(400,266)">
+        <rect width="60" height="28" rx="6"/>
+        <text x="30" y="19" text-anchor="middle">1</text>
+      </g>
+      <g class="n" transform="translate(460,266)">
+        <rect width="100" height="28" rx="6"/>
+        <text x="50" y="19" text-anchor="middle">10</text>
+      </g>
+      <g class="n" transform="translate(560,266)">
+        <rect width="110" height="28" rx="6"/>
+        <text x="55" y="19" text-anchor="middle">An</text>
+      </g>
+      <g class="n" transform="translate(400,294)">
+        <rect width="60" height="28" rx="6"/>
+        <text x="30" y="19" text-anchor="middle">2</text>
+      </g>
+      <g class="n" transform="translate(460,294)">
+        <rect width="100" height="28" rx="6"/>
+        <text x="50" y="19" text-anchor="middle">11</text>
+      </g>
+      <g class="n" transform="translate(560,294)">
+        <rect width="110" height="28" rx="6"/>
+        <text x="55" y="19" text-anchor="middle">Bình</text>
+      </g>
+      <g class="n" transform="translate(400,322)">
+        <rect width="60" height="28" rx="6"/>
+        <text x="30" y="19" text-anchor="middle">3</text>
+      </g>
+      <g class="n" transform="translate(460,322)">
+        <rect width="100" height="28" rx="6"/>
+        <text x="50" y="19" text-anchor="middle">NULL</text>
+      </g>
+      <g class="n hl" transform="translate(560,322)">
+        <rect width="110" height="28" rx="6"/>
+        <text x="55" y="19" text-anchor="middle">NULL</text>
+      </g>
+    </svg>
+    </div>
+    <figcaption>Cùng hai bảng: INNER JOIN làm mất đơn của khách vãng lai (id 3), LEFT JOIN giữ lại với name là NULL.</figcaption>
+  </figure>
+
+  <p>Hai cách tìm "dòng bên trái không có cặp bên phải" (anti-join): <code>LEFT JOIN ... WHERE b.id IS NULL</code>, hoặc <code>WHERE NOT EXISTS (SELECT 1 FROM ... )</code>. Cách thứ hai rõ nghĩa và an toàn với NULL, nên là lựa chọn mặc định.</p>
+
+  <h4>GROUP BY, HAVING, subquery và CTE</h4>
+  <p><code>GROUP BY</code> gom dòng theo khóa rồi tính hàm tổng hợp (<code>SUM</code>, <code>COUNT</code>, <code>AVG</code>). <code>WHERE</code> lọc dòng trước khi gom; <code>HAVING</code> lọc nhóm sau khi gom, ví dụ <code>HAVING SUM(qty) &lt; 10</code> để tìm sản phẩm bán chậm. Subquery là truy vấn lồng. <b>CTE</b> (Common Table Expression, khai báo bằng <code>WITH tên AS (...)</code>) đặt tên cho một bước trung gian, giúp đọc truy vấn dài từ trên xuống thay vì từ trong ra ngoài.</p>
+
+  <h4>Window function</h4>
+  <p>Window function tính trên một "cửa sổ" các dòng liên quan mà không gộp chúng thành một dòng như <code>GROUP BY</code>. Cú pháp <code>hàm() OVER (PARTITION BY ... ORDER BY ...)</code>: <code>PARTITION BY</code> chia dòng thành các nhóm độc lập, <code>ORDER BY</code> sắp trong từng nhóm.</p>
+  <ul>
+    <li><code>ROW_NUMBER()</code>: số thứ tự 1, 2, 3, không bao giờ trùng.</li>
+    <li><code>RANK()</code>: đồng hạng thì cùng số, số kế tiếp bị bỏ qua (1, 1, 3). Có <code>DENSE_RANK()</code> không bỏ số (1, 1, 2).</li>
+    <li><code>SUM(...) OVER (ORDER BY ngay)</code>: tổng lũy kế.</li>
+    <li><code>LAG(cột)</code> / <code>LEAD(cột)</code>: lấy giá trị của dòng trước / sau trong cùng partition.</li>
+  </ul>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 300" role="img" aria-label="Window function: dữ liệu được chia thành hai partition theo danh mục, mỗi partition xếp hạng riêng, RANK cho đồng hạng cùng số còn ROW_NUMBER luôn khác nhau">
+      <rect class="zone" x="10" y="10" width="340" height="230" rx="14"/>
+      <text class="zl" x="26" y="32">Partition: category = Áo</text>
+      <rect class="zone" x="370" y="10" width="340" height="230" rx="14"/>
+      <text class="zl" x="386" y="32">Partition: category = Quần</text>
+      <g class="n alt" transform="translate(40,50)">
+        <rect width="100" height="28" rx="6"/>
+        <text x="50" y="19" text-anchor="middle">tên</text>
+      </g>
+      <g class="n alt" transform="translate(140,50)">
+        <rect width="70" height="28" rx="6"/>
+        <text x="35" y="19" text-anchor="middle">units</text>
+      </g>
+      <g class="n alt" transform="translate(210,50)">
+        <rect width="60" height="28" rx="6"/>
+        <text x="30" y="19" text-anchor="middle">rank</text>
+      </g>
+      <g class="n alt" transform="translate(270,50)">
+        <rect width="70" height="28" rx="6"/>
+        <text x="35" y="19" text-anchor="middle">row_n</text>
+      </g>
+      <g class="n" transform="translate(40,78)">
+        <rect width="100" height="28" rx="6"/>
+        <text x="50" y="19" text-anchor="middle">Áo A</text>
+      </g>
+      <g class="n" transform="translate(140,78)">
+        <rect width="70" height="28" rx="6"/>
+        <text x="35" y="19" text-anchor="middle">120</text>
+      </g>
+      <g class="n" transform="translate(210,78)">
+        <rect width="60" height="28" rx="6"/>
+        <text x="30" y="19" text-anchor="middle">1</text>
+      </g>
+      <g class="n" transform="translate(270,78)">
+        <rect width="70" height="28" rx="6"/>
+        <text x="35" y="19" text-anchor="middle">1</text>
+      </g>
+      <g class="n" transform="translate(40,106)">
+        <rect width="100" height="28" rx="6"/>
+        <text x="50" y="19" text-anchor="middle">Áo B</text>
+      </g>
+      <g class="n" transform="translate(140,106)">
+        <rect width="70" height="28" rx="6"/>
+        <text x="35" y="19" text-anchor="middle">120</text>
+      </g>
+      <g class="n" transform="translate(210,106)">
+        <rect width="60" height="28" rx="6"/>
+        <text x="30" y="19" text-anchor="middle">1</text>
+      </g>
+      <g class="n" transform="translate(270,106)">
+        <rect width="70" height="28" rx="6"/>
+        <text x="35" y="19" text-anchor="middle">2</text>
+      </g>
+      <g class="n" transform="translate(40,134)">
+        <rect width="100" height="28" rx="6"/>
+        <text x="50" y="19" text-anchor="middle">Áo C</text>
+      </g>
+      <g class="n" transform="translate(140,134)">
+        <rect width="70" height="28" rx="6"/>
+        <text x="35" y="19" text-anchor="middle">90</text>
+      </g>
+      <g class="n" transform="translate(210,134)">
+        <rect width="60" height="28" rx="6"/>
+        <text x="30" y="19" text-anchor="middle">3</text>
+      </g>
+      <g class="n" transform="translate(270,134)">
+        <rect width="70" height="28" rx="6"/>
+        <text x="35" y="19" text-anchor="middle">3</text>
+      </g>
+      <g class="n" transform="translate(40,162)">
+        <rect width="100" height="28" rx="6"/>
+        <text x="50" y="19" text-anchor="middle">Áo D</text>
+      </g>
+      <g class="n" transform="translate(140,162)">
+        <rect width="70" height="28" rx="6"/>
+        <text x="35" y="19" text-anchor="middle">60</text>
+      </g>
+      <g class="n" transform="translate(210,162)">
+        <rect width="60" height="28" rx="6"/>
+        <text x="30" y="19" text-anchor="middle">4</text>
+      </g>
+      <g class="n" transform="translate(270,162)">
+        <rect width="70" height="28" rx="6"/>
+        <text x="35" y="19" text-anchor="middle">4</text>
+      </g>
+      <g class="n alt" transform="translate(400,50)">
+        <rect width="100" height="28" rx="6"/>
+        <text x="50" y="19" text-anchor="middle">tên</text>
+      </g>
+      <g class="n alt" transform="translate(500,50)">
+        <rect width="70" height="28" rx="6"/>
+        <text x="35" y="19" text-anchor="middle">units</text>
+      </g>
+      <g class="n alt" transform="translate(570,50)">
+        <rect width="60" height="28" rx="6"/>
+        <text x="30" y="19" text-anchor="middle">rank</text>
+      </g>
+      <g class="n alt" transform="translate(630,50)">
+        <rect width="70" height="28" rx="6"/>
+        <text x="35" y="19" text-anchor="middle">row_n</text>
+      </g>
+      <g class="n" transform="translate(400,78)">
+        <rect width="100" height="28" rx="6"/>
+        <text x="50" y="19" text-anchor="middle">Quần A</text>
+      </g>
+      <g class="n" transform="translate(500,78)">
+        <rect width="70" height="28" rx="6"/>
+        <text x="35" y="19" text-anchor="middle">200</text>
+      </g>
+      <g class="n" transform="translate(570,78)">
+        <rect width="60" height="28" rx="6"/>
+        <text x="30" y="19" text-anchor="middle">1</text>
+      </g>
+      <g class="n" transform="translate(630,78)">
+        <rect width="70" height="28" rx="6"/>
+        <text x="35" y="19" text-anchor="middle">1</text>
+      </g>
+      <g class="n" transform="translate(400,106)">
+        <rect width="100" height="28" rx="6"/>
+        <text x="50" y="19" text-anchor="middle">Quần B</text>
+      </g>
+      <g class="n" transform="translate(500,106)">
+        <rect width="70" height="28" rx="6"/>
+        <text x="35" y="19" text-anchor="middle">150</text>
+      </g>
+      <g class="n" transform="translate(570,106)">
+        <rect width="60" height="28" rx="6"/>
+        <text x="30" y="19" text-anchor="middle">2</text>
+      </g>
+      <g class="n" transform="translate(630,106)">
+        <rect width="70" height="28" rx="6"/>
+        <text x="35" y="19" text-anchor="middle">2</text>
+      </g>
+      <g class="n" transform="translate(400,134)">
+        <rect width="100" height="28" rx="6"/>
+        <text x="50" y="19" text-anchor="middle">Quần C</text>
+      </g>
+      <g class="n" transform="translate(500,134)">
+        <rect width="70" height="28" rx="6"/>
+        <text x="35" y="19" text-anchor="middle">150</text>
+      </g>
+      <g class="n" transform="translate(570,134)">
+        <rect width="60" height="28" rx="6"/>
+        <text x="30" y="19" text-anchor="middle">2</text>
+      </g>
+      <g class="n" transform="translate(630,134)">
+        <rect width="70" height="28" rx="6"/>
+        <text x="35" y="19" text-anchor="middle">3</text>
+      </g>
+      <g class="n" transform="translate(400,162)">
+        <rect width="100" height="28" rx="6"/>
+        <text x="50" y="19" text-anchor="middle">Quần D</text>
+      </g>
+      <g class="n" transform="translate(500,162)">
+        <rect width="70" height="28" rx="6"/>
+        <text x="35" y="19" text-anchor="middle">80</text>
+      </g>
+      <g class="n" transform="translate(570,162)">
+        <rect width="60" height="28" rx="6"/>
+        <text x="30" y="19" text-anchor="middle">4</text>
+      </g>
+      <g class="n" transform="translate(630,162)">
+        <rect width="70" height="28" rx="6"/>
+        <text x="35" y="19" text-anchor="middle">4</text>
+      </g>
+      <text x="360" y="270" text-anchor="middle">RANK() OVER (PARTITION BY category ORDER BY units DESC)</text>
+      <text class="sub" x="360" y="288" text-anchor="middle">Mỗi partition đánh số lại từ đầu; đồng hạng thì RANK trùng số và bỏ số kế tiếp</text>
+    </svg>
+    </div>
+    <figcaption>Window function chia dữ liệu thành partition và xếp hạng trong từng partition; RANK trùng số khi đồng hạng, ROW_NUMBER thì không.</figcaption>
+  </figure>
+
+  <h4>UPSERT và RETURNING</h4>
+  <p><code>INSERT ... ON CONFLICT (cột) DO UPDATE SET ...</code> chèn dòng mới, hoặc cập nhật dòng đã có khi trùng khóa; thao tác này nguyên tử nên an toàn khi nhiều request chạy cùng lúc (khác với "SELECT xem có chưa rồi INSERT", vốn có race). Trong phần <code>DO UPDATE</code>, <code>EXCLUDED</code> là dòng bạn định chèn. <code>DO NOTHING</code> bỏ qua nếu trùng. <code>RETURNING</code> trả về các cột của dòng vừa chèn hoặc sửa, nên không cần SELECT lại: <code>INSERT ... RETURNING id</code> là cách chuẩn để lấy id mới.</p>
+
+  <h4>NULL và các bẫy</h4>
+  <ul>
+    <li><code>x = NULL</code> không bao giờ đúng, kể cả khi x là NULL. Dùng <code>x IS NULL</code>, hoặc <code>IS NOT DISTINCT FROM</code> khi cần so sánh coi NULL bằng NULL.</li>
+    <li><b><code>NOT IN</code> gặp NULL:</b> <code>id NOT IN (1, 2, NULL)</code> cho kết quả không đúng cũng không sai (UNKNOWN), nên không dòng nào được chọn. Chỉ cần subquery trả về một NULL, mọi dòng đều bị loại. Dùng <code>NOT EXISTS</code>.</li>
+    <li><b><code>COUNT(*)</code> khác <code>COUNT(cột)</code>:</b> <code>COUNT(*)</code> đếm số dòng; <code>COUNT(cột)</code> bỏ qua dòng có cột NULL.</li>
+    <li>Hàm tổng hợp như <code>SUM</code>, <code>AVG</code> bỏ qua NULL; <code>SUM</code> của tập rỗng là NULL chứ không phải 0, nên hay viết <code>COALESCE(SUM(x), 0)</code>.</li>
+    <li>Cộng hoặc nối với NULL cho ra NULL: <code>'a' || NULL</code> là NULL.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Chuỗi 3 cửa hàng cần báo cáo: (1) doanh thu từng ngày, (2) top 3 sản phẩm bán chạy trong mỗi danh mục, (3) số khách quay lại mua trong vòng 30 ngày kể từ lần mua trước. Dùng các bảng <code>orders</code>, <code>order_items</code>, <code>products</code> trong phần Thực hành. Chỉ tính đơn đã thanh toán (<code>status = 'paid'</code>).</p>
+    <ol class="steps">
+      <li><b>Doanh thu theo ngày:</b> mỗi dòng đơn đóng góp <code>qty x unit_price_vnd</code>; gom theo ngày theo giờ Việt Nam (tránh cắt ngày theo UTC làm đơn lúc 1 giờ sáng rơi sang hôm trước):
+<pre><code>SELECT (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS ngay,
+       SUM(oi.qty * oi.unit_price_vnd) AS doanh_thu
+FROM orders o
+JOIN order_items oi ON oi.order_id = o.id
+WHERE o.status = 'paid'
+GROUP BY 1
+ORDER BY 1 DESC
+LIMIT 7;</code></pre>
+      JOIN ghép mỗi đơn với các dòng hàng của nó; <code>GROUP BY 1</code> gom theo cột đầu tiên trong SELECT.</li>
+      <li><b>Top 3 mỗi danh mục:</b> bước một tính số lượng bán theo sản phẩm (CTE <code>sold</code>), bước hai xếp hạng trong từng danh mục, bước ba giữ các hạng từ 1 đến 3:
+<pre><code>WITH sold AS (
+  SELECT p.category, p.name, SUM(oi.qty) AS units
+  FROM order_items oi
+  JOIN products p ON p.id = oi.product_id
+  JOIN orders o ON o.id = oi.order_id AND o.status = 'paid'
+  GROUP BY p.id, p.category, p.name
+), ranked AS (
+  SELECT category, name, units,
+         RANK() OVER (PARTITION BY category ORDER BY units DESC) AS rk
+  FROM sold
+)
+SELECT * FROM ranked WHERE rk &lt;= 3 ORDER BY category, rk, name;</code></pre>
+      Không thể viết <code>WHERE rk &lt;= 3</code> ngay cùng cấp với window function, vì <code>WHERE</code> chạy trước khi window được tính; vì thế cần CTE hoặc subquery. Dùng <code>RANK</code> thì đồng hạng có thể cho nhiều hơn 3 dòng; muốn đúng 3 dòng thì đổi thành <code>ROW_NUMBER()</code> và thêm tiêu chí phá hòa vào <code>ORDER BY</code>.</li>
+      <li><b>Khách quay lại trong 30 ngày:</b> với mỗi đơn, <code>LAG</code> lấy thời điểm đơn trước của cùng khách; nếu khoảng cách không quá 30 ngày thì đó là lần quay lại:
+<pre><code>WITH x AS (
+  SELECT customer_id, created_at,
+         LAG(created_at) OVER (PARTITION BY customer_id ORDER BY created_at) AS prev_at
+  FROM orders
+  WHERE customer_id IS NOT NULL AND status = 'paid'
+)
+SELECT COUNT(DISTINCT customer_id) AS khach_quay_lai
+FROM x
+WHERE created_at - prev_at &lt;= interval '30 days';</code></pre>
+      Phải loại <code>customer_id IS NULL</code> trước, nếu không mọi khách vãng lai bị coi là một người duy nhất. Với đơn đầu tiên, <code>prev_at</code> là NULL nên phép so sánh cho UNKNOWN và dòng bị loại, đúng ý muốn.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> ba báo cáo chạy hoàn toàn trong database, mỗi cái một câu truy vấn; việc cần nhớ là lọc trạng thái đơn, cắt ngày theo giờ địa phương, và xử lý NULL của khách vãng lai.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker. Khoảng 40 phút. Dữ liệu sinh bằng <code>generate_series</code>, chạy lại bao nhiêu lần cũng được.</p>
+    <ol>
+      <li>Chạy PostgreSQL và mở psql:
+<pre><code>docker run --name pg-lab -e POSTGRES_PASSWORD=dev -p 5432:5432 -d postgres:16
+docker exec -it pg-lab psql -U postgres</code></pre></li>
+      <li>Dán phần tạo bảng:
+<pre><code>CREATE TABLE stores (id int PRIMARY KEY, name text NOT NULL);
+CREATE TABLE products (
+  id int PRIMARY KEY, category text NOT NULL, name text NOT NULL, price_vnd int NOT NULL);
+CREATE TABLE customers (id int PRIMARY KEY, name text NOT NULL);
+CREATE TABLE orders (
+  id int PRIMARY KEY,
+  store_id int NOT NULL REFERENCES stores(id),
+  customer_id int REFERENCES customers(id),  -- NULL = khách vãng lai
+  created_at timestamptz NOT NULL,
+  status text NOT NULL);
+CREATE TABLE order_items (
+  order_id int NOT NULL REFERENCES orders(id),
+  product_id int NOT NULL REFERENCES products(id),
+  qty int NOT NULL CHECK (qty &gt; 0),
+  unit_price_vnd int NOT NULL,
+  PRIMARY KEY (order_id, product_id));</code></pre></li>
+      <li>Dán phần nạp dữ liệu mẫu (3 cửa hàng, 30 sản phẩm, 200 khách, 2.000 đơn, mỗi đơn 3 dòng hàng):
+<pre><code>INSERT INTO stores SELECT g, 'Cửa hàng ' || g FROM generate_series(1, 3) g;
+
+INSERT INTO products
+SELECT g, (ARRAY['Áo', 'Quần', 'Phụ kiện'])[1 + g % 3],
+       'Sản phẩm ' || g, 50000 + (g % 10) * 25000
+FROM generate_series(1, 30) g;
+
+INSERT INTO customers SELECT g, 'Khách ' || g FROM generate_series(1, 200) g;
+
+INSERT INTO orders
+SELECT g, 1 + g % 3,
+       CASE WHEN g % 5 = 0 THEN NULL ELSE 1 + (g * 7) % 150 END,
+       now() - (g % 60) * interval '1 day' - (g % 24) * interval '1 hour',
+       CASE WHEN g % 10 = 0 THEN 'cancelled' ELSE 'paid' END
+FROM generate_series(1, 2000) g;
+
+INSERT INTO order_items
+SELECT o.id, p.id, 1 + (o.id * p.id) % 4, p.price_vnd
+FROM orders o
+CROSS JOIN generate_series(1, 3) k
+JOIN products p ON p.id = 1 + (o.id + k * 7) % 30;</code></pre></li>
+      <li>Viết và chạy 3 truy vấn trong phần bài toán. Với truy vấn top 3, thử đổi <code>RANK</code> thành <code>ROW_NUMBER</code> và quan sát số dòng thay đổi.</li>
+      <li>Thấy bẫy NULL tận mắt:
+<pre><code>SELECT COUNT(*) FROM customers c
+WHERE NOT EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = c.id);
+
+SELECT COUNT(*) FROM customers WHERE id NOT IN (SELECT customer_id FROM orders);
+
+SELECT COUNT(*) AS so_don, COUNT(customer_id) AS don_co_khach FROM orders;</code></pre></li>
+      <li>Thử UPSERT: tạo bảng tổng hợp theo ngày rồi chạy hai lần liên tiếp mà không bị lỗi trùng khóa:
+<pre><code>CREATE TABLE daily_revenue (
+  store_id int NOT NULL REFERENCES stores(id), day date NOT NULL,
+  revenue_vnd bigint NOT NULL, PRIMARY KEY (store_id, day));
+
+INSERT INTO daily_revenue (store_id, day, revenue_vnd)
+SELECT o.store_id, (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date,
+       SUM(oi.qty * oi.unit_price_vnd)
+FROM orders o JOIN order_items oi ON oi.order_id = o.id
+WHERE o.status = 'paid'
+GROUP BY 1, 2
+ON CONFLICT (store_id, day) DO UPDATE SET revenue_vnd = EXCLUDED.revenue_vnd
+RETURNING store_id, day, revenue_vnd;</code></pre></li>
+      <li><b>Kết quả mong đợi:</b> truy vấn <code>NOT EXISTS</code> trả 80, còn <code>NOT IN</code> trả 0 vì <code>orders.customer_id</code> có NULL; <code>COUNT(*)</code> trả 2000 còn <code>COUNT(customer_id)</code> trả 1600 (400 đơn vãng lai). UPSERT lần hai vẫn chạy và in lại các dòng với <code>RETURNING</code>. Dọn dẹp: <code>docker rm -f pg-lab</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li><code>NOT IN</code> với subquery có thể chứa NULL: trả về rỗng mà không báo lỗi.</li>
+      <li>INNER JOIN làm mất dòng không có cặp (khách vãng lai, sản phẩm chưa bán); khi cần giữ, dùng LEFT JOIN.</li>
+      <li>JOIN một-nhiều rồi <code>SUM</code> ở cột của bảng "một": giá trị bị nhân lên theo số dòng "nhiều". Ví dụ cộng <code>orders.shipping_fee</code> sau khi JOIN <code>order_items</code> sẽ cộng phí ship nhiều lần. Tổng hợp từng bảng riêng rồi mới JOIN.</li>
+      <li>Cắt ngày theo múi giờ của server thay vì múi giờ nghiệp vụ; báo cáo ngày lệch nhau.</li>
+      <li>Nối chuỗi SQL từ input người dùng thay vì dùng tham số <code>$1, $2</code>: lỗ hổng SQL injection (xem <a href="#t-4-4">4.4 Checklist bảo mật cho backend developer</a>).</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Đừng nhét logic nghiệp vụ phức tạp (nhiều nhánh, gọi dịch vụ ngoài) vào một câu SQL dài vài trăm dòng; không ai bảo trì nổi. Truy vấn báo cáo thì tốt, quy tắc nghiệp vụ nên ở code.</li>
+      <li>Báo cáo nặng chạy trên bảng giao dịch đang phục vụ bán hàng sẽ làm chậm quầy thu ngân; cân nhắc replica đọc hoặc bảng tổng hợp như <code>daily_revenue</code>.</li>
+      <li>Không dùng window function khi <code>GROUP BY</code> đã đủ; chỉ dùng khi cần giữ chi tiết từng dòng cùng giá trị tính theo nhóm.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>INNER JOIN mất dòng không có cặp, LEFT JOIN giữ; anti-join nên viết bằng <code>NOT EXISTS</code>.</li>
+      <li><code>WHERE</code> lọc dòng, <code>HAVING</code> lọc nhóm; xếp hạng theo nhóm thì dùng window function trong CTE.</li>
+      <li><code>ON CONFLICT DO UPDATE</code> là UPSERT nguyên tử; <code>RETURNING</code> trả dòng vừa ghi.</li>
+      <li>NULL: dùng <code>IS NULL</code>, tránh <code>NOT IN</code> với subquery, nhớ <code>COUNT(*)</code> khác <code>COUNT(cột)</code>.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao <code>SELECT * FROM customers WHERE id NOT IN (SELECT customer_id FROM orders)</code> trả về 0 dòng dù có khách chưa mua gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Subquery chứa NULL (đơn khách vãng lai). <code>id NOT IN (..., NULL)</code> cho UNKNOWN với mọi id không có trong danh sách, nên không dòng nào được chọn. Dùng <code>NOT EXISTS</code> hoặc lọc <code>WHERE customer_id IS NOT NULL</code> trong subquery.</p></details></li>
+      <li><p>Khác nhau giữa <code>RANK()</code> và <code>ROW_NUMBER()</code> khi hai sản phẩm đồng số lượng?</p><details class="ans"><summary>Xem đáp án</summary><p><code>RANK</code> gán cùng một hạng cho hai sản phẩm và bỏ qua hạng kế (1, 1, 3). <code>ROW_NUMBER</code> luôn cho số khác nhau (1, 2, 3), thứ tự giữa hai dòng đồng hạng là tùy ý trừ khi bạn thêm tiêu chí phá hòa.</p></details></li>
+      <li><p>Phỏng vấn: viết truy vấn lấy đơn mới nhất của mỗi khách.</p><details class="ans"><summary>Xem đáp án</summary><p>Dùng window function: <code>SELECT * FROM (SELECT o.*, ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY created_at DESC) AS rn FROM orders o) t WHERE rn = 1;</code>. Trong PostgreSQL còn có <code>SELECT DISTINCT ON (customer_id) * FROM orders ORDER BY customer_id, created_at DESC</code>.</p></details></li>
+      <li><p>Vì sao UPSERT bằng <code>ON CONFLICT</code> tốt hơn "SELECT kiểm tra rồi INSERT hoặc UPDATE"?</p><details class="ans"><summary>Xem đáp án</summary><p>Hai request chạy cùng lúc có thể cùng thấy "chưa có" rồi cùng INSERT, một cái lỗi trùng khóa. <code>ON CONFLICT</code> là một câu lệnh nguyên tử do database bảo đảm, nên không có khoảng hở giữa kiểm tra và ghi. Cần có ràng buộc UNIQUE hoặc khóa chính trên cột trùng.</p></details></li>
+    </ol>
+  </details>
+</section>

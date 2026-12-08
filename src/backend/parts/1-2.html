@@ -1,0 +1,246 @@
+<section class="topic" id="t-1-2">
+  <header class="t-head">
+    <p class="t-num">1.2</p>
+    <h3>HTTP cho backend developer</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: đọc và viết đúng request/response, chọn đúng status code, dùng header cache và nén để giảm tải, và hiểu vì sao frontend thấy lỗi CORS.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">HTTP là hợp đồng giữa backend và mọi client. Chọn sai status code làm frontend xử lý sai; quên header cache làm server gánh tải không cần thiết; không hiểu CORS làm bạn mất cả buổi chiều với một lỗi không nằm ở server.</p>
+
+  <h4>Cấu trúc request và response</h4>
+  <p>HTTP là giao thức hỏi-đáp dạng văn bản (ở HTTP/1.1; HTTP/2 và 3 dùng khung nhị phân nhưng ý nghĩa giữ nguyên). Một request gồm dòng đầu (method, đường dẫn), các header, và body tùy chọn. Response gồm dòng trạng thái, header, body.</p>
+<pre><code>POST /api/orders HTTP/1.1
+Host: shop.example.vn
+Content-Type: application/json
+Authorization: Bearer eyJ...
+
+{"storeId": 3, "items": [{"variantId": 42, "qty": 2}]}
+
+HTTP/1.1 201 Created
+Content-Type: application/json; charset=utf-8
+Location: /api/orders/9001
+
+{"id": 9001, "status": "pending"}</code></pre>
+
+  <h4>Method: an toàn và idempotent</h4>
+  <p>Safe (an toàn) nghĩa là không làm thay đổi trạng thái server. Idempotent (lũy đẳng) nghĩa là gọi một lần hay nhiều lần cho cùng kết quả cuối. Hai tính chất này quyết định client và proxy được phép tự động gửi lại request hay không.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Method</th><th>Dùng để</th><th>Safe</th><th>Idempotent</th></tr></thead>
+    <tbody>
+      <tr><td>GET, HEAD</td><td>Đọc (HEAD chỉ lấy header)</td><td>Có</td><td>Có</td></tr>
+      <tr><td>PUT</td><td>Thay toàn bộ tài nguyên</td><td>Không</td><td>Có</td></tr>
+      <tr><td>DELETE</td><td>Xóa</td><td>Không</td><td>Có</td></tr>
+      <tr><td>PATCH</td><td>Sửa một phần</td><td>Không</td><td>Không đảm bảo</td></tr>
+      <tr><td>POST</td><td>Tạo mới, hành động</td><td>Không</td><td>Không</td></tr>
+    </tbody>
+  </table></div>
+  <p>POST không idempotent nên bấm hai lần có thể tạo hai đơn. Cách xử lý nằm ở <a href="#t-3-4">3.4 Idempotency, retry và webhook</a>. Thiết kế URL và method cho API nằm ở <a href="#t-3-1">3.1 REST đúng cách</a>.</p>
+
+  <h4>Status code dùng đúng</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Mã</th><th>Ý nghĩa</th><th>Dùng khi</th></tr></thead>
+    <tbody>
+      <tr><td>200, 201, 204</td><td>OK, Created, No Content</td><td>Đọc/sửa thành công; tạo xong (kèm <code>Location</code>); xóa xong không có body</td></tr>
+      <tr><td>301, 302</td><td>Chuyển hướng vĩnh viễn, tạm thời</td><td>Đổi URL; kèm header <code>Location</code></td></tr>
+      <tr><td>304</td><td>Not Modified</td><td>Client có bản cache còn đúng, không gửi lại body</td></tr>
+      <tr><td>400</td><td>Bad Request</td><td>Request sai cú pháp: JSON hỏng, thiếu tham số bắt buộc</td></tr>
+      <tr><td>401</td><td>Unauthorized</td><td>Chưa xác thực hoặc token sai/hết hạn: server không biết bạn là ai</td></tr>
+      <tr><td>403</td><td>Forbidden</td><td>Biết bạn là ai nhưng bạn không có quyền</td></tr>
+      <tr><td>404</td><td>Not Found</td><td>Tài nguyên không tồn tại (hoặc cố ý giấu việc nó tồn tại)</td></tr>
+      <tr><td>409</td><td>Conflict</td><td>Xung đột trạng thái: trùng email, sửa bằng phiên bản cũ</td></tr>
+      <tr><td>422</td><td>Unprocessable Content</td><td>Cú pháp đúng nhưng nội dung sai quy tắc: số lượng âm, email sai dạng</td></tr>
+      <tr><td>429</td><td>Too Many Requests</td><td>Vượt giới hạn tốc độ; kèm <code>Retry-After</code></td></tr>
+      <tr><td>500</td><td>Internal Server Error</td><td>Lỗi không lường trước trong app: bug của bạn</td></tr>
+      <tr><td>502, 504</td><td>Bad Gateway, Gateway Timeout</td><td>Do proxy trả: upstream (app) trả rác hoặc chết (502), không trả kịp (504)</td></tr>
+      <tr><td>503</td><td>Service Unavailable</td><td>Quá tải hoặc bảo trì; kèm <code>Retry-After</code></td></tr>
+    </tbody>
+  </table></div>
+  <p>Hai cặp hay nhầm. <b>401 và 403:</b> 401 là "bạn là ai?", 403 là "tôi biết bạn nhưng không cho". <b>400 và 422:</b> nhiều team dùng 400 cho cả hai, chọn một quy ước rồi giữ nhất quán. <b>502 và 504:</b> khi thấy một trong hai ở production, lỗi nằm ở app hoặc đường từ proxy tới app, không phải ở client. Quy tắc tối thiểu cho client: 4xx là lỗi của người gọi, đừng retry; 5xx là lỗi phía server, có thể retry với backoff.</p>
+
+  <h4>Header quan trọng</h4>
+  <dl class="terms">
+    <dt>Content-Type</dt><dd>Định dạng body, ví dụ <code>application/json; charset=utf-8</code>. Server phải kiểm tra header này trước khi parse.</dd>
+    <dt>Authorization</dt><dd>Mang thông tin xác thực, ví dụ <code>Bearer &lt;token&gt;</code>. Không ghi vào log.</dd>
+    <dt>Cache-Control</dt><dd><code>max-age=60</code> cho dùng lại 60 giây không cần hỏi; <code>no-cache</code> cho lưu nhưng phải hỏi lại server trước khi dùng; <code>no-store</code> cấm lưu; <code>private</code> chỉ cache ở trình duyệt, không ở proxy dùng chung.</dd>
+    <dt>ETag và If-None-Match</dt><dd>ETag là dấu vân tay của một phiên bản tài nguyên. Client gửi lại giá trị đó trong <code>If-None-Match</code>; nếu chưa đổi, server trả 304 không body.</dd>
+    <dt>Location</dt><dd>Địa chỉ tài nguyên vừa tạo (201) hoặc đích chuyển hướng (301, 302).</dd>
+    <dt>Retry-After</dt><dd>Số giây (hoặc thời điểm) client nên chờ trước khi thử lại, dùng với 429 và 503.</dd>
+  </dl>
+
+  <h4>Cookie</h4>
+  <p>Server đặt cookie bằng header <code>Set-Cookie</code>; trình duyệt tự gửi lại ở request sau tới cùng site. Ba thuộc tính bảo vệ cần nhớ: <code>HttpOnly</code> (JavaScript không đọc được, chống đánh cắp qua XSS), <code>Secure</code> (chỉ gửi qua HTTPS), <code>SameSite=Lax</code> hoặc <code>Strict</code> (hạn chế gửi cookie trong request từ site khác, giảm CSRF). Ví dụ: <code>Set-Cookie: sid=abc123; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=3600</code>. Dùng cookie để lưu session ra sao nằm ở <a href="#t-4-1">4.1 Mật khẩu, session và JWT</a>.</p>
+
+  <h4>CORS: vì sao frontend thấy lỗi mà server vẫn nhận request</h4>
+  <p>Trình duyệt áp dụng same-origin policy: script từ <code>https://app.shop.vn</code> không được đọc response của <code>https://api.shop.vn</code> (khác origin: khác scheme, host hoặc port) trừ khi server cho phép bằng header CORS (Cross-Origin Resource Sharing). Điểm hay gây hiểu nhầm:</p>
+  <ul>
+    <li>CORS do <b>trình duyệt</b> thực thi, không phải server. Server thường vẫn nhận và xử lý request; trình duyệt chỉ chặn việc script đọc kết quả. Vì vậy bạn thấy log server ghi request thành công trong khi console của frontend đỏ lỗi.</li>
+    <li>Request "không đơn giản" (method <code>PUT</code>, <code>DELETE</code>, <code>PATCH</code>, hoặc có <code>Content-Type: application/json</code>, hoặc có header <code>Authorization</code>) khiến trình duyệt gửi trước một request <code>OPTIONS</code> gọi là preflight để hỏi "tôi được phép gửi không?". Chỉ khi server trả đúng header cho phép, request thật mới được gửi.</li>
+    <li>CORS <b>không</b> chặn được curl, Postman hay server khác. Đừng coi nó là lớp bảo mật cho API; nó bảo vệ người dùng trình duyệt, không bảo vệ server.</li>
+  </ul>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 340" role="img" aria-label="CORS preflight: trình duyệt gửi OPTIONS, server trả 204 kèm header Access-Control-Allow, rồi trình duyệt mới gửi POST thật">
+      <g class="n" transform="translate(55,20)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-client" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Trình duyệt</text>
+      </g>
+      <g class="n hl" transform="translate(515,20)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">API server</text>
+      </g>
+      <rect class="zone" x="150" y="84" width="420" height="112" rx="14"/>
+      <text class="zl" x="166" y="102">Preflight, trình duyệt tự gửi</text>
+      <rect class="zone" x="150" y="212" width="420" height="104" rx="14"/>
+      <text class="zl" x="166" y="230">Request thật</text>
+
+      <line class="axis" x1="130" y1="72" x2="130" y2="330"/>
+      <line class="axis" x1="590" y1="72" x2="590" y2="330"/>
+
+      <text class="el" x="360" y="122" text-anchor="middle">1. OPTIONS /orders + Origin</text>
+      <path class="e" d="M130 130 H590" marker-end="url(#ah)"/>
+      <text class="el" x="360" y="172" text-anchor="middle">2. 204 + Access-Control-Allow-*</text>
+      <path class="e dash" d="M590 180 H130" marker-end="url(#ah)"/>
+      <text class="el" x="360" y="252" text-anchor="middle">3. POST /orders</text>
+      <path class="e hl" d="M130 260 H590" marker-end="url(#ah-hl)"/>
+      <text class="el" x="360" y="292" text-anchor="middle">4. 201 + Access-Control-Allow-Origin</text>
+      <path class="e hl" d="M590 300 H130" marker-end="url(#ah-hl)"/>
+    </svg>
+    </div>
+    <figcaption>Preflight: trình duyệt hỏi bằng OPTIONS trước; chỉ khi server cho phép mới gửi request thật.</figcaption>
+  </figure>
+
+  <p>Server cần trả, với origin được phép: <code>Access-Control-Allow-Origin</code> (một origin cụ thể, không dùng <code>*</code> khi cho gửi cookie), <code>Access-Control-Allow-Methods</code>, <code>Access-Control-Allow-Headers</code>, và tùy chọn <code>Access-Control-Max-Age</code> để trình duyệt nhớ kết quả preflight. Hãy dùng thư viện CORS của framework với danh sách origin cụ thể thay vì tự viết.</p>
+
+  <h4>Nén, keep-alive và các phiên bản HTTP</h4>
+  <ul>
+    <li><b>Nén:</b> client gửi <code>Accept-Encoding: gzip, br</code>, server trả body đã nén kèm <code>Content-Encoding: gzip</code> (hoặc <code>br</code>, Brotli). Văn bản như JSON, HTML nén tốt (thường giảm vài lần đến hơn mười lần); ảnh JPEG, PNG, video đã nén sẵn thì không nên nén lại. Việc này thường để reverse proxy làm.</li>
+    <li><b>Keep-alive:</b> HTTP/1.1 mặc định giữ kết nối để dùng cho nhiều request, bỏ chi phí TCP và TLS mỗi lần. Khi gọi API khác từ backend, hãy dùng chung agent hoặc pool kết nối thay vì mở mới mỗi lần.</li>
+    <li><b>HTTP/1.1:</b> mỗi kết nối xử lý lần lượt từng request; trình duyệt mở nhiều kết nối song song. <b>HTTP/2:</b> ghép nhiều request trên một kết nối (multiplexing), nén header. <b>HTTP/3:</b> chạy trên QUIC (UDP), tránh việc một gói tin mất làm nghẽn mọi luồng. Thông thường proxy ở rìa lo HTTP/2 và 3 với trình duyệt, còn từ proxy vào app vẫn là HTTP/1.1; bạn hiếm khi phải code khác đi. Chi tiết giao thức xem <a href="../system-design/index.html#t-1-2">System Design 1.2 Mạng máy tính cho người làm kiến trúc</a>.</li>
+  </ul>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 340" role="img" aria-label="Luồng ETag: lần đầu server trả 200 kèm ETag và body, lần sau client gửi If-None-Match và nhận 304 không body">
+      <g class="n" transform="translate(55,20)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-client" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Client</text>
+      </g>
+      <g class="n hl" transform="translate(515,20)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">API server</text>
+      </g>
+      <rect class="zone" x="150" y="84" width="420" height="112" rx="14"/>
+      <text class="zl" x="166" y="102">Lần đầu: tải đầy đủ</text>
+      <rect class="zone" x="150" y="212" width="420" height="104" rx="14"/>
+      <text class="zl" x="166" y="230">Lần sau: hỏi lại</text>
+
+      <line class="axis" x1="130" y1="72" x2="130" y2="330"/>
+      <line class="axis" x1="590" y1="72" x2="590" y2="330"/>
+
+      <text class="el" x="360" y="122" text-anchor="middle">1. GET /products</text>
+      <path class="e" d="M130 130 H590" marker-end="url(#ah)"/>
+      <text class="el" x="360" y="172" text-anchor="middle">2. 200 + ETag + body 2 MB</text>
+      <path class="e dash" d="M590 180 H130" marker-end="url(#ah)"/>
+      <text class="el" x="360" y="252" text-anchor="middle">3. GET + If-None-Match</text>
+      <path class="e hl" d="M130 260 H590" marker-end="url(#ah-hl)"/>
+      <text class="el" x="360" y="292" text-anchor="middle">4. 304 Not Modified, không body</text>
+      <path class="e hl" d="M590 300 H130" marker-end="url(#ah-hl)"/>
+    </svg>
+    </div>
+    <figcaption>ETag và 304: nếu dữ liệu chưa đổi, server chỉ trả header vài trăm byte thay cho body 2 MB.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">API danh sách sản phẩm trả 2 MB JSON, nhận 300 request/giây, và phần lớn thời gian dữ liệu không đổi. Dùng nén và ETag/304, tính băng thông trước và sau.</p>
+    <ol class="steps">
+      <li><b>Ban đầu:</b> 2 MB x 300 = 600 MB/s, tức 600 x 8 = 4.800 Mbit/s (khoảng 4,8 Gbit/s). Một đường truyền 1 Gbit/s không chịu nổi.</li>
+      <li><b>Thêm nén gzip:</b> JSON lặp nhiều khóa nên nén tốt. Giả sử còn khoảng 300 KB (0,3 MB; con số thật phải đo). Băng thông: 0,3 x 300 = 90 MB/s = 720 Mbit/s. Giảm khoảng 6,7 lần.</li>
+      <li><b>Thêm ETag:</b> giả sử 90% request gặp dữ liệu chưa đổi và nhận 304 (chỉ vài trăm byte header, tạm tính 300 byte). 10% còn lại, 30 request/giây, vẫn nhận 0,3 MB: 30 x 0,3 = 9 MB/s. 270 request/giây nhận 304: 270 x 300 byte = 81 KB/s, khoảng 0,08 MB/s. Tổng khoảng 9,1 MB/s, tức khoảng 73 Mbit/s.</li>
+      <li><b>So sánh:</b> 600 / 9,1 khoảng 66 lần giảm. Nhưng 304 vẫn buộc server xử lý 270 request/giây. ETag chỉ rẻ khi tính được nhanh: dùng phiên bản dữ liệu (ví dụ <code>max(updated_at)</code> và số dòng, hoặc cột version) thay vì truy vấn cả bảng rồi băm body.</li>
+      <li><b>Bước kế tiếp:</b> thêm <code>Cache-Control: max-age=30</code> nếu chấp nhận dữ liệu cũ tối đa 30 giây: client không gửi request nào trong khoảng đó. Đổi lại giá mới có thể đến chậm; đây là đánh đổi nghiệp vụ.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> từ khoảng 4,8 Gbit/s xuống khoảng 73 Mbit/s nhờ nén cộng ETag, không đổi dòng code nghiệp vụ nào.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Node 20, curl. Khoảng 25 phút.</p>
+    <ol>
+      <li>Tạo <code>etag.mjs</code>:
+<pre><code>import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
+
+const body = JSON.stringify({ products: [{ id: 1, name: 'Áo thun' }] });
+const etag = `"${createHash('sha1').update(body).digest('base64url').slice(0, 16)}"`;
+
+createServer((req, res) =&gt; {
+  if (req.method !== 'GET' || req.url !== '/products') {
+    res.writeHead(404).end();
+    return;
+  }
+  if (req.headers['if-none-match'] === etag) {
+    res.writeHead(304, { ETag: etag }).end();
+    return;
+  }
+  res.writeHead(200, {
+    'Content-Type': 'application/json; charset=utf-8',
+    ETag: etag,
+    'Cache-Control': 'no-cache',
+  });
+  res.end(body);
+}).listen(3000);</code></pre></li>
+      <li>Chạy <code>node etag.mjs</code>. Ở terminal khác, gọi lần đầu và xem header: <code>curl -i http://localhost:3000/products</code>. Ghi lại giá trị <code>ETag</code>.</li>
+      <li>Gọi lại với header điều kiện (thay giá trị ETag bạn thấy):
+<pre><code>ETAG=$(curl -s -D - -o /dev/null http://localhost:3000/products | awk -F': ' 'tolower($1)=="etag"{print $2}' | tr -d '\r')
+curl -i -H "If-None-Match: $ETAG" http://localhost:3000/products</code></pre></li>
+      <li>Thử một ETag sai: <code>curl -i -H 'If-None-Match: "abc"' http://localhost:3000/products</code> và quan sát server trả lại 200 đầy đủ.</li>
+      <li><b>Kết quả mong đợi:</b> lần đầu <code>200 OK</code> kèm <code>ETag</code> và body JSON; lần có <code>If-None-Match</code> đúng trả <code>304 Not Modified</code> không có body; ETag sai trả lại <code>200</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Trả 200 kèm <code>{"error": ...}</code> trong body. Client, proxy và công cụ giám sát chỉ nhìn status code nên sẽ coi đó là thành công.</li>
+      <li>Trả 500 cho lỗi do người gọi (thiếu tham số). Cảnh báo 5xx của bạn sẽ đầy rác và che mất lỗi thật.</li>
+      <li>Đặt <code>Access-Control-Allow-Origin: *</code> rồi tưởng CORS đã bảo vệ API. Ngược lại, phản chiếu mọi <code>Origin</code> kèm cho phép cookie là mở cửa cho site lạ.</li>
+      <li>Nhầm <code>no-cache</code> với "không lưu". <code>no-cache</code> vẫn lưu nhưng phải hỏi lại; muốn cấm lưu dùng <code>no-store</code>.</li>
+      <li>Cache response có dữ liệu riêng của người dùng bằng <code>public</code> hoặc ở CDN: người này thấy dữ liệu người kia.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không dùng ETag/304 cho dữ liệu thay đổi mỗi lần (số liệu realtime): ETag luôn lệch, chỉ tốn thêm việc tính.</li>
+      <li>Không nén ảnh, video, file zip: kết quả gần như không giảm mà tốn CPU.</li>
+      <li>Không cần tinh chỉnh HTTP/2 hay HTTP/3 trong code app khi proxy phía trước đã lo.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Status code là hợp đồng: 401 khác 403, 400 khác 422, 502 khác 504; 4xx đừng retry, 5xx có thể retry.</li>
+      <li>GET, PUT, DELETE là idempotent; POST thì không.</li>
+      <li>CORS do trình duyệt thực thi và không chặn được curl; đừng dùng nó thay cho xác thực.</li>
+      <li>Nén và ETag/304 giảm băng thông rất mạnh mà không đụng logic nghiệp vụ.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Token hết hạn, API nên trả 401 hay 403? Còn thu ngân gọi API chỉ dành cho chủ?</p><details class="ans"><summary>Xem đáp án</summary><p>Token hết hạn: 401, vì server không xác định được bạn là ai. Thu ngân gọi API của chủ: 403, vì đã biết họ là ai nhưng họ không có quyền.</p></details></li>
+      <li><p>Frontend báo lỗi CORS nhưng log server thấy request đã thành công. Vì sao?</p><details class="ans"><summary>Xem đáp án</summary><p>CORS do trình duyệt thực thi. Server vẫn nhận và xử lý request (với request đơn giản), nhưng thiếu header <code>Access-Control-Allow-Origin</code> nên trình duyệt không cho script đọc response. Sửa ở cấu hình server, không phải ở frontend.</p></details></li>
+      <li><p>Phỏng vấn: CORS có bảo vệ API của bạn khỏi người lạ không?</p><details class="ans"><summary>Xem đáp án</summary><p>Không. CORS chỉ hạn chế script chạy trong trình duyệt của người dùng. Kẻ tấn công dùng curl hoặc script server bỏ qua hoàn toàn. Bảo vệ API cần xác thực và phân quyền ở server.</p></details></li>
+      <li><p>Một endpoint trả 500 KB, 100 req/s, 80% là 304. Băng thông gần đúng (bỏ qua nén, header 304 coi là 0)?</p><details class="ans"><summary>Xem đáp án</summary><p>20% x 100 = 20 request/giây nhận body đầy đủ: 20 x 0,5 MB = 10 MB/s, tức 80 Mbit/s. So với không có ETag: 100 x 0,5 = 50 MB/s (400 Mbit/s), giảm 5 lần.</p></details></li>
+    </ol>
+  </details>
+</section>

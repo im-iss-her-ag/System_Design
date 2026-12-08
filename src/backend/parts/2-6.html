@@ -1,0 +1,260 @@
+<section class="topic" id="t-2-6">
+  <header class="t-head">
+    <p class="t-num">2.6</p>
+    <h3>Migration schema an toàn</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: đổi schema của bảng đang chạy mà không dừng hệ thống, dùng expand-migrate-contract, tránh các lệnh khóa bảng, và backfill dữ liệu theo lô.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Trên máy dev, <code>ALTER TABLE</code> chạy trong tích tắc. Trên bảng 5 triệu dòng đang có người bán hàng, một lệnh sai có thể khóa bảng vài phút và làm quầy thu ngân đứng hình. Migration an toàn là kỹ năng phân biệt dev có kinh nghiệm với dev mới.</p>
+
+  <h4>Migration có version</h4>
+  <p>Migration là một file thay đổi schema, đánh số thứ tự, lưu trong git cùng code và được chạy tự động bởi một công cụ (Prisma Migrate, Flyway, golang-migrate, node-pg-migrate...). Công cụ ghi lại những migration đã chạy vào một bảng riêng, nên môi trường nào cũng đi qua cùng một chuỗi thay đổi. Nguyên tắc: không bao giờ sửa file migration đã chạy ở môi trường chung; muốn đổi thì viết migration mới. Migration thường chạy như một bước riêng trong CI/CD, trước khi bản code mới nhận tải (xem <a href="../system-design/index.html#t-5-4">System Design 5.4 Triển khai an toàn</a>).</p>
+  <p>Điểm mấu chốt: khi triển khai cuốn chiếu (rolling), có lúc <b>code cũ và code mới cùng chạy trên cùng một schema</b>. Vì vậy mỗi migration phải tương thích với cả hai phiên bản code. Đổi tên cột hay xóa cột trong một bước sẽ làm code cũ lỗi ngay.</p>
+
+  <h4>Expand, migrate, contract</h4>
+  <p>Cách an toàn để đổi cấu trúc là chia thành nhiều bước nhỏ, mỗi bước tương thích ngược:</p>
+  <ol>
+    <li><b>Expand (mở rộng):</b> thêm cái mới (cột, bảng) mà không đụng cái cũ. Code mới bắt đầu ghi vào cả hai.</li>
+    <li><b>Migrate (di chuyển):</b> sao chép dữ liệu cũ sang chỗ mới (backfill), rồi chuyển code sang đọc từ chỗ mới.</li>
+    <li><b>Contract (thu hẹp):</b> khi chắc chắn không còn gì dùng cái cũ, ngừng ghi và xóa nó.</li>
+  </ol>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 290" role="img" aria-label="Expand, migrate, contract qua ba lần deploy: thêm bảng mới và ghi cả hai nơi, backfill, chuyển đọc sang bảng mới, ngừng ghi cột cũ rồi xóa cột">
+      <g class="n hl" transform="translate(95,20)">
+        <rect width="116" height="52" rx="6"/>
+        <text x="58" y="24" text-anchor="middle">Deploy 1</text>
+        <text class="sub" x="58" y="39" text-anchor="middle">expand</text>
+      </g>
+      <g class="n" transform="translate(217,20)">
+        <rect width="116" height="52" rx="6"/>
+        <text x="58" y="24" text-anchor="middle">Backfill</text>
+        <text class="sub" x="58" y="39" text-anchor="middle">script chạy nền</text>
+      </g>
+      <g class="n hl" transform="translate(339,20)">
+        <rect width="116" height="52" rx="6"/>
+        <text x="58" y="24" text-anchor="middle">Deploy 2</text>
+        <text class="sub" x="58" y="39" text-anchor="middle">đọc bảng mới</text>
+      </g>
+      <g class="n hl" transform="translate(461,20)">
+        <rect width="116" height="52" rx="6"/>
+        <text x="58" y="24" text-anchor="middle">Deploy 3</text>
+        <text class="sub" x="58" y="39" text-anchor="middle">ngừng ghi cột cũ</text>
+      </g>
+      <g class="n" transform="translate(583,20)">
+        <rect width="116" height="52" rx="6"/>
+        <text x="58" y="24" text-anchor="middle">Contract</text>
+        <text class="sub" x="58" y="39" text-anchor="middle">DROP COLUMN</text>
+      </g>
+      <text x="15" y="116">Ghi</text>
+      <g class="n" transform="translate(95,92)">
+        <rect width="116" height="36" rx="6"/>
+        <text x="58" y="23" text-anchor="middle">cả hai nơi</text>
+      </g>
+      <g class="n" transform="translate(217,92)">
+        <rect width="116" height="36" rx="6"/>
+        <text x="58" y="23" text-anchor="middle">cả hai nơi</text>
+      </g>
+      <g class="n" transform="translate(339,92)">
+        <rect width="116" height="36" rx="6"/>
+        <text x="58" y="23" text-anchor="middle">cả hai nơi</text>
+      </g>
+      <g class="n" transform="translate(461,92)">
+        <rect width="116" height="36" rx="6"/>
+        <text x="58" y="23" text-anchor="middle">chỉ bảng mới</text>
+      </g>
+      <g class="n" transform="translate(583,92)">
+        <rect width="116" height="36" rx="6"/>
+        <text x="58" y="23" text-anchor="middle">chỉ bảng mới</text>
+      </g>
+      <text x="15" y="162">Đọc</text>
+      <g class="n" transform="translate(95,138)">
+        <rect width="116" height="36" rx="6"/>
+        <text x="58" y="23" text-anchor="middle">cột cũ</text>
+      </g>
+      <g class="n" transform="translate(217,138)">
+        <rect width="116" height="36" rx="6"/>
+        <text x="58" y="23" text-anchor="middle">cột cũ</text>
+      </g>
+      <g class="n" transform="translate(339,138)">
+        <rect width="116" height="36" rx="6"/>
+        <text x="58" y="23" text-anchor="middle">bảng mới</text>
+      </g>
+      <g class="n" transform="translate(461,138)">
+        <rect width="116" height="36" rx="6"/>
+        <text x="58" y="23" text-anchor="middle">bảng mới</text>
+      </g>
+      <g class="n" transform="translate(583,138)">
+        <rect width="116" height="36" rx="6"/>
+        <text x="58" y="23" text-anchor="middle">bảng mới</text>
+      </g>
+      <text x="15" y="208">Rủi ro</text>
+      <g class="n" transform="translate(95,184)">
+        <rect width="116" height="36" rx="6"/>
+        <text x="58" y="23" text-anchor="middle">thấp</text>
+      </g>
+      <g class="n" transform="translate(217,184)">
+        <rect width="116" height="36" rx="6"/>
+        <text x="58" y="23" text-anchor="middle">tải DB</text>
+      </g>
+      <g class="n" transform="translate(339,184)">
+        <rect width="116" height="36" rx="6"/>
+        <text x="58" y="23" text-anchor="middle">thấp</text>
+      </g>
+      <g class="n" transform="translate(461,184)">
+        <rect width="116" height="36" rx="6"/>
+        <text x="58" y="23" text-anchor="middle">trung bình</text>
+      </g>
+      <g class="n bad" transform="translate(583,184)">
+        <rect width="116" height="36" rx="6"/>
+        <text x="58" y="23" text-anchor="middle">không hoàn tác</text>
+      </g>
+      <path class="e" d="M95 252 H700" marker-end="url(#ah)"/>
+      <text class="el" x="400" y="276" text-anchor="middle">thời gian</text>
+    </svg>
+    </div>
+    <figcaption>Ba lần deploy cho một thay đổi cấu trúc: mỗi bước đều quay lui được cho đến khi bước Contract xóa dữ liệu cũ.</figcaption>
+  </figure>
+
+  <h4>Thao tác nguy hiểm trên bảng lớn</h4>
+  <p>Hầu hết lệnh <code>ALTER TABLE</code> cần khóa mạnh nhất (ACCESS EXCLUSIVE) trên bảng: mọi đọc ghi khác phải chờ. Nếu lệnh phải chờ một truy vấn dài đang chạy thì nó xếp hàng, và <b>mọi truy vấn đến sau cũng xếp hàng sau nó</b>. Một ALTER "nhanh" gặp một báo cáo chạy 2 phút sẽ làm cả bảng đứng 2 phút.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Thao tác</th><th>Vấn đề</th><th>Cách làm an toàn</th></tr></thead>
+    <tbody>
+      <tr><td>Thêm cột có DEFAULT</td><td>Trước PostgreSQL 11 phải ghi lại cả bảng. Từ 11, default hằng (hoặc hàm không volatile) chỉ ghi vào metadata, tức thời; default volatile (như <code>random()</code>) vẫn ghi lại cả bảng</td><td>Dùng default hằng; hoặc thêm cột NULL rồi backfill theo lô</td></tr>
+      <tr><td>Thêm NOT NULL</td><td><code>SET NOT NULL</code> quét cả bảng khi đang giữ khóa mạnh</td><td>Thêm <code>CHECK (cột IS NOT NULL) NOT VALID</code>, chạy <code>VALIDATE CONSTRAINT</code> (khóa nhẹ), rồi <code>SET NOT NULL</code> (từ PostgreSQL 12 dùng lại ràng buộc đã kiểm để bỏ quét)</td></tr>
+      <tr><td>Tạo index</td><td><code>CREATE INDEX</code> thường chặn mọi ghi trên bảng suốt thời gian xây</td><td><code>CREATE INDEX CONCURRENTLY</code>: không chặn ghi, chậm hơn, không chạy được trong transaction; nếu lỗi sẽ để lại index INVALID cần xóa và tạo lại</td></tr>
+      <tr><td>Thêm khóa ngoại</td><td>Kiểm tra toàn bộ dòng khi đang giữ khóa</td><td><code>ADD CONSTRAINT ... NOT VALID</code> rồi <code>VALIDATE CONSTRAINT</code> riêng</td></tr>
+      <tr><td>Đổi tên cột hoặc bảng</td><td>Code cũ đang chạy tham chiếu tên cũ, vỡ ngay lập tức</td><td>Expand-migrate-contract: thêm cột mới, ghi cả hai, backfill, chuyển đọc, rồi xóa cột cũ</td></tr>
+      <tr><td>Xóa cột</td><td>Code cũ vẫn đang đọc hoặc ghi cột đó</td><td>Chỉ xóa sau khi mọi phiên bản code đã ngừng dùng</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>lock_timeout và backfill theo lô</h4>
+  <p><code>SET lock_timeout = '3s'</code> ở đầu migration làm lệnh bỏ cuộc (lỗi <code>canceling statement due to lock timeout</code>) nếu không lấy được khóa trong 3 giây, thay vì đứng chờ và chặn cả hàng đợi phía sau. Migration hỏng thì chạy lại vào lúc khác. Tương tự, <code>statement_timeout</code> chặn lệnh chạy quá lâu.</p>
+  <p>Backfill (điền dữ liệu cho cột hoặc bảng mới) trên bảng lớn không được chạy bằng một câu <code>UPDATE</code> khổng lồ: một transaction giữ khóa rất nhiều dòng, sinh lượng WAL lớn làm replica trễ, làm bảng phình, và nếu hỏng giữa chừng là mất sạch. Làm theo lô nhỏ (ví dụ 5.000 dòng), mỗi lô một transaction riêng, nghỉ ngắn giữa các lô để nhường tải thật, và thiết kế để chạy lại được (idempotent: <code>ON CONFLICT DO NOTHING</code> hoặc điều kiện "chưa làm").</p>
+
+  <h4>Rollback thực tế</h4>
+  <p>File "down" của migration (đảo ngược) nghe hợp lý nhưng hiếm khi dùng được: đã xóa cột là mất dữ liệu, đã có dữ liệu mới trong bảng mới thì xóa bảng là mất luôn. Cách làm thực tế: chia nhỏ để mỗi bước có thể quay lui bằng cách <b>triển khai lại code cũ</b> (vì schema vẫn tương thích), và nếu hỏng thì "tiến lên" bằng một migration sửa. Sao lưu và kiểm tra khôi phục trước các bước không đảo ngược như xóa cột. Việc duy nhất thật sự không hoàn tác là bước Contract, nên nó phải làm sau cùng và sau khi đã quan sát đủ lâu.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Bảng <code>customers</code> có 5 triệu dòng với cột <code>phone</code>. Cần cho phép một khách có nhiều số điện thoại: tách sang bảng <code>customer_phones</code> mà không dừng hệ thống. Liệt kê các bước, số lần deploy và thời gian backfill theo lô 5.000 dòng.</p>
+    <ol class="steps">
+      <li><b>Deploy 1, expand:</b> migration (có <code>lock_timeout</code>) tạo bảng <code>customer_phones</code> rỗng cùng index, không đụng <code>customers</code>. Code mới ghi vào cả cột cũ <code>customers.phone</code> lẫn bảng mới trong cùng một transaction; vẫn đọc từ cột cũ. Bản code cũ vẫn chạy bình thường với schema mới.</li>
+      <li><b>Backfill:</b> chạy script sao chép các số điện thoại hiện có sang bảng mới. 5.000.000 / 5.000 = 1.000 lô. Giả sử mỗi lô ghi mất khoảng 0,15 giây và script nghỉ 0,1 giây giữa các lô: 0,25 giây x 1.000 = 250 giây, khoảng 4 phút (đo thực tế trên dữ liệu và tải của bạn; có thể dài hơn nhiều khi database bận). Script chạy lại được nên hỏng giữa chừng thì chạy tiếp.</li>
+      <li><b>Kiểm tra:</b> đếm số dòng hai bên và dùng <code>NOT EXISTS</code> tìm khách có số ở cột cũ mà bảng mới thiếu; nếu có (do ghi xen kẽ lúc chạy) thì chạy lại backfill.</li>
+      <li><b>Deploy 2, chuyển đọc:</b> code đọc số điện thoại từ <code>customer_phones</code>, vẫn ghi cả hai nơi. Nếu có lỗi, deploy lại bản trước, dữ liệu cũ vẫn nguyên.</li>
+      <li><b>Deploy 3, ngừng ghi cột cũ:</b> code chỉ còn ghi vào bảng mới và không nhắc tới <code>customers.phone</code>. Chờ một thời gian quan sát (ví dụ một hai tuần).</li>
+      <li><b>Contract:</b> sau khi bản deploy 3 chạy hết trên mọi instance, một migration <code>ALTER TABLE customers DROP COLUMN phone</code> (với <code>lock_timeout</code>). Làm ngay trong deploy 3 là sai, vì lúc cuốn chiếu vẫn còn instance chạy code deploy 2 còn ghi cột <code>phone</code>.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> 3 lần deploy cộng một migration dọn dẹp và một script backfill khoảng 4 phút; không bước nào cần dừng hệ thống, và chỉ bước cuối cùng là không quay lui được.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Node 20, Docker. Khoảng 45 phút. Làm trên database thử của mình.</p>
+    <ol>
+      <li>Chạy PostgreSQL và nạp bảng <code>customers</code> mẫu (200.000 dòng, một phần không có số điện thoại). Lưu thành <code>000_setup.sql</code>:
+<pre><code>CREATE TABLE customers (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  name text NOT NULL,
+  phone text
+);
+INSERT INTO customers (name, phone)
+SELECT 'Khách ' || g, CASE WHEN g % 10 = 0 THEN NULL ELSE '09' || lpad(g::text, 8, '0') END
+FROM generate_series(1, 200000) g;</code></pre>
+<pre><code>docker run --name pg-lab -e POSTGRES_PASSWORD=dev -p 5432:5432 -d postgres:16
+docker exec -i pg-lab psql -U postgres &lt; 000_setup.sql</code></pre></li>
+      <li>Migration expand, lưu thành <code>001_create_customer_phones.sql</code>:
+<pre><code>SET lock_timeout = '3s';
+
+CREATE TABLE customer_phones (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  customer_id bigint NOT NULL REFERENCES customers (id),
+  phone text NOT NULL,
+  is_primary boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (customer_id, phone)
+);</code></pre></li>
+      <li>Migration index, lưu thành <code>002_index_phone.sql</code>. Chạy từng file bằng psql ở chế độ autocommit (không bọc trong <code>BEGIN</code>), nếu không <code>CONCURRENTLY</code> sẽ báo lỗi:
+<pre><code>-- CREATE INDEX CONCURRENTLY không được chạy trong transaction: một file một lệnh
+CREATE INDEX CONCURRENTLY IF NOT EXISTS customer_phones_phone_idx
+  ON customer_phones (phone);</code></pre>
+<pre><code>docker exec -i pg-lab psql -U postgres &lt; 001_create_customer_phones.sql
+docker exec -i pg-lab psql -U postgres &lt; 002_index_phone.sql</code></pre></li>
+      <li>Script backfill <code>backfill.ts</code>, chạy với <code>npm i pg</code> và <code>npm i -D tsx typescript @types/pg @types/node</code> (cùng <code>npm pkg set type=module</code>):
+<pre><code>import pg from 'pg';
+
+const BATCH = 5000;
+const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 1 });
+const sleep = (ms: number) =&gt; new Promise((r) =&gt; setTimeout(r, ms));
+
+const { rows } = await pool.query('SELECT coalesce(max(id), 0) AS max_id FROM customers');
+const maxId = Number(rows[0].max_id);
+
+let copied = 0;
+for (let from = 0; from &lt; maxId; from += BATCH) {
+  const res = await pool.query(
+    `INSERT INTO customer_phones (customer_id, phone, is_primary)
+     SELECT id, phone, true FROM customers
+     WHERE id &gt; $1 AND id &lt;= $2 AND phone IS NOT NULL
+     ON CONFLICT (customer_id, phone) DO NOTHING`,
+    [from, from + BATCH],
+  );
+  copied += res.rowCount ?? 0;
+  console.log(`id ${from + 1}..${from + BATCH}: +${res.rowCount}, tổng ${copied}`);
+  await sleep(100); // nhường chỗ cho tải thật
+}
+await pool.end();</code></pre>
+<pre><code>DATABASE_URL=postgres://postgres:dev@localhost:5432/postgres npx tsx backfill.ts</code></pre></li>
+      <li>Kiểm tra kết quả và chạy lại script để xác nhận nó idempotent:
+<pre><code>docker exec -it pg-lab psql -U postgres -c "SELECT (SELECT count(*) FROM customers WHERE phone IS NOT NULL) AS cu, (SELECT count(*) FROM customer_phones) AS moi"</code></pre></li>
+      <li>Thử <code>lock_timeout</code>. Terminal A giữ khóa đọc trong 20 giây: <code>docker exec -it pg-lab psql -U postgres -c "BEGIN; SELECT * FROM customers LIMIT 1; SELECT pg_sleep(20); COMMIT;"</code>. Ở terminal B, trong lúc đó:
+<pre><code>docker exec -it pg-lab psql -U postgres -c "SET lock_timeout = '2s'; ALTER TABLE customers ADD COLUMN note text;"</code></pre></li>
+      <li><b>Kết quả mong đợi:</b> script in từng lô (<code>id 1..5000: +4500, tổng 4500</code> vì 10% khách không có số), kết thúc với <code>tổng 180000</code>; hai số đếm đều bằng 180000; lần chạy lại in <code>+0</code> cho mọi lô. Ở bước cuối, lệnh ALTER dừng sau 2 giây với lỗi <code>canceling statement due to lock timeout</code> thay vì chờ 20 giây. Dọn dẹp: <code>docker rm -f pg-lab</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Chạy migration không có <code>lock_timeout</code> khi đang có truy vấn dài: cả bảng đứng chờ.</li>
+      <li>Đổi tên cột trong một migration: bản code đang chạy lỗi ngay.</li>
+      <li>Một câu <code>UPDATE</code> toàn bảng để backfill: giữ khóa lâu, WAL phình, replica trễ.</li>
+      <li>Để lại index INVALID sau khi <code>CREATE INDEX CONCURRENTLY</code> thất bại (xem <code>pg_index.indisvalid</code>): nó vẫn làm chậm ghi mà không giúp được đọc. Xóa rồi tạo lại.</li>
+      <li>Sửa file migration đã chạy ở staging hoặc production thay vì thêm file mới: môi trường lệch nhau.</li>
+      <li>Không thử migration trên bản sao dữ liệu cỡ thật; thời gian chạy trên 1.000 dòng không nói gì về 5 triệu dòng.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Hệ thống còn nhỏ, bảng vài nghìn dòng, và bạn chấp nhận một cửa sổ bảo trì ngắn: một migration đơn giản kèm thông báo là đủ, không cần cả quy trình ba bước.</li>
+      <li>Môi trường dev và test: có thể xóa và dựng lại database thay vì viết migration tương thích ngược.</li>
+      <li>Đừng dùng file "down" làm kế hoạch dự phòng duy nhất; kế hoạch thật là triển khai lại code cũ cộng sao lưu đã kiểm chứng.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Migration có version, nằm trong git, chạy trong CI/CD, và phải tương thích với cả code cũ lẫn code mới.</li>
+      <li>Expand, migrate, contract: thêm cái mới, chuyển dần, rồi mới xóa cái cũ; không đổi tên hay xóa trong một bước.</li>
+      <li>Dùng <code>lock_timeout</code>, <code>CREATE INDEX CONCURRENTLY</code>, <code>NOT VALID</code> rồi <code>VALIDATE</code>; backfill theo lô nhỏ và chạy lại được.</li>
+      <li>Rollback thực tế là triển khai lại code cũ; bước Contract là bước duy nhất không hoàn tác được.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao một lệnh <code>ALTER TABLE</code> tưởng nhanh vẫn có thể làm cả bảng đứng?</p><details class="ans"><summary>Xem đáp án</summary><p>Nó cần khóa độc quyền nên phải chờ truy vấn đang giữ khóa. Trong lúc chờ, mọi truy vấn mới trên bảng xếp hàng sau nó. Dùng <code>lock_timeout</code> để lệnh bỏ cuộc nhanh thay vì chặn hàng đợi.</p></details></li>
+      <li><p>Vì sao <code>CREATE INDEX CONCURRENTLY</code> không chạy được trong <code>BEGIN ... COMMIT</code>?</p><details class="ans"><summary>Xem đáp án</summary><p>Nó cần nhiều bước và nhiều transaction nội bộ để xây index mà không chặn ghi, nên PostgreSQL không cho chạy trong một khối transaction. Công cụ migration phải hỗ trợ chạy file đó ngoài transaction.</p></details></li>
+      <li><p>Phỏng vấn: cần đổi tên cột <code>orders.total</code> thành <code>orders.total_vnd</code> trên hệ thống đang chạy, không downtime. Các bước?</p><details class="ans"><summary>Xem đáp án</summary><p>Expand: thêm cột <code>total_vnd</code>, code ghi cả hai. Backfill theo lô từ <code>total</code>. Chuyển code đọc <code>total_vnd</code>. Ngừng ghi cột cũ. Cuối cùng (sau khi mọi instance cũ biến mất) xóa cột <code>total</code>. Mỗi bước tương thích ngược với bước trước.</p></details></li>
+      <li><p>Backfill 12 triệu dòng, lô 4.000 dòng, mỗi lô tốn 0,2 giây (gồm cả thời gian nghỉ). Mất bao lâu?</p><details class="ans"><summary>Xem đáp án</summary><p>12.000.000 / 4.000 = 3.000 lô; 3.000 x 0,2 giây = 600 giây, tức 10 phút.</p></details></li>
+    </ol>
+  </details>
+</section>

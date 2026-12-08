@@ -1,0 +1,171 @@
+<section class="topic" id="t-4-4">
+  <header class="t-head">
+    <p class="t-num">4.4</p>
+    <h3>Checklist bảo mật cho backend developer</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: biết các việc bảo mật dev phải làm ngay trong code (chống SQL injection, SSRF, mass assignment, path traversal, lộ lỗi, lộ secret) và tự review được một đoạn code tìm lỗ hổng.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Phần lớn sự cố bảo mật của ứng dụng web không đến từ kỹ thuật tinh vi mà từ vài lỗi lặp đi lặp lại trong code: nối chuỗi vào SQL, tin dữ liệu người dùng, để lộ chi tiết lỗi. Mục này là danh sách việc cần làm. Cách kẻ tấn công khai thác chi tiết nằm ở roadmap Security; ở đây chỉ nói cách code để không bị khai thác.</p>
+
+  <h4>Danh sách việc phải làm trong code</h4>
+  <dl class="terms">
+    <dt>SQL injection</dt><dd>Luôn dùng truy vấn tham số hóa (<code>$1</code>, <code>$2</code>); dữ liệu người dùng không bao giờ nối vào chuỗi SQL. Tên cột và chiều sắp xếp không tham số hóa được: chọn từ danh sách cho phép (whitelist). ORM không miễn nhiễm nếu bạn dùng chuỗi thô.</dd>
+    <dt>Mass assignment</dt><dd>Chỉ nhận các trường được liệt kê (schema strict, xem <a href="#t-3-2">3.2 Validation và hợp đồng API</a>). Không gán thẳng body vào đối tượng hoặc câu UPDATE.</dd>
+    <dt>SSRF (server-side request forgery)</dt><dd>Khi server gọi URL do người dùng nhập (lấy ảnh từ URL, webhook, import), kẻ tấn công trỏ nó vào địa chỉ nội bộ.</dd>
+    <dt>Path traversal</dt><dd>Dùng tên file người dùng để ghép đường dẫn thì <code>../../</code> thoát ra ngoài thư mục cho phép.</dd>
+    <dt>Deserialization không an toàn</dt><dd>Không deserialize dữ liệu không tin cậy bằng thư viện cho phép tạo đối tượng tùy ý (ví dụ <code>node-serialize</code>, hoặc YAML ở chế độ không an toàn). <code>JSON.parse</code> an toàn về mặt thực thi mã nhưng coi chừng prototype pollution khi merge sâu đối tượng; chặn khóa <code>__proto__</code>.</dd>
+    <dt>Lộ thông tin lỗi</dt><dd>Không trả stack trace, câu SQL hay đường dẫn máy chủ cho client. Log đầy đủ ở server kèm request id, trả thông điệp chung.</dd>
+  </dl>
+
+  <h4>SSRF: đi từ app vào mạng nội bộ</h4>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 250" role="img" aria-label="SSRF: kẻ tấn công gửi URL tới app server, app gọi tới địa chỉ metadata của cloud hoặc mạng nội bộ thay vì web công khai">
+      <g class="n" transform="translate(20,94)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-user" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Kẻ tấn công</text>
+      </g>
+      <g class="n hl" transform="translate(250,94)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">App server</text>
+        <text class="sub" x="44" y="42">fetch(url)</text>
+      </g>
+      <g class="n bad" transform="translate(500,20)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-cloud" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Metadata cloud</text>
+        <text class="sub" x="44" y="42">169.254.169.254</text>
+      </g>
+      <g class="n alt" transform="translate(500,94)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-cdn" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Web công khai</text>
+        <text class="sub" x="44" y="42">ý định ban đầu</text>
+      </g>
+      <g class="n bad" transform="translate(500,168)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-network" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Mạng nội bộ</text>
+        <text class="sub" x="44" y="42">Redis, trang admin</text>
+      </g>
+      <path class="e" d="M170 120 H250" marker-end="url(#ah)"/>
+      <text class="el" x="186" y="112">url=...</text>
+      <path class="e bad" d="M420 108 L500 46" marker-end="url(#ah-bad)"/>
+      <path class="e" d="M420 120 H500" marker-end="url(#ah)"/>
+      <path class="e bad" d="M420 132 L500 194" marker-end="url(#ah-bad)"/>
+    </svg>
+    </div>
+    <figcaption>Server có quyền truy cập mạng nội bộ mà kẻ tấn công không có; nếu nhận URL tùy ý, nó trở thành cầu nối.</figcaption>
+  </figure>
+  <p>Trên cloud, địa chỉ <code>169.254.169.254</code> là dịch vụ metadata của máy ảo, có thể trả thông tin xác thực tạm thời của máy đó. Cách phòng thủ nhiều lớp: chỉ cho <code>http</code>/<code>https</code>; phân giải DNS rồi chặn các dải riêng (loopback, 10/8, 172.16/12, 192.168/16, link-local 169.254/16, IPv6 tương ứng); kết nối đúng địa chỉ IP đã kiểm tra (DNS rebinding có thể đổi kết quả giữa hai lần phân giải); không theo redirect, hoặc kiểm tra lại mỗi lần; đặt timeout và giới hạn dung lượng; và tốt nhất chặn đường ra của server bằng firewall chỉ cho phép đích cần thiết. Trên AWS, bật IMDSv2 (yêu cầu token) cho metadata.</p>
+<pre><code>import { BlockList } from "node:net";
+import { lookup } from "node:dns/promises";
+
+const blocked = new BlockList();
+for (const [net, prefix] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["127.0.0.0", 8], ["169.254.0.0", 16],
+                             ["172.16.0.0", 12], ["192.168.0.0", 16]] as const) blocked.addSubnet(net, prefix, "ipv4");
+for (const [net, prefix] of [["::1", 128], ["fc00::", 7], ["fe80::", 10]] as const) blocked.addSubnet(net, prefix, "ipv6");
+
+export async function assertPublicUrl(raw: string): Promise&lt;{ url: URL; address: string }&gt; {
+  const url = new URL(raw);
+  if (url.protocol !== "https:" &amp;&amp; url.protocol !== "http:") throw new Error("scheme không hợp lệ");
+  const { address, family } = await lookup(url.hostname);
+  if (blocked.check(address, family === 6 ? "ipv6" : "ipv4")) throw new Error("địa chỉ bị chặn");
+  return { url, address };      // kết nối tới "address", không phân giải lại hostname
+}</code></pre>
+  <p>Đây là bản tối giản: bản thật cần xử lý địa chỉ IPv4 nhúng trong IPv6 (<code>::ffff:127.0.0.1</code>), kết nối trực tiếp tới <code>address</code> (đặt header <code>Host</code> riêng) và áp giới hạn dung lượng, timeout.</p>
+
+  <h4>Các việc còn lại</h4>
+  <ul>
+    <li><b>Rate limit:</b> đặc biệt cho đăng nhập, quên mật khẩu, OTP, tìm kiếm (xem <a href="../system-design/index.html#t-3-7">System Design 3.7 Thiết kế API và rate limiting</a> và <a href="#t-5-1">5.1 Redis trong code</a>).</li>
+    <li><b>Header bảo mật:</b> dùng <code>helmet</code> (Express) hoặc <code>@fastify/helmet</code> để có <code>Strict-Transport-Security</code>, <code>X-Content-Type-Options: nosniff</code>, <code>Content-Security-Policy</code> phù hợp với trang bạn phục vụ.</li>
+    <li><b>Secret không nằm trong code:</b> dùng biến môi trường hoặc kho bí mật (secret manager); không commit <code>.env</code>; quét lịch sử git bằng công cụ như gitleaks; secret đã lộ coi như mất, phải xoay.</li>
+    <li><b>Dependency:</b> chạy <code>npm audit</code> trong CI, cập nhật đều, dùng lockfile, cân nhắc osv-scanner. Mỗi thư viện thêm vào là thêm bề mặt tấn công.</li>
+    <li><b>Log sạch:</b> không ghi mật khẩu, token, số thẻ. Với pino: <code>pino({ redact: ["req.headers.authorization", "req.headers.cookie", "*.password"] })</code>.</li>
+    <li><b>Upload và đường dẫn:</b> xem <a href="#t-3-5">3.5 File: upload và streaming</a>. Với tên file: bỏ tên người dùng, hoặc <code>path.resolve</code> rồi kiểm tra kết quả vẫn bắt đầu bằng thư mục gốc cộng <code>path.sep</code>.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Review đoạn code của tính năng "lấy ảnh đại diện từ URL" và "cập nhật hồ sơ". Tìm 5 lỗ hổng và sửa từng cái.</p>
+<pre><code>app.post("/profile/avatar", async (req) =&gt; {
+  const { url, filename } = req.body as { url: string; filename: string };
+  const res = await fetch(url);                                       // (A)
+  await writeFile(path.join("/srv/avatars", filename),
+                  Buffer.from(await res.arrayBuffer()));              // (B)
+  return { ok: true };
+});
+
+app.patch("/profile", async (req, reply) =&gt; {
+  const body = req.body as Record&lt;string, unknown&gt;;
+  const sets = Object.keys(body).map((k, i) =&gt; `${k} = $${i + 2}`).join(", ");   // (C)
+  try {
+    await pool.query(`UPDATE users SET ${sets} WHERE id = $1`, [req.user.id, ...Object.values(body)]);  // (D)
+    return { ok: true };
+  } catch (e) { return reply.code(500).send({ error: String(e), stack: (e as Error).stack }); }        // (E)
+});</code></pre>
+    <ol class="steps">
+      <li><b>(A) SSRF:</b> <code>fetch(url)</code> với URL tùy ý. Sửa: <code>assertPublicUrl</code>, không theo redirect (<code>redirect: "error"</code>), <code>AbortSignal.timeout(5000)</code>, giới hạn dung lượng khi đọc, kiểm tra magic bytes là ảnh. Ngoài ra không giới hạn dung lượng cũng là một lỗ hổng từ chối dịch vụ.</li>
+      <li><b>(B) Path traversal:</b> <code>filename = "../../app/config.js"</code> ghi ra ngoài thư mục. Sửa: tên file do server sinh (UUID cộng đuôi theo loại ảnh đã xác định).</li>
+      <li><b>(C) SQL injection qua tên cột:</b> khóa của body trở thành tên cột trong SQL. Sửa: chỉ cho các cột trong whitelist.</li>
+      <li><b>(D) Mass assignment:</b> client gửi <code>{"is_admin": true}</code> hoặc <code>{"role": "owner"}</code>. Sửa: schema strict chỉ gồm <code>displayName</code>, <code>phone</code>; câu UPDATE viết cố định các cột đó.</li>
+      <li><b>(E) Lộ stack trace:</b> trả <code>stack</code> và thông báo lỗi của DB cho client. Sửa: log lỗi đầy đủ ở server kèm request id, trả <code>500</code> với thông điệp chung cùng request id.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> một đoạn code ngắn có 5 lỗ hổng thuộc 5 nhóm khác nhau; mỗi lỗi có một cách sửa nhỏ và rõ ràng.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Node 20 và một dự án có <code>package-lock.json</code>. Khoảng 25 phút. Chỉ quét dự án của chính bạn.</p>
+    <ol>
+      <li>Chạy <code>npm audit</code> trong thư mục dự án. Đọc từng dòng: tên gói, mức độ (low, moderate, high, critical) và đường phụ thuộc.</li>
+      <li>Chỉ xét phần chạy trên production: <code>npm audit --omit=dev</code>. Thử <code>npm audit fix</code> (không kèm <code>--force</code>) và chạy lại test.</li>
+      <li>Cài osv-scanner (từ trang phát hành của dự án OSV). Quét thư mục: <code>osv-scanner scan source -r .</code> (bản 1.x dùng <code>osv-scanner -r .</code>).</li>
+      <li>So sánh hai danh sách: lỗ hổng nào chỉ một công cụ báo? Với mỗi lỗ hổng mức cao, mở mô tả để xem hàm nào bị ảnh hưởng và code bạn có gọi tới nó không.</li>
+      <li>Chạy một kiểm tra bí mật trên lịch sử git nếu có công cụ: <code>gitleaks detect</code> (cần cài riêng).</li>
+      <li><b>Kết quả mong đợi:</b> một danh sách lỗ hổng phụ thuộc có mức độ và bản vá; bạn xếp được ưu tiên: sửa trước những lỗi mức cao nằm ở đường chạy thật và có bản vá sẵn.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Kiểm tra URL bằng chuỗi (<code>url.startsWith("https://")</code> hoặc chứa tên miền) mà không phân giải và chặn IP: dễ bị qua mặt bằng DNS hoặc redirect.</li>
+      <li>Nghĩ rằng ORM tự chống injection khi bạn đưa dữ liệu người dùng vào các hàm truy vấn thô của ORM bằng cách nối chuỗi.</li>
+      <li>Bật CORS <code>*</code> cùng cookie hoặc phản chiếu mọi <code>Origin</code>: mở cửa cho trang lạ gọi API thay người dùng.</li>
+      <li>Để lộ endpoint debug hoặc trang quản trị trên cùng cổng công khai.</li>
+      <li>Chạy <code>npm audit fix --force</code> mù quáng: có thể nâng phiên bản lớn và phá vỡ ứng dụng.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Tính năng "lấy ảnh từ URL tùy ý": nếu có thể, đừng làm; cho tải ảnh lên trực tiếp (xem 3.5). Nếu buộc phải làm, chạy việc tải trong một worker cô lập mạng với quyền thấp nhất.</li>
+      <li>Danh sách chặn (blocklist) làm biện pháp duy nhất cho SSRF: dùng danh sách cho phép (allow-list) tên miền đích khi biết trước các nhà cung cấp.</li>
+    </ul>
+  </div>
+  <p>Xem thêm: <a href="../security/index.html#t-2-1">Security 2.1 Web bị tấn công thế nào</a> và <a href="../security/index.html#t-2-5">Security 2.5 SSRF, upload file, path traversal và XXE</a>. Về xác thực xem <a href="#t-4-1">4.1</a>, phân quyền xem <a href="#t-4-3">4.3</a>.</p>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Truy vấn tham số hóa mọi nơi; tên cột và thứ tự sắp xếp chọn từ whitelist.</li>
+      <li>Mọi input là không tin cậy: schema strict, tên file do server đặt, URL phải qua kiểm tra IP.</li>
+      <li>Lỗi ghi vào log kèm request id, không gửi chi tiết cho client.</li>
+      <li>Secret ngoài code; dependency và lịch sử git được quét thường xuyên.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao không thể tham số hóa tên cột trong <code>ORDER BY</code>, và làm gì thay thế?</p><details class="ans"><summary>Xem đáp án</summary><p>Tham số <code>$1</code> chỉ thay cho giá trị, không thay cho định danh (tên cột, bảng). Dùng bảng ánh xạ từ giá trị cho phép sang tên cột cố định, ví dụ <code>{ created: "created_at", total: "total" }</code>, và từ chối giá trị khác.</p></details></li>
+      <li><p>Kiểm tra IP của URL ở thời điểm nhận rồi <code>fetch(hostname)</code> sau đó, có an toàn không?</p><details class="ans"><summary>Xem đáp án</summary><p>Chưa. DNS rebinding cho phép tên miền trả IP công khai ở lần kiểm tra và IP nội bộ ở lần kết nối. Nên kết nối đúng địa chỉ đã kiểm tra, hoặc kiểm tra tại lớp kết nối.</p></details></li>
+      <li><p>Vì sao trả stack trace cho client là lỗi bảo mật?</p><details class="ans"><summary>Xem đáp án</summary><p>Nó tiết lộ đường dẫn, thư viện và phiên bản, đôi khi cả câu SQL và dữ liệu, giúp kẻ tấn công thăm dò. Ghi vào log nội bộ và trả mã tham chiếu.</p></details></li>
+      <li><p>Phỏng vấn: bạn review PR và thấy <code>await db.users.update(req.body)</code>. Bạn nói gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Đó là mass assignment: client có thể gửi <code>role</code>, <code>is_admin</code>. Yêu cầu validate bằng schema liệt kê trường cho phép, và ánh xạ thành DTO rồi mới cập nhật.</p></details></li>
+    </ol>
+  </details>
+</section>

@@ -1,0 +1,169 @@
+<section class="topic" id="t-5-5">
+  <header class="t-head">
+    <p class="t-num">5.5</p>
+    <h3>Đo và tối ưu hiệu năng</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: đọc p50, p95, p99, viết được bài load test bằng k6, tìm điểm nghẽn bằng profile và trace, rồi xếp thứ tự tối ưu theo lợi ích trên công sức.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Tối ưu theo cảm giác thường sửa nhầm chỗ: bạn mất một tuần làm nhanh hàm chiếm 2% thời gian. Quy trình đúng là đo, tìm chỗ tốn nhất, sửa đúng chỗ đó, đo lại.</p>
+
+  <h4>Đo gì: percentile thay vì trung bình</h4>
+  <p>Trung bình che mất đuôi chậm. Nếu 95 request mất 100 ms và 5 request mất 3 giây, trung bình là 245 ms nhưng 1 trong 20 người dùng đang chờ 3 giây. Vì vậy dùng percentile (phân vị).</p>
+  <dl class="terms">
+    <dt>p50 (median)</dt><dd>50% request nhanh hơn mức này. Trải nghiệm "điển hình".</dd>
+    <dt>p95, p99</dt><dd>95% (hoặc 99%) request nhanh hơn mức này. Phản ánh người dùng gặp xui. Với trang gọi nhiều API, xác suất gặp ít nhất một lời gọi chậm tăng nhanh, nên p99 của từng API quan trọng hơn vẻ ngoài của nó.</dd>
+    <dt>Throughput (RPS)</dt><dd>Số request xử lý mỗi giây.</dd>
+    <dt>Tỷ lệ lỗi</dt><dd>Phần trăm request lỗi hoặc quá thời gian. Hiệu năng tốt mà lỗi cao là vô nghĩa.</dd>
+  </dl>
+  <p>Hai quy tắc khi đọc số. Không lấy trung bình của các p95 (percentile không cộng hay trung bình được; phải tính trên histogram hoặc dữ liệu gốc). Và nhớ Little's Law đã học ở <a href="#t-1-3">1.3 Mô hình đồng thời</a>: số request đang xử lý đồng thời = RPS x thời gian trung bình. Thời gian tăng thì số request chồng nhau tăng, kéo theo pool kết nối và RAM.</p>
+
+  <h4>Load test với k6</h4>
+  <p>k6 chạy kịch bản viết bằng JavaScript. Có hai kiểu tải. Kiểu <b>virtual user (VU)</b> là vòng kín: mỗi VU gửi request, đợi phản hồi rồi mới gửi tiếp; khi server chậm, tải tự giảm theo và che giấu vấn đề. Kiểu <b>arrival rate</b> là vòng hở: ép đều N request mỗi giây dù server có kịp hay không, giống người dùng thật đến không đợi nhau. Với API nên ưu tiên arrival rate (executor <code>constant-arrival-rate</code> hoặc <code>ramping-arrival-rate</code>), tăng dần (ramp) để thấy điểm gãy. Thêm <code>thresholds</code> để test tự báo đạt hay trượt, dùng được trong CI. Chạy trên môi trường giống production, và đừng chạy k6 trên cùng máy với app nếu muốn số đáng tin.</p>
+<pre><code>import http from 'k6/http';
+import { check } from 'k6';
+
+export const options = {
+  scenarios: {
+    products: {
+      executor: 'constant-arrival-rate',
+      rate: 200, timeUnit: '1s', duration: '1m',
+      preAllocatedVUs: 100, maxVUs: 400,
+    },
+  },
+  thresholds: {
+    http_req_duration: ['p(95)&lt;500'],
+    http_req_failed: ['rate&lt;0.01'],
+  },
+};
+
+export default function () {
+  const res = http.get('http://localhost:3000/products');
+  check(res, { 'status 200': (r) =&gt; r.status === 200 });
+}</code></pre>
+
+  <h4>Tìm điểm nghẽn</h4>
+  <p>Khi biết endpoint chậm, hỏi: thời gian đi đâu? Ba công cụ, dùng theo thứ tự.</p>
+  <ul>
+    <li><b>Trace hoặc log thời gian từng chặng:</b> cho thấy nó chậm ở DB, ở lời gọi API ngoài hay ở code của bạn (xem <a href="#t-7-2">7.2 Observability từ trong code</a>).</li>
+    <li><b>Query:</b> <code>EXPLAIN ANALYZE</code> và <code>pg_stat_statements</code> (xem <a href="#t-2-3">2.3 Index và EXPLAIN</a>). Đây là thủ phạm số một.</li>
+    <li><b>Profile CPU:</b> khi CPU của tiến trình Node cao. Chạy <code>node --cpu-prof dist/server.js</code>, tải một lúc rồi dừng tiến trình, Node ghi file <code>.cpuprofile</code>; mở trong Chrome DevTools (tab Performance) để xem flame graph (biểu đồ lửa: độ rộng thanh là thời gian tốn trong hàm đó). Với rò rỉ bộ nhớ, dùng <code>node --inspect</code> rồi chụp heap snapshot hai thời điểm trong DevTools, so sánh đối tượng tăng; hoặc gọi <code>v8.writeHeapSnapshot()</code>.</li>
+  </ul>
+  <p>Các nguyên nhân hay gặp, theo thứ tự thường gặp: query chậm hoặc thiếu index; N+1 (<a href="#t-2-5">2.5 ORM, N+1 và connection pool</a>); gọi mạng tuần tự trong khi chúng độc lập; response quá lớn (JSON vài MB, không phân trang, không nén); thiếu cache cho dữ liệu đọc nhiều (<a href="../system-design/index.html#t-5-6">System Design 5.6 Tối ưu hiệu năng hệ thống</a>); pool kết nối cạn nên request xếp hàng; và chặn event loop bằng việc tốn CPU.</p>
+<pre><code>// Tuần tự: 3 x 300 ms = 900 ms
+const stock = await getStock(id);
+const price = await getPrice(id);
+const promo = await getPromo(id);
+
+// Song song khi chúng độc lập: max(300, 300, 300) = 300 ms
+const [stock, price, promo] = await Promise.all([
+  getStock(id), getPrice(id), getPromo(id),
+]);</code></pre>
+  <p>Dùng <code>Promise.all</code> khi các lời gọi không phụ thuộc nhau, và để ý rằng nó bắn mọi lời gọi cùng lúc: nếu mỗi lời gọi lấy một connection từ pool thì tải lên DB tăng.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 300" role="img" aria-label="Biểu đồ cột p95 ước tính giảm từ 1800 ms xuống 1200, 650 rồi 410 ms sau ba bước tối ưu">
+      <line class="axis" x1="70" y1="50" x2="70" y2="250"/>
+      <line class="axis" x1="70" y1="250" x2="700" y2="250"/>
+      <text class="tick" x="20" y="40">p95 (ms)</text>
+      <text class="tick" x="62" y="254" text-anchor="end">0</text>
+      <text class="tick" x="62" y="204" text-anchor="end">500</text>
+      <text class="tick" x="62" y="154" text-anchor="end">1000</text>
+      <text class="tick" x="62" y="104" text-anchor="end">1500</text>
+
+      <rect class="bar" x="100" y="70" width="80" height="180"/>
+      <rect class="bar" x="260" y="130" width="80" height="120"/>
+      <rect class="bar" x="420" y="185" width="80" height="65"/>
+      <rect class="bar hl" x="580" y="209" width="80" height="41"/>
+
+      <text class="tick" x="140" y="62" text-anchor="middle">1800</text>
+      <text class="tick" x="300" y="122" text-anchor="middle">1200</text>
+      <text class="tick" x="460" y="177" text-anchor="middle">650</text>
+      <text class="tick" x="620" y="201" text-anchor="middle">410</text>
+
+      <text class="tick" x="140" y="270" text-anchor="middle">Ban đầu</text>
+      <text class="tick" x="140" y="284" text-anchor="middle">đo được</text>
+      <text class="tick" x="300" y="270" text-anchor="middle">Gộp 3 lời gọi</text>
+      <text class="tick" x="300" y="284" text-anchor="middle">Promise.all</text>
+      <text class="tick" x="460" y="270" text-anchor="middle">Thêm index</text>
+      <text class="tick" x="460" y="284" text-anchor="middle">cho query 600 ms</text>
+      <text class="tick" x="620" y="270" text-anchor="middle">Giảm JSON</text>
+      <text class="tick" x="620" y="284" text-anchor="middle">phân trang và gzip</text>
+    </svg>
+    </div>
+    <figcaption>Mỗi bước loại bỏ một khoản thời gian cụ thể; thứ tự theo lợi ích trên công sức, và mỗi bước phải đo lại.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Một API có p95 = 1,8 s ở 200 RPS. Trace cho thấy: 3 lời gọi tuần tự (kho, giá, khuyến mãi) mỗi cái 300 ms, một query 600 ms, và response JSON 2 MB. Lập kế hoạch tối ưu và ước p95 sau từng bước.</p>
+    <ol class="steps">
+      <li><b>Phân rã:</b> 3 x 300 = 900 ms (gọi tuần tự) + 600 ms (query) = 1.500 ms. Còn khoảng 300 ms là tạo JSON, nén và truyền 2 MB. Cộng lại 1.800 ms. (Ước lượng thô: coi p95 xấp xỉ tổng các chặng; thực tế phải đo lại sau mỗi bước.)</li>
+      <li><b>Bước 1, rẻ nhất:</b> 3 lời gọi độc lập nên dùng <code>Promise.all</code>: từ 900 ms xuống khoảng 300 ms. p95 ước còn 1.800 - 600 = 1.200 ms. Một dòng code đổi.</li>
+      <li><b>Bước 2, lợi lớn nhất:</b> query 600 ms. Đọc EXPLAIN ANALYZE, thêm index đúng, giả sử còn 50 ms. p95 ước 1.200 - 550 = 650 ms.</li>
+      <li><b>Bước 3:</b> JSON 2 MB. Phân trang và chỉ trả các trường cần, giả sử còn 200 KB, cộng nén gzip. Khoảng 300 ms rút còn khoảng 60 ms. p95 ước 650 - 240 = 410 ms.</li>
+      <li><b>Kiểm tra bằng Little's Law:</b> đồng thời trước 200 x 1,8 = 360 request, sau 200 x 0,41 = 82. Riêng DB: mỗi request giữ connection khoảng 600 ms thì cần 200 x 0,6 = 120 connection cùng lúc, vượt xa pool 20, nên request xếp hàng chờ connection và p95 thực tế còn tệ hơn tổng ước tính. Sau khi có index (50 ms), cần 200 x 0,05 = 10 connection.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> làm theo thứ tự lợi ích trên công sức: Promise.all, index, giảm payload. Sau mỗi bước chạy lại k6 cùng kịch bản để xác nhận con số thật; nếu bước nào không giảm như dự kiến thì giả thuyết sai, quay lại trace.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Node 20, k6 (cài theo hướng dẫn chính thức hoặc chạy bằng Docker), khoảng 30 phút.</p>
+    <ol>
+      <li>Tạo <code>server.js</code>, mô phỏng 3 lời gọi chậm 300 ms:
+<pre><code>const http = require('node:http');
+const sleep = (ms) =&gt; new Promise((r) =&gt; setTimeout(r, ms));
+const mode = process.argv[2] ?? 'serial';
+http.createServer(async (req, res) =&gt; {
+  if (mode === 'serial') { await sleep(300); await sleep(300); await sleep(300); }
+  else { await Promise.all([sleep(300), sleep(300), sleep(300)]); }
+  res.end('ok');
+}).listen(3000);</code></pre></li>
+      <li>Lưu script k6 ở trên thành <code>load.js</code> (đổi URL thành <code>http://localhost:3000/</code>, <code>rate: 50</code>, ngưỡng p(95)&lt;500).</li>
+      <li>Chạy <code>node server.js serial</code> ở một terminal, <code>k6 run load.js</code> ở terminal khác. Ghi lại <code>http_req_duration</code> (cột p(95)) và <code>http_req_failed</code>.</li>
+      <li>Dừng server, chạy <code>node server.js parallel</code>, chạy lại k6.</li>
+      <li><b>Kết quả mong đợi:</b> bản serial có p95 khoảng 900 ms và ngưỡng 500 ms bị đánh dấu trượt; bản parallel có p95 khoảng 300 ms và ngưỡng đạt. Bạn vừa đo được tác dụng của một thay đổi bằng số thay vì cảm giác.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Load test trên laptop hoặc database rỗng: số liệu vô nghĩa. Dữ liệu và cấu hình phải gần production.</li>
+      <li>Chỉ nhìn trung bình hoặc chỉ nhìn p50.</li>
+      <li>Dùng mô hình VU vòng kín rồi kết luận "server chịu được": khi server chậm, k6 tự gửi ít đi.</li>
+      <li>Tối ưu vi mô (đổi vòng lặp, thư viện JSON) trong khi một query 600 ms chưa được đụng tới.</li>
+      <li>Profile ở chế độ không giống production (build dev, log DEBUG, không bật nén).</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không tối ưu khi chưa có mục tiêu: "p95 dưới 500 ms ở 200 RPS" là mục tiêu, "làm cho nhanh hơn" thì không.</li>
+      <li>Không đánh đổi sự đúng đắn lấy tốc độ (bỏ khóa, bỏ kiểm tra) để đạt con số đẹp.</li>
+      <li>Không cần tối ưu endpoint chạy vài lần mỗi giờ; dành công cho đường nóng.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Đo trước, sửa sau; dùng p95 và p99, không dùng trung bình.</li>
+      <li>k6 với arrival rate mô phỏng tải thật; thêm threshold để biến thành cổng kiểm tra.</li>
+      <li>Tìm điểm nghẽn bằng trace, EXPLAIN và profile; nguyên nhân phổ biến nhất là query và N+1.</li>
+      <li>Sắp xếp theo lợi ích trên công sức và đo lại sau từng bước.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao không nên báo cáo hiệu năng bằng thời gian trung bình?</p><details class="ans"><summary>Xem đáp án</summary><p>Trung bình bị kéo bởi số đông request nhanh và che đi đuôi chậm. 95 request 100 ms cộng 5 request 3 s cho trung bình 245 ms, trong khi p95 là 3 s. Người dùng cảm nhận đuôi chậm.</p></details></li>
+      <li><p>Khác nhau giữa load test theo VU và theo arrival rate là gì?</p><details class="ans"><summary>Xem đáp án</summary><p>VU là vòng kín: mỗi VU đợi phản hồi mới gửi tiếp nên khi server chậm tải tự giảm. Arrival rate giữ đều số request mỗi giây dù server chậm, phản ánh người dùng thật và làm lộ điểm gãy.</p></details></li>
+      <li><p>Một endpoint chạy 200 RPS với thời gian xử lý 0,5 s. Cần tối thiểu bao nhiêu connection nếu mỗi request giữ một connection trong suốt thời gian đó?</p><details class="ans"><summary>Xem đáp án</summary><p>Theo Little's Law, 200 x 0,5 = 100 request đồng thời, nên cần khoảng 100 connection. Pool 20 sẽ khiến request xếp hàng.</p></details></li>
+      <li><p>Phỏng vấn: Một API đột nhiên chậm sau khi deploy. Bạn điều tra thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Xác nhận bằng số (p95, lỗi) và thời điểm bắt đầu khớp với bản deploy. Xem trace tách thời gian theo chặng; kiểm tra query mới hoặc N+1 qua log và pg_stat_statements; so CPU, bộ nhớ, pool. Nếu do code mới thì rollback trước, tìm nguyên nhân sau.</p></details></li>
+    </ol>
+  </details>
+</section>

@@ -1,0 +1,188 @@
+<section class="topic" id="t-4-3">
+  <header class="t-head">
+    <p class="t-num">4.3</p>
+    <h3>Phân quyền: RBAC, ABAC và lỗi IDOR</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: phân biệt authentication với authorization, thiết kế RBAC theo chi nhánh, kiểm tra quyền trên từng đối tượng để không dính IDOR, và biết khi nào cần ABAC hay ReBAC.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Lỗi kiểm soát truy cập đứng đầu danh sách OWASP Top 10 nhiều năm liền, và dạng phổ biến nhất là IDOR: người dùng đổi một con số trên URL và xem được đơn hàng của người khác. Đa số lỗi này không do thiếu đăng nhập mà do quên kiểm tra "đối tượng này có thuộc về bạn không".</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <p><b>Authentication</b> (xác thực) trả lời "bạn là ai". <b>Authorization</b> (phân quyền) trả lời "bạn được làm gì, với đối tượng nào". Một request có token hợp lệ chỉ vượt qua câu hỏi thứ nhất.</p>
+  <dl class="terms">
+    <dt>RBAC (role-based access control)</dt><dd>Quyền gán cho vai trò, người dùng được gán vai trò. Đơn giản, dễ kiểm toán. Hạn chế: "quản lý" của chi nhánh nào? Vai trò thường cần thêm phạm vi (scope), ví dụ theo chi nhánh.</dd>
+    <dt>ABAC (attribute-based)</dt><dd>Quyết định dựa trên thuộc tính của người dùng, đối tượng và ngữ cảnh: "thu ngân chỉ hủy đơn do mình tạo trong 15 phút gần nhất", "hoàn tiền trên 5 triệu cần chủ". Linh hoạt, nhưng khó nhìn tổng thể.</dd>
+    <dt>ReBAC (relationship-based)</dt><dd>Quyền suy ra từ quan hệ giữa các đối tượng ("an là manager của chi nhánh 12, đơn này thuộc chi nhánh 12"). Mô hình của Google Zanzibar; công cụ mã nguồn mở như OpenFGA. Đáng cân nhắc khi có cây quan hệ phức tạp, chia sẻ tài liệu, tổ chức lồng nhau.</dd>
+    <dt>IDOR (insecure direct object reference)</dt><dd>Lộ đối tượng vì chỉ dựa vào id do client gửi mà không kiểm tra quyền sở hữu: <code>GET /orders/1001</code> trả đơn của bất kỳ ai.</dd>
+  </dl>
+
+  <h4>Mô hình cho chuỗi cửa hàng</h4>
+  <p>Ba vai trò: <b>owner</b> (chủ, thấy mọi chi nhánh), <b>manager</b> (quản lý một hay vài chi nhánh), <b>cashier</b> (thu ngân, một chi nhánh). Vai trò luôn đi kèm phạm vi chi nhánh, nên cùng một người có thể là manager ở chi nhánh 1 và cashier ở chi nhánh 2.</p>
+<pre><code>CREATE TABLE role_assignments (
+  user_id  bigint NOT NULL REFERENCES users(id),
+  role     text   NOT NULL CHECK (role IN ('owner', 'manager', 'cashier')),
+  store_id bigint REFERENCES stores(id),               -- NULL nghĩa là mọi chi nhánh
+  CHECK ((role = 'owner') = (store_id IS NULL))
+);
+CREATE UNIQUE INDEX ON role_assignments (user_id, role, COALESCE(store_id, 0));</code></pre>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 260" role="img" aria-label="Mô hình phân quyền: người dùng có role_assignment gồm vai trò và chi nhánh; đơn hàng thuộc chi nhánh, so khớp chi nhánh mới cho phép, sai thì từ chối">
+      <g class="n" transform="translate(20,40)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-user" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">User</text>
+      </g>
+      <g class="n hl" transform="translate(230,40)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-id" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Role assignment</text>
+        <text class="sub" x="44" y="42">role + store_id</text>
+      </g>
+      <g class="n" transform="translate(500,40)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-key" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Permission</text>
+        <text class="sub" x="44" y="42">order:read, refund</text>
+      </g>
+      <g class="n" transform="translate(20,170)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Order</text>
+      </g>
+      <g class="n" transform="translate(230,170)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-pin" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Store</text>
+        <text class="sub" x="44" y="42">chi nhánh của đơn</text>
+      </g>
+      <g class="n bad" transform="translate(490,170)">
+        <rect width="210" height="52" rx="10"/>
+        <use href="#i-x" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Sai chi nhánh</text>
+        <text class="sub" x="44" y="42">trả 404</text>
+      </g>
+      <path class="e" d="M160 66 H230" marker-end="url(#ah)"/>
+      <path class="e" d="M430 66 H500" marker-end="url(#ah)"/>
+      <path class="e" d="M160 196 H230" marker-end="url(#ah)"/>
+      <path class="e hl" d="M330 170 V92" marker-end="url(#ah-hl)"/>
+      <text class="el" x="342" y="136">so khớp store_id</text>
+      <path class="e bad" d="M430 196 H490" marker-end="url(#ah-bad)"/>
+    </svg>
+    </div>
+    <figcaption>Quyền được cấp theo (vai trò, chi nhánh); mỗi đối tượng phải được đối chiếu chi nhánh của nó với các gán vai trò của người gọi.</figcaption>
+  </figure>
+
+  <h4>Hàm policy và vị trí đặt logic</h4>
+  <p>Gom quyết định vào một hàm thuần (không đụng DB), dễ test:</p>
+<pre><code>export type Role = "owner" | "manager" | "cashier";
+export interface Grant { role: Role; storeId: number | null }   // null = mọi chi nhánh
+
+const ROLE_PERMS: Record&lt;Role, readonly string[]&gt; = {
+  owner:   ["order:read", "order:create", "order:refund", "report:read"],
+  manager: ["order:read", "order:create", "order:refund", "report:read"],
+  cashier: ["order:read", "order:create"],
+};
+
+export function can(grants: Grant[], perm: string, storeId: number): boolean {
+  return grants.some(
+    (g) =&gt; (g.storeId === null || g.storeId === storeId) &amp;&amp; ROLE_PERMS[g.role].includes(perm));
+}</code></pre>
+  <p>Đặt logic ở hai tầng. <b>Middleware</b> kiểm tra điều thô: đã đăng nhập chưa, có vai trò nào đủ vào nhóm route này không. <b>Policy trong service</b> kiểm tra điều tinh, trên từng đối tượng: đơn này thuộc chi nhánh nào, người gọi có quyền ở chi nhánh đó không. Chỉ kiểm tra theo route là chưa đủ, vì cùng route <code>/orders/:id</code> phục vụ đơn của mọi chi nhánh.</p>
+
+  <h4>IDOR và cách sửa</h4>
+<pre><code>// SAI: chỉ cần đăng nhập là xem được đơn của bất kỳ chi nhánh nào
+app.get("/orders/:id", async (req) =&gt; {
+  const { rows } = await pool.query("SELECT * FROM orders WHERE id = $1", [req.params.id]);
+  return rows[0];
+});
+
+// ĐÚNG: truyền các chi nhánh người gọi được xem vào chính câu truy vấn
+app.get("/orders/:id", async (req, reply) =&gt; {
+  const stores = allowedStoreIds(req.user.grants, "order:read");      // number[], rỗng nếu không có quyền
+  const { rows } = await pool.query(
+    "SELECT id, store_id, total FROM orders WHERE id = $1 AND store_id = ANY($2::bigint[])",
+    [req.params.id, stores]);
+  if (rows.length === 0) return reply.code(404).send();              // không phân biệt "không có" và "không được xem"
+  return rows[0];
+});</code></pre>
+  <p>Hai điểm đáng chú ý. Một: lọc theo quyền <b>ngay trong query</b> luôn đúng cho cả danh sách (<code>GET /orders</code> chỉ thấy đơn của chi nhánh được phép) và không tải về dữ liệu rồi mới lọc. Hai: trả <code>404</code> thay vì <code>403</code> để không xác nhận sự tồn tại của đối tượng. Dùng id khó đoán (UUID) chỉ là lớp phụ, không thay cho kiểm tra quyền. Cuối cùng ghi <b>audit log</b> cho thao tác nhạy cảm (hoàn tiền, đổi quyền): ai, làm gì, trên đối tượng nào, kết quả, lúc nào.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Chuỗi cửa hàng có chủ, quản lý chi nhánh và thu ngân. Quản lý chỉ xem đơn của chi nhánh mình. Thiết kế bảng, hàm kiểm tra quyền, và sửa lỗi IDOR ở <code>GET /orders/:id</code>.</p>
+    <ol class="steps">
+      <li><b>Làm rõ yêu cầu:</b> owner thấy tất cả; manager thấy và hoàn tiền trong chi nhánh được giao; cashier tạo và xem đơn của chi nhánh mình, không hoàn tiền.</li>
+      <li><b>Bảng:</b> <code>role_assignments</code> như trên. Khi đăng nhập hoặc mỗi request, nạp danh sách <code>Grant</code> của người dùng (nhỏ, có thể cache vài phút).</li>
+      <li><b>Hàm:</b> <code>can(grants, perm, storeId)</code> cho thao tác trên một đối tượng; <code>allowedStoreIds</code> cho danh sách (với owner, trả mọi id trong bảng <code>stores</code>).</li>
+      <li><b>Lỗi IDOR:</b> manager chi nhánh 1 gọi <code>GET /orders/9000</code> (đơn của chi nhánh 2) và nhận về dữ liệu, vì code chỉ kiểm tra "đã đăng nhập". Sửa bằng điều kiện <code>store_id = ANY($2)</code> ở trên.</li>
+      <li><b>Kiểm chứng:</b> viết test: manager chi nhánh 1 đọc đơn chi nhánh 2 phải nhận 404; owner đọc được cả hai.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> cấp quyền theo cặp (vai trò, chi nhánh); mọi truy cập đối tượng đi qua kiểm tra chi nhánh ngay trong query.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Node 20. Khoảng 30 phút, không cần database.</p>
+    <ol>
+      <li>Tạo thư mục, <code>npm i tsx</code>, lưu hàm <code>can</code> và kiểu ở trên vào <code>policy.ts</code>.</li>
+      <li>Viết <code>policy.test.ts</code> dùng test runner có sẵn của Node:
+<pre><code>import { test } from "node:test";
+import assert from "node:assert/strict";
+import { can, type Grant } from "./policy.ts";
+
+const owner: Grant[]   = [{ role: "owner", storeId: null }];
+const manager: Grant[] = [{ role: "manager", storeId: 1 }];
+const cashier: Grant[] = [{ role: "cashier", storeId: 1 }];
+
+test("owner hoàn tiền mọi chi nhánh", () =&gt; assert.equal(can(owner, "order:refund", 2), true));
+test("manager đúng chi nhánh", () =&gt; assert.equal(can(manager, "order:refund", 1), true));
+test("manager sai chi nhánh bị chặn", () =&gt; assert.equal(can(manager, "order:read", 2), false));
+test("cashier không hoàn tiền", () =&gt; assert.equal(can(cashier, "order:refund", 1), false));</code></pre></li>
+      <li>Chạy: <code>node --import tsx --test policy.test.ts</code>.</li>
+      <li>Thêm một vai trò thứ hai cho cùng người (manager chi nhánh 1 và cashier chi nhánh 2) rồi viết test cho trường hợp đó. Thêm test cho người không có gán nào (mảng rỗng) phải bị chặn mọi thứ.</li>
+      <li><b>Kết quả mong đợi:</b> tất cả test pass; khi cố tình sửa <code>can</code> bỏ điều kiện <code>g.storeId === storeId</code>, test "manager sai chi nhánh" fail, chứng tỏ test bắt đúng lỗi IDOR.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Chỉ kiểm tra vai trò ở route, quên kiểm tra đối tượng: cách dẫn tới IDOR.</li>
+      <li>Ẩn nút trên giao diện và coi như đã phân quyền: gọi thẳng API là qua.</li>
+      <li>Tin <code>storeId</code>, <code>userId</code> hay <code>role</code> do client gửi trong body hoặc query. Lấy danh tính và quyền từ token hoặc session phía server.</li>
+      <li>Quên các đường phụ: endpoint xuất báo cáo, tìm kiếm, websocket, job nền, đều trả cùng loại dữ liệu và đều cần kiểm tra.</li>
+      <li>Nhét danh sách quyền chi tiết vào JWT sống lâu: quyền đổi mà token vẫn mang quyền cũ.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>ReBAC và OpenFGA: khi chỉ có vài vai trò và một cấp phạm vi; RBAC theo chi nhánh là đủ và dễ hiểu hơn.</li>
+      <li>ABAC với hàng chục quy tắc rải rác trong code: khó kiểm toán. Chỉ thêm điều kiện thuộc tính vào chỗ thật sự cần, và gom vào một nơi.</li>
+    </ul>
+  </div>
+  <p>Xem thêm: <a href="../system-design/index.html#t-6-1">System Design 6.1 Xác thực và phân quyền</a> và <a href="../security/index.html#t-2-4">Security 2.4 Lỗi kiểm soát truy cập và logic nghiệp vụ</a>.</p>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Có token hợp lệ chưa có nghĩa là được phép; luôn hỏi "đối tượng này của ai".</li>
+      <li>RBAC kèm phạm vi chi nhánh đáp ứng được đa số hệ thống bán hàng; ABAC và ReBAC khi quy tắc phức tạp hơn.</li>
+      <li>Lọc theo quyền ngay trong query; trả 404 để không lộ sự tồn tại.</li>
+      <li>Policy là hàm thuần, có test cho từng vai trò và trường hợp sai chi nhánh.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao dùng UUID cho id đơn hàng không đủ để chống IDOR?</p><details class="ans"><summary>Xem đáp án</summary><p>UUID chỉ làm id khó đoán, nhưng id có thể lộ qua link, log, email. Bảo vệ thật sự là kiểm tra quyền trên đối tượng ở server.</p></details></li>
+      <li><p>Vì sao nên lọc theo quyền trong câu SQL thay vì lấy dữ liệu rồi lọc trong code?</p><details class="ans"><summary>Xem đáp án</summary><p>Không tải dữ liệu không được phép vào tiến trình, phân trang và đếm vẫn đúng, và không quên lọc ở một nhánh code nào đó. Một câu truy vấn có điều kiện quyền là điểm kiểm soát duy nhất.</p></details></li>
+      <li><p>Khi nào chuyển từ RBAC sang ABAC hoặc ReBAC?</p><details class="ans"><summary>Xem đáp án</summary><p>Khi quyết định phụ thuộc thuộc tính (số tiền, thời gian, trạng thái đối tượng) mà vai trò không biểu diễn được thì thêm ABAC. Khi quyền suy ra từ quan hệ lồng nhau, chia sẻ giữa nhiều đối tượng thì cân nhắc ReBAC.</p></details></li>
+      <li><p>Phỏng vấn: <code>GET /invoices/:id</code> trả hóa đơn của người khác khi đổi id. Bạn tìm lỗi ở đâu và sửa thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Đây là IDOR: handler thiếu kiểm tra chủ sở hữu hoặc phạm vi. Sửa bằng cách thêm điều kiện quyền vào truy vấn (hoặc gọi policy với đối tượng đã tải), trả 404 khi không có quyền, viết test cho trường hợp người khác, và rà các endpoint tương tự (danh sách, xuất file).</p></details></li>
+    </ol>
+  </details>
+</section>

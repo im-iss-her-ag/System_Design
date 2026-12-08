@@ -1,0 +1,172 @@
+<section class="topic" id="t-6-1">
+  <header class="t-head">
+    <p class="t-num">6.1</p>
+    <h3>Chiến lược kiểm thử cho backend</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: chọn được loại test nào đáng viết ở mỗi tầng, biết mock gì và không mock gì, và viết được unit test đầu tiên bằng Vitest.</p>
+    <p class="t-meta"><span class="pill">50 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Test không để đạt con số coverage đẹp. Test để bạn dám sửa code, nhất là phần tiền bạc và kho hàng, mà không phải ngồi cầu nguyện sau mỗi lần deploy.</p>
+
+  <h4>Các tầng test</h4>
+  <dl class="terms">
+    <dt>Unit test</dt><dd>Kiểm tra một đơn vị logic thuần (một hàm tính tiền, một máy trạng thái) không chạm mạng, đĩa hay database. Chạy dưới vài mili giây.</dd>
+    <dt>Integration test</dt><dd>Chạy code thật cùng với phần phụ thuộc thật: PostgreSQL, Redis, HTTP handler. Chậm hơn nhưng bắt được lỗi SQL, transaction, cấu hình. Xem <a href="#t-6-2">6.2 Integration test với database thật</a>.</dd>
+    <dt>End-to-end (e2e)</dt><dd>Đi qua cả hệ thống như người dùng: gọi API thật của bản đã triển khai, hoặc điều khiển trình duyệt. Đắt, chậm, dễ hỏng vì lý do không liên quan.</dd>
+    <dt>Test double</dt><dd>Vật thay thế phần phụ thuộc trong test: stub (trả giá trị cố định), fake (bản đơn giản chạy thật, ví dụ lưu trong bộ nhớ), mock (kiểm tra xem nó có được gọi đúng không).</dd>
+  </dl>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 250" role="img" aria-label="Kim tự tháp test gồm ba tầng: unit nhiều và nhanh ở đáy, integration ở giữa, e2e ít và chậm ở đỉnh">
+      <g class="n" transform="translate(170,20)">
+        <rect width="160" height="52" rx="10"/>
+        <text x="80" y="31" text-anchor="middle">E2E</text>
+      </g>
+      <g class="n hl" transform="translate(100,90)">
+        <rect width="300" height="52" rx="10"/>
+        <text x="150" y="31" text-anchor="middle">Integration (DB thật)</text>
+      </g>
+      <g class="n" transform="translate(30,160)">
+        <rect width="440" height="52" rx="10"/>
+        <text x="220" y="31" text-anchor="middle">Unit (logic thuần)</text>
+      </g>
+      <text x="500" y="42">Vài giây mỗi test</text>
+      <text class="sub" x="500" y="58">đắt, dễ hỏng, ít test</text>
+      <text x="500" y="112">Vài chục đến vài trăm ms</text>
+      <text class="sub" x="500" y="128">nhiều giá trị nhất cho backend</text>
+      <text x="500" y="182">Dưới 10 ms mỗi test</text>
+      <text class="sub" x="500" y="198">rẻ, nhiều test</text>
+    </svg>
+    </div>
+    <figcaption>Càng lên cao test càng chậm, đắt và dễ hỏng nên càng ít; backend nhiều SQL nên tầng giữa thường mang nhiều giá trị nhất.</figcaption>
+  </figure>
+
+  <p>Kim tự tháp truyền thống khuyên nhiều unit, ít integration. Với backend mà phần lớn lỗi nằm ở SQL, transaction và cấu hình, nhiều đội dùng mô hình "testing trophy" (chiếc cúp): ít unit cho logic thuần, nhiều integration test, ít e2e. Điều quan trọng không phải hình dạng mà là nguyên tắc: test ở tầng rẻ nhất vẫn bắt được lỗi bạn quan tâm.</p>
+
+  <h4>Test hành vi, không test cài đặt</h4>
+  <p>Test tốt nói: "đơn 250.000 đồng với mã giảm 10% thì tổng là 225.000". Test xấu nói: "hàm <code>applyPromo</code> được gọi đúng một lần với tham số X". Loại thứ hai vỡ mỗi khi bạn refactor dù hành vi không đổi, khiến mọi người ghét test. Đặt tên test như một câu mô tả hành vi, kiểm tra kết quả nhìn thấy được (giá trị trả về, dữ liệu trong DB, response HTTP).</p>
+
+  <h4>Mock gì, không mock gì</h4>
+  <ul>
+    <li><b>Nên thay bằng double:</b> thứ chậm hoặc không kiểm soát được và nằm ngoài hệ thống của bạn: cổng thanh toán, SMS, email, đồng hồ (để test "hủy sau 15 phút" mà không đợi), sinh số ngẫu nhiên.</li>
+    <li><b>Không nên mock:</b> database của chính bạn khi có thể chạy bản thật bằng container. Mock repository trả dữ liệu cố định chỉ chứng minh bạn gọi hàm đúng, không chứng minh câu SQL đúng, và bỏ qua ràng buộc, index, transaction nơi lỗi hay ẩn.</li>
+    <li><b>Quy tắc ngón tay cái:</b> mock ở biên của hệ thống (nơi bạn nói chuyện với người khác), không mock ở giữa các module của chính bạn.</li>
+  </ul>
+
+  <h4>Dữ liệu biên và coverage</h4>
+  <p>Lỗi nằm ở biên: danh sách rỗng, số lượng 0 hoặc âm, đúng bằng ngưỡng (đơn đúng 500.000 đồng khi khuyến mãi áp dụng từ 500.000), giá trị lớn, chuỗi có dấu và emoji, múi giờ. Coverage (tỷ lệ dòng được chạy qua) cho biết chỗ nào <i>chưa</i> được test, không cho biết test <i>tốt</i>. Một test không có assert vẫn tăng coverage. Dùng nó để tìm lỗ hổng, đừng biến nó thành chỉ tiêu. Cuối cùng, test phải nhanh và ổn định: bộ test chạy được trong vài phút, mỗi commit, trên CI; test thỉnh thoảng đỏ rồi xanh (flaky) bị bỏ qua và mất giá trị.</p>
+
+  <p>Ví dụ hàm tính tổng đơn có khuyến mãi. Tiền là số nguyên đồng (VND không có phần lẻ), làm tròn xuống phần giảm theo phần trăm.</p>
+<pre><code>// src/orders/total.ts
+export interface Line { unitPrice: number; qty: number }
+export type Promo =
+  | { type: 'percent'; value: number; maxDiscount?: number }
+  | { type: 'fixed'; value: number };
+
+export function calcTotal(lines: Line[], promo?: Promo): number {
+  const subtotal = lines.reduce((s, l) =&gt; s + l.unitPrice * l.qty, 0);
+  if (!promo) return subtotal;
+  let discount = promo.type === 'percent'
+    ? Math.floor((subtotal * promo.value) / 100)
+    : promo.value;
+  if (promo.type === 'percent' &amp;&amp; promo.maxDiscount !== undefined) {
+    discount = Math.min(discount, promo.maxDiscount);
+  }
+  return Math.max(0, subtotal - discount);
+}</code></pre>
+<pre><code>// src/orders/total.test.ts
+import { describe, it, expect } from 'vitest';
+import { calcTotal } from './total';
+
+const lines = [{ unitPrice: 100_000, qty: 2 }, { unitPrice: 50_000, qty: 1 }]; // 250.000
+
+describe('calcTotal', () =&gt; {
+  it('không có khuyến mãi thì bằng tổng các dòng', () =&gt; {
+    expect(calcTotal(lines)).toBe(250_000);
+  });
+  it('giảm 10%', () =&gt; {
+    expect(calcTotal(lines, { type: 'percent', value: 10 })).toBe(225_000);
+  });
+  it('giảm phần trăm bị chặn bởi mức giảm tối đa', () =&gt; {
+    expect(calcTotal(lines, { type: 'percent', value: 10, maxDiscount: 20_000 })).toBe(230_000);
+  });
+  it('giảm cố định không làm tổng âm', () =&gt; {
+    expect(calcTotal(lines, { type: 'fixed', value: 300_000 })).toBe(0);
+  });
+  it('làm tròn xuống phần giảm theo phần trăm', () =&gt; {
+    expect(calcTotal([{ unitPrice: 99_999, qty: 1 }], { type: 'percent', value: 10 })).toBe(90_000);
+  });
+  it('đơn rỗng có tổng bằng 0', () =&gt; {
+    expect(calcTotal([])).toBe(0);
+  });
+});</code></pre>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Dự án có 60 endpoint, chưa có test nào, và nhóm sắp sửa luồng thanh toán. Chọn 20 test đầu tiên đáng viết nhất và giải thích tiêu chí.</p>
+    <ol class="steps">
+      <li><b>Tiêu chí:</b> (1) hậu quả khi sai: tiền và kho trước, giao diện sau; (2) tần suất thay đổi: chỗ sắp sửa phải có lưới an toàn trước; (3) khó kiểm tra tay: đồng thời, webhook, hết hạn; (4) chi phí viết thấp. Không chọn theo "endpoint nào dễ".</li>
+      <li><b>Unit (6):</b> 4 test tính tiền (tổng, phần trăm, mức giảm tối đa, không âm) và 2 test chuyển trạng thái đơn hàng hợp lệ và không hợp lệ (ví dụ từ đã hủy sang đã thanh toán bị từ chối).</li>
+      <li><b>Integration với DB thật (10):</b> tạo đơn trừ đúng kho (1); hết hàng thì từ chối (2); 50 request song song không bán âm (3); webhook thanh toán hợp lệ chuyển đơn sang đã thanh toán (4); webhook gửi trùng chỉ xử lý một lần (5); webhook sai chữ ký bị từ chối (6); hủy đơn hoàn lại kho (7); người dùng chi nhánh A không đọc được đơn chi nhánh B (8); đơn chưa thanh toán quá hạn bị hủy và trả kho (9); hoàn tiền ghi đúng sổ (10).</li>
+      <li><b>API (3):</b> input sai trả 400 hoặc 422, chưa đăng nhập trả 401, không đủ quyền trả 403.</li>
+      <li><b>E2E (1):</b> một test smoke chạy sau mỗi lần deploy: tạo đơn thử rồi hủy.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> 6 + 10 + 3 + 1 = 20 test, tập trung vào tiền, kho và quyền truy cập. Phần lớn là integration vì lỗi thật nằm ở SQL và đồng thời. Cả bộ vẫn chạy trong khoảng một phút, đủ nhanh cho mỗi commit.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Node 20, khoảng 20 phút.</p>
+    <ol>
+      <li>Tạo dự án và cài Vitest:
+<pre><code>mkdir calc-test &amp;&amp; cd calc-test
+npm init -y
+npm i -D vitest typescript</code></pre></li>
+      <li>Tạo hai file <code>src/orders/total.ts</code> và <code>src/orders/total.test.ts</code> như ở trên.</li>
+      <li>Chạy: <code>npx vitest run</code>.</li>
+      <li>Thêm một test biên của riêng bạn: đơn có dòng <code>qty: 0</code>, và đơn mà tổng đúng bằng mức giảm cố định.</li>
+      <li>Phá thử: đổi <code>Math.floor</code> thành <code>Math.round</code> và chạy lại, xem test nào đỏ.</li>
+      <li><b>Kết quả mong đợi:</b> 6 test xanh trong dưới một giây. Sau bước phá, test "làm tròn xuống" báo đỏ: bạn thấy lưới an toàn hoạt động.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Mock quá nhiều: test xanh mà code thật hỏng vì SQL sai.</li>
+      <li>Test phụ thuộc thứ tự chạy hoặc dữ liệu của test trước.</li>
+      <li>Dùng đồng hồ thật hoặc dữ liệu ngẫu nhiên không cố định: test thỉnh thoảng đỏ.</li>
+      <li>Săn coverage 100%: sinh ra test vô nghĩa chỉ để gọi hàm.</li>
+      <li>Dùng số thực (float) cho tiền rồi so sánh <code>toBe</code>: lỗi làm tròn. Dùng số nguyên đồng.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không viết unit test cho code chỉ "chuyền" dữ liệu (controller gọi service rồi trả kết quả): integration test bao phủ tốt hơn.</li>
+      <li>Không viết e2e cho mọi tính năng: chỉ vài luồng sống còn.</li>
+      <li>Không viết test cho prototype sẽ bỏ trong tuần tới; nhưng khi đã giữ lại thì viết ngay.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Chọn test theo rủi ro: tiền, kho, quyền truy cập trước.</li>
+      <li>Test hành vi quan sát được, không test chi tiết cài đặt.</li>
+      <li>Mock ở biên với bên ngoài; dùng database thật cho code của bạn.</li>
+      <li>Coverage chỉ ra chỗ chưa test, không đo chất lượng; test phải nhanh và ổn định.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao mock repository trả dữ liệu cố định không chứng minh được logic tạo đơn đúng?</p><details class="ans"><summary>Xem đáp án</summary><p>Nó chỉ kiểm tra bạn gọi hàm đúng, không kiểm tra câu SQL, ràng buộc, index, transaction. Lỗi thường nằm đúng ở những chỗ đó.</p></details></li>
+      <li><p>Test nào sau đây là test hành vi: (a) kiểm tra <code>sendEmail</code> được gọi 1 lần, (b) kiểm tra sau khi đặt hàng thì đơn có trạng thái "chờ thanh toán" và tồn kho giảm?</p><details class="ans"><summary>Xem đáp án</summary><p>(b). Nó kiểm tra kết quả nhìn thấy được và sống sót qua refactor. (a) gắn chặt vào cách cài đặt; chỉ hợp lý khi việc gửi email chính là hành vi cần bảo đảm, và khi đó mock ở biên là đúng.</p></details></li>
+      <li><p>Coverage 90% có nghĩa là bug ít không?</p><details class="ans"><summary>Xem đáp án</summary><p>Không. Coverage chỉ đo dòng được chạy qua, không đo việc có assert đúng hay không. Dùng để tìm vùng chưa được test.</p></details></li>
+      <li><p>Phỏng vấn: Bạn nhận một dự án chưa có test, 3 ngày nữa phải sửa luồng thanh toán. Bạn bắt đầu thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Viết test đặc tả hành vi hiện tại (characterization test) quanh luồng sắp sửa, ưu tiên integration với DB thật cho các đường tiền và kho, và unit cho logic tính toán. Chạy chúng xanh trước khi sửa, sửa nhỏ từng bước, để test báo ngay khi hành vi đổi ngoài ý muốn.</p></details></li>
+    </ol>
+  </details>
+</section>

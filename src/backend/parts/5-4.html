@@ -1,0 +1,183 @@
+<section class="topic" id="t-5-4">
+  <header class="t-head">
+    <p class="t-num">5.4</p>
+    <h3>Tìm kiếm full-text trong ứng dụng</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: làm được ô tìm kiếm sản phẩm gõ không dấu bằng PostgreSQL (unaccent, tsvector, pg_trgm), biết khi nào cần search engine riêng và cách đồng bộ dữ liệu sang đó.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Mọi app bán hàng đều có ô tìm kiếm, và người dùng Việt hay gõ không dấu hoặc gõ sai. Làm bằng <code>LIKE '%x%'</code> thì chạy được với vài nghìn dòng rồi chậm dần. Với PostgreSQL bạn đi được khá xa trước khi phải vận hành thêm một hệ thống mới.</p>
+
+  <h4>Vì sao LIKE không đủ</h4>
+  <p>Index B-tree thường chỉ giúp được tiền tố (<code>LIKE 'ao%'</code>). Với <code>LIKE '%khoac%'</code> hoặc <code>ILIKE</code>, PostgreSQL phải quét toàn bảng (Seq Scan) và so từng dòng. Ngoài tốc độ, còn ba vấn đề: không có xếp hạng (dòng nào khớp nhất lên đầu), không bỏ dấu (gõ "ao khoac" không ra "Áo khoác"), và không chịu được gõ sai. Xem lại cách đọc plan ở <a href="#t-2-3">2.3 Index và EXPLAIN</a>.</p>
+
+  <h4>Full-text search của PostgreSQL</h4>
+  <dl class="terms">
+    <dt>tsvector</dt><dd>Văn bản đã tách thành các từ (lexeme) kèm vị trí. Ví dụ <code>'ao':1 'khoac':2 'nu':3</code>.</dd>
+    <dt>tsquery</dt><dd>Biểu thức tìm kiếm trên các từ: <code>'ao' &amp; 'khoac'</code>. Hàm <code>websearch_to_tsquery</code> chấp nhận cú pháp giống ô tìm kiếm web (dấu ngoặc kép là cụm từ, <code>-</code> là loại trừ).</dd>
+    <dt>GIN index</dt><dd>Index đảo (inverted index): từ nào nằm ở những dòng nào. Phù hợp tìm từ trong văn bản.</dd>
+    <dt>Text search configuration</dt><dd>Quy tắc tách từ, bỏ stop word, đưa về gốc từ. PostgreSQL không có sẵn cấu hình tiếng Việt; dùng <code>'simple'</code> (chỉ tách theo khoảng trắng và chữ thường hóa) là lựa chọn thực dụng, vì tiếng Việt viết tách từng âm tiết.</dd>
+  </dl>
+  <p>Điểm mấu chốt cho tiếng Việt là chuẩn hóa dấu trước khi lập chỉ mục và trước khi tìm. Extension <code>unaccent</code> bỏ dấu, nhưng hàm gốc chỉ được đánh dấu STABLE nên không dùng được trực tiếp trong index hay generated column. Cách chuẩn là bọc nó trong một hàm IMMUTABLE của riêng bạn, và thêm <code>translate</code> cho chữ "đ" để chắc chắn không phụ thuộc vào bảng luật của bản PostgreSQL đang chạy.</p>
+<pre><code>CREATE EXTENSION IF NOT EXISTS unaccent;
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
+CREATE FUNCTION f_unaccent(text) RETURNS text
+LANGUAGE sql IMMUTABLE PARALLEL SAFE STRICT AS
+$$ SELECT translate(public.unaccent('public.unaccent', $1), 'đĐ', 'dD') $$;
+
+ALTER TABLE products
+  ADD COLUMN name_norm text GENERATED ALWAYS AS (lower(f_unaccent(name))) STORED,
+  ADD COLUMN search_vec tsvector
+      GENERATED ALWAYS AS (to_tsvector('simple', f_unaccent(name))) STORED;
+
+CREATE INDEX products_search_idx ON products USING gin (search_vec);
+CREATE INDEX products_trgm_idx   ON products USING gin (name_norm gin_trgm_ops);</code></pre>
+  <p>Truy vấn từ Node (thư viện <code>pg</code>). Lưu ý chuẩn hóa chuỗi Unicode về dạng NFC ở tầng ứng dụng: bàn phím hoặc file nhập từ một số hệ thống gửi chữ có dấu dạng tổ hợp (ký tự gốc cộng dấu rời), nhìn giống hệt nhưng là chuỗi byte khác.</p>
+<pre><code>const q = input.normalize('NFC').trim();
+const { rows } = await pool.query(
+  `SELECT p.id, p.name, ts_rank(p.search_vec, query) AS rank
+     FROM products p, websearch_to_tsquery('simple', f_unaccent($1)) AS query
+    WHERE p.search_vec @@ query
+    ORDER BY rank DESC, p.id
+    LIMIT 20`,
+  [q],
+);</code></pre>
+  <p>Truy vấn trên khớp khi sản phẩm chứa đủ mọi từ, theo thứ tự bất kỳ. Muốn đúng cụm "áo khoác", người dùng đặt trong ngoặc kép. Muốn gợi ý khi đang gõ dở ("khoa"), dùng <code>to_tsquery('simple', 'khoa:*')</code> với hậu tố <code>:*</code>; nhớ tự làm sạch input vì <code>to_tsquery</code> báo lỗi cú pháp với ký tự lạ.</p>
+
+  <h4>Gõ sai và tìm gần đúng bằng pg_trgm</h4>
+  <p>Trigram là các nhóm 3 ký tự liên tiếp. "khoac" có trigram "kho", "hoa", "oac" (cộng các nhóm có đệm khoảng trắng). Hai chuỗi giống nhau thì chia sẻ nhiều trigram. Với index GIN (<code>gin_trgm_ops</code>), toán tử <code>LIKE '%khoac%'</code> và <code>%</code> (tương tự) đều dùng được index, nên đây cũng là cách để <code>'%abc%'</code> hết quét toàn bảng. Hàm <code>similarity(a, b)</code> trả 0 đến 1; ngưỡng mặc định của toán tử <code>%</code> là 0,3 (đổi bằng <code>pg_trgm.similarity_threshold</code>). Tên sản phẩm dài làm điểm tương tự toàn chuỗi thấp, nên khi người dùng gõ sai một từ, thử toán tử <code>&lt;%</code> (word similarity).</p>
+<pre><code>-- gõ sai "khoat": so với từng từ trong tên
+SELECT id, name
+  FROM products
+ WHERE 'khoat' &lt;% name_norm
+ ORDER BY word_similarity('khoat', name_norm) DESC
+ LIMIT 20;</code></pre>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 240" role="img" aria-label="Đồng bộ database sang search index: ghi vào PostgreSQL và outbox, worker đọc outbox rồi cập nhật search engine, API đọc kết quả tìm kiếm từ search engine">
+      <g class="n" transform="translate(20,100)">
+        <rect width="100" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">API</text>
+      </g>
+      <g class="n" transform="translate(240,40)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">PostgreSQL</text>
+        <text class="sub" x="44" y="42">bảng + outbox</text>
+      </g>
+      <g class="n" transform="translate(240,160)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-search" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Search engine</text>
+        <text class="sub" x="44" y="42">chỉ mục tìm kiếm</text>
+      </g>
+      <g class="n hl" transform="translate(500,100)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Sync worker</text>
+        <text class="sub" x="44" y="42">đọc outbox hoặc CDC</text>
+      </g>
+
+      <path class="e hl" d="M120 112 L240 74" marker-end="url(#ah-hl)"/>
+      <text class="el" x="132" y="86">1. ghi</text>
+      <path class="e" d="M120 140 L240 182" marker-end="url(#ah)"/>
+      <text class="el" x="132" y="178">4. tìm</text>
+      <path class="e dash" d="M380 66 L500 112" marker-end="url(#ah)"/>
+      <text class="el" x="404" y="64">2. đọc outbox</text>
+      <path class="e dash" d="M500 140 L410 184" marker-end="url(#ah)"/>
+      <text class="el" x="432" y="206">3. cập nhật index</text>
+    </svg>
+    </div>
+    <figcaption>PostgreSQL là nguồn sự thật; worker bất đồng bộ đẩy thay đổi sang search engine, API chỉ đọc từ search engine khi tìm.</figcaption>
+  </figure>
+
+  <h4>Khi nào cần search engine riêng</h4>
+  <p>Elasticsearch, OpenSearch và Meilisearch là các search engine chuyên dụng. Chúng thắng PostgreSQL ở: xếp hạng nhiều tín hiệu, gõ sai tinh vi, từ đồng nghĩa, facet (đếm theo hãng, khoảng giá), highlight, và tách tải tìm kiếm khỏi database giao dịch. Giá phải trả: thêm một hệ thống phải vận hành, một bản dữ liệu thứ hai có thể lệch, và code đồng bộ. Hãy chuyển khi PostgreSQL đã được tối ưu mà vẫn không đáp ứng một trong các điều kiện sau: dữ liệu cỡ vài triệu tài liệu trở lên kèm yêu cầu độ trễ chặt; cần facet và đồng nghĩa; hoặc tải tìm kiếm làm chậm các giao dịch bán hàng. Đây chỉ là mốc kinh nghiệm, hãy đo trước.</p>
+  <p>Đồng bộ có hai kiểu. <b>Ghi kép</b> (dual write): code ghi vào DB rồi ghi luôn vào search. Dễ viết nhưng một trong hai lần ghi có thể lỗi, hai bên lệch nhau mà không ai biết. <b>Outbox hoặc CDC</b> (change data capture, bắt thay đổi từ log của database): ghi thay đổi vào bảng outbox cùng transaction với dữ liệu gốc, worker đọc và đẩy sang search, thử lại khi lỗi. Cách này chịu lỗi tốt hơn; cần thêm một job lập lại toàn bộ chỉ mục (reindex) định kỳ hoặc khi sửa mapping. Xem thêm <a href="#t-5-2">5.2 Background job, queue và lịch chạy</a> và <a href="../system-design/index.html#t-3-5">System Design 3.5 Tìm kiếm</a>.</p>
+
+  <div class="scroll"><table>
+    <thead><tr><th>Cách</th><th>Hợp khi</th><th>Gõ sai</th><th>Chi phí vận hành</th></tr></thead>
+    <tbody>
+      <tr><td>LIKE / ILIKE</td><td>Vài nghìn dòng, công cụ nội bộ</td><td>Không</td><td>Không có</td></tr>
+      <tr><td>tsvector + unaccent</td><td>Tìm theo từ, cần xếp hạng cơ bản</td><td>Không</td><td>Chỉ thêm index</td></tr>
+      <tr><td>pg_trgm</td><td>Tìm chuỗi con, gõ sai nhẹ</td><td>Có, mức vừa</td><td>Index lớn hơn, ghi chậm hơn</td></tr>
+      <tr><td>Search engine riêng</td><td>Facet, đồng nghĩa, hàng triệu tài liệu</td><td>Có, tinh vi</td><td>Thêm hệ thống và code đồng bộ</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Bảng products có 300.000 sản phẩm (tên trung bình khoảng 60 byte). Người dùng gõ "ao khoac nu" không dấu và mong thấy "Áo khoác nữ ...". Giờ cao điểm có khoảng 100 truy vấn tìm kiếm mỗi giây. Thiết kế bằng PostgreSQL và nêu ngưỡng chuyển sang search engine.</p>
+    <ol class="steps">
+      <li><b>Làm rõ yêu cầu:</b> tìm không dấu, kết quả xếp theo độ khớp, trả trong dưới 100 ms, chịu được gõ sai một âm tiết.</li>
+      <li><b>Ước lượng:</b> dữ liệu tên khoảng 300.000 x 60 byte = 18 MB, rất nhỏ so với RAM. Nếu mỗi <code>ILIKE '%...%'</code> quét toàn bảng mất khoảng 80 ms CPU (con số minh họa, hãy đo trên máy bạn), 100 truy vấn/giây cần khoảng 8 core chạy liên tục, tranh tài nguyên với đơn hàng. Với GIN, mỗi truy vấn thường chỉ vài mili giây, tải giảm hàng chục lần.</li>
+      <li><b>Thiết kế:</b> hàm <code>f_unaccent</code>, cột <code>name_norm</code> và <code>search_vec</code> là generated column, hai index GIN. Truy vấn chính dùng <code>websearch_to_tsquery</code> xếp theo <code>ts_rank</code>. Nếu kết quả rỗng hoặc ít, chạy truy vấn dự phòng bằng trigram để bắt lỗi gõ sai.</li>
+      <li><b>Đánh đổi:</b> index GIN làm INSERT và UPDATE chậm hơn và tốn dung lượng thêm (đo bằng <code>pg_relation_size</code>). Xếp hạng chỉ ở mức cơ bản; không có facet. Chấp nhận được ở quy mô này.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> 300.000 sản phẩm chưa cần search engine. Chuyển khi dữ liệu lên cỡ vài triệu, khi cần facet và đồng nghĩa, hoặc khi đo thấy truy vấn tìm kiếm làm chậm giao dịch dù đã có index.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker, khoảng 40 phút. Dùng image <code>postgres:16</code> (đã kèm sẵn các extension unaccent và pg_trgm).</p>
+    <ol>
+      <li>Chạy PostgreSQL và mở psql:
+<pre><code>docker run --name pgsearch -e POSTGRES_PASSWORD=pw -p 5432:5432 -d postgres:16
+docker exec -it pgsearch psql -U postgres</code></pre></li>
+      <li>Tạo bảng và nạp 300.000 dòng, rồi chạy <code>ANALYZE</code>:
+<pre><code>CREATE TABLE products (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name text NOT NULL);
+INSERT INTO products (name)
+SELECT (ARRAY['Áo khoác','Áo thun','Quần jean','Đầm','Váy','Giày'])[1 + floor(random()*6)::int]
+       || ' ' || (ARRAY['nữ','nam','trẻ em'])[1 + floor(random()*3)::int]
+       || ' mã ' || g
+FROM generate_series(1, 300000) g;
+ANALYZE products;</code></pre></li>
+      <li>Đo trước khi có index (bật <code>\timing</code>): <code>EXPLAIN ANALYZE SELECT id FROM products WHERE name ILIKE '%khoac%';</code> (không ra kết quả vì có dấu) rồi thử <code>ILIKE '%khoác%'</code> để thấy Seq Scan và thời gian.</li>
+      <li>Chạy đoạn tạo extension, hàm <code>f_unaccent</code>, hai cột generated và hai index ở trên. Kiểm tra: <code>SELECT f_unaccent('Áo khoác nữ Đầm');</code> phải ra <code>Ao khoac nu Dam</code>.</li>
+      <li>Đo lại: <code>EXPLAIN ANALYZE SELECT id FROM products WHERE search_vec @@ websearch_to_tsquery('simple', 'ao khoac nu');</code> và <code>EXPLAIN ANALYZE SELECT id FROM products WHERE name_norm LIKE '%khoac%';</code>. Xem kích thước index bằng <code>SELECT pg_size_pretty(pg_relation_size('products_search_idx'));</code>.</li>
+      <li><b>Kết quả mong đợi:</b> truy vấn trước khi có index dùng Seq Scan và mất vài chục mili giây trở lên; sau khi có index plan chuyển sang Bitmap Index Scan trên index GIN và thời gian giảm rõ rệt (con số tuyệt đối phụ thuộc máy). Gõ không dấu "ao khoac nu" ra được "Áo khoác nữ ...".</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Quên chuẩn hóa cả hai phía: dữ liệu bỏ dấu mà query không bỏ dấu (hoặc ngược lại) thì không khớp.</li>
+      <li>Dùng <code>unaccent()</code> trực tiếp trong index: báo lỗi vì hàm không IMMUTABLE. Phải bọc như <code>f_unaccent</code>.</li>
+      <li>Bỏ dấu làm mất phân biệt các từ khác nghĩa ("mua" và "múa"). Với ô tìm kiếm sản phẩm thường chấp nhận được; xếp hạng ưu tiên khớp có dấu nếu cần.</li>
+      <li>Ghi kép sang search engine không có cơ chế sửa lệch: sớm muộn hai bên khác nhau. Cần outbox hoặc job reindex.</li>
+      <li>Truyền thẳng input người dùng vào <code>to_tsquery</code>: ký tự đặc biệt gây lỗi cú pháp. Dùng <code>websearch_to_tsquery</code> hoặc làm sạch.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không dùng search engine riêng khi dữ liệu còn nhỏ và chỉ cần tìm theo từ khóa: thêm hệ thống chỉ thêm việc.</li>
+      <li>Không dùng full-text cho tìm đúng giá trị (mã SKU, số điện thoại): dùng index B-tree trên chính cột đó.</li>
+      <li>Không dùng PostgreSQL làm công cụ phân tích log hay tìm kiếm trên hàng trăm triệu dòng: đó là chỗ của hệ thống chuyên dụng.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li><code>LIKE '%x%'</code> không dùng được B-tree; full-text (GIN) và pg_trgm giải quyết cả tốc độ lẫn tìm gần đúng.</li>
+      <li>Tiếng Việt: dùng cấu hình <code>'simple'</code>, bỏ dấu bằng hàm IMMUTABLE bọc <code>unaccent</code>, xử lý riêng chữ "đ", chuẩn hóa NFC.</li>
+      <li>Search engine riêng chỉ đáng khi cần facet, đồng nghĩa, quy mô lớn hoặc tách tải; đo trước khi quyết.</li>
+      <li>Đồng bộ bằng outbox hoặc CDC, kèm khả năng reindex; ghi kép đơn thuần dễ lệch.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao <code>LIKE '%abc%'</code> không dùng được index B-tree, và cách khắc phục trong PostgreSQL?</p><details class="ans"><summary>Xem đáp án</summary><p>B-tree sắp xếp theo thứ tự chữ, chỉ tìm nhanh theo tiền tố. Khớp ở giữa chuỗi buộc phải quét hết. Dùng extension pg_trgm với index GIN (<code>gin_trgm_ops</code>) để hỗ trợ tìm chuỗi con.</p></details></li>
+      <li><p>Vì sao không gọi <code>unaccent()</code> thẳng trong định nghĩa index?</p><details class="ans"><summary>Xem đáp án</summary><p>Biểu thức trong index phải IMMUTABLE (cùng đầu vào luôn cùng đầu ra). <code>unaccent</code> phụ thuộc từ điển nên chỉ STABLE. Bọc trong hàm IMMUTABLE dùng dạng hai tham số có chỉ rõ từ điển là cách làm phổ biến, với điều kiện bạn không đổi từ điển sau khi lập index.</p></details></li>
+      <li><p>Ghi kép (dual write) sang Elasticsearch có rủi ro gì, và thay bằng gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Hai lần ghi không nằm trong một transaction; một lần lỗi thì hai nơi lệch nhau. Thay bằng outbox (ghi sự kiện cùng transaction với dữ liệu, worker đẩy sang search và thử lại) hoặc CDC, kèm job reindex.</p></details></li>
+      <li><p>Phỏng vấn: Ô tìm kiếm sản phẩm chậm khi dữ liệu lên 2 triệu dòng. Bạn làm gì trước khi đề xuất Elasticsearch?</p><details class="ans"><summary>Xem đáp án</summary><p>Đo bằng EXPLAIN ANALYZE và pg_stat_statements xem có Seq Scan không; thêm index GIN (tsvector hoặc trigram); bỏ dấu khi lập chỉ mục; giới hạn kết quả và phân trang; cache truy vấn phổ biến. Chỉ đề xuất search engine khi vẫn không đạt yêu cầu hoặc cần facet, đồng nghĩa, và có người vận hành nó.</p></details></li>
+    </ol>
+  </details>
+</section>

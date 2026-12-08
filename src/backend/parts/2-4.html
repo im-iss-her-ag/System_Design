@@ -1,0 +1,254 @@
+<section class="topic" id="t-2-4">
+  <header class="t-head">
+    <p class="t-num">2.4</p>
+    <h3>Transaction trong code ứng dụng</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: dùng transaction đúng cách trong Node, tránh lost update khi trừ tồn kho bằng ba kỹ thuật khác nhau, và biết vì sao không được gọi API ngoài bên trong transaction.</p>
+    <p class="t-meta"><span class="pill">65 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Bán hàng là chuỗi thao tác phải thành công cùng nhau hoặc thất bại cùng nhau: tạo đơn, trừ kho, ghi doanh thu. Làm sai transaction thì có đơn mà không trừ kho, hoặc bán 2.000 cái áo khi chỉ có 100. Lỗi này chỉ xuất hiện dưới tải, nên test thủ công thường không thấy.</p>
+
+  <h4>Transaction và cách dùng đúng trong code</h4>
+  <p>Transaction (giao dịch) gom nhiều câu lệnh thành một khối nguyên tử: <code>BEGIN</code>, các câu lệnh, rồi <code>COMMIT</code> để lưu tất cả, hoặc <code>ROLLBACK</code> để hủy tất cả. Chi tiết ACID và isolation bên trong database xem <a href="../system-design/index.html#t-1-4">System Design 1.4 Bên trong database</a>. Điểm hay sai ở tầng code: <b>mọi câu lệnh trong cùng transaction phải chạy trên cùng một connection</b>. Với thư viện <code>pg</code>, <code>pool.query()</code> mỗi lần có thể lấy một connection khác nhau, nên <code>BEGIN</code> ở connection này và <code>UPDATE</code> ở connection khác là hai việc không liên quan. Phải lấy một client riêng bằng <code>pool.connect()</code> và trả lại bằng <code>release()</code>. Gói lại thành một hàm dùng lại:</p>
+<pre><code>import pg from 'pg';
+const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 20 });
+
+export async function withTransaction&lt;T&gt;(
+  fn: (client: pg.PoolClient) =&gt; Promise&lt;T&gt;,
+): Promise&lt;T&gt; {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await fn(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release(); // luôn trả connection về pool
+  }
+}</code></pre>
+
+  <h4>Isolation mặc định và lost update</h4>
+  <p>Isolation level (mức cô lập) quy định các transaction chạy đồng thời nhìn thấy nhau thế nào. Mặc định của PostgreSQL là <b>Read Committed</b>: mỗi câu lệnh thấy dữ liệu đã commit tại thời điểm câu lệnh bắt đầu. Mức này không ngăn được <b>lost update</b> (mất cập nhật) trong mẫu "đọc, tính trong code, ghi": hai transaction cùng đọc <code>stock = 1</code>, cùng tính 1 - 1 = 0, cùng ghi 0; cả hai thấy mình mua được, kho chỉ giảm một.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 440" role="img" aria-label="Timeline hai transaction: đọc rồi ghi gây lost update làm bán 2 cái khi kho chỉ còn 1; dùng SELECT FOR UPDATE thì transaction thứ hai phải chờ và thấy hết hàng">
+      <rect class="zone" x="10" y="10" width="700" height="200" rx="14"/>
+      <text class="zl" x="26" y="30">Đọc rồi ghi (sai): lost update</text>
+      <text class="tick" x="696" y="30" text-anchor="end">thời gian →</text>
+      <rect class="zone" x="10" y="230" width="700" height="200" rx="14"/>
+      <text class="zl" x="26" y="250">SELECT ... FOR UPDATE (đúng)</text>
+      <text class="tick" x="696" y="250" text-anchor="end">thời gian →</text>
+      <text x="30" y="69">T1</text>
+      <text x="30" y="125">T2</text>
+      <g class="n" transform="translate(110,44)">
+        <rect width="140" height="40" rx="6"/>
+        <text x="70" y="25" text-anchor="middle">đọc stock = 1</text>
+      </g>
+      <g class="n" transform="translate(370,44)">
+        <rect width="140" height="40" rx="6"/>
+        <text x="70" y="25" text-anchor="middle">ghi stock = 0</text>
+      </g>
+      <g class="n" transform="translate(240,100)">
+        <rect width="140" height="40" rx="6"/>
+        <text x="70" y="25" text-anchor="middle">đọc stock = 1</text>
+      </g>
+      <g class="n" transform="translate(500,100)">
+        <rect width="140" height="40" rx="6"/>
+        <text x="70" y="25" text-anchor="middle">ghi stock = 0</text>
+      </g>
+      <g class="n bad" transform="translate(110,152)">
+        <rect width="400" height="40" rx="6"/>
+        <text x="200" y="25" text-anchor="middle">Kết quả: bán 2 cái, kho chỉ có 1</text>
+      </g>
+      <text x="30" y="289">T1</text>
+      <text x="30" y="345">T2</text>
+      <g class="n" transform="translate(110,264)">
+        <rect width="140" height="40" rx="6"/>
+        <text x="70" y="25" text-anchor="middle">FOR UPDATE: đọc 1</text>
+      </g>
+      <g class="n" transform="translate(260,264)">
+        <rect width="140" height="40" rx="6"/>
+        <text x="70" y="25" text-anchor="middle">ghi 0, COMMIT</text>
+      </g>
+      <g class="n alt" transform="translate(260,320)">
+        <rect width="140" height="40" rx="6"/>
+        <text x="70" y="25" text-anchor="middle">xin khóa: chờ</text>
+      </g>
+      <g class="n" transform="translate(410,320)">
+        <rect width="140" height="40" rx="6"/>
+        <text x="70" y="25" text-anchor="middle">đọc stock = 0</text>
+      </g>
+      <g class="n hl" transform="translate(110,372)">
+        <rect width="400" height="40" rx="6"/>
+        <text x="200" y="25" text-anchor="middle">Kết quả: chỉ 1 người mua được, người kia hết hàng</text>
+      </g>
+    </svg>
+    </div>
+    <figcaption>Cùng hai người mua món cuối cùng: đọc rồi ghi làm bán 2 cái; FOR UPDATE buộc transaction thứ hai chờ rồi thấy kho đã hết.</figcaption>
+  </figure>
+
+  <h4>Ba cách chống lost update</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Cách</th><th>Cú pháp</th><th>Ưu</th><th>Nhược</th></tr></thead>
+    <tbody>
+      <tr><td>UPDATE nguyên tử</td><td><code>UPDATE ... SET stock = stock - 1 WHERE id = $1 AND stock &gt;= 1</code>; kiểm tra <code>rowCount</code></td><td>Một câu, không cần transaction riêng, giữ khóa ngắn nhất</td><td>Chỉ hợp khi logic gói được vào một câu lệnh</td></tr>
+      <tr><td>SELECT ... FOR UPDATE</td><td>Trong transaction: khóa dòng, đọc, tính trong code, ghi</td><td>Cho phép logic phức tạp giữa lúc đọc và ghi</td><td>Giữ khóa lâu hơn; dễ deadlock nếu khóa nhiều dòng sai thứ tự</td></tr>
+      <tr><td>Optimistic locking</td><td>Cột <code>version</code>: <code>UPDATE ... SET ..., version = version + 1 WHERE id = $1 AND version = $2</code>; <code>rowCount = 0</code> thì đọc lại và thử lại</td><td>Không giữ khóa suốt lúc xử lý; hợp khi xung đột hiếm (sửa hồ sơ, form dài)</td><td>Dưới tranh chấp cao, nhiều lần thử lại vô ích</td></tr>
+    </tbody>
+  </table></div>
+  <p>Cách đầu tiên hoạt động vì khi hai UPDATE cùng nhắm một dòng, cái đến sau chờ cái trước commit, rồi đánh giá lại điều kiện <code>WHERE</code> trên giá trị mới (hành vi của Read Committed). Còn hai mức cô lập mạnh hơn: Repeatable Read và Serializable. Chúng cũng chặn được lost update nhưng bằng cách báo lỗi (mã <code>40001</code>, <code>serialization_failure</code>) và bắt code ứng dụng phải thử lại cả transaction; chỉ dùng khi bạn sẵn sàng viết vòng lặp thử lại đó.</p>
+
+  <h4>Deadlock</h4>
+  <p>Deadlock (khóa chết) xảy ra khi T1 giữ khóa dòng A và chờ B, trong khi T2 giữ B và chờ A. PostgreSQL phát hiện sau khoảng một giây (<code>deadlock_timeout</code>) và hủy một transaction với lỗi <code>40P01</code>. Cách phòng: luôn khóa nhiều dòng theo <b>cùng một thứ tự cố định</b>, ví dụ khi tạo đơn có nhiều dòng hàng, sắp theo <code>variant_id</code> tăng dần trước khi trừ kho. Code ứng dụng vẫn nên bắt lỗi <code>40P01</code> và thử lại vài lần.</p>
+
+  <h4>Giữ transaction ngắn</h4>
+  <ul>
+    <li><b>Không gọi API ngoài (cổng thanh toán, SMS) bên trong transaction.</b> Lời gọi có thể mất vài giây hoặc treo, trong lúc đó transaction giữ khóa và một connection của pool; vài chục request như vậy là cạn pool và cả hệ thống đứng. Làm việc ngoài trước hoặc sau transaction, hoặc dùng queue (xem <a href="#t-5-2">5.2 Background job, queue và lịch chạy</a>).</li>
+    <li><b>Transaction dài</b> giữ khóa lâu nên chặn người khác, và giữ một "bản chụp" cũ khiến VACUUM không dọn được các dòng chết phía sau nó, làm bảng phình. Bắt đầu transaction muộn nhất có thể, kết thúc sớm nhất có thể, không chờ người dùng bấm gì bên trong.</li>
+    <li>Tránh quên <code>release()</code>: một đường lỗi không trả connection là rò rỉ dần đến cạn pool (xem <a href="#t-2-5">2.5 ORM, N+1 và connection pool</a>).</li>
+    <li>Transaction chỉ bao trong một database. Nhiều service hoặc database thì không có transaction chung; xem <a href="../system-design/index.html#t-2-5">System Design 2.5 Giao dịch phân tán</a> và <a href="../system-design/index.html#t-7-8">System Design 7.8 Case: Flash sale</a>.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Cửa hàng bán 100 áo trong đợt khuyến mãi; 2.000 người bấm mua gần như cùng lúc. So sánh ba cách trừ kho, chỉ ra cách "đọc rồi ghi" gây bán vượt, và tính bán vượt tối đa bao nhiêu.</p>
+    <ol class="steps">
+      <li><b>Đọc rồi ghi (sai):</b> mỗi request đọc <code>stock</code>, kiểm tra <code>stock &gt;= 1</code>, rồi ghi <code>stock - 1</code>. Trong trường hợp xấu nhất, cả 2.000 request cùng đọc <code>stock = 100</code> trước khi có ai ghi: cả 2.000 vượt qua kiểm tra và được xác nhận đơn. Bán vượt tối đa 2.000 - 100 = 1.900 đơn, trong khi kho thể hiện giảm chỉ 1 (mọi request cùng ghi 99). Ngoài đời, mức vượt phụ thuộc số request chồng lấn; chỉ cần hai request chồng nhau là đã sai.</li>
+      <li><b>UPDATE nguyên tử:</b> <code>UPDATE ... SET stock = stock - 1 WHERE id = $1 AND stock &gt;= 1</code>. 2.000 lệnh xếp hàng trên khóa của dòng. 100 lệnh đầu thành công (<code>rowCount = 1</code>), 1.900 lệnh còn lại không khớp điều kiện (<code>rowCount = 0</code>) và trả "hết hàng". Không thể bán âm. Giả sử mỗi lệnh giữ khóa khoảng 0,5 ms (một round trip), thông lượng trên một dòng nóng tối đa khoảng 1 / 0,0005 = 2.000 lệnh/giây, nên 2.000 người xong trong khoảng 1 giây.</li>
+      <li><b>FOR UPDATE:</b> đúng nhưng mỗi request cần ba round trip (<code>SELECT FOR UPDATE</code>, <code>UPDATE</code>, <code>COMMIT</code>) và giữ khóa suốt đó, giả sử khoảng 1,5 ms, nên thông lượng khoảng 1 / 0,0015, khoảng 670 lệnh/giây, 2.000 người mất cỡ 3 giây. Chậm hơn khoảng 3 lần so với cách nguyên tử, đổi lại cho phép logic phức tạp ở giữa (ví dụ kiểm tra giới hạn mua mỗi khách).</li>
+      <li><b>Optimistic locking:</b> với một dòng nóng, mỗi vòng chỉ một request thắng, những request còn lại đọc lại và thử lại. Để bán 100 cái trong khi 2.000 request tranh nhau, số lần UPDATE thử khoảng 100 x 2.000 - (0 + 1 + ... + 99) = 200.000 - 4.950 = 195.050, rồi thêm 1.900 lần đọc thấy hết hàng; gần 100 lần nhiều hơn so với cách nguyên tử. Không hợp cho dòng nóng.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> trừ kho dùng UPDATE nguyên tử có điều kiện; chỉ dùng FOR UPDATE khi cần logic giữa đọc và ghi; để dành optimistic locking cho dữ liệu ít tranh chấp. Các con số thông lượng ở đây là ước lượng với giả định độ trễ 0,5 ms mỗi round trip; hãy đo trong môi trường của bạn.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Node 20, Docker, curl. Khoảng 40 phút.</p>
+    <ol>
+      <li>Chạy PostgreSQL và tạo bảng kho (CHECK để kho không bao giờ âm):
+<pre><code>docker run --name pg-lab -e POSTGRES_PASSWORD=dev -p 5432:5432 -d postgres:16
+docker exec -it pg-lab psql -U postgres -c "CREATE TABLE stock_items (id int PRIMARY KEY, stock int NOT NULL CHECK (stock &gt;= 0)); INSERT INTO stock_items VALUES (1, 10);"</code></pre></li>
+      <li>Tạo dự án và server có ba cách trừ kho:
+<pre><code>mkdir stock-lab &amp;&amp; cd stock-lab
+npm init -y &amp;&amp; npm pkg set type=module
+npm i pg
+npm i -D tsx typescript @types/pg @types/node</code></pre>
+      File <code>server.ts</code>:
+<pre><code>import { createServer } from 'node:http';
+import pg from 'pg';
+
+const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 20 });
+
+async function withTransaction&lt;T&gt;(fn: (client: pg.PoolClient) =&gt; Promise&lt;T&gt;): Promise&lt;T&gt; {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await fn(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+// SAI: đọc rồi ghi, hai request cùng thấy stock cũ
+async function buyNaive(): Promise&lt;boolean&gt; {
+  const { rows } = await pool.query('SELECT stock FROM stock_items WHERE id = 1');
+  if (rows[0].stock &lt; 1) return false;
+  await new Promise((r) =&gt; setTimeout(r, 5)); // mô phỏng độ trễ xử lý
+  await pool.query('UPDATE stock_items SET stock = $1 WHERE id = 1', [rows[0].stock - 1]);
+  return true;
+}
+
+// ĐÚNG 1: một câu UPDATE nguyên tử
+async function buyAtomic(): Promise&lt;boolean&gt; {
+  const r = await pool.query('UPDATE stock_items SET stock = stock - 1 WHERE id = 1 AND stock &gt;= 1');
+  return r.rowCount === 1;
+}
+
+// ĐÚNG 2: khóa dòng bằng FOR UPDATE trong transaction
+async function buyLock(): Promise&lt;boolean&gt; {
+  return withTransaction(async (c) =&gt; {
+    const { rows } = await c.query('SELECT stock FROM stock_items WHERE id = 1 FOR UPDATE');
+    if (rows[0].stock &lt; 1) return false;
+    await c.query('UPDATE stock_items SET stock = stock - 1 WHERE id = 1');
+    return true;
+  });
+}
+
+const modes: Record&lt;string, () =&gt; Promise&lt;boolean&gt;&gt; = {
+  naive: buyNaive, atomic: buyAtomic, lock: buyLock,
+};
+
+createServer(async (req, res) =&gt; {
+  const url = new URL(req.url ?? '/', 'http://localhost');
+  const buy = modes[url.searchParams.get('mode') ?? ''];
+  if (req.method !== 'POST' || url.pathname !== '/buy' || !buy) {
+    res.writeHead(404).end();
+    return;
+  }
+  try {
+    res.end((await buy()) ? 'ok\n' : 'sold_out\n');
+  } catch (err) {
+    console.error(err);
+    res.writeHead(500).end('error\n');
+  }
+}).listen(3000, () =&gt; console.log('listening on :3000'));</code></pre></li>
+      <li>Chạy server: <code>DATABASE_URL=postgres://postgres:dev@localhost:5432/postgres npx tsx server.ts</code>.</li>
+      <li>Bắn 50 request song song vào cách sai, rồi xem kho:
+<pre><code>seq 50 | xargs -P 50 -I{} curl -s -X POST 'localhost:3000/buy?mode=naive' | sort | uniq -c
+docker exec -it pg-lab psql -U postgres -c "SELECT stock FROM stock_items"</code></pre></li>
+      <li>Đặt lại kho về 10 (<code>docker exec -it pg-lab psql -U postgres -c "UPDATE stock_items SET stock = 10 WHERE id = 1"</code>) và lặp lại bước 4 với <code>mode=atomic</code>, rồi <code>mode=lock</code>.</li>
+      <li><b>Kết quả mong đợi:</b> với <code>naive</code>, số dòng <code>ok</code> lớn hơn 10 rất nhiều (thường gần 50) trong khi kho cuối cùng vẫn còn dương (ví dụ 4): đã bán vượt và mất cập nhật; con số chính xác thay đổi mỗi lần chạy. Với <code>atomic</code> và <code>lock</code>, luôn đúng 10 dòng <code>ok</code>, 40 dòng <code>sold_out</code> và kho cuối bằng 0. Dọn dẹp: <code>docker rm -f pg-lab</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Dùng <code>pool.query()</code> cho các câu lệnh trong transaction thay vì <code>client.query()</code> của cùng một client.</li>
+      <li>Quên <code>release()</code> khi có lỗi (không có <code>finally</code>): rò rỉ connection, pool cạn.</li>
+      <li>Kiểm tra tồn kho bằng <code>SELECT</code> rồi mới trừ ở câu lệnh khác, ngoài transaction và không khóa.</li>
+      <li>Gọi cổng thanh toán hoặc gửi email trong transaction.</li>
+      <li>Khóa nhiều dòng theo thứ tự khác nhau ở các luồng khác nhau, sinh deadlock.</li>
+      <li>Bắt lỗi trong transaction rồi nuốt đi và vẫn <code>COMMIT</code>: sau lỗi SQL, transaction ở trạng thái hủy và mọi lệnh tiếp theo đều bị từ chối cho tới khi <code>ROLLBACK</code>.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không bọc một câu lệnh đơn lẻ trong <code>BEGIN/COMMIT</code> thủ công; mỗi câu lệnh vốn đã là một transaction.</li>
+      <li>Không dùng Serializable cho mọi thứ "cho an toàn" nếu chưa có vòng thử lại; bạn sẽ nhận lỗi <code>40001</code> ngẫu nhiên ở tải cao.</li>
+      <li>Không dùng optimistic locking cho dòng bị tranh chấp liên tục như tồn kho trong đợt giảm giá.</li>
+      <li>Không dùng transaction để "khóa" một thao tác kéo dài nhiều phút hoặc chờ người dùng; dùng trạng thái đặt giữ (ví dụ <code>reserved</code>) cùng thời hạn.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Mọi câu lệnh trong một transaction phải đi qua cùng một client lấy từ pool; luôn <code>release()</code> trong <code>finally</code>.</li>
+      <li>Read Committed không chặn lost update của mẫu "đọc, tính, ghi".</li>
+      <li>Trừ kho: UPDATE nguyên tử có điều kiện là mặc định; FOR UPDATE khi cần logic giữa; optimistic khi ít tranh chấp.</li>
+      <li>Khóa nhiều dòng theo thứ tự cố định để tránh deadlock.</li>
+      <li>Transaction ngắn, không gọi dịch vụ ngoài bên trong.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao <code>await pool.query('BEGIN')</code> rồi <code>await pool.query('UPDATE ...')</code> không tạo thành một transaction?</p><details class="ans"><summary>Xem đáp án</summary><p>Mỗi <code>pool.query()</code> có thể chạy trên một connection khác, trong khi transaction gắn với một connection. Phải lấy <code>client = await pool.connect()</code> và chạy mọi câu lệnh bằng <code>client.query()</code>, rồi <code>client.release()</code>.</p></details></li>
+      <li><p>Giải thích vì sao <code>UPDATE ... SET stock = stock - 1 WHERE stock &gt;= 1</code> không bán âm dù hai request đến cùng lúc.</p><details class="ans"><summary>Xem đáp án</summary><p>Hai lệnh cùng nhắm một dòng nên lệnh sau chờ khóa dòng của lệnh trước. Khi lệnh trước commit, lệnh sau đánh giá lại điều kiện <code>stock &gt;= 1</code> trên giá trị mới. Nếu đã hết thì không khớp dòng nào và <code>rowCount</code> bằng 0.</p></details></li>
+      <li><p>Phỏng vấn: bạn nhận được lỗi deadlock ở production khi tạo đơn nhiều dòng hàng. Nguyên nhân thường gặp và cách sửa?</p><details class="ans"><summary>Xem đáp án</summary><p>Hai đơn khóa các dòng tồn kho giống nhau theo thứ tự khác nhau (đơn 1 khóa A rồi B, đơn 2 khóa B rồi A). Sửa bằng cách sắp các dòng hàng theo một khóa cố định (ví dụ <code>variant_id</code> tăng dần) trước khi khóa hoặc trừ kho, và bắt lỗi <code>40P01</code> để thử lại.</p></details></li>
+      <li><p>Mỗi lần gọi cổng thanh toán mất 800 ms và bạn gọi nó bên trong transaction với pool 20 connection. Tối đa bao nhiêu thanh toán mỗi giây trước khi pool cạn?</p><details class="ans"><summary>Xem đáp án</summary><p>Mỗi transaction giữ một connection ít nhất 0,8 giây, nên 20 connection xử lý tối đa 20 / 0,8 = 25 giao dịch mỗi giây, và các request khác trong hệ thống cũng bị đói connection. Đưa lời gọi ra ngoài transaction.</p></details></li>
+    </ol>
+  </details>
+</section>

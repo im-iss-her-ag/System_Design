@@ -1,0 +1,199 @@
+<section class="topic" id="t-3-4">
+  <header class="t-head">
+    <p class="t-num">3.4</p>
+    <h3>Idempotency, retry và webhook</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: làm cho POST an toàn khi bị gửi lại, retry đúng cách (backoff và jitter), và nhận webhook có xác minh chữ ký, chống replay, chống xử lý trùng.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Mạng luôn có thể rớt đúng lúc: server đã trừ tiền nhưng response không về được tới client. Client retry, và khách bị trừ tiền hai lần. Mọi hệ thống có thanh toán, đơn hàng hay tích hợp bên ngoài đều phải thiết kế để cùng một yêu cầu gửi nhiều lần vẫn cho ra đúng một kết quả.</p>
+
+  <h4>Idempotency key cho POST</h4>
+  <p>Một thao tác là <b>idempotent</b> (lũy đẳng) nếu thực hiện một lần hay nhiều lần cho cùng kết quả. <code>GET</code>, <code>PUT</code>, <code>DELETE</code> vốn idempotent theo thiết kế; <code>POST</code> thì không. Cách làm: client sinh một khóa ngẫu nhiên (UUID) cho mỗi ý định và gửi trong header <code>Idempotency-Key</code>; gửi lại cùng khóa nghĩa là "cùng một việc". Server lưu khóa cùng kết quả, và gặp lại thì trả đúng kết quả cũ thay vì làm lại.</p>
+<pre><code>CREATE TABLE idempotency_keys (
+  user_id       bigint NOT NULL,
+  key           text   NOT NULL,
+  request_hash  text   NOT NULL,           -- băm của body, phát hiện dùng lại khóa cho việc khác
+  response_code int,
+  response_body jsonb,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, key)
+);</code></pre>
+  <p>Điểm khó là hai request cùng khóa đến <b>song song</b>. Giải pháp gọn nhất với PostgreSQL: chèn khóa và tạo đơn trong cùng một transaction. Câu <code>INSERT ... ON CONFLICT DO NOTHING</code> gặp dòng chưa commit của transaction khác sẽ <b>chờ</b> transaction đó kết thúc; nếu nó commit thì câu thứ hai không chèn được và đọc kết quả đã lưu.</p>
+<pre><code>async function createOrderOnce(userId: string, key: string, hash: string, body: unknown) {
+  const c = await pool.connect();
+  try {
+    await c.query("BEGIN");
+    const ins = await c.query(
+      `INSERT INTO idempotency_keys (user_id, key, request_hash)
+       VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, [userId, key, hash]);
+    if (ins.rowCount === 0) {                       // khóa đã có: trả lại kết quả cũ
+      await c.query("ROLLBACK");
+      const { rows: [old] } = await pool.query(
+        "SELECT request_hash, response_code, response_body FROM idempotency_keys WHERE user_id = $1 AND key = $2",
+        [userId, key]);
+      if (old.request_hash !== hash) return { code: 422, body: { title: "Khóa đã dùng cho yêu cầu khác" } };
+      return { code: old.response_code, body: old.response_body };
+    }
+    const order = await insertOrder(c, userId, body);       // cùng transaction
+    await c.query("UPDATE idempotency_keys SET response_code = 201, response_body = $3 WHERE user_id = $1 AND key = $2",
+      [userId, key, JSON.stringify(order)]);
+    await c.query("COMMIT");
+    return { code: 201, body: order };
+  } catch (e) { await c.query("ROLLBACK"); throw e; } finally { c.release(); }
+}</code></pre>
+  <p>Cách này đúng khi mọi tác dụng phụ nằm trong DB. Nếu thao tác còn gọi dịch vụ ngoài (trừ tiền qua cổng thanh toán), lưu trạng thái <code>processing</code> ra ngoài transaction, trả <code>409</code> cho request đến song song, và truyền chính khóa đó sang dịch vụ ngoài nếu họ hỗ trợ. Xóa khóa cũ sau một khoảng (ví dụ 24 giờ). Về lý thuyết idempotency xem <a href="../system-design/index.html#t-2-4">System Design 2.4 Thời gian, thứ tự và idempotency</a>.</p>
+
+  <h4>Retry phía client: backoff và jitter</h4>
+  <p>Retry ngay lập tức, đồng loạt từ hàng nghìn client sẽ làm một dịch vụ đang yếu chết hẳn. Dùng <b>exponential backoff</b> (chờ lâu gấp đôi sau mỗi lần thất bại) cùng <b>jitter</b> (ngẫu nhiên hóa để các client không retry cùng thời điểm). Chỉ retry lỗi tạm thời: lỗi mạng, <code>429</code>, <code>502</code>, <code>503</code>, <code>504</code>; tôn trọng header <code>Retry-After</code>. Không retry <code>4xx</code> khác. Chỉ retry thao tác không idempotent khi có idempotency key.</p>
+<pre><code>const sleep = (ms: number) =&gt; new Promise((r) =&gt; setTimeout(r, ms));
+
+async function withRetry&lt;T&gt;(fn: () =&gt; Promise&lt;T&gt;, max = 5, baseMs = 200, capMs = 10_000): Promise&lt;T&gt; {
+  for (let attempt = 0; ; attempt++) {
+    try { return await fn(); }
+    catch (e) {
+      if (attempt + 1 &gt;= max) throw e;
+      const ceiling = Math.min(capMs, baseMs * 2 ** attempt);
+      await sleep(Math.random() * ceiling);        // full jitter: ngẫu nhiên trong [0, ceiling)
+    }
+  }
+}</code></pre>
+
+  <h4>Nhận webhook</h4>
+  <p><b>Webhook</b> là lời gọi HTTP ngược: đối tác (cổng thanh toán, hãng vận chuyển) gọi vào endpoint của bạn khi có sự kiện. Vì URL công khai, ai cũng có thể giả mạo, nên phải làm đủ năm việc:</p>
+  <ol>
+    <li><b>Xác minh chữ ký HMAC</b> trên <b>raw body</b> (chuỗi byte gốc, không phải JSON đã parse rồi stringify lại), bằng secret chung. Nhiều nhà cung cấp ký cả timestamp. So sánh bằng <code>crypto.timingSafeEqual</code> để tránh tấn công đo thời gian.</li>
+    <li><b>Chống replay:</b> từ chối nếu timestamp lệch quá khoảng 5 phút so với giờ hiện tại.</li>
+    <li><b>Trả 2xx nhanh</b> (thường trong vài giây) rồi xử lý nền; nếu xử lý lâu, nhà cung cấp sẽ coi là lỗi và gửi lại.</li>
+    <li><b>Chống xử lý trùng:</b> nhà cung cấp gửi ít nhất một lần (at-least-once), nên cùng sự kiện đến nhiều lần. Lưu <code>event_id</code> vào bảng <code>processed_events</code> có khóa chính, chèn trước khi xử lý.</li>
+    <li><b>Không tin thứ tự:</b> sự kiện đến sai thứ tự hoặc đến trước khi người dùng quay lại trang. Kiểm tra trạng thái hiện tại trước khi chuyển (chỉ <code>pending</code> mới thành <code>paid</code>).</li>
+  </ol>
+<pre><code>import { createHmac, timingSafeEqual } from "node:crypto";
+
+export function verify(raw: Buffer, ts: string, sigHex: string, secret: string): boolean {
+  const age = Math.abs(Date.now() / 1000 - Number(ts));
+  if (!(age &lt;= 300)) return false;                 // NaN cũng bị loại
+  const expected = createHmac("sha256", secret).update(`${ts}.`).update(raw).digest();
+  const got = Buffer.from(sigHex, "hex");
+  return got.length === expected.length &amp;&amp; timingSafeEqual(got, expected);
+}</code></pre>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 250" role="img" aria-label="Luồng webhook: xác minh chữ ký, chèn event_id vào processed_events, rồi xử lý nền; chữ ký sai bị từ chối">
+      <g class="n" transform="translate(20,40)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-coin" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Cổng</text>
+        <text class="sub" x="44" y="42">thanh toán</text>
+      </g>
+      <g class="n hl" transform="translate(250,40)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-shield" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Xác minh HMAC</text>
+        <text class="sub" x="44" y="42">chữ ký + timestamp</text>
+      </g>
+      <g class="n" transform="translate(500,40)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">processed_events</text>
+        <text class="sub" x="44" y="42">INSERT event_id</text>
+      </g>
+      <g class="n bad" transform="translate(250,170)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-x" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">401, bỏ qua</text>
+        <text class="sub" x="44" y="42">không xử lý</text>
+      </g>
+      <g class="n" transform="translate(500,170)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Worker nền</text>
+        <text class="sub" x="44" y="42">đơn: pending → paid</text>
+      </g>
+
+      <path class="e hl" d="M190 66 H250" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M430 66 H500" marker-end="url(#ah-hl)"/>
+      <path class="e bad" d="M340 92 V170" marker-end="url(#ah-bad)"/>
+      <text class="el" x="352" y="136">sai chữ ký</text>
+      <path class="e dash" d="M600 92 V170" marker-end="url(#ah)"/>
+      <text class="el" x="620" y="136">event mới</text>
+      <g class="badge" transform="translate(220,66)"><circle r="11"/><text y="4">1</text></g>
+      <g class="badge" transform="translate(465,66)"><circle r="11"/><text y="4">2</text></g>
+      <g class="badge" transform="translate(600,131)"><circle r="11"/><text y="4">3</text></g>
+    </svg>
+    </div>
+    <figcaption>Webhook: kiểm tra chữ ký, ghi event_id để loại trùng (event đã có thì vẫn trả 200 nhưng không xử lý lại), rồi xử lý ở nền.</figcaption>
+  </figure>
+
+  <h4>Gửi webhook cho đối tác</h4>
+  <p>Khi bạn là bên gửi: ký bằng HMAC kèm timestamp (cùng cách ở trên), kèm <code>event_id</code> ổn định để họ khử trùng, retry với backoff khi họ trả không phải 2xx hoặc quá hạn (ví dụ trong 24 giờ), và lưu nhật ký từng lần gửi (thời điểm, mã trả về, thời gian) để đối tác và đội hỗ trợ tra cứu.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Cổng thanh toán gửi webhook "đã thanh toán" 3 lần cho cùng một đơn; có lần đến trước khi người dùng quay lại trang của bạn. Thiết kế <code>processed_events</code> và luồng xử lý.</p>
+    <ol class="steps">
+      <li><b>Làm rõ yêu cầu:</b> mỗi đơn chỉ được chuyển sang <code>paid</code> một lần, chỉ cộng một bút toán, chỉ gửi một email xác nhận.</li>
+      <li><b>Thiết kế bảng:</b> <code>processed_events(provider text, event_id text, received_at timestamptz DEFAULT now(), PRIMARY KEY (provider, event_id))</code>.</li>
+      <li><b>Luồng:</b> xác minh chữ ký, rồi trong một transaction: <code>INSERT INTO processed_events ... ON CONFLICT DO NOTHING</code>; nếu không chèn được dòng nào, trả <code>200</code> và dừng; nếu chèn được, chạy <code>UPDATE orders SET status = 'paid' WHERE id = $1 AND status = 'pending_payment'</code> và ghi việc cần làm tiếp (gửi email) vào hàng đợi, rồi commit.</li>
+      <li><b>Trang người dùng quay lại:</b> không tin tham số trên URL. Trang đọc trạng thái đơn từ DB; nếu webhook chưa tới thì hiện "đang xác nhận thanh toán" và tự hỏi lại sau vài giây.</li>
+      <li><b>Đánh đổi:</b> bảng <code>processed_events</code> lớn dần, dọn bản ghi cũ hơn thời gian nhà cung cấp còn có thể gửi lại (ví dụ 30 ngày).</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> cả 3 webhook đều nhận 200, nhưng chỉ lần đầu tạo ra tác dụng phụ; việc quay lại trước hay sau webhook không làm đổi kết quả.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Node 20, <code>openssl</code>, <code>curl</code>. Khoảng 30 phút, không cần database.</p>
+    <ol>
+      <li>Lưu hàm <code>verify</code> ở trên vào <code>verify.ts</code>. Viết <code>server.ts</code> dùng <code>node:http</code>: gom các chunk của request vào <code>Buffer.concat</code> (đây chính là raw body), đọc header <code>x-timestamp</code> và <code>x-signature</code>, gọi <code>verify(raw, ts, sig, "whsec_test")</code>. Sai thì <code>401</code>. Đúng thì lấy <code>id</code> từ JSON, kiểm tra trong một <code>Set</code> đã thấy chưa (thay cho bảng <code>processed_events</code>), in "xử lý" hoặc "trùng", và trả <code>200</code>.</li>
+      <li>Chạy: <code>npx tsx server.ts</code> (lắng nghe cổng 3000).</li>
+      <li>Ký và gửi:
+<pre><code>BODY='{"id":"evt_1","orderId":1001}'
+TS=$(date +%s)
+SIG=$(printf '%s' "$TS.$BODY" | openssl dgst -sha256 -hmac 'whsec_test' | awk '{print $NF}')
+curl -i localhost:3000 -H "x-timestamp: $TS" -H "x-signature: $SIG" -d "$BODY"</code></pre></li>
+      <li>Chạy lại đúng lệnh <code>curl</code> lần hai (cùng <code>id</code>), rồi sửa một ký tự trong <code>BODY</code> nhưng giữ nguyên <code>SIG</code>, và thử với <code>TS</code> cũ 10 phút (<code>TS=$(( $(date +%s) - 600 ))</code> rồi ký lại).</li>
+      <li><b>Kết quả mong đợi:</b> lần đầu <code>200</code> và log "xử lý"; lần hai <code>200</code> và log "trùng"; body bị sửa cho <code>401</code>; timestamp quá cũ cho <code>401</code> dù chữ ký đúng.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Ký trên JSON đã parse rồi stringify lại: khác thứ tự khóa hoặc khoảng trắng nên chữ ký không khớp. Dùng raw body.</li>
+      <li>So sánh chữ ký bằng <code>===</code>: rò thông tin qua thời gian so sánh.</li>
+      <li>Retry không jitter, không giới hạn số lần: tạo bão request khi dịch vụ kia vừa hồi phục.</li>
+      <li>Kiểm tra "đã xử lý chưa" bằng <code>SELECT</code> rồi mới <code>INSERT</code>: hai request song song cùng lọt qua. Dùng khóa chính và <code>ON CONFLICT</code>.</li>
+      <li>Giữ khóa idempotency mãi mãi hoặc xóa quá sớm, trước khi client ngừng retry.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Idempotency key cho thao tác đọc hoặc đã idempotent như <code>PUT</code>: không cần.</li>
+      <li>Retry tự động cho thao tác không idempotent mà không có khóa: dễ gây trùng.</li>
+      <li>Webhook cho dữ liệu cần đúng ngay: nên kết hợp hỏi lại trạng thái từ API của đối tác (reconcile) thay vì chỉ dựa vào webhook.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Mạng chắc chắn làm gửi lại; thiết kế để làm lại cũng không sao.</li>
+      <li>Idempotency key cộng khóa duy nhất trong DB là cách chặn trùng đáng tin cậy, kể cả khi hai request đến song song.</li>
+      <li>Retry cần backoff, jitter, giới hạn số lần và chỉ cho lỗi tạm thời.</li>
+      <li>Webhook: HMAC trên raw body, <code>timingSafeEqual</code>, timestamp chống replay, trả 2xx nhanh, khử trùng bằng event_id.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao không retry mọi lỗi 4xx?</p><details class="ans"><summary>Xem đáp án</summary><p>4xx thường là lỗi của yêu cầu (sai dữ liệu, không có quyền); gửi lại y nguyên sẽ cho kết quả y nguyên và chỉ tốn tài nguyên. Ngoại lệ là <code>429</code> (và <code>408</code>), là tình trạng tạm thời.</p></details></li>
+      <li><p>Full jitter khác backoff cố định ở chỗ nào, vì sao quan trọng?</p><details class="ans"><summary>Xem đáp án</summary><p>Backoff cố định làm mọi client thất bại cùng lúc rồi retry cùng lúc (đợt sóng lặp lại). Full jitter chọn thời gian chờ ngẫu nhiên trong khoảng [0, trần], dàn tải ra theo thời gian.</p></details></li>
+      <li><p>Vì sao phải tính HMAC trên raw body?</p><details class="ans"><summary>Xem đáp án</summary><p>Chữ ký được tính trên đúng chuỗi byte bên gửi đã gửi. Parse rồi stringify lại có thể đổi thứ tự khóa, khoảng trắng hoặc cách escape, làm giá trị băm khác.</p></details></li>
+      <li><p>Phỏng vấn: hai request <code>POST /orders</code> cùng Idempotency-Key đến cùng lúc. Làm sao chỉ tạo một đơn?</p><details class="ans"><summary>Xem đáp án</summary><p>Dựa vào ràng buộc duy nhất của DB, không dựa vào kiểm tra trong code: chèn khóa trong cùng transaction với việc tạo đơn. Request thứ hai chờ ở <code>ON CONFLICT</code>, thấy khóa đã commit và trả kết quả đã lưu. Với tác dụng phụ ngoài DB, thêm trạng thái <code>processing</code> và trả <code>409</code>.</p></details></li>
+    </ol>
+  </details>
+</section>

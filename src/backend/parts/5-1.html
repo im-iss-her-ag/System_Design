@@ -1,0 +1,234 @@
+<section class="topic" id="t-5-1">
+  <header class="t-head">
+    <p class="t-num">5.1</p>
+    <h3>Redis trong code</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: chọn đúng cấu trúc dữ liệu Redis cho từng bài toán, viết cache-aside, rate limiter và bảng xếp hạng, dùng khóa đơn giản đúng giới hạn của nó và tránh các lệnh làm treo Redis.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Redis là kho dữ liệu trong RAM, đơn luồng cho việc thực thi lệnh, trả lời trong cỡ dưới một mili giây. Gần như backend nào cũng dùng nó cho cache, session, rate limit, hàng đợi. Nhưng nó không chỉ là "map khóa-giá trị": biết cấu trúc dữ liệu nào hợp bài toán nào giúp bạn thay cả đoạn code phức tạp bằng một lệnh. Lý thuyết cache xem <a href="../system-design/index.html#t-3-2">System Design 3.2 Caching toàn tập</a>.</p>
+
+  <h4>Cấu trúc dữ liệu và bài toán hợp với chúng</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Kiểu</th><th>Lệnh tiêu biểu</th><th>Dùng cho</th></tr></thead>
+    <tbody>
+      <tr><td>String</td><td><code>GET</code>, <code>SET</code>, <code>INCR</code>, <code>SET ... NX PX</code></td><td>Cache JSON, bộ đếm, khóa đơn giản</td></tr>
+      <tr><td>Hash</td><td><code>HSET</code>, <code>HGETALL</code>, <code>HINCRBY</code></td><td>Một đối tượng nhỏ nhiều trường (session, giỏ hàng)</td></tr>
+      <tr><td>List</td><td><code>LPUSH</code>, <code>RPOP</code>, <code>LRANGE</code></td><td>Hàng đợi đơn giản, N mục gần nhất</td></tr>
+      <tr><td>Set</td><td><code>SADD</code>, <code>SISMEMBER</code>, <code>SINTER</code></td><td>Tập duy nhất (người đã xem), giao hai tập</td></tr>
+      <tr><td>Sorted set</td><td><code>ZADD</code>, <code>ZINCRBY</code>, <code>ZREVRANGE</code>, <code>ZREVRANK</code></td><td>Bảng xếp hạng, rate limit cửa sổ trượt, lịch hẹn giờ</td></tr>
+      <tr><td>Stream</td><td><code>XADD</code>, <code>XREADGROUP</code></td><td>Nhật ký sự kiện có nhóm consumer</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Cache-aside trong code</h4>
+  <p>Đặt tên khóa có cấu trúc, dạng <code>app:môi-trường:loại:id</code> (ví dụ <code>shop:prod:product:123</code>), để dễ tìm, dễ xóa theo nhóm bằng SCAN và tránh đụng khóa. TTL luôn có, cộng thêm jitter để các khóa không hết hạn cùng lúc.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 200" role="img" aria-label="Cache-aside: app đọc Redis, trượt thì đọc PostgreSQL rồi ghi lại vào Redis kèm TTL có jitter">
+      <g class="n" transform="translate(20,80)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">App</text>
+      </g>
+      <g class="n hl" transform="translate(250,80)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-cache" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Redis</text>
+      </g>
+      <g class="n" transform="translate(520,80)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">PostgreSQL</text>
+      </g>
+      <path class="e hl" d="M150 106 H250" marker-end="url(#ah-hl)"/>
+      <text class="el" x="172" y="98">1. GET</text>
+      <path class="e dash" d="M420 106 H520" marker-end="url(#ah)"/>
+      <text class="el" x="438" y="98">2. trượt</text>
+      <path class="e" d="M610 132 V176 H85 V132" marker-end="url(#ah)"/>
+      <text class="el" x="220" y="168">3. trả dòng dữ liệu về app</text>
+      <path class="e hl" d="M85 80 V30 H335 V80" marker-end="url(#ah-hl)"/>
+      <text class="el" x="140" y="22">4. SET EX 300 + jitter</text>
+    </svg>
+    </div>
+    <figcaption>Cache-aside: app tự điều phối; Redis chỉ lưu bản sao, mất đi thì chỉ chậm hơn chứ không mất dữ liệu.</figcaption>
+  </figure>
+
+<pre><code>import Redis from "ioredis";
+const redis = new Redis(process.env.REDIS_URL!);
+
+export async function getProduct(id: string) {
+  const key = `shop:prod:product:${id}`;
+  const cached = await redis.get(key);
+  if (cached !== null) return JSON.parse(cached);
+
+  const { rows } = await pool.query("SELECT id, name, price FROM products WHERE id = $1", [id]);
+  const value = rows[0] ?? null;                         // cache cả "không có" với TTL ngắn
+  const ttl = value ? 300 + Math.floor(Math.random() * 60) : 30;
+  await redis.set(key, JSON.stringify(value), "EX", ttl);
+  return value;
+}</code></pre>
+  <p>Khi ghi: cập nhật DB, rồi <code>redis.del(key)</code>. Về stampede, penetration, avalanche xem mục System Design đã liên kết. Nhiều lệnh liền nhau nên gom vào <b>pipeline</b> (<code>redis.pipeline().get(a).get(b).exec()</code>) để một vòng mạng thay vì nhiều vòng.</p>
+
+  <h4>Rate limit cửa sổ trượt bằng sorted set</h4>
+  <p>Mỗi lần gọi, thêm một phần tử có <code>score</code> là thời điểm hiện tại, xóa các phần tử cũ hơn cửa sổ, đếm số còn lại. <code>MULTI</code>/<code>EXEC</code> bảo đảm bốn lệnh chạy liền nhau không bị chen:</p>
+<pre><code>import { randomUUID } from "node:crypto";
+
+export async function allow(key: string, limit: number, windowMs: number): Promise&lt;boolean&gt; {
+  const now = Date.now();
+  const res = await redis.multi()
+    .zremrangebyscore(key, 0, now - windowMs)
+    .zadd(key, now, `${now}-${randomUUID()}`)            // member duy nhất, tránh trùng cùng mili giây
+    .zcard(key)
+    .pexpire(key, windowMs)                              // khóa tự dọn khi không còn ai gọi
+    .exec();
+  return Number(res![2][1]) &lt;= limit;                    // res[i] = [lỗi, kết quả]
+}</code></pre>
+  <p>Bản này đếm cả các lần bị từ chối, nên người cứ gửi dồn dập sẽ bị chặn lâu hơn; muốn chính xác hơn, viết bằng script Lua để kiểm tra trước khi thêm. Với giới hạn đơn giản, <code>INCR</code> kèm <code>EXPIRE</code> theo cửa sổ cố định rẻ hơn nhưng cho phép dồn gấp đôi ở ranh giới hai cửa sổ.</p>
+
+  <h4>Khóa đơn giản, eviction và những lệnh cấm</h4>
+  <ul>
+    <li><b>Khóa:</b> <code>SET lock:order:1001 &lt;token&gt; NX PX 30000</code> chỉ thành công nếu khóa chưa có, tự hết hạn sau 30 giây. Mở khóa phải kiểm tra token trước khi xóa (script Lua so sánh rồi <code>DEL</code>), nếu không bạn có thể xóa khóa của người khác khi khóa của mình đã hết hạn. Giới hạn: tiến trình bị dừng lâu (GC, mạng) quá hạn vẫn nghĩ mình giữ khóa; failover có thể mất khóa. Dùng cho việc "cố gắng tránh làm trùng"; nếu cần đúng tuyệt đối thì dùng khóa trong DB hoặc fencing token (xem <a href="../system-design/index.html#t-2-3">System Design 2.3 Đồng thuận, bầu leader và distributed lock</a>).</li>
+    <li><b>Bộ nhớ:</b> đặt <code>maxmemory</code>. Với cache dùng <code>maxmemory-policy allkeys-lru</code> (hoặc <code>allkeys-lfu</code>). Với dữ liệu không được phép mất như session hay hàng đợi job (BullMQ yêu cầu), dùng <code>noeviction</code> và tách instance riêng khỏi cache.</li>
+    <li><b>Không dùng <code>KEYS *</code> trên production:</b> nó quét toàn bộ và chặn Redis (đơn luồng) trong lúc chạy. Dùng <code>SCAN cursor MATCH mẫu COUNT n</code> lặp từng phần. Tương tự cẩn thận với <code>HGETALL</code>, <code>SMEMBERS</code>, <code>LRANGE 0 -1</code> trên khóa lớn.</li>
+    <li><b>Bền vững:</b> RDB (ảnh chụp) và AOF (nhật ký ghi) giảm mất dữ liệu nhưng không biến Redis thành database chính. Coi dữ liệu trong Redis có thể dựng lại từ nguồn gốc.</li>
+  </ul>
+
+  <h4>Sorted set cho bảng xếp hạng</h4>
+  <p>Sorted set giữ các phần tử theo điểm (score, số thực 64 bit), cài đặt bằng skip list nên thêm, đổi điểm, lấy hạng đều tốn <b>O(log N)</b>; lấy một đoạn M phần tử tốn <b>O(log N + M)</b>. Hạng bắt đầu từ 0.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 250" role="img" aria-label="Sorted set board: ZINCRBY đổi điểm của u:7 trong O(log N), ZREVRANGE lấy top, ZREVRANK lấy hạng">
+      <rect class="zone" x="320" y="8" width="190" height="226" rx="14"/>
+      <text class="zl" x="332" y="28">Sorted set: board</text>
+      <g class="n" transform="translate(335,44)">
+        <rect width="160" height="40" rx="10"/>
+        <text text-anchor="middle" x="80" y="25">#0   u:42   9800</text>
+      </g>
+      <g class="n" transform="translate(335,90)">
+        <rect width="160" height="40" rx="10"/>
+        <text text-anchor="middle" x="80" y="25">#1   u:9   9750</text>
+      </g>
+      <g class="n hl" transform="translate(335,136)">
+        <rect width="160" height="40" rx="10"/>
+        <text text-anchor="middle" x="80" y="25">#2   u:7   9700</text>
+      </g>
+      <g class="n" transform="translate(335,182)">
+        <rect width="160" height="40" rx="10"/>
+        <text text-anchor="middle" x="80" y="25">#3   u:15   9500</text>
+      </g>
+
+      <g class="n" transform="translate(10,130)">
+        <rect width="220" height="52" rx="10"/>
+        <text text-anchor="middle" x="110" y="27">ZINCRBY board 50 u:7</text>
+        <text class="sub" text-anchor="middle" x="110" y="42">O(log N)</text>
+      </g>
+      <g class="n" transform="translate(560,38)">
+        <rect width="150" height="52" rx="10"/>
+        <text text-anchor="middle" x="75" y="27">ZREVRANGE 0 99</text>
+        <text class="sub" text-anchor="middle" x="75" y="42">top 100: O(log N+M)</text>
+      </g>
+      <g class="n" transform="translate(560,130)">
+        <rect width="150" height="52" rx="10"/>
+        <text text-anchor="middle" x="75" y="27">ZREVRANK u:7</text>
+        <text class="sub" text-anchor="middle" x="75" y="42">hạng: O(log N)</text>
+      </g>
+      <path class="e hl" d="M230 156 H335" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M495 64 H560" marker-end="url(#ah)"/>
+      <path class="e" d="M495 156 H560" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Sorted set luôn giữ thứ tự theo điểm: đổi điểm, lấy top và lấy hạng đều là thao tác logarit, không cần sắp xếp lại.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Bảng xếp hạng điểm thưởng khách hàng thân thiết, 1 triệu người, 5.000 lần cập nhật điểm mỗi giây. Cần lấy top 100 và hạng của một người. Ước bộ nhớ và độ phức tạp.</p>
+    <ol class="steps">
+      <li><b>Cấu trúc:</b> một sorted set <code>shop:prod:board</code>, member là <code>u:&lt;id&gt;</code>, score là điểm.</li>
+      <li><b>Độ phức tạp:</b> <code>ZINCRBY</code> O(log N) với N = 1.000.000, log<sub>2</sub> N là khoảng 20 bước; 5.000 lần mỗi giây là rất nhẹ cho một node Redis (một node xử lý được hàng chục nghìn lệnh đơn giản mỗi giây). Top 100: <code>ZREVRANGE board 0 99 WITHSCORES</code> O(log N + 100). Hạng của một người: <code>ZREVRANK board u:123</code> (cộng 1 để thành hạng bắt đầu từ 1), O(log N). Xem người đứng quanh mình: lấy hạng r rồi <code>ZREVRANGE board r-5 r+5</code>.</li>
+      <li><b>Bộ nhớ (ước lượng):</b> mỗi phần tử gồm node skip list, mục trong bảng băm và chuỗi member, khoảng 100 byte với member ngắn. 1.000.000 x 100 byte = khoảng 100 MB. Đo thật bằng <code>MEMORY USAGE</code> trong bài thực hành.</li>
+      <li><b>Nguồn gốc:</b> điểm là dữ liệu quan trọng, nên ghi sự kiện cộng điểm vào PostgreSQL (theo lô hoặc qua hàng đợi) và coi sorted set là bản có thể dựng lại.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> một sorted set cỡ 100 MB, mọi thao tác cỡ logarit; Redis phục vụ đọc và xếp hạng, DB giữ sự thật.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker, Node 20. Khoảng 45 phút.</p>
+    <ol>
+      <li>Chạy Redis và mở CLI: <code>docker run --name redis -p 6379:6379 -d redis:7</code> rồi <code>docker exec -it redis redis-cli</code>.</li>
+      <li>Thử bảng xếp hạng:
+<pre><code>ZADD board 9800 u:42 9750 u:9 9650 u:7 9500 u:15
+ZINCRBY board 50 u:7
+ZREVRANGE board 0 -1 WITHSCORES
+ZREVRANK board u:7</code></pre></li>
+      <li>Nạp 1 triệu phần tử và đo (Redis bận vài giây):
+<pre><code>docker exec redis redis-cli EVAL "for i=1,1000000 do redis.call('ZADD', KEYS[1], i, 'u:'..i) end return 1" 1 big
+docker exec redis redis-cli MEMORY USAGE big
+docker exec redis redis-cli ZREVRANK big u:500000</code></pre></li>
+      <li>Viết <code>limiter.ts</code> chứa hàm <code>allow</code> ở trên (xuất cả <code>redis</code>), cài <code>npm i ioredis tsx</code>, rồi viết <code>limiter.test.ts</code>:
+<pre><code>import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { allow, redis } from "./limiter.ts";
+
+test("cho 3 lần rồi chặn", async () =&gt; {
+  const key = `rl:test:${randomUUID()}`;
+  const got: boolean[] = [];
+  for (let i = 0; i &lt; 5; i++) got.push(await allow(key, 3, 1000));
+  assert.deepEqual(got, [true, true, true, false, false]);
+});
+test("hết cửa sổ thì cho lại", async () =&gt; {
+  const key = `rl:test:${randomUUID()}`;
+  for (let i = 0; i &lt; 3; i++) await allow(key, 3, 500);
+  await new Promise((r) =&gt; setTimeout(r, 600));
+  assert.equal(await allow(key, 3, 500), true);
+});
+after(() =&gt; redis.quit());</code></pre></li>
+      <li>Chạy: <code>node --import tsx --test limiter.test.ts</code>.</li>
+      <li><b>Kết quả mong đợi:</b> <code>ZREVRANGE</code> trả u:42, u:9, u:7 (9700), u:15 và <code>ZREVRANK board u:7</code> là 2; <code>ZREVRANK big u:500000</code> là 500000; <code>MEMORY USAGE big</code> cỡ trăm MB (tùy phiên bản và độ dài member); cả hai test pass.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Dùng <code>KEYS *</code> hoặc xóa hàng loạt bằng lệnh quét lớn trên production: Redis đứng hình, mọi request đang chờ.</li>
+      <li>Khóa không TTL, hoặc cache không giới hạn bộ nhớ: Redis ăn hết RAM rồi bị hệ điều hành kill.</li>
+      <li>Mở khóa không kiểm tra token: xóa nhầm khóa của tiến trình khác.</li>
+      <li>Một khóa khổng lồ (set hay list hàng triệu phần tử) bị đọc cả một lần: chặn Redis. Chia nhỏ khóa hoặc đọc theo đoạn.</li>
+      <li>Trộn cache (được phép vứt) và dữ liệu quan trọng (session, hàng đợi) trong cùng một instance dùng <code>allkeys-lru</code>: dữ liệu quan trọng bị vứt khi đầy.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Làm nơi lưu duy nhất cho dữ liệu không được mất (đơn hàng, tiền, tồn kho): dùng PostgreSQL.</li>
+      <li>Khóa phân tán cho nghiệp vụ cần đúng tuyệt đối: dùng ràng buộc hoặc khóa dòng trong DB.</li>
+      <li>Dữ liệu lớn hơn nhiều so với RAM, truy cập ít: tốn kém và không hiệu quả.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Chọn cấu trúc theo bài toán: sorted set cho xếp hạng và cửa sổ trượt, hash cho đối tượng nhỏ, SET NX PX cho khóa đơn giản.</li>
+      <li>Cache-aside kèm TTL có jitter; ghi DB rồi xóa khóa.</li>
+      <li>Luôn đặt <code>maxmemory</code> và chính sách eviction phù hợp; tách cache khỏi dữ liệu không được mất.</li>
+      <li>Không dùng <code>KEYS</code>; dùng <code>SCAN</code>, pipeline cho nhiều lệnh.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao <code>KEYS *</code> nguy hiểm trên production còn <code>SCAN</code> thì không?</p><details class="ans"><summary>Xem đáp án</summary><p>Redis thực thi lệnh trên một luồng; <code>KEYS</code> duyệt toàn bộ không gian khóa trong một lệnh nên chặn mọi lệnh khác. <code>SCAN</code> trả từng phần nhỏ theo con trỏ, xen kẽ với các lệnh khác (đổi lại có thể trả trùng và không đảm bảo ảnh chụp nhất quán).</p></details></li>
+      <li><p>Hạng của người có điểm cao thứ ba trong <code>ZREVRANK</code> là bao nhiêu?</p><details class="ans"><summary>Xem đáp án</summary><p>2, vì hạng bắt đầu từ 0. Muốn hiển thị "hạng 3" thì cộng 1.</p></details></li>
+      <li><p>Vì sao phải kiểm tra token khi mở khóa <code>SET NX PX</code>?</p><details class="ans"><summary>Xem đáp án</summary><p>Nếu việc của bạn chạy quá TTL, khóa tự hết hạn và tiến trình khác lấy được. Khi bạn xong mà xóa không kiểm tra, bạn xóa khóa của tiến trình kia. Dùng token ngẫu nhiên và script Lua so sánh rồi mới xóa.</p></details></li>
+      <li><p>Phỏng vấn: bạn dùng Redis làm cache và cũng làm hàng đợi job. Cấu hình eviction thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Hàng đợi không được mất job nên cần <code>noeviction</code>, trong khi cache muốn <code>allkeys-lru</code>. Hai chính sách xung đột nên tách thành hai instance (hoặc hai database logic không giải quyết được vì chính sách là toàn instance). Giám sát bộ nhớ ở cả hai.</p></details></li>
+    </ol>
+  </details>
+</section>

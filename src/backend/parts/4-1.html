@@ -1,0 +1,181 @@
+<section class="topic" id="t-4-1">
+  <header class="t-head">
+    <p class="t-num">4.1</p>
+    <h3>Mật khẩu, session và JWT</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: lưu mật khẩu đúng cách bằng Argon2id, chọn giữa session và JWT, thiết kế access token ngắn hạn cùng refresh token xoay vòng có phát hiện dùng lại, và chống dò mật khẩu.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Xác thực là cánh cửa của cả hệ thống, và là phần dev hay tự chế rồi sai. Hai sai lầm đắt giá nhất: lưu mật khẩu bằng hàm băm nhanh (bị bẻ hàng loạt khi lộ DB) và dùng JWT dài hạn không thu hồi được. Phần lý thuyết mật mã và các tấn công nằm ở roadmap Security; mục này đi theo góc nhìn code của backend.</p>
+
+  <h4>Lưu mật khẩu</h4>
+  <p>Không bao giờ lưu mật khẩu gốc, và cũng không dùng <code>SHA-256</code> hay <code>MD5</code> thuần: chúng được thiết kế để nhanh, nên GPU thử hàng tỷ mật khẩu mỗi giây. Dùng hàm băm mật khẩu (password hashing function) cố tình <b>chậm và tốn bộ nhớ</b>, có <b>salt</b> riêng cho mỗi mật khẩu:</p>
+  <ul>
+    <li><b>Argon2id</b> là lựa chọn ưu tiên. Hướng dẫn Password Storage Cheat Sheet của OWASP đưa ra mức tối thiểu: bộ nhớ 19 MiB (19456 KiB), 2 vòng lặp, độ song song 1 (hoặc 46 MiB, 1 vòng lặp). Hãy chỉnh theo phần cứng của bạn sao cho một lần băm mất khoảng vài chục tới vài trăm mili giây.</li>
+    <li><b>bcrypt</b> vẫn chấp nhận được nếu hệ thống cũ đang dùng: work factor (cost) từ 10 trở lên. Giới hạn: chỉ xét tối đa 72 byte đầu của mật khẩu.</li>
+    <li><b>Salt</b> là chuỗi ngẫu nhiên riêng mỗi người, lưu cùng hash, để hai người trùng mật khẩu không có hash giống nhau và chống bảng tra sẵn (rainbow table). Thư viện tự sinh và nhúng vào chuỗi kết quả.</li>
+    <li><b>Pepper</b> là một bí mật dùng chung, <i>không</i> lưu trong DB (để ở KMS hoặc biến môi trường), trộn vào mật khẩu (ví dụ HMAC) trước khi băm. Hữu ích nếu chỉ DB bị lộ, nhưng làm việc xoay khóa phức tạp hơn: là lớp bổ sung, không thay cho Argon2id.</li>
+  </ul>
+<pre><code>import argon2 from "argon2";
+
+const OPTS = { type: argon2.argon2id, memoryCost: 19456, timeCost: 2, parallelism: 1 };
+
+export const hashPassword = (pw: string) =&gt; argon2.hash(pw, OPTS);   // salt ngẫu nhiên tự sinh
+// kết quả có dạng: $argon2id$v=19$m=19456,t=2,p=1$&lt;salt&gt;$&lt;hash&gt;
+
+export async function verifyPassword(stored: string, pw: string) {
+  const ok = await argon2.verify(stored, pw);                      // đọc tham số từ chính chuỗi stored
+  if (ok &amp;&amp; argon2.needsRehash(stored, OPTS)) { /* băm lại bằng tham số mới và UPDATE */ }
+  return ok;
+}</code></pre>
+
+  <h4>Session cookie hay JWT</h4>
+  <p><b>Session:</b> sau khi đăng nhập, server sinh một mã ngẫu nhiên dài (ít nhất 128 bit, thường 256 bit từ <code>crypto.randomBytes(32)</code>), lưu <code>{mã, user, hạn}</code> ở Redis hoặc DB và gửi mã trong cookie. Mỗi request server tra mã đó. Thu hồi dễ: xóa bản ghi. Giá phải trả: mỗi request một lần tra cứu (Redis nhanh, xem <a href="#t-5-1">5.1 Redis trong code</a>).</p>
+  <p><b>JWT (JSON Web Token)</b> là một chuỗi tự chứa gồm header, payload (claim) và chữ ký, nên server xác minh được mà không cần tra DB. Giá phải trả: <b>không thu hồi được</b> trước khi hết hạn. Các claim chuẩn: <code>sub</code> (chủ thể), <code>iss</code> (bên phát hành), <code>aud</code> (đối tượng nhận), <code>exp</code> (hết hạn), <code>iat</code> (phát hành lúc), <code>jti</code> (mã token). Payload chỉ được mã hóa base64url, ai cũng đọc được: không nhét dữ liệu nhạy cảm vào. Khi xác minh luôn chỉ định rõ thuật toán cho phép và kiểm tra <code>iss</code>, <code>aud</code>, <code>exp</code>; từ chối <code>alg: none</code>.</p>
+<pre><code>import { SignJWT, jwtVerify } from "jose";
+
+const key = new TextEncoder().encode(process.env.JWT_SECRET!);   // HS256: bí mật ngẫu nhiên ít nhất 32 byte
+
+export const signAccess = (userId: string, role: string) =&gt;
+  new SignJWT({ role }).setProtectedHeader({ alg: "HS256" })
+    .setSubject(userId).setIssuer("pos-api").setAudience("pos-web")
+    .setIssuedAt().setExpirationTime("15m").sign(key);
+
+export const verifyAccess = async (token: string) =&gt;
+  (await jwtVerify(token, key, { issuer: "pos-api", audience: "pos-web", algorithms: ["HS256"] })).payload;</code></pre>
+  <p>Khi nhiều service cùng xác minh token, dùng khóa bất đối xứng (ví dụ ES256 hoặc EdDSA): chỉ bên cấp token giữ khóa riêng, các service giữ khóa công khai.</p>
+
+  <h4>Access token ngắn hạn, refresh token xoay vòng</h4>
+  <p>Cách dung hòa: <b>access token</b> JWT sống ngắn (5 đến 15 phút) dùng để gọi API, không cần tra DB. <b>Refresh token</b> sống dài (ngày đến tuần) là chuỗi ngẫu nhiên không có cấu trúc (opaque), chỉ dùng để xin cặp mới, và <b>lưu trong DB dưới dạng hash</b> (SHA-256 là đủ vì nó đã có entropy cao, khác với mật khẩu). Mỗi lần refresh, token cũ bị đánh dấu đã dùng và cấp token mới cùng một "gia đình" (family). Nếu một token đã dùng bị trình lại, rất có thể nó bị đánh cắp: thu hồi cả gia đình, buộc đăng nhập lại.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 390" role="img" aria-label="Luồng đăng nhập nhận access và refresh token, gọi API, access hết hạn nhận 401, rồi refresh xoay vòng qua database">
+      <g class="n" transform="translate(20,16)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-client" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Client</text>
+      </g>
+      <g class="n hl" transform="translate(285,16)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">API</text>
+      </g>
+      <g class="n" transform="translate(550,16)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Database</text>
+      </g>
+      <path class="e dash" d="M95 68 V380"/>
+      <path class="e dash" d="M360 68 V380"/>
+      <path class="e dash" d="M625 68 V380"/>
+
+      <path class="e" d="M95 112 H360" marker-end="url(#ah)"/>
+      <text class="el" x="108" y="104">1. POST /login</text>
+      <path class="e" d="M360 150 H95" marker-end="url(#ah)"/>
+      <text class="el" x="108" y="142">2. access 15 phút + refresh</text>
+      <path class="e hl" d="M95 198 H360" marker-end="url(#ah-hl)"/>
+      <text class="el" x="108" y="190">3. GET /orders + access</text>
+      <path class="e bad" d="M360 236 H95" marker-end="url(#ah-bad)"/>
+      <text class="el" x="108" y="228">4. 401 token hết hạn</text>
+      <path class="e" d="M95 284 H360" marker-end="url(#ah)"/>
+      <text class="el" x="108" y="276">5. POST /refresh + refresh</text>
+      <path class="e" d="M360 312 H625" marker-end="url(#ah)"/>
+      <text class="el" x="374" y="304">6. xoay: used_at = now()</text>
+      <path class="e" d="M360 358 H95" marker-end="url(#ah)"/>
+      <text class="el" x="108" y="350">7. cặp token mới</text>
+    </svg>
+    </div>
+    <figcaption>Access token JWT đi kèm mọi request; khi hết hạn client dùng refresh token để xin cặp mới, và DB ghi nhận việc xoay vòng.</figcaption>
+  </figure>
+
+<pre><code>CREATE TABLE refresh_tokens (
+  id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  user_id    bigint NOT NULL,
+  family_id  uuid   NOT NULL,
+  token_hash bytea  NOT NULL UNIQUE,
+  expires_at timestamptz NOT NULL,
+  used_at    timestamptz,
+  revoked_at timestamptz
+);
+
+-- xoay vòng nguyên tử: chỉ một request thắng
+UPDATE refresh_tokens SET used_at = now()
+ WHERE token_hash = $1 AND used_at IS NULL AND revoked_at IS NULL AND expires_at &gt; now()
+RETURNING user_id, family_id;</code></pre>
+  <p>Nếu <code>UPDATE</code> không trả dòng nào, kiểm tra xem hash có tồn tại với <code>used_at</code> khác null không: nếu có, là dùng lại, chạy <code>UPDATE refresh_tokens SET revoked_at = now() WHERE family_id = $1</code>. Lưu ý trường hợp hai tab của người dùng thật gửi refresh cùng lúc sẽ bị coi là dùng lại; cho một cửa sổ nhỏ (vài giây) hoặc để client tuần tự hóa việc refresh. "Đăng xuất mọi thiết bị" và đổi mật khẩu: đặt <code>revoked_at</code> cho mọi token của user.</p>
+
+  <h4>Client lưu token ở đâu</h4>
+  <ul>
+    <li>Không lưu token trong <code>localStorage</code> hay <code>sessionStorage</code>: mọi đoạn JavaScript chạy trên trang (kể cả từ lỗ hổng XSS hay một thư viện bị cài độc) đọc được.</li>
+    <li>Refresh token: cookie <code>HttpOnly; Secure; SameSite=Lax</code> (hoặc <code>Strict</code>), giới hạn <code>Path</code> vào endpoint refresh. JavaScript không đọc được nó. Cookie gửi tự động nên cần quan tâm CSRF (SameSite và kiểm tra header tùy chỉnh).</li>
+    <li>Access token: giữ trong bộ nhớ của app (biến JavaScript), mất khi tải lại trang và xin lại bằng refresh. Với app mobile dùng kho lưu an toàn của hệ điều hành (Keychain, Keystore).</li>
+  </ul>
+
+  <h4>Chống dò mật khẩu</h4>
+  <p>Giới hạn tốc độ theo cả tài khoản lẫn IP (ví dụ 5 lần sai mỗi 15 phút cho một tài khoản, khóa tạm hoặc tăng dần thời gian chờ); trả cùng một thông báo và cùng thời gian cho "sai email" và "sai mật khẩu" (băm một mật khẩu giả khi không có user) để không lộ tài khoản nào tồn tại; thêm xác thực hai lớp. Cẩn thận: khóa tài khoản cứng cho phép kẻ khác cố ý khóa người dùng.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">App có 200.000 người dùng cần "đăng xuất khỏi mọi thiết bị" và vô hiệu phiên khi đổi mật khẩu. Thiết kế với access token 15 phút và refresh token lưu trong DB; tính số lần đọc DB mỗi giờ.</p>
+    <ol class="steps">
+      <li><b>Giả định:</b> giờ cao điểm có 60.000 người đang mở app, mỗi người gọi trung bình 60 request mỗi giờ.</li>
+      <li><b>Refresh:</b> access sống 15 phút nên mỗi người refresh 60 / 15 = 4 lần mỗi giờ: 60.000 x 4 = 240.000 lần mỗi giờ, tức khoảng 240.000 / 3.600 = 66,7 truy vấn mỗi giây. Mỗi lần là một <code>UPDATE</code> trên khóa duy nhất: nhẹ.</li>
+      <li><b>So với session tra mỗi request:</b> 60.000 x 60 = 3.600.000 lần mỗi giờ, tức 1.000 lần mỗi giây. Gấp 15 lần, dù có thể dùng Redis để gánh.</li>
+      <li><b>Thu hồi:</b> đăng xuất mọi thiết bị hoặc đổi mật khẩu thì <code>UPDATE ... SET revoked_at = now() WHERE user_id = $1</code> để chặn refresh. Access token còn sống tối đa 15 phút; nếu không chấp nhận được, đặt <code>user_id</code> vào một danh sách chặn ngắn hạn trong Redis (hết hạn sau 15 phút) và kiểm tra ở mỗi request. Danh sách này chỉ chứa những người vừa bị thu hồi nên rất nhỏ.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> khoảng 67 truy vấn DB mỗi giây cho refresh, và thu hồi hiệu lực trong tối đa 15 phút, hoặc ngay lập tức với một lần kiểm tra Redis nhỏ.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Node 20, Docker. Khoảng 50 phút.</p>
+    <ol>
+      <li>Chạy PostgreSQL (<code>docker run --name pg -e POSTGRES_PASSWORD=pw -p 5432:5432 -d postgres:16</code>), tạo bảng <code>users(id bigint generated always as identity primary key, email text unique not null, password_hash text not null)</code> và bảng <code>refresh_tokens</code> ở trên.</li>
+      <li><code>npm i argon2 jose pg tsx</code>. Viết <code>POST /register</code> băm bằng <code>hashPassword</code> rồi chèn; <code>POST /login</code> dùng <code>verifyPassword</code>, trả access token (<code>signAccess</code>) cùng refresh token <code>randomBytes(32).toString("base64url")</code>, lưu <code>sha256</code> của nó (<code>createHash("sha256").update(token).digest()</code>).</li>
+      <li>Viết <code>POST /refresh</code> với câu <code>UPDATE ... RETURNING</code> ở trên; nếu không có dòng, kiểm tra dùng lại và thu hồi cả family.</li>
+      <li>Đo thời gian băm: bọc <code>hashPassword</code> bằng <code>console.time</code> và thử đổi <code>memoryCost</code> (ví dụ 19456, rồi 65536).</li>
+      <li>Thử: đăng ký, đăng nhập, gọi refresh hai lần với cùng một refresh token, rồi gọi refresh bằng token mới ở lần đầu.</li>
+      <li><b>Kết quả mong đợi:</b> chuỗi lưu trong DB bắt đầu bằng <code>$argon2id$v=19$m=19456,t=2,p=1$</code>; refresh lần đầu thành công; lần dùng lại token cũ bị từ chối, và token mới (cùng family) cũng không dùng được nữa; thời gian băm tăng khi tăng <code>memoryCost</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>JWT sống nhiều ngày làm access token: bị đánh cắp là kẻ gian dùng được cả tuần mà bạn không thu hồi được.</li>
+      <li>Không kiểm tra <code>alg</code>, <code>iss</code>, <code>aud</code> khi xác minh, hoặc chấp nhận <code>alg: none</code>.</li>
+      <li>Nhét dữ liệu nhạy cảm (số điện thoại, quyền chi tiết có thể đổi) vào payload JWT: ai cũng đọc được, và dữ liệu cũ tồn tại tới khi token hết hạn.</li>
+      <li>Lưu refresh token dạng nguyên văn trong DB: lộ DB là lộ mọi phiên.</li>
+      <li>Thông báo lỗi khác nhau cho "sai email" và "sai mật khẩu": lộ danh sách tài khoản.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>JWT cho ứng dụng web một domain, một backend: session cookie đơn giản, thu hồi ngay, ít sai sót hơn.</li>
+      <li>Tự viết cả hệ thống đăng nhập khi có thể dùng nhà cung cấp danh tính có sẵn (xem <a href="#t-4-2">4.2 OAuth 2.0 và OpenID Connect</a>): chỉ tự viết khi hiểu rõ chi phí bảo trì và rủi ro.</li>
+    </ul>
+  </div>
+  <p>Xem thêm lý thuyết ở <a href="../system-design/index.html#t-6-1">System Design 6.1 Xác thực và phân quyền</a> và <a href="../security/index.html#t-1-5">Security 1.5 Xác thực và danh tính</a>.</p>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Băm mật khẩu bằng Argon2id (tối thiểu m=19 MiB, t=2, p=1) hoặc bcrypt cost từ 10; không dùng SHA-256 thuần.</li>
+      <li>Session dễ thu hồi, JWT không cần tra DB nhưng không thu hồi được: bù bằng thời hạn ngắn.</li>
+      <li>Refresh token ngẫu nhiên, lưu hash, xoay vòng mỗi lần dùng, dùng lại thì thu hồi cả family.</li>
+      <li>Không để token trong localStorage; refresh token ở cookie HttpOnly, access token trong bộ nhớ.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao SHA-256 thuần không dùng để lưu mật khẩu, trong khi vẫn dùng được để lưu hash của refresh token?</p><details class="ans"><summary>Xem đáp án</summary><p>Mật khẩu do người dùng chọn có entropy thấp, nên kẻ tấn công thử đoán hàng tỷ lần mỗi giây nếu hàm băm nhanh. Refresh token là 256 bit ngẫu nhiên nên không thể đoán, hàm băm nhanh là đủ để bảo vệ khi DB bị lộ.</p></details></li>
+      <li><p>Điều gì xảy ra khi refresh token cũ (đã xoay) được trình lại, và vì sao thu hồi cả family?</p><details class="ans"><summary>Xem đáp án</summary><p>Có hai bên cùng giữ một token: người dùng thật và kẻ trộm. Không biết ai là ai, nên thu hồi mọi token trong family và buộc đăng nhập lại.</p></details></li>
+      <li><p>Vì sao access token nên ngắn hạn nếu JWT không thu hồi được?</p><details class="ans"><summary>Xem đáp án</summary><p>Thời hạn ngắn giới hạn thiệt hại khi token bị lộ hoặc khi quyền của người dùng thay đổi: token lỗi thời tự hết hiệu lực sau vài phút.</p></details></li>
+      <li><p>Phỏng vấn: bạn lưu JWT ở <code>localStorage</code> hay cookie? Vì sao?</p><details class="ans"><summary>Xem đáp án</summary><p>Tránh <code>localStorage</code> vì XSS đọc được. Dùng cookie <code>HttpOnly; Secure; SameSite</code> cho refresh token, giữ access token trong bộ nhớ, và xử lý CSRF cho endpoint dùng cookie. Nêu rõ đánh đổi: cookie cần chống CSRF, bộ nhớ mất khi tải lại trang.</p></details></li>
+    </ol>
+  </details>
+</section>

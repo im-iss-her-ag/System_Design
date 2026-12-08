@@ -1,0 +1,534 @@
+<section class="topic" id="t-8-2">
+  <header class="t-head">
+    <p class="t-num">8.2</p>
+    <h3>Dự án: Thanh toán online và đối soát</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: thêm thanh toán online vào API bán hàng với máy trạng thái đơn, xử lý IPN an toàn và idempotent, hủy đơn quá hạn và trả kho, ghi sổ cái chỉ thêm, và đối soát cuối ngày với file của cổng.</p>
+    <p class="t-meta"><span class="pill">100 phút</span><span class="pill case">Thực chiến</span></p>
+  </header>
+
+  <p class="why">Tiền là phần duy nhất của hệ thống mà "gần đúng" không chấp nhận được. Thanh toán online đi qua mạng, qua bên thứ ba, có thể chậm, có thể gửi trùng, có thể đến sau khi bạn đã hủy đơn. Thiết kế đúng là thiết kế cho những trường hợp đó, không phải cho trường hợp suôn sẻ.</p>
+
+  <p>Dự án nối tiếp <a href="#t-8-1">8.1 Dự án: API bán hàng cho cửa hàng nhỏ</a>: dùng lại schema, module, <code>withTransaction</code> và trừ kho nguyên tử. Về lý thuyết, bạn cần <a href="#t-3-4">3.4 Idempotency, retry và webhook</a> và <a href="#t-5-2">5.2 Background job, queue và lịch chạy</a>; về nền tảng phân tán xem <a href="../system-design/index.html#t-2-5">System Design 2.5 Giao dịch phân tán</a>.</p>
+
+  <h4>Máy trạng thái của đơn hàng</h4>
+  <p>Đơn có sáu trạng thái. Chỉ một số chuyển trạng thái hợp lệ; mọi đường khác bị từ chối. Viết các chuyển hợp lệ thành dữ liệu trong code và để database bảo vệ bằng <code>CHECK</code> trên cột <code>status</code>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Máy trạng thái đơn hàng: chờ thanh toán sang đã thanh toán, đang giao, hoàn tất; chờ thanh toán có thể bị hủy; đã thanh toán hoặc hoàn tất có thể hoàn tiền; từ đã hủy có hai đường cho tiền về muộn">
+      <g class="n" transform="translate(10,40)">
+        <rect width="170" height="52" rx="10"/>
+        <text x="85" y="31" text-anchor="middle">Chờ thanh toán</text>
+      </g>
+      <g class="n hl" transform="translate(220,40)">
+        <rect width="160" height="52" rx="10"/>
+        <text x="80" y="31" text-anchor="middle">Đã thanh toán</text>
+      </g>
+      <g class="n" transform="translate(420,40)">
+        <rect width="130" height="52" rx="10"/>
+        <text x="65" y="31" text-anchor="middle">Đang giao</text>
+      </g>
+      <g class="n" transform="translate(590,40)">
+        <rect width="120" height="52" rx="10"/>
+        <text x="60" y="31" text-anchor="middle">Hoàn tất</text>
+      </g>
+      <g class="n alt" transform="translate(10,190)">
+        <rect width="120" height="52" rx="10"/>
+        <text x="60" y="31" text-anchor="middle">Đã hủy</text>
+      </g>
+      <g class="n alt" transform="translate(300,190)">
+        <rect width="160" height="52" rx="10"/>
+        <text x="80" y="31" text-anchor="middle">Đã hoàn tiền</text>
+      </g>
+      <path class="e hl" d="M180 66 H220" marker-end="url(#ah-hl)"/>
+      <text class="el" x="200" y="32" text-anchor="middle">IPN ok</text>
+      <path class="e hl" d="M380 66 H420" marker-end="url(#ah-hl)"/>
+      <text class="el" x="400" y="32" text-anchor="middle">giao hàng</text>
+      <path class="e hl" d="M550 66 H590" marker-end="url(#ah-hl)"/>
+      <text class="el" x="570" y="32" text-anchor="middle">đã nhận</text>
+      <path class="e" d="M95 92 V190" marker-end="url(#ah)"/>
+      <text class="el" x="85" y="146" text-anchor="end">quá 15 phút</text>
+      <path class="e" d="M300 92 L340 190" marker-end="url(#ah)"/>
+      <text class="el" x="338" y="146">hoàn tiền</text>
+      <path class="e" d="M650 92 V216 H460" marker-end="url(#ah)"/>
+      <text class="el" x="640" y="146" text-anchor="end">hoàn tiền sau giao</text>
+      <path class="e dash" d="M120 190 L240 92" marker-end="url(#ah)"/>
+      <text class="el" x="178" y="176">tiền về muộn, còn hàng</text>
+      <path class="e dash" d="M130 216 H300" marker-end="url(#ah)"/>
+      <text class="el" x="215" y="208" text-anchor="middle">tiền về muộn, hết hàng</text>
+    </svg>
+    </div>
+    <figcaption>Máy trạng thái đơn: đường chính đi ngang, đường hủy và hoàn tiền đi xuống; hai đường nét đứt từ "Đã hủy" dành cho tiền về muộn.</figcaption>
+  </figure>
+
+  <p>Mỗi lần đổi trạng thái dùng một câu lệnh có điều kiện: <code>UPDATE orders SET status = $to WHERE id = $1 AND status = $from</code> và kiểm tra <code>rowCount</code>. Nhờ đó hai tiến trình cùng đổi một đơn (IPN và job hủy) sẽ có đúng một bên thắng; bên thua nhận <code>rowCount = 0</code> và biết trạng thái đã khác. Đây là kỹ thuật optimistic locking ở <a href="#t-2-4">2.4 Transaction trong code ứng dụng</a>, áp dụng cho trạng thái.</p>
+
+  <h4>Tích hợp cổng thanh toán: mô hình chung</h4>
+  <p>Mỗi cổng thanh toán nội địa có tài liệu và tham số riêng; mục này không mô tả API của nhà cung cấp nào. Điểm chung của hầu hết các cổng là cùng một mô hình:</p>
+  <ul>
+    <li><b>Redirect:</b> server tạo một bản ghi thanh toán với mã tham chiếu riêng của bạn (<code>merchantRef</code>) và số tiền, ký các tham số theo quy định của cổng, rồi chuyển khách sang trang thanh toán của cổng. Khách nhập thẻ hoặc dùng ví tại đó; dữ liệu thẻ không đi qua server của bạn.</li>
+    <li><b>Return URL:</b> sau khi trả, cổng đưa trình duyệt của khách về một địa chỉ của bạn. Đây chỉ để hiển thị kết quả. <b>Không bao giờ</b> coi tham số trên URL này là bằng chứng đã trả tiền, vì khách (hoặc kẻ gian) có thể tự gõ.</li>
+    <li><b>IPN hoặc webhook:</b> cổng gọi từ server của họ tới server của bạn để báo kết quả. Đây là nguồn sự thật. Bạn phải kiểm tra chữ ký (thường là HMAC với khóa bí mật chung), kiểm tra mã tham chiếu tồn tại và số tiền khớp, rồi trả mã phản hồi theo quy định của cổng. Không nhận được xác nhận, cổng sẽ gửi lại; vì thế xử lý phải idempotent.</li>
+    <li><b>Truy vấn trạng thái:</b> cổng thường có cách hỏi chủ động trạng thái một giao dịch. Dùng khi mất IPN, ví dụ cho các thanh toán treo quá vài phút.</li>
+  </ul>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 420" role="img" aria-label="Luồng thanh toán theo thứ tự thời gian: khách bấm thanh toán, API trả địa chỉ cổng kèm chữ ký, khách trả tiền ở cổng, cổng gọi IPN về API, API xác nhận, khách quay về và xem kết quả đơn từ database">
+      <g class="n hl" transform="translate(35,20)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">API của bạn</text>
+      </g>
+      <g class="n" transform="translate(285,20)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-user" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Khách hàng</text>
+      </g>
+      <g class="n alt" transform="translate(520,20)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-coin" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Cổng thanh toán</text>
+      </g>
+      <line class="axis" x1="110" y1="72" x2="110" y2="408"/>
+      <line class="axis" x1="360" y1="72" x2="360" y2="408"/>
+      <line class="axis" x1="610" y1="72" x2="610" y2="408"/>
+      <text class="el" x="235" y="102" text-anchor="middle">1. Bấm thanh toán</text>
+      <path class="e" d="M354 110 H116" marker-end="url(#ah)"/>
+      <text class="el" x="235" y="146" text-anchor="middle">2. Địa chỉ cổng + chữ ký</text>
+      <path class="e dash" d="M116 154 H354" marker-end="url(#ah)"/>
+      <text class="el" x="485" y="190" text-anchor="middle">3. Nhập thẻ, trả tiền</text>
+      <path class="e" d="M366 198 H604" marker-end="url(#ah)"/>
+      <text class="el" x="485" y="234" text-anchor="middle">4. IPN có chữ ký</text>
+      <path class="e hl" d="M604 242 H116" marker-end="url(#ah-hl)"/>
+      <text class="el" x="485" y="278" text-anchor="middle">5. Xác nhận 200 OK</text>
+      <path class="e dash" d="M116 286 H604" marker-end="url(#ah)"/>
+      <text class="el" x="485" y="322" text-anchor="middle">6. Quay về trang kết quả</text>
+      <path class="e dash" d="M604 330 H366" marker-end="url(#ah)"/>
+      <text class="el" x="235" y="366" text-anchor="middle">7. Xem trạng thái đơn</text>
+      <path class="e" d="M354 374 H116" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Luồng thanh toán theo thời gian: kết quả đáng tin đến từ IPN (bước 4); trang kết quả cho khách chỉ đọc trạng thái đơn từ database.</figcaption>
+  </figure>
+
+  <p>Hai điều quan trọng về tiền. Thứ nhất, lưu mọi số tiền là <b>số nguyên đồng</b> (<code>bigint</code>, xem <a href="#t-2-2">2.2 Thiết kế schema</a>); nếu cổng dùng đơn vị khác, đọc tài liệu của cổng và đổi sang số nguyên đồng ngay ở biên hệ thống. Thứ hai, thứ tự trong IPN: <b>ghi nhận tiền đã về trước, rồi mới quyết định số phận đơn hàng</b>. Nhờ đó tiền không bao giờ "biến mất" khỏi sổ dù đơn ở trạng thái nào.</p>
+
+  <h4>Idempotency cho IPN</h4>
+  <p>Cổng có thể gửi cùng một IPN nhiều lần (mạng chậm, bạn trả lỗi, họ thử lại). Mỗi sự kiện phải chỉ có tác dụng một lần. Cách làm: bảng <code>payment_events</code> có khóa chính <code>(provider_txn_id, event)</code>; việc đầu tiên trong transaction là <code>INSERT ... ON CONFLICT DO NOTHING</code>. <code>rowCount = 0</code> nghĩa là đã xử lý rồi: trả thành công cho cổng và không làm gì thêm. Việc chèn và các thay đổi khác nằm cùng một transaction, nên nếu xử lý lỗi giữa chừng thì bản ghi sự kiện cũng bị hủy và lần gửi lại sẽ được xử lý đầy đủ.</p>
+
+  <h4>Hủy đơn quá hạn và trả kho</h4>
+  <p>Đơn online giữ kho ngay khi tạo (8.1). Khách bỏ giữa chừng thì kho bị giữ mãi. Job chạy mỗi phút hủy các đơn <code>pending</code> quá 15 phút và trả kho trong <b>một câu lệnh nguyên tử</b> (CTE sửa dữ liệu): cập nhật đơn sang <code>cancelled</code>, gom số lượng theo chi nhánh và biến thể, cộng lại vào <code>inventory</code>. Điều kiện <code>status = 'pending'</code> làm cho hai job chạy trùng nhau vẫn an toàn, và đơn vừa được IPN chuyển sang <code>paid</code> thì không bị hủy. Hạn của đơn cần dài hơn thời hạn phiên thanh toán ở cổng (xem tài liệu của cổng), nếu không khách trả đúng hạn của cổng mà đơn đã bị hủy.</p>
+
+  <h4>Sổ cái chỉ thêm, không sửa</h4>
+  <p>Bảng <code>ledger_entries</code> ghi mỗi biến động tiền thành một dòng: số dương là tiền vào, số âm là tiền ra. Sổ không bao giờ <code>UPDATE</code> hay <code>DELETE</code>; sửa sai bằng cách thêm bút toán đảo. Số dư của một đơn là <code>SUM(amount_vnd)</code>. Cách này cho lịch sử đầy đủ để kiểm toán và dễ đối chiếu. Để đảm bảo, đặt trigger chặn UPDATE và DELETE (như trong lab), và nếu có thể, cấp cho tài khoản database của ứng dụng chỉ quyền INSERT và SELECT trên bảng này.</p>
+
+  <h4>Đối soát cuối ngày</h4>
+  <p>Đối soát (reconciliation) là so dữ liệu của bạn với file giao dịch cổng cung cấp sau mỗi ngày, để bắt các sai lệch IPN không bắt được. Nạp file vào một bảng tạm rồi <code>FULL OUTER JOIN</code> với <code>payments</code> theo mã giao dịch. Có ba loại lệch: <b>thiếu ở hệ thống</b> (cổng có, bạn không: có thể mất IPN, khách đã bị trừ tiền mà đơn vẫn chờ), <b>thiếu ở cổng</b> (bạn có, cổng không: cần điều tra vì có thể ghi nhận sai), và <b>lệch số tiền hoặc trạng thái</b>. Mỗi dòng lệch cần một người hoặc một quy trình xử lý, và việc xử lý cũng ghi vào sổ cái bằng bút toán mới.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 250" role="img" aria-label="Đối soát: file của cổng và bảng payments được so khớp bằng FULL OUTER JOIN, kết quả là ba loại sai lệch: thiếu ở hệ thống, thiếu ở cổng, lệch số tiền">
+      <g class="n" transform="translate(20,40)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">File của cổng</text>
+        <text class="sub" x="44" y="42">CSV cuối ngày</text>
+      </g>
+      <g class="n" transform="translate(20,160)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Bảng payments</text>
+        <text class="sub" x="44" y="42">dữ liệu của bạn</text>
+      </g>
+      <g class="n hl" transform="translate(290,100)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-layers" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">So khớp</text>
+        <text class="sub" x="44" y="42">FULL OUTER JOIN</text>
+      </g>
+      <g class="n bad" transform="translate(520,20)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-x" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Thiếu ở hệ thống</text>
+      </g>
+      <g class="n bad" transform="translate(520,100)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-x" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Thiếu ở cổng</text>
+      </g>
+      <g class="n bad" transform="translate(520,180)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-x" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Lệch số tiền</text>
+      </g>
+      <path class="e" d="M220 66 L290 118" marker-end="url(#ah)"/>
+      <path class="e" d="M220 186 L290 144" marker-end="url(#ah)"/>
+      <path class="e hl" d="M470 126 L520 46" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M470 126 H520" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M470 126 L520 206" marker-end="url(#ah-hl)"/>
+    </svg>
+    </div>
+    <figcaption>Đối soát: một phép FULL OUTER JOIN chỉ giữ lại các dòng không khớp, chia thành ba loại sai lệch.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán: IPN đến sau khi đơn đã bị hủy</h4>
+    <p class="ask">Khách đặt đơn online 590.000 đồng lúc 10:00 (2 áo 120.000 và 1 quần 350.000: 2 x 120.000 + 350.000 = 590.000). Khách trả tiền lúc 10:14:50 nhưng IPN của cổng chỉ tới server lúc 10:17. Job hủy đã chạy lúc 10:15 và đơn đang là <code>cancelled</code>, kho đã được trả. Hệ thống phải làm gì?</p>
+    <ol class="steps">
+      <li><b>Nguyên tắc 1, tiền thật là sự thật:</b> khách đã bị trừ 590.000. Việc đầu tiên là ghi bút toán <code>payment +590.000</code> vào sổ cái và đánh dấu thanh toán <code>succeeded</code>, bất kể đơn đang ở trạng thái nào.</li>
+      <li><b>Nguyên tắc 2, thử cứu đơn:</b> đơn đã hủy nên kho đã trả; thử giữ kho lại bằng cùng cách trừ nguyên tử khi tạo đơn, theo thứ tự biến thể. Mọi dòng đủ hàng: chuyển <code>cancelled</code> sang <code>paid</code> (đường "tiền về muộn, còn hàng"), đơn được giao như bình thường.</li>
+      <li><b>Nguyên tắc 3, nếu không cứu được:</b> chỉ cần một dòng hết hàng (ví dụ quần đã bán cho người khác) thì hoàn tác phần đã trừ trong lần thử (<code>SAVEPOINT</code>), ghi bút toán <code>refund -590.000</code> và chuyển <code>cancelled</code> sang <code>refunded</code>. Số dư sổ cái của đơn: 590.000 - 590.000 = 0. Một việc nền (xem <a href="#t-5-2">5.2</a>) gọi cổng để hoàn tiền thật; trạng thái của việc đó theo dõi riêng.</li>
+      <li><b>Chống trùng:</b> toàn bộ nằm trong một transaction và bắt đầu bằng <code>payment_events</code>; IPN gửi lại không tạo thêm bút toán.</li>
+      <li><b>Phòng ngừa:</b> đặt hạn đơn dài hơn phiên của cổng; job quét các thanh toán <code>initiated</code> quá vài phút để truy vấn trạng thái chủ động; đối soát cuối ngày để bắt các trường hợp còn sót.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> không bao giờ để tiền đã về mà không có dấu vết. Ghi sổ trước, rồi hoặc cứu đơn nếu còn hàng, hoặc hoàn tiền; mọi nhánh đều kết thúc với sổ cái cân bằng.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: dự án của 8.1 (thư mục <code>shop-api</code>), Node 20, Docker, curl, openssl. Khoảng 60 phút. Không có cổng thật: bạn đóng vai cổng bằng cách tự gửi IPN có ký HMAC.</p>
+    <ol>
+      <li>Dựng lại database sạch để mã đơn bắt đầu từ 1, rồi nạp schema của 8.1 và phần mở rộng:
+<pre><code>docker rm -f pg-shop
+docker run --name pg-shop -e POSTGRES_PASSWORD=dev -p 5432:5432 -d postgres:16
+sleep 5
+for f in schema.sql seed.sql schema82.sql; do docker exec -i pg-shop psql -U postgres &lt; $f; done</code></pre>
+      Nội dung <code>schema82.sql</code> (lưu cạnh <code>schema.sql</code>):
+<pre><code>-- mở rộng trạng thái đơn
+ALTER TABLE orders DROP CONSTRAINT orders_status_check;
+ALTER TABLE orders ADD CONSTRAINT orders_status_check
+  CHECK (status IN ('pending', 'paid', 'shipping', 'completed', 'cancelled', 'refunded'));
+
+CREATE TABLE payments (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  order_id bigint NOT NULL REFERENCES orders (id),
+  merchant_ref text NOT NULL UNIQUE,          -- mã tham chiếu gửi cho cổng
+  amount_vnd bigint NOT NULL CHECK (amount_vnd &gt; 0),
+  status text NOT NULL DEFAULT 'initiated' CHECK (status IN ('initiated', 'succeeded', 'failed')),
+  provider_txn_id text UNIQUE,                -- mã giao dịch do cổng cấp
+  paid_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- mỗi sự kiện từ cổng chỉ được xử lý một lần
+CREATE TABLE payment_events (
+  provider_txn_id text NOT NULL,
+  event text NOT NULL,
+  received_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (provider_txn_id, event)
+);
+
+-- sổ cái: chỉ thêm, không sửa; dương là tiền vào, âm là tiền ra
+CREATE TABLE ledger_entries (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  order_id bigint NOT NULL REFERENCES orders (id),
+  kind text NOT NULL CHECK (kind IN ('payment', 'refund', 'adjustment')),
+  amount_vnd bigint NOT NULL CHECK (amount_vnd &lt;&gt; 0),
+  ref text,
+  note text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE FUNCTION ledger_append_only() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'ledger_entries chỉ được thêm; muốn sửa sai hãy thêm bút toán đảo';
+END $$;
+CREATE TRIGGER ledger_no_change BEFORE UPDATE OR DELETE ON ledger_entries
+  FOR EACH ROW EXECUTE FUNCTION ledger_append_only();</code></pre></li>
+      <li>Tạo <code>src/modules/payments/state.ts</code> (máy trạng thái), <code>payments.service.ts</code> (bắt đầu thanh toán, xử lý IPN) và <code>payments.routes.ts</code> (endpoint và kiểm tra chữ ký):
+<pre><code>import type pg from 'pg';
+import { AppError } from '../../errors.js';
+
+export type OrderStatus = 'pending' | 'paid' | 'shipping' | 'completed' | 'cancelled' | 'refunded';
+
+// Các chuyển trạng thái hợp lệ. Hai đường từ 'cancelled' chỉ dành cho tiền về muộn.
+export const ALLOWED: Record&lt;OrderStatus, OrderStatus[]&gt; = {
+  pending: ['paid', 'cancelled'],
+  paid: ['shipping', 'refunded'],
+  shipping: ['completed'],
+  completed: ['refunded'],
+  cancelled: ['paid', 'refunded'],
+  refunded: [],
+};
+
+export async function transition(c: pg.PoolClient, orderId: number, from: OrderStatus, to: OrderStatus) {
+  if (!ALLOWED[from].includes(to)) throw new AppError(409, 'bad_transition', `${from} -&gt; ${to}`);
+  // WHERE status = from: nếu có ai đổi trạng thái trước, không dòng nào khớp
+  const r = await c.query('UPDATE orders SET status = $3 WHERE id = $1 AND status = $2', [orderId, from, to]);
+  if (r.rowCount !== 1) throw new AppError(409, 'stale_status', `order ${orderId} is no longer ${from}`);
+}</code></pre>
+<pre><code>import { pool, withTransaction } from '../../db.js';
+import { AppError } from '../../errors.js';
+import { transition } from './state.js';
+
+export interface GatewayEvent {
+  merchantRef: string;
+  txnId: string;
+  amountVnd: number;
+  status: 'success' | 'failed';
+}
+
+export async function startPayment(orderId: number) {
+  const { rows: [o] } = await pool.query('SELECT status, total_vnd FROM orders WHERE id = $1', [orderId]);
+  if (!o) throw new AppError(404, 'order_not_found');
+  if (o.status !== 'pending') throw new AppError(409, 'order_not_payable');
+  const { rows: [n] } = await pool.query('SELECT count(*)::int AS n FROM payments WHERE order_id = $1', [orderId]);
+  const merchantRef = `ORD-${orderId}-${n.n + 1}`;
+  await pool.query(
+    'INSERT INTO payments (order_id, merchant_ref, amount_vnd) VALUES ($1, $2, $3)',
+    [orderId, merchantRef, o.total_vnd],
+  );
+  return { merchantRef, amountVnd: Number(o.total_vnd) };
+}
+
+export async function handleGatewayEvent(e: GatewayEvent): Promise&lt;string&gt; {
+  return withTransaction(async (c) =&gt; {
+    // 1. idempotency: sự kiện đã xử lý thì bỏ qua nhưng vẫn báo thành công cho cổng
+    const seen = await c.query(
+      'INSERT INTO payment_events (provider_txn_id, event) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+      [e.txnId, e.status],
+    );
+    if (seen.rowCount === 0) return 'duplicate';
+
+    const { rows: [p] } = await c.query(
+      'SELECT id, order_id, amount_vnd FROM payments WHERE merchant_ref = $1 FOR UPDATE',
+      [e.merchantRef],
+    );
+    if (!p) throw new AppError(404, 'unknown_payment');
+    if (Number(p.amount_vnd) !== e.amountVnd) throw new AppError(422, 'amount_mismatch');
+    if (e.status === 'failed') {
+      await c.query("UPDATE payments SET status = 'failed' WHERE id = $1", [p.id]);
+      return 'failed';
+    }
+
+    // 2. ghi nhận tiền đã về, trước mọi quyết định về đơn
+    await c.query(
+      "UPDATE payments SET status = 'succeeded', provider_txn_id = $2, paid_at = now() WHERE id = $1",
+      [p.id, e.txnId],
+    );
+    await c.query(
+      "INSERT INTO ledger_entries (order_id, kind, amount_vnd, ref) VALUES ($1, 'payment', $2, $3)",
+      [p.order_id, e.amountVnd, e.txnId],
+    );
+
+    // 3. quyết định theo trạng thái hiện tại của đơn
+    const { rows: [o] } = await c.query('SELECT status, store_id FROM orders WHERE id = $1 FOR UPDATE', [p.order_id]);
+    if (o.status === 'pending') {
+      await transition(c, p.order_id, 'pending', 'paid');
+      return 'paid';
+    }
+    if (o.status === 'cancelled' &amp;&amp; (await reinstate(c, p.order_id, o.store_id))) {
+      await transition(c, p.order_id, 'cancelled', 'paid');
+      return 'paid_late';
+    }
+    // đơn đã hủy mà hết hàng, hoặc đơn đã được thanh toán rồi: hoàn lại tiền
+    await c.query(
+      "INSERT INTO ledger_entries (order_id, kind, amount_vnd, ref, note) VALUES ($1, 'refund', $2, $3, $4)",
+      [p.order_id, -e.amountVnd, e.txnId, `refund do đơn đang ở trạng thái ${o.status}`],
+    );
+    if (o.status === 'cancelled') await transition(c, p.order_id, 'cancelled', 'refunded');
+    return 'refund_due';
+  });
+}
+
+// Thử giữ lại kho cho đơn đã hủy. Thiếu một dòng thì hoàn tác tất cả các dòng đã trừ.
+async function reinstate(c: import('pg').PoolClient, orderId: number, storeId: number): Promise&lt;boolean&gt; {
+  await c.query('SAVEPOINT reinstate');
+  const { rows: items } = await c.query(
+    'SELECT variant_id, qty FROM order_items WHERE order_id = $1 ORDER BY variant_id', [orderId]);
+  for (const it of items) {
+    const r = await c.query(
+      `UPDATE inventory SET quantity = quantity - $3
+       WHERE store_id = $1 AND variant_id = $2 AND quantity &gt;= $3`,
+      [storeId, it.variant_id, it.qty],
+    );
+    if (r.rowCount !== 1) {
+      await c.query('ROLLBACK TO SAVEPOINT reinstate');
+      return false;
+    }
+  }
+  return true;
+}</code></pre>
+<pre><code>import { createHmac, timingSafeEqual } from 'node:crypto';
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { currentUser, requireStoreAccess } from '../../auth.js';
+import { pool } from '../../db.js';
+import { AppError } from '../../errors.js';
+import { handleGatewayEvent, startPayment } from './payments.service.js';
+
+const SECRET = process.env.PAY_SECRET;
+if (!SECRET) throw new Error('thiếu PAY_SECRET');
+
+const event = z.object({
+  merchantRef: z.string().min(1),
+  txnId: z.string().min(1),
+  amountVnd: z.number().int().positive(),
+  status: z.enum(['success', 'failed']),
+});
+
+function signatureOk(raw: string, hex: string): boolean {
+  const expected = createHmac('sha256', SECRET!).update(raw).digest();
+  const given = Buffer.from(hex, 'hex');
+  return given.length === expected.length &amp;&amp; timingSafeEqual(given, expected);
+}
+
+export function registerPaymentRoutes(app: FastifyInstance) {
+  app.post&lt;{ Params: { id: string } }&gt;('/orders/:id/pay', async (req) =&gt; {
+    const user = await currentUser(req);
+    const orderId = Number(req.params.id);
+    const { rows: [o] } = await pool.query('SELECT store_id FROM orders WHERE id = $1', [orderId]);
+    if (!o) throw new AppError(404, 'order_not_found');
+    requireStoreAccess(user, Number(o.store_id));
+    const p = await startPayment(orderId);
+    const sig = createHmac('sha256', SECRET!).update(`${p.merchantRef}|${p.amountVnd}`).digest('hex');
+    // địa chỉ cổng chỉ là minh họa cho mô hình chung: redirect khách kèm chữ ký
+    return { ...p, redirectUrl: `https://pay.example.test/checkout?ref=${p.merchantRef}&amp;amount=${p.amountVnd}&amp;sig=${sig}` };
+  });
+
+  // IPN/webhook: cần body thô để kiểm tra chữ ký, nên dùng parser riêng trong phạm vi này
+  app.register(async (scope) =&gt; {
+    scope.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) =&gt; {
+      done(null, body);
+    });
+    scope.post('/payments/ipn', async (req, reply) =&gt; {
+      const raw = req.body as string;
+      const sig = String(req.headers['x-signature'] ?? '');
+      if (!signatureOk(raw, sig)) throw new AppError(401, 'bad_signature');
+      let json: unknown;
+      try { json = JSON.parse(raw); } catch { throw new AppError(400, 'bad_json'); }
+      const parsed = event.safeParse(json);
+      if (!parsed.success) throw new AppError(422, 'invalid_event');
+      const result = await handleGatewayEvent(parsed.data);
+      return reply.code(200).send({ ok: true, result });
+    });
+  });
+}</code></pre></li>
+      <li>Tạo job <code>src/jobs/expire.ts</code>, và thêm hai dòng vào <code>src/main.ts</code> (import <code>registerPaymentRoutes</code> từ <code>./modules/payments/payments.routes.js</code> và gọi <code>registerPaymentRoutes(app)</code> sau <code>registerReportRoutes(app)</code>):
+<pre><code>import { pool } from '../db.js';
+
+const MINUTES = Number(process.env.EXPIRE_MINUTES ?? 15);
+
+// Một câu lệnh nguyên tử: hủy các đơn pending quá hạn và trả kho cùng lúc.
+// Hai job chạy trùng nhau cũng an toàn: đơn đã bị hủy thì không còn khớp status = 'pending'.
+const SQL = `
+WITH expired AS (
+  UPDATE orders SET status = 'cancelled'
+  WHERE status = 'pending' AND created_at &lt; now() - make_interval(mins =&gt; $1)
+  RETURNING id, store_id
+), restock AS (
+  SELECT e.store_id, oi.variant_id, sum(oi.qty)::int AS qty
+  FROM expired e JOIN order_items oi ON oi.order_id = e.id
+  GROUP BY e.store_id, oi.variant_id
+)
+UPDATE inventory i SET quantity = i.quantity + r.qty
+FROM restock r
+WHERE i.store_id = r.store_id AND i.variant_id = r.variant_id`;
+
+const res = await pool.query(SQL, [MINUTES]);
+console.log(`đã cập nhật ${res.rowCount} dòng tồn kho`);
+await pool.end();</code></pre></li>
+      <li>Chạy server và chuẩn bị các hàm trợ giúp ở terminal khác:
+<pre><code>export PAY_SECRET=dev-secret
+export DATABASE_URL=postgres://postgres:dev@localhost:5432/postgres
+npx tsx src/main.ts      # terminal 1
+
+# terminal 2 (cũng export hai biến trên)
+H='content-type: application/json'
+psqlx() { docker exec -i pg-shop psql -U postgres "$@"; }
+ipn() { local body="$1" sig; sig=$(printf '%s' "$body" | openssl dgst -sha256 -hmac "$PAY_SECRET" -hex | sed 's/^.* //')
+  curl -s -w ' %{http_code}\n' -X POST localhost:3000/payments/ipn -H 'content-type: application/json' -H "x-signature: ${2:-$sig}" -d "$body"; }</code></pre></li>
+      <li><b>Đường thành công và idempotency:</b>
+<pre><code>curl -s -X POST localhost:3000/orders -H "$H" -H 'x-user-id: 1' -d '{"storeId":1,"channel":"online","items":[{"variantId":1,"qty":2}]}'
+curl -s -X POST localhost:3000/orders/1/pay -H 'x-user-id: 1'
+B='{"merchantRef":"ORD-1-1","txnId":"T1001","amountVnd":240000,"status":"success"}'
+ipn "$B" deadbeef                                   # chữ ký sai
+ipn '{"merchantRef":"ORD-1-1","txnId":"T1001","amountVnd":1,"status":"success"}'   # số tiền sai
+ipn "$B"                                            # đúng
+ipn "$B"                                            # gửi lại</code></pre></li>
+      <li><b>Hủy quá hạn và tiền về muộn (còn hàng):</b>
+<pre><code>curl -s -X POST localhost:3000/orders -H "$H" -H 'x-user-id: 1' -d '{"storeId":1,"channel":"online","items":[{"variantId":1,"qty":2}]}'
+curl -s -X POST localhost:3000/orders/2/pay -H 'x-user-id: 1' &gt;/dev/null
+psqlx -c "UPDATE orders SET created_at = now() - interval '20 minutes' WHERE id = 2"
+npx tsx src/jobs/expire.ts
+psqlx -c "SELECT id, status FROM orders WHERE id = 2"
+ipn '{"merchantRef":"ORD-2-1","txnId":"T2001","amountVnd":240000,"status":"success"}'
+psqlx -c "SELECT id, status FROM orders WHERE id = 2"</code></pre></li>
+      <li><b>Tiền về muộn (hết hàng):</b> tạo đơn 3 tương tự đơn 2, lùi <code>created_at</code>, chạy job, rồi làm hết hàng và gửi IPN:
+<pre><code>curl -s -X POST localhost:3000/orders -H "$H" -H 'x-user-id: 1' -d '{"storeId":1,"channel":"online","items":[{"variantId":1,"qty":2}]}'
+curl -s -X POST localhost:3000/orders/3/pay -H 'x-user-id: 1' &gt;/dev/null
+psqlx -c "UPDATE orders SET created_at = now() - interval '20 minutes' WHERE id = 3"
+npx tsx src/jobs/expire.ts
+psqlx -c "UPDATE inventory SET quantity = 0 WHERE store_id = 1 AND variant_id = 1"
+ipn '{"merchantRef":"ORD-3-1","txnId":"T3001","amountVnd":240000,"status":"success"}'
+psqlx -c "SELECT order_id, kind, amount_vnd FROM ledger_entries ORDER BY id"
+psqlx -c "UPDATE ledger_entries SET amount_vnd = 1"</code></pre></li>
+      <li><b>Đối soát:</b> lưu <code>gateway.csv</code> (giả lập file của cổng) và <code>reconcile.sql</code>, rồi nạp và chạy:
+<pre><code>txn_id,merchant_ref,amount_vnd,status
+T1001,ORD-1-1,240000,success
+T3001,ORD-3-1,200000,success
+T4001,ORD-4-1,350000,success</code></pre>
+<pre><code>psqlx -c "CREATE TABLE IF NOT EXISTS gateway_report (txn_id text PRIMARY KEY, merchant_ref text NOT NULL, amount_vnd bigint NOT NULL, status text NOT NULL)"
+psqlx -c "TRUNCATE gateway_report" -c "\copy gateway_report FROM STDIN WITH (FORMAT csv, HEADER)" &lt; gateway.csv
+psqlx &lt; reconcile.sql</code></pre>
+      Nội dung <code>reconcile.sql</code>:
+<pre><code>SELECT coalesce(g.txn_id, p.provider_txn_id) AS txn,
+       CASE WHEN p.provider_txn_id IS NULL THEN 'thiếu ở hệ thống'
+            WHEN g.txn_id IS NULL THEN 'thiếu ở cổng'
+            ELSE 'lệch số tiền' END AS loai,
+       g.amount_vnd AS cong, p.amount_vnd AS he_thong
+FROM (SELECT * FROM gateway_report WHERE status = 'success') g
+FULL OUTER JOIN (
+  SELECT provider_txn_id, amount_vnd FROM payments
+  WHERE status = 'succeeded'
+    AND (paid_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+) p ON p.provider_txn_id = g.txn_id
+WHERE g.txn_id IS NULL OR p.provider_txn_id IS NULL OR g.amount_vnd &lt;&gt; p.amount_vnd
+ORDER BY 1;</code></pre></li>
+      <li><b>Kết quả mong đợi:</b> (a) chữ ký sai trả 401 <code>bad_signature</code>, số tiền sai trả 422 <code>amount_mismatch</code>, IPN đúng trả <code>"result":"paid"</code>, gửi lại trả <code>"result":"duplicate"</code> và đơn 1 chỉ có một dòng sổ cái; (b) job in <code>đã cập nhật 1 dòng tồn kho</code>, đơn 2 thành <code>cancelled</code> rồi sau IPN muộn thành <code>paid</code> với kết quả <code>paid_late</code>; (c) đơn 3 trả <code>refund_due</code> và thành <code>refunded</code>, sổ cái của đơn 3 có <code>+240000</code> và <code>-240000</code>; lệnh UPDATE sổ cái báo lỗi "ledger_entries chỉ được thêm"; (d) đối soát in đúng ba dòng: <code>T2001</code> thiếu ở cổng, <code>T3001</code> lệch số tiền (cổng 200000, hệ thống 240000), <code>T4001</code> thiếu ở hệ thống. Dọn dẹp: <code>docker rm -f pg-shop</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Coi return URL là bằng chứng thanh toán. Chỉ IPN có chữ ký (hoặc truy vấn trạng thái chính thức) mới đáng tin.</li>
+      <li>Không kiểm tra số tiền trong IPN so với số tiền của đơn: kẻ gian trả 1.000 đồng cho đơn 1 triệu.</li>
+      <li>So sánh chữ ký bằng <code>===</code> thay vì so sánh thời gian hằng (<code>timingSafeEqual</code>), hoặc ký lại trên body đã parse lại thay vì body thô.</li>
+      <li>Xử lý IPN không idempotent: nhận hai lần ghi hai lần tiền.</li>
+      <li>Gọi cổng trong lúc giữ transaction và khóa dòng (xem 2.4); thay vào đó ghi ý định vào database rồi để việc nền gọi cổng.</li>
+      <li>Hạn hủy đơn ngắn hơn phiên thanh toán của cổng, tạo hàng loạt "tiền về muộn".</li>
+      <li>Lưu tiền kiểu số thực hoặc quên đổi đơn vị tiền của cổng.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Đừng tự xây hạ tầng thẻ: không bao giờ nhận hay lưu số thẻ trên server của bạn; dùng trang thanh toán của cổng.</li>
+      <li>Thiết kế một database cho đơn, thanh toán và sổ cái như trên chỉ đúng khi mọi thứ nằm trong một database. Khi tách thanh toán thành service riêng, bạn cần các mẫu trong System Design 2.5 (Saga, Outbox) thay vì một transaction chung.</li>
+      <li>Với doanh nghiệp rất nhỏ, đối soát thủ công bằng bảng tính hằng ngày có thể đủ ở giai đoạn đầu; chỉ tự động hóa khi số giao dịch đủ lớn.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Đơn là máy trạng thái; mỗi lần chuyển là một UPDATE có điều kiện trên trạng thái cũ.</li>
+      <li>Chỉ IPN có chữ ký, kiểm số tiền và mã đơn mới là bằng chứng thanh toán; xử lý phải idempotent.</li>
+      <li>Ghi nhận tiền vào sổ cái trước, rồi mới quyết định số phận đơn; sổ cái chỉ thêm, sửa bằng bút toán đảo.</li>
+      <li>Job hủy đơn quá hạn làm đơn và kho trong một câu lệnh nguyên tử, an toàn khi chạy trùng.</li>
+      <li>Đối soát cuối ngày bằng FULL OUTER JOIN bắt ba loại lệch: thiếu ở hệ thống, thiếu ở cổng, lệch số tiền.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao không dùng tham số trên return URL để đánh dấu đơn đã thanh toán?</p><details class="ans"><summary>Xem đáp án</summary><p>Return URL đi qua trình duyệt của khách nên ai cũng có thể tự tạo hoặc sửa. Chỉ thông báo server-to-server có chữ ký (IPN) hoặc việc truy vấn trạng thái từ server của bạn tới cổng mới đáng tin.</p></details></li>
+      <li><p>Hai bản IPN giống hệt nhau đến cùng lúc ở hai request. Điều gì ngăn việc ghi hai lần?</p><details class="ans"><summary>Xem đáp án</summary><p>Khóa chính <code>(provider_txn_id, event)</code> của <code>payment_events</code>: hai <code>INSERT ... ON CONFLICT DO NOTHING</code> đồng thời, chỉ một bên chèn được dòng (bên kia chờ rồi thấy trùng và nhận <code>rowCount = 0</code>). Bên nhận 0 trả thành công và không làm gì thêm.</p></details></li>
+      <li><p>Phỏng vấn: vì sao sổ cái chỉ thêm mà không sửa? Nếu ghi nhầm một dòng thì sao?</p><details class="ans"><summary>Xem đáp án</summary><p>Để giữ lịch sử đầy đủ và kiểm toán được: không ai có thể âm thầm đổi số liệu đã ghi. Ghi nhầm thì thêm bút toán đảo (cùng số tiền, dấu ngược) rồi thêm bút toán đúng; số dư vẫn đúng và toàn bộ sự việc còn dấu vết.</p></details></li>
+      <li><p>Cổng báo 1.250 giao dịch tổng 312.500.000 đồng, hệ thống ghi 1.248 giao dịch tổng 311.900.000 đồng. Chênh lệch bao nhiêu và bước tiếp theo là gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Chênh 2 giao dịch và 312.500.000 - 311.900.000 = 600.000 đồng. Chạy FULL OUTER JOIN theo mã giao dịch để tìm đúng hai dòng thiếu ở hệ thống, kiểm tra xem có phải mất IPN, truy vấn trạng thái ở cổng rồi xử lý đơn tương ứng và ghi bút toán. Lưu ý tổng chênh có thể cũng gồm lệch số tiền ở một số dòng, nên đừng chỉ nhìn tổng.</p></details></li>
+    </ol>
+  </details>
+</section>

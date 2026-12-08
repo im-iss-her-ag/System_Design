@@ -1,0 +1,209 @@
+<section class="topic" id="t-6-3">
+  <header class="t-head">
+    <p class="t-num">6.3</p>
+    <h3>Xử lý lỗi và log có cấu trúc</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: phân loại lỗi và trả mã đúng, xử lý lỗi tập trung một chỗ, ghi log JSON gắn request id bằng pino và truy vết một yêu cầu qua nhiều service.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Khi khách nhắn "thanh toán lỗi", điều bạn có để điều tra là log và mã lỗi. Lỗi bị nuốt hoặc log toàn câu "Something went wrong" biến một việc 5 phút thành một buổi chiều.</p>
+
+  <h4>Phân loại lỗi</h4>
+  <p>Ba loại lỗi cần xử lý khác nhau, vì khác nhau về người chịu trách nhiệm sửa và về việc có đánh thức ai lúc nửa đêm hay không.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Loại</th><th>Ví dụ</th><th>HTTP</th><th>Log level</th><th>Có cảnh báo?</th></tr></thead>
+    <tbody>
+      <tr><td>Lỗi người dùng</td><td>Input sai, hết hàng, không có quyền</td><td>400, 401, 403, 404, 409, 422</td><td>info hoặc warn</td><td>Không (chỉ theo dõi xu hướng)</td></tr>
+      <tr><td>Lỗi hệ thống (bug)</td><td>TypeError, SQL lỗi cú pháp, mất kết nối DB</td><td>500</td><td>error</td><td>Có</td></tr>
+      <tr><td>Lỗi phụ thuộc ngoài</td><td>Cổng thanh toán timeout, SMS từ chối</td><td>502, 503, 504</td><td>warn hoặc error</td><td>Khi vượt ngưỡng</td></tr>
+    </tbody>
+  </table></div>
+  <p>Quy tắc cốt lõi: lỗi 4xx là lỗi của người gọi, không đáng đánh thức ai; lỗi 5xx là lỗi của bạn. Dùng đúng mã giúp dashboard và cảnh báo có ý nghĩa (xem lại phân biệt 401/403, 400/422, 502/504 ở <a href="#t-1-2">1.2 HTTP cho backend developer</a>).</p>
+
+  <h4>Lớp lỗi có mã, không nuốt lỗi</h4>
+  <p>Định nghĩa một lớp lỗi nghiệp vụ mang theo mã ổn định (<code>OUT_OF_STOCK</code>) mà frontend có thể dựa vào, thay vì so khớp câu chữ. Khi bọc lỗi gốc, giữ lại bằng <code>cause</code> để không mất dấu vết (đặc tả lỗi ECMAScript 2022, Node 16.9 trở lên hỗ trợ). Ba thói quen xấu cần tránh: <code>catch {}</code> trống (nuốt lỗi), log rồi ném lại ở mọi tầng (một lỗi xuất hiện 5 lần trong log), và ném chuỗi thay vì <code>Error</code> (mất stack trace).</p>
+<pre><code>// src/errors.ts   (target ES2022 trở lên để có Error cause)
+export class AppError extends Error {
+  constructor(
+    public readonly code: string,
+    message: string,
+    public readonly status = 400,
+    options?: { cause?: unknown },
+  ) {
+    super(message, options);
+    this.name = 'AppError';
+  }
+}
+export const outOfStock = (sku: string) =&gt;
+  new AppError('OUT_OF_STOCK', `Hết hàng: ${sku}`, 409);
+export const paymentUpstream = (cause: unknown) =&gt;
+  new AppError('PAYMENT_UPSTREAM', 'Cổng thanh toán không phản hồi', 502, { cause });</code></pre>
+
+  <h4>Xử lý lỗi tập trung và log có cấu trúc</h4>
+  <p>Đặt một error handler duy nhất ở rìa ứng dụng. Mọi tầng bên dưới chỉ việc ném lỗi; handler quyết định mã HTTP, nội dung trả về và log. Log dạng JSON (một dòng một sự kiện, có trường tên rõ ràng) cho phép máy lọc theo <code>reqId</code>, <code>level</code>, <code>orderId</code>. pino là logger JSON phổ biến và nhanh nhất cho Node, và Fastify dùng sẵn pino.</p>
+<pre><code>import Fastify from 'fastify';
+import { randomUUID } from 'node:crypto';
+import { AppError } from './errors';
+
+const app = Fastify({
+  logger: {
+    level: process.env.LOG_LEVEL ?? 'info',
+    redact: ['req.headers.authorization', 'req.headers.cookie', '*.password'],
+    formatters: { level: (label) =&gt; ({ level: label }) },
+    timestamp: () =&gt; `,"time":"${new Date().toISOString()}"`,
+  },
+  requestIdHeader: 'x-request-id',   // dùng id do bên gọi gửi nếu có
+  genReqId: () =&gt; randomUUID(),      // không có thì tự sinh
+});
+
+app.addHook('onSend', async (req, reply, payload) =&gt; {
+  reply.header('x-request-id', req.id);
+  return payload;
+});
+
+app.setErrorHandler((err, req, reply) =&gt; {
+  if (err instanceof AppError) {
+    const level = err.status &gt;= 500 ? 'error' : 'warn';
+    req.log[level]({ err, code: err.code }, err.message);
+    return reply.status(err.status).send({ code: err.code, message: err.message, requestId: req.id });
+  }
+  const e = err as Error &amp; { statusCode?: number };
+  if (e.statusCode &amp;&amp; e.statusCode &lt; 500) {            // lỗi validation của Fastify, v.v.
+    return reply.status(e.statusCode).send({ code: 'BAD_REQUEST', message: e.message, requestId: req.id });
+  }
+  req.log.error({ err }, 'unhandled error');
+  return reply.status(500).send({ code: 'INTERNAL', message: 'Lỗi hệ thống', requestId: req.id });
+});</code></pre>
+  <p>Chi tiết quan trọng: với lỗi 500, không trả stack trace hay thông báo của thư viện cho client (lộ cấu trúc nội bộ), chỉ trả mã chung và <code>requestId</code> để khách đọc cho bạn. Lỗi vẫn đầy đủ trong log. Mức log: <code>debug</code> khi phát triển; production thường để <code>info</code>, hạ xuống <code>debug</code> tạm thời khi điều tra. Đừng log dữ liệu nhạy cảm: mật khẩu, token, số thẻ, toàn bộ body của request thanh toán; dùng <code>redact</code> của pino và che một phần số điện thoại.</p>
+
+  <h4>Request id và correlation id</h4>
+  <p>Request id là mã định danh gán cho mỗi request ở điểm vào. Mọi dòng log của request đó mang mã này (Fastify tự gắn vào <code>req.log</code> dưới tên <code>reqId</code>). Khi service A gọi service B, A gửi mã qua header (thường là <code>x-request-id</code>), B dùng lại thay vì sinh mã mới; mã xuyên suốt đó gọi là correlation id. Chỉ chấp nhận header từ bên gọi mà bạn tin (nội bộ); ở biên Internet thì sinh mã mới để người ngoài không chèn bừa. Phần trace đầy đủ với <code>traceparent</code> ở <a href="#t-7-2">7.2 Observability từ trong code</a>.</p>
+<pre><code>// khi gọi service khác: chuyển id đi và luôn có timeout
+const res = await fetch(`${PAYMENT_URL}/charges`, {
+  method: 'POST',
+  headers: { 'content-type': 'application/json', 'x-request-id': req.id },
+  body: JSON.stringify(payload),
+  signal: AbortSignal.timeout(3000),
+});</code></pre>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 230" role="img" aria-label="Request id được sinh ở web-api, truyền qua header sang payment-service, và cả hai service ghi log JSON mang cùng id vào kho log tập trung">
+      <g class="n" transform="translate(20,40)">
+        <rect width="110" height="52" rx="10"/>
+        <use href="#i-client" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Client</text>
+      </g>
+      <g class="n" transform="translate(190,40)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">web-api</text>
+      </g>
+      <g class="n" transform="translate(430,40)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-service" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">payment-service</text>
+      </g>
+      <g class="n hl" transform="translate(275,160)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-log" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Log tập trung</text>
+      </g>
+
+      <path class="e" d="M130 66 H190" marker-end="url(#ah)"/>
+      <text class="el" x="134" y="58">sinh id</text>
+      <path class="e hl" d="M320 66 H430" marker-end="url(#ah-hl)"/>
+      <text class="el" x="336" y="58">x-request-id</text>
+      <path class="e dash" d="M255 92 L300 160" marker-end="url(#ah)"/>
+      <text class="el" x="170" y="134">log JSON</text>
+      <path class="e dash" d="M520 92 L420 160" marker-end="url(#ah)"/>
+      <text class="el" x="490" y="134">log JSON</text>
+    </svg>
+    </div>
+    <figcaption>Cùng một request id đi qua mọi service và xuất hiện ở mọi dòng log, nên một câu tìm kiếm là thấy cả hành trình.</figcaption>
+  </figure>
+
+  <h4>Lỗi toàn tiến trình</h4>
+  <p>Một promise bị reject mà không ai bắt (<code>unhandledRejection</code>) hoặc một exception không ai bắt (<code>uncaughtException</code>) nghĩa là chương trình đang ở trạng thái bạn không kiểm soát được: có thể giữ khóa, nửa chừng ghi dữ liệu. Từ Node 15, unhandled rejection mặc định làm tiến trình thoát. Cách an toàn: log mức fatal rồi thoát với mã khác 0 để trình giám sát (Docker, systemd, Kubernetes) khởi động lại tiến trình sạch. Đừng cố "tiếp tục chạy" sau uncaught exception.</p>
+<pre><code>process.on('unhandledRejection', (reason) =&gt; {
+  app.log.fatal({ err: reason }, 'unhandledRejection');
+  process.exit(1);
+});
+process.on('uncaughtException', (err) =&gt; {
+  app.log.fatal({ err }, 'uncaughtException');
+  process.exit(1);
+});</code></pre>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Khách báo "thanh toán lỗi" lúc 14:32. Hệ thống có 3 service: web-api, order-svc, payment-svc. Làm sao tìm ra nguyên nhân trong vài phút, và thiết kế định dạng log thế nào để việc này luôn làm được?</p>
+    <ol class="steps">
+      <li><b>Thiết kế định dạng thống nhất:</b> mọi service ghi JSON một dòng với các trường chung: <code>time</code> (ISO 8601, UTC), <code>level</code>, <code>service</code>, <code>reqId</code>, <code>msg</code>, cộng trường nghiệp vụ (<code>orderId</code>) và <code>err</code> khi có lỗi. Tên trường giống nhau ở mọi service.</li>
+      <li><b>Có mã để hỏi khách:</b> response lỗi trả <code>requestId</code>; giao diện hiển thị "Mã tham chiếu: 9f1c2a7e". Nếu khách không có mã, tìm theo khoảng thời gian: 14:32 giờ Việt Nam (UTC+7) là 07:32 UTC, lọc <code>level=error</code> từ 07:31 đến 07:33.</li>
+      <li><b>Truy vết:</b> tìm mọi dòng có <code>reqId=9f1c2a7e</code> trên cả 3 service, sắp theo <code>time</code>.</li>
+    </ol>
+<pre><code>{"level":"info","time":"2026-12-08T07:32:11.402Z","service":"web-api","reqId":"9f1c2a7e","msg":"POST /orders"}
+{"level":"info","time":"2026-12-08T07:32:11.455Z","service":"order-svc","reqId":"9f1c2a7e","orderId":8812,"msg":"reserve stock ok"}
+{"level":"error","time":"2026-12-08T07:32:14.470Z","service":"payment-svc","reqId":"9f1c2a7e","orderId":8812,"err":{"message":"timeout after 3000ms"},"msg":"psp call failed"}</code></pre>
+    <p class="result"><b>Kết luận:</b> ba dòng cho thấy kho đã giữ nhưng gọi cổng thanh toán quá 3 giây. Nguyên nhân là lỗi phụ thuộc ngoài, và cần hành động tiếp theo (hủy giữ kho sau thời hạn, thử lại có kiểm soát). Nhờ cùng <code>reqId</code>, việc này mất vài phút thay vì lục từng service.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Node 20, khoảng 25 phút.</p>
+    <ol>
+      <li>Tạo dự án:
+<pre><code>mkdir log-lab &amp;&amp; cd log-lab &amp;&amp; npm init -y
+npm i fastify
+npm i -D typescript tsx</code></pre></li>
+      <li>Tạo <code>src/errors.ts</code> và <code>src/server.ts</code> bằng đoạn code ở trên (nhớ <code>import</code> đủ). Thêm ba route và <code>listen</code> ở cuối file:
+<pre><code>app.get('/ok', async (req) =&gt; { req.log.info('xử lý bình thường'); return { ok: true }; });
+app.get('/out', async () =&gt; { throw outOfStock('AO-01'); });
+app.get('/boom', async () =&gt; { throw new Error('lỗi bất ngờ'); });
+app.listen({ port: 3000 });</code></pre></li>
+      <li>Chạy <code>npx tsx src/server.ts</code> ở một terminal.</li>
+      <li>Ở terminal khác: <code>curl -i -H 'x-request-id: demo-123' localhost:3000/out</code>, rồi <code>curl -i localhost:3000/boom</code>.</li>
+      <li><b>Kết quả mong đợi:</b> <code>/out</code> trả 409 với body có <code>"code":"OUT_OF_STOCK"</code> và <code>"requestId":"demo-123"</code>, header <code>x-request-id: demo-123</code>; log có dòng mức warn với <code>"reqId":"demo-123"</code>. <code>/boom</code> trả 500 với nội dung chung (không lộ "lỗi bất ngờ") và requestId do server sinh; log có dòng error kèm stack trace.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Log chuỗi nối (<code>"user " + id + " failed"</code>) thay vì trường riêng: không lọc được.</li>
+      <li>Log mật khẩu, token, thông tin thẻ, toàn bộ header <code>Authorization</code>.</li>
+      <li>Trả lỗi nội bộ (câu SQL, stack trace) cho client.</li>
+      <li>Log lỗi ở mọi tầng rồi ném lại: một lỗi thành nhiều dòng. Log một lần ở handler tập trung.</li>
+      <li>Log mọi thứ ở mức info: tốn tiền lưu trữ và chìm tín hiệu thật. Dùng đúng level.</li>
+      <li>Dùng <code>console.log</code> trong production: không có level, không cấu trúc, và đồng bộ có thể làm chậm.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không dùng exception cho luồng thông thường (ví dụ ném lỗi để thoát vòng lặp): chậm và khó đọc.</li>
+      <li>Không dùng log thay metric: đếm số lỗi mỗi phút bằng cách grep log là việc của metric (xem <a href="#t-7-2">7.2</a>).</li>
+      <li>Không nhận request id từ Internet công cộng mà không kiểm tra độ dài và ký tự: kẻ xấu có thể chèn rác vào log.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Phân loại lỗi: 4xx là lỗi người gọi, 5xx là lỗi của bạn, 502/503/504 là lỗi phụ thuộc; mỗi loại log và cảnh báo khác nhau.</li>
+      <li>Một error handler tập trung; lỗi có mã ổn định; không nuốt lỗi; không lộ chi tiết nội bộ cho client.</li>
+      <li>Log JSON một dòng, trường thống nhất giữa các service, luôn có <code>reqId</code>, không có dữ liệu nhạy cảm.</li>
+      <li>Truyền request id qua header khi gọi service khác; với lỗi toàn tiến trình, log fatal và thoát để được khởi động lại sạch.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao không trả stack trace trong response lỗi 500?</p><details class="ans"><summary>Xem đáp án</summary><p>Nó lộ cấu trúc nội bộ (đường dẫn, thư viện, phiên bản, đôi khi cả câu SQL) giúp kẻ tấn công. Trả mã lỗi chung kèm requestId; chi tiết nằm trong log.</p></details></li>
+      <li><p>Vì sao nên thoát tiến trình sau <code>uncaughtException</code> thay vì chạy tiếp?</p><details class="ans"><summary>Xem đáp án</summary><p>Trạng thái bên trong có thể đã hỏng (khóa chưa nhả, dữ liệu ghi nửa chừng). Chạy tiếp có thể gây lỗi khó đoán hoặc sai dữ liệu. Log rồi thoát, để trình giám sát khởi động lại tiến trình sạch.</p></details></li>
+      <li><p>Lỗi "hết hàng" nên có log level gì và có đánh thức người trực không?</p><details class="ans"><summary>Xem đáp án</summary><p>Đây là lỗi nghiệp vụ do người dùng gây ra (409): info hoặc warn, không cảnh báo. Chỉ theo dõi xu hướng; tăng đột biến có thể báo hiệu vấn đề tồn kho.</p></details></li>
+      <li><p>Phỏng vấn: Hệ thống có nhiều service, làm sao tìm nguyên nhân của một yêu cầu cụ thể của khách?</p><details class="ans"><summary>Xem đáp án</summary><p>Gán request id ở điểm vào, truyền qua header giữa các service, ghi vào mọi dòng log JSON, trả id cho khách. Tìm theo id trên kho log tập trung. Nâng cao hơn là dùng distributed tracing với trace id (OpenTelemetry).</p></details></li>
+    </ol>
+  </details>
+</section>

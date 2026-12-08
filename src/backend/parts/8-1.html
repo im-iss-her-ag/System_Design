@@ -1,0 +1,573 @@
+<section class="topic" id="t-8-1">
+  <header class="t-head">
+    <p class="t-num">8.1</p>
+    <h3>Dự án: API bán hàng cho cửa hàng nhỏ</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: dựng được một API bán hàng chạy thật với sản phẩm có biến thể, tồn kho theo chi nhánh, đơn tại quầy và online, báo cáo cuối ngày và phân quyền chủ và thu ngân.</p>
+    <p class="t-meta"><span class="pill">100 phút</span><span class="pill case">Thực chiến</span></p>
+  </header>
+
+  <p class="why">Đây là bài tổng hợp của tầng 1 và 2: cấu trúc module, schema, transaction trừ kho, SQL báo cáo. Làm xong bạn có một lõi backend đủ nhỏ để đọc hết trong một buổi, đủ thật để gặp các vấn đề của hệ thống bán hàng: bán trùng kho, thu ngân xem nhầm cửa hàng khác, báo cáo lệch ngày.</p>
+
+  <h4>Yêu cầu</h4>
+  <ul>
+    <li>Sản phẩm có nhiều biến thể (size, màu), mỗi biến thể có SKU và giá riêng.</li>
+    <li>Tồn kho theo từng chi nhánh.</li>
+    <li>Đơn tại quầy (trả tiền ngay) và đơn online (chờ thanh toán; phần thanh toán làm ở <a href="#t-8-2">8.2 Dự án: Thanh toán online và đối soát</a>).</li>
+    <li>Báo cáo cuối ngày theo từng chi nhánh.</li>
+    <li>Hai vai trò: chủ (mọi chi nhánh, xem báo cáo) và thu ngân (chỉ bán hàng ở chi nhánh của mình).</li>
+  </ul>
+
+  <h4>Kiến trúc module</h4>
+  <p>Một app Fastify, chia theo tính năng như <a href="#t-1-4">1.4 Cấu trúc một dự án backend</a>: <code>orders</code>, <code>inventory</code>, <code>reports</code>, cộng phần dùng chung là xác thực (<code>auth</code>), kết nối database (<code>db</code>) và lỗi nghiệp vụ (<code>errors</code>). Một process, một database PostgreSQL; chưa cần chia thành nhiều service.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 350" role="img" aria-label="Kiến trúc module của API bán hàng: client gọi app Fastify gồm các module orders, inventory, reports và phần dùng chung auth và db, tất cả dùng PostgreSQL">
+      <rect class="zone" x="20" y="110" width="680" height="130" rx="14"/>
+      <text class="zl" x="36" y="132">App Fastify, một process</text>
+      <g class="n" transform="translate(265,20)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-client" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Client (POS, web)</text>
+      </g>
+      <g class="n hl" transform="translate(40,160)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-service" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">orders</text>
+        <text class="sub" x="44" y="42">tạo đơn, trừ kho</text>
+      </g>
+      <g class="n" transform="translate(210,160)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-service" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">inventory</text>
+        <text class="sub" x="44" y="42">xem tồn kho</text>
+      </g>
+      <g class="n" transform="translate(380,160)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-chart" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">reports</text>
+        <text class="sub" x="44" y="42">báo cáo ngày</text>
+      </g>
+      <g class="n alt" transform="translate(550,160)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-layers" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">auth + db</text>
+        <text class="sub" x="44" y="42">dùng chung</text>
+      </g>
+      <g class="n" transform="translate(265,284)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">PostgreSQL</text>
+      </g>
+      <path class="e hl" d="M360 72 V110" marker-end="url(#ah-hl)"/>
+      <text class="el" x="372" y="96">HTTP</text>
+      <path class="e" d="M115 212 L300 284" marker-end="url(#ah)"/>
+      <path class="e" d="M285 212 L340 284" marker-end="url(#ah)"/>
+      <path class="e" d="M455 212 L400 284" marker-end="url(#ah)"/>
+      <path class="e dash" d="M620 212 L430 284" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Ba module nghiệp vụ dùng chung auth và db; mọi truy cập dữ liệu đi qua PostgreSQL, nơi giữ các ràng buộc cuối cùng.</figcaption>
+  </figure>
+
+  <h4>Schema</h4>
+  <p>Đi theo <a href="#t-2-2">2.2 Thiết kế schema</a>: khóa chính <code>bigint identity</code>, tiền là <code>bigint</code> theo đồng, thời gian <code>timestamptz</code>, ràng buộc <code>CHECK</code> cho tồn kho và số lượng. Hai điểm riêng của dự án này: <code>order_items</code> chụp lại tên, SKU và giá lúc bán; và bảng <code>users</code> có ràng buộc <code>CHECK ((role = 'owner') = (store_id IS NULL))</code>, nghĩa là chủ không thuộc chi nhánh nào còn thu ngân bắt buộc thuộc một chi nhánh, nên database tự chặn dữ liệu phân quyền vô lý.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 340" role="img" aria-label="ERD của API bán hàng: orders tham chiếu stores và users, order_items tham chiếu orders và product_variants, inventory nối stores với product_variants">
+      <g class="n" transform="translate(20,20)">
+        <rect width="170" height="56" rx="10"/>
+        <text x="85" y="25" text-anchor="middle">users</text>
+        <text class="sub" x="85" y="42" text-anchor="middle">role, store_id</text>
+      </g>
+      <g class="n" transform="translate(275,20)">
+        <rect width="170" height="56" rx="10"/>
+        <text x="85" y="25" text-anchor="middle">orders</text>
+        <text class="sub" x="85" y="42" text-anchor="middle">store_id, channel, status</text>
+      </g>
+      <g class="n" transform="translate(530,20)">
+        <rect width="170" height="56" rx="10"/>
+        <text x="85" y="25" text-anchor="middle">stores</text>
+        <text class="sub" x="85" y="42" text-anchor="middle">name</text>
+      </g>
+      <g class="n hl" transform="translate(275,140)">
+        <rect width="170" height="56" rx="10"/>
+        <text x="85" y="25" text-anchor="middle">order_items</text>
+        <text class="sub" x="85" y="42" text-anchor="middle">giá và tên chụp lại</text>
+      </g>
+      <g class="n" transform="translate(530,140)">
+        <rect width="170" height="56" rx="10"/>
+        <text x="85" y="25" text-anchor="middle">inventory</text>
+        <text class="sub" x="85" y="42" text-anchor="middle">store_id, variant_id, qty</text>
+      </g>
+      <g class="n" transform="translate(275,260)">
+        <rect width="170" height="56" rx="10"/>
+        <text x="85" y="25" text-anchor="middle">product_variants</text>
+        <text class="sub" x="85" y="42" text-anchor="middle">sku, price_vnd</text>
+      </g>
+      <g class="n" transform="translate(20,260)">
+        <rect width="170" height="56" rx="10"/>
+        <text x="85" y="25" text-anchor="middle">products</text>
+        <text class="sub" x="85" y="42" text-anchor="middle">name</text>
+      </g>
+
+      <path class="e" d="M275 48 H190" marker-end="url(#ah)"/>
+      <text class="el" x="232" y="40" text-anchor="middle">created_by</text>
+      <path class="e" d="M445 48 H530" marker-end="url(#ah)"/>
+      <text class="el" x="487" y="40" text-anchor="middle">store_id</text>
+      <path class="e" d="M360 140 V76" marker-end="url(#ah)"/>
+      <text class="el" x="370" y="112">order_id</text>
+      <path class="e" d="M615 140 V76" marker-end="url(#ah)"/>
+      <text class="el" x="625" y="112">store_id</text>
+      <path class="e" d="M360 196 V260" marker-end="url(#ah)"/>
+      <text class="el" x="370" y="232">variant_id</text>
+      <path class="e" d="M615 196 V288 H445" marker-end="url(#ah)"/>
+      <text class="el" x="627" y="240">variant_id</text>
+      <path class="e" d="M275 288 H190" marker-end="url(#ah)"/>
+      <text class="el" x="232" y="280" text-anchor="middle">product_id</text>
+    </svg>
+    </div>
+    <figcaption>ERD: mũi tên đi từ bảng con tới bảng cha (users.store_id trỏ tới stores không vẽ để khỏi chồng đường); order_items nổi bật vì chụp lại giá.</figcaption>
+  </figure>
+
+  <h4>Danh sách endpoint</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Endpoint</th><th>Ai gọi</th><th>Việc làm</th></tr></thead>
+    <tbody>
+      <tr><td><code>POST /orders</code></td><td>Chủ, thu ngân (đúng chi nhánh)</td><td>Tạo đơn, trừ kho (lab làm)</td></tr>
+      <tr><td><code>GET /stores/:storeId/inventory</code></td><td>Chủ, thu ngân (đúng chi nhánh)</td><td>Xem tồn kho chi nhánh (lab làm)</td></tr>
+      <tr><td><code>GET /reports/daily</code></td><td>Chỉ chủ</td><td>Doanh thu theo ngày và kênh (lab làm)</td></tr>
+      <tr><td><code>GET /orders/:id</code>, <code>GET /orders</code></td><td>Chủ, thu ngân (đúng chi nhánh)</td><td>Chi tiết và danh sách đơn có phân trang (bạn tự thêm)</td></tr>
+      <tr><td><code>POST /products</code>, <code>POST /stores/:storeId/inventory</code></td><td>Chỉ chủ</td><td>Thêm sản phẩm; nhập kho (bạn tự thêm)</td></tr>
+      <tr><td><code>POST /orders/:id/returns</code></td><td>Chủ, thu ngân</td><td>Trả hàng và hoàn kho (bài mở rộng bên dưới)</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Tạo đơn và trừ kho trong một transaction</h4>
+  <p>Đây là phần khó nhất. Luồng ở <code>POST /orders</code>, theo <a href="#t-2-4">2.4 Transaction trong code ứng dụng</a>:</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 420" role="img" aria-label="Luồng tạo đơn: client gửi POST, route kiểm tra đăng nhập và validate, service gộp dòng và sắp thứ tự, transaction lấy giá, trừ kho và ghi đơn rồi trả 201 hoặc 409">
+      <g class="n" transform="translate(20,20)">
+        <rect width="230" height="52" rx="10"/>
+        <use href="#i-client" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">POST /orders</text>
+      </g>
+      <g class="n" transform="translate(20,100)">
+        <rect width="230" height="52" rx="10"/>
+        <use href="#i-gateway" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Route</text>
+        <text class="sub" x="44" y="42">auth, zod, quyền cửa hàng</text>
+      </g>
+      <g class="n hl" transform="translate(20,180)">
+        <rect width="230" height="52" rx="10"/>
+        <use href="#i-service" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Service</text>
+        <text class="sub" x="44" y="42">gộp dòng, sắp theo variantId</text>
+      </g>
+      <g class="n" transform="translate(20,260)">
+        <rect width="230" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Transaction</text>
+        <text class="sub" x="44" y="42">giá, trừ kho, ghi đơn</text>
+      </g>
+      <g class="n" transform="translate(20,350)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-check" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">201 Created</text>
+      </g>
+      <g class="n bad" transform="translate(190,350)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-x" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">409 hết hàng</text>
+      </g>
+      <path class="e hl" d="M135 72 V100" marker-end="url(#ah-hl)"/>
+      <g class="badge" transform="translate(165,86)"><circle r="11"/><text y="4">1</text></g>
+      <path class="e hl" d="M135 152 V180" marker-end="url(#ah-hl)"/>
+      <g class="badge" transform="translate(165,166)"><circle r="11"/><text y="4">2</text></g>
+      <path class="e hl" d="M135 232 V260" marker-end="url(#ah-hl)"/>
+      <g class="badge" transform="translate(165,246)"><circle r="11"/><text y="4">3</text></g>
+      <path class="e hl" d="M60 312 V350" marker-end="url(#ah-hl)"/>
+      <text class="el" x="70" y="338">đủ hàng</text>
+      <path class="e bad" d="M210 312 V350" marker-end="url(#ah-bad)"/>
+      <text class="el" x="220" y="338">thiếu hàng</text>
+
+      <text x="290" y="46">Thu ngân bấm thanh toán</text>
+      <text x="290" y="126">Đăng nhập, validate, cửa hàng có đúng không</text>
+      <text x="290" y="206">Gộp dòng trùng, sắp theo variantId</text>
+      <text class="sub" x="290" y="222">để mọi đơn khóa các dòng theo cùng một thứ tự</text>
+      <text x="290" y="282">Lấy giá từ database, trừ kho từng dòng,</text>
+      <text class="sub" x="290" y="300">ghi orders và order_items, rồi COMMIT</text>
+      <text class="sub" x="380" y="372">thiếu một dòng: ROLLBACK, kho không đổi</text>
+    </svg>
+    </div>
+    <figcaption>Luồng tạo đơn: route kiểm tra quyền, service chuẩn hóa dòng hàng, transaction trừ kho từng dòng và chỉ commit khi đủ hàng cho cả đơn.</figcaption>
+  </figure>
+  <ol>
+    <li><b>Gộp và sắp xếp dòng hàng</b> theo <code>variantId</code>. Hai thu ngân bán cùng lúc các món chung sẽ khóa các dòng tồn kho theo cùng một thứ tự, nên không deadlock.</li>
+    <li><b>Lấy giá và tên từ database</b>, không tin giá client gửi lên. Tổng tiền tính ở server.</li>
+    <li><b>Trừ kho nguyên tử</b> cho từng dòng bằng <code>UPDATE inventory SET quantity = quantity - $qty WHERE ... AND quantity &gt;= $qty</code>. Không khớp dòng nào nghĩa là không đủ hàng: ném lỗi 409, transaction rollback, mọi dòng đã trừ trước đó tự được hoàn lại. Đơn hoặc được tạo trọn vẹn hoặc không có gì thay đổi.</li>
+    <li><b>Ghi <code>orders</code> và <code>order_items</code></b> rồi <code>COMMIT</code>. Đơn quầy có trạng thái <code>paid</code>; đơn online là <code>pending</code> và đã giữ kho (8.2 sẽ trả kho nếu quá hạn thanh toán).</li>
+  </ol>
+
+  <h4>Phân quyền</h4>
+  <p>Hai quy tắc, mỗi quy tắc một hàm ở <code>auth.ts</code>: <code>requireOwner</code> cho báo cáo; <code>requireStoreAccess(user, storeId)</code> cho mọi thứ gắn với một chi nhánh. Với endpoint nhận ID của đối tượng (<code>GET /orders/:id</code>), bạn phải tải đơn lên rồi kiểm tra <code>order.store_id</code> chứ không chỉ kiểm tra "đã đăng nhập"; bỏ sót là lỗi IDOR kinh điển: thu ngân chi nhánh Q1 đổi số trong URL và xem được đơn của Q7. Xem <a href="#t-4-3">4.3 Phân quyền: RBAC, ABAC và lỗi IDOR</a>. Phần xác thực trong lab chỉ là header <code>x-user-id</code> để tập trung vào logic; thật sự phải dùng session hoặc JWT (<a href="#t-4-1">4.1 Mật khẩu, session và JWT</a>).</p>
+
+  <h4>Báo cáo cuối ngày</h4>
+  <p>Một câu SQL gom theo kênh: đếm đơn và tổng <code>qty x unit_price_vnd</code> cho các đơn <code>paid</code> trong ngày giờ Việt Nam (<code>created_at AT TIME ZONE 'Asia/Ho_Chi_Minh'</code>). Chỉ tính <code>paid</code> nên đơn online còn <code>pending</code> hoặc đã hủy không làm sai doanh thu. Kỹ thuật ở <a href="#t-2-1">2.1 SQL thực chiến</a>; khi bảng lớn, thêm index <code>(store_id, created_at DESC)</code> như <a href="#t-2-3">2.3 Index và EXPLAIN</a>.</p>
+
+  <h4>Kiểm thử</h4>
+  <p>Chiến lược đầy đủ ở <a href="#t-6-2">6.2 Integration test với database thật và test API</a>. Với dự án này, bốn test đáng viết đầu tiên, chạy trên database thật: (1) tạo đơn đúng cho tổng tiền và kho giảm đúng; (2) đơn thiếu hàng ở dòng thứ hai làm kho dòng thứ nhất không đổi (rollback); (3) 50 đơn song song cho tồn kho 8 chỉ thành công đúng 8 đơn; (4) thu ngân không tạo được đơn ở chi nhánh khác và không xem được báo cáo.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán mở rộng: trả hàng và hoàn kho</h4>
+    <p class="ask">Thêm tính năng trả hàng cho <code>POST /orders/:id/returns</code>. Ví dụ đơn #1 có 2 áo (120.000 mỗi cái) và 1 quần (350.000), tổng 2 x 120.000 + 350.000 = 590.000. Khách trả 1 áo. Hệ thống phải hoàn 120.000 và cộng lại 1 áo vào kho.</p>
+    <ol class="steps">
+      <li><b>Quy tắc nghiệp vụ:</b> mỗi dòng đơn chỉ được trả tổng cộng không quá số lượng đã mua (ở ví dụ: tối đa 2 áo, 1 quần); tiền hoàn bằng giá đã chụp (<code>unit_price_vnd</code>) nhân số lượng trả, không phải giá hiện tại; thu ngân chỉ trả được đơn của chi nhánh mình.</li>
+      <li><b>Schema gợi ý:</b> bảng <code>returns</code> (đơn, người làm, thời điểm, tổng hoàn) và <code>return_items</code> (dòng đơn, số lượng); hoặc đơn giản hơn là cột <code>order_items.returned_qty int NOT NULL DEFAULT 0 CHECK (returned_qty &lt;= qty)</code> cộng bảng ghi nhận trả hàng.</li>
+      <li><b>Chống trả quá:</b> dùng UPDATE nguyên tử <code>UPDATE order_items SET returned_qty = returned_qty + $1 WHERE id = $2 AND returned_qty + $1 &lt;= qty</code> và kiểm tra <code>rowCount</code>, cùng kỹ thuật như trừ kho. Hai thu ngân bấm trả cùng lúc không thể cùng trả món cuối.</li>
+      <li><b>Hoàn kho:</b> <code>INSERT INTO inventory ... ON CONFLICT (store_id, variant_id) DO UPDATE SET quantity = inventory.quantity + EXCLUDED.quantity</code> cho chi nhánh nhận hàng. Hàng lỗi không nên quay lại kho bán; thêm cờ <code>restock</code> cho từng dòng trả.</li>
+      <li><b>Tất cả trong một transaction</b>, sắp dòng theo ID như khi tạo đơn. Sau ví dụ trên: đơn #1 còn trả được 1 áo và 1 quần; trả thêm 2 áo ở lần sau phải bị từ chối với 409 vì 1 + 2 = 3 lớn hơn 2.</li>
+      <li><b>Báo cáo:</b> doanh thu thuần của ngày bằng doanh thu đơn trừ tiền hoàn trong ngày. Quyết định tiền hoàn tính vào ngày bán hay ngày trả, và ghi rõ trong tài liệu báo cáo.</li>
+    </ol>
+    <p class="result"><b>Kết luận mong đợi:</b> bạn tái sử dụng đúng ba ý đã dùng ở đơn hàng: UPDATE nguyên tử có điều kiện, transaction bao toàn bộ, và giá chụp từ lúc mua. Viết thêm test cho trả quá số lượng và trả song song.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Node 20, Docker, curl. Khoảng 60 phút. Làm trên máy của mình.</p>
+    <ol>
+      <li>Chạy PostgreSQL:
+<pre><code>docker run --name pg-shop -e POSTGRES_PASSWORD=dev -p 5432:5432 -d postgres:16</code></pre></li>
+      <li>Tạo dự án và thư mục:
+<pre><code>mkdir shop-api &amp;&amp; cd shop-api
+npm init -y &amp;&amp; npm pkg set type=module
+npm i fastify zod pg
+npm i -D tsx typescript @types/pg @types/node
+mkdir -p src/modules/orders src/modules/reports src/modules/inventory</code></pre></li>
+      <li>Lưu <code>schema.sql</code>, rồi nạp: <code>docker exec -i pg-shop psql -U postgres &lt; schema.sql</code>
+<pre><code>CREATE TABLE stores (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  name text NOT NULL
+);
+CREATE TABLE users (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  name text NOT NULL,
+  role text NOT NULL CHECK (role IN ('owner', 'cashier')),
+  store_id bigint REFERENCES stores (id),           -- thu ngân thuộc đúng một cửa hàng
+  CHECK ((role = 'owner') = (store_id IS NULL))
+);
+CREATE TABLE products (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  name text NOT NULL
+);
+CREATE TABLE product_variants (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  product_id bigint NOT NULL REFERENCES products (id),
+  sku text NOT NULL UNIQUE,
+  price_vnd bigint NOT NULL CHECK (price_vnd &gt;= 0)
+);
+CREATE TABLE inventory (
+  store_id bigint NOT NULL REFERENCES stores (id),
+  variant_id bigint NOT NULL REFERENCES product_variants (id),
+  quantity int NOT NULL CHECK (quantity &gt;= 0),
+  PRIMARY KEY (store_id, variant_id)
+);
+CREATE TABLE orders (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  store_id bigint NOT NULL REFERENCES stores (id),
+  channel text NOT NULL CHECK (channel IN ('counter', 'online')),
+  status text NOT NULL CHECK (status IN ('pending', 'paid', 'cancelled')),
+  total_vnd bigint NOT NULL CHECK (total_vnd &gt;= 0),
+  created_by bigint NOT NULL REFERENCES users (id),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX orders_store_created_idx ON orders (store_id, created_at DESC);
+CREATE TABLE order_items (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  order_id bigint NOT NULL REFERENCES orders (id),
+  variant_id bigint NOT NULL REFERENCES product_variants (id),
+  product_name text NOT NULL,
+  sku text NOT NULL,
+  unit_price_vnd bigint NOT NULL CHECK (unit_price_vnd &gt;= 0),
+  qty int NOT NULL CHECK (qty &gt; 0),
+  UNIQUE (order_id, variant_id)
+);</code></pre></li>
+      <li>Lưu <code>seed.sql</code> (2 chi nhánh, 3 người dùng, 3 biến thể, tồn kho) và nạp tương tự:
+<pre><code>INSERT INTO stores (name) VALUES ('Chi nhánh Q1'), ('Chi nhánh Q7');
+INSERT INTO users (name, role, store_id) VALUES
+  ('Chủ shop', 'owner', NULL), ('Thu ngân Q1', 'cashier', 1), ('Thu ngân Q7', 'cashier', 2);
+INSERT INTO products (name) VALUES ('Áo thun basic'), ('Quần jean');
+INSERT INTO product_variants (product_id, sku, price_vnd) VALUES
+  (1, 'AT-M-TRANG', 120000), (1, 'AT-L-TRANG', 120000), (2, 'QJ-32', 350000);
+INSERT INTO inventory VALUES (1, 1, 10), (1, 2, 5), (1, 3, 3), (2, 1, 8);</code></pre></li>
+      <li>Phần dùng chung. <code>src/db.ts</code>, <code>src/errors.ts</code>, <code>src/auth.ts</code>:
+<pre><code>import pg from 'pg';
+
+export const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 10 });
+
+export async function withTransaction&lt;T&gt;(fn: (c: pg.PoolClient) =&gt; Promise&lt;T&gt;): Promise&lt;T&gt; {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await fn(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}</code></pre>
+<pre><code>export class AppError extends Error {
+  constructor(public status: number, public code: string, message?: string) {
+    super(message ?? code);
+  }
+}</code></pre>
+<pre><code>import type { FastifyRequest } from 'fastify';
+import { pool } from './db.js';
+import { AppError } from './errors.js';
+
+export interface CurrentUser { id: number; role: 'owner' | 'cashier'; storeId: number | null }
+
+// CHỈ DÙNG CHO LAB: tin header x-user-id. Thực tế dùng session hoặc JWT (mục 4.1).
+export async function currentUser(req: FastifyRequest): Promise&lt;CurrentUser&gt; {
+  const id = Number(req.headers['x-user-id']);
+  if (!Number.isInteger(id)) throw new AppError(401, 'unauthenticated');
+  const { rows } = await pool.query('SELECT id, role, store_id FROM users WHERE id = $1', [id]);
+  if (rows.length === 0) throw new AppError(401, 'unauthenticated');
+  return { id: Number(rows[0].id), role: rows[0].role, storeId: rows[0].store_id &amp;&amp; Number(rows[0].store_id) };
+}
+
+export function requireOwner(user: CurrentUser): void {
+  if (user.role !== 'owner') throw new AppError(403, 'forbidden');
+}
+
+// Thu ngân chỉ thao tác trong cửa hàng của mình; chủ thao tác mọi cửa hàng.
+export function requireStoreAccess(user: CurrentUser, storeId: number): void {
+  if (user.role !== 'owner' &amp;&amp; user.storeId !== storeId) throw new AppError(403, 'forbidden');
+}</code></pre></li>
+      <li>Module orders: <code>src/modules/orders/orders.service.ts</code> và <code>orders.routes.ts</code>:
+<pre><code>import { withTransaction } from '../../db.js';
+import { AppError } from '../../errors.js';
+
+export interface CreateOrderInput {
+  storeId: number;
+  channel: 'counter' | 'online';
+  userId: number;
+  items: { variantId: number; qty: number }[];
+}
+
+export async function createOrder(input: CreateOrderInput) {
+  // gộp dòng trùng và sắp theo variantId: khóa dòng theo thứ tự cố định để tránh deadlock
+  const qtyByVariant = new Map&lt;number, number&gt;();
+  for (const it of input.items) {
+    qtyByVariant.set(it.variantId, (qtyByVariant.get(it.variantId) ?? 0) + it.qty);
+  }
+  const lines = [...qtyByVariant].map(([variantId, qty]) =&gt; ({ variantId, qty }))
+    .sort((a, b) =&gt; a.variantId - b.variantId);
+
+  return withTransaction(async (c) =&gt; {
+    // giá và tên lấy từ database, không tin client
+    const { rows: variants } = await c.query(
+      `SELECT v.id, v.sku, v.price_vnd, p.name
+       FROM product_variants v JOIN products p ON p.id = v.product_id
+       WHERE v.id = ANY($1::bigint[])`,
+      [lines.map((l) =&gt; l.variantId)],
+    );
+    const info = new Map(variants.map((v) =&gt; [Number(v.id), v]));
+
+    let total = 0;
+    for (const l of lines) {
+      const v = info.get(l.variantId);
+      if (!v) throw new AppError(422, 'unknown_variant', `variant ${l.variantId}`);
+      total += Number(v.price_vnd) * l.qty;
+      // trừ kho nguyên tử: thất bại nếu không đủ hàng
+      const r = await c.query(
+        `UPDATE inventory SET quantity = quantity - $3
+         WHERE store_id = $1 AND variant_id = $2 AND quantity &gt;= $3`,
+        [input.storeId, l.variantId, l.qty],
+      );
+      if (r.rowCount !== 1) throw new AppError(409, 'out_of_stock', `variant ${l.variantId}`);
+    }
+
+    const status = input.channel === 'counter' ? 'paid' : 'pending';
+    const { rows: [order] } = await c.query(
+      `INSERT INTO orders (store_id, channel, status, total_vnd, created_by)
+       VALUES ($1, $2, $3, $4, $5) RETURNING id, status, total_vnd`,
+      [input.storeId, input.channel, status, total, input.userId],
+    );
+    await c.query(
+      `INSERT INTO order_items (order_id, variant_id, product_name, sku, unit_price_vnd, qty)
+       SELECT $1, * FROM unnest($2::bigint[], $3::text[], $4::text[], $5::bigint[], $6::int[])`,
+      [
+        order.id,
+        lines.map((l) =&gt; l.variantId),
+        lines.map((l) =&gt; info.get(l.variantId).name),
+        lines.map((l) =&gt; info.get(l.variantId).sku),
+        lines.map((l) =&gt; info.get(l.variantId).price_vnd),
+        lines.map((l) =&gt; l.qty),
+      ],
+    );
+    return { id: Number(order.id), status: order.status as string, totalVnd: Number(order.total_vnd) };
+  });
+}</code></pre>
+<pre><code>import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { currentUser, requireStoreAccess } from '../../auth.js';
+import { AppError } from '../../errors.js';
+import { createOrder } from './orders.service.js';
+
+const body = z.object({
+  storeId: z.number().int().positive(),
+  channel: z.enum(['counter', 'online']),
+  items: z.array(z.object({
+    variantId: z.number().int().positive(),
+    qty: z.number().int().min(1).max(100),
+  })).min(1).max(50),
+});
+
+export function registerOrderRoutes(app: FastifyInstance) {
+  app.post('/orders', async (req, reply) =&gt; {
+    const user = await currentUser(req);
+    const parsed = body.safeParse(req.body);
+    if (!parsed.success) throw new AppError(422, 'invalid_body');
+    requireStoreAccess(user, parsed.data.storeId);
+    const order = await createOrder({ ...parsed.data, userId: user.id });
+    return reply.code(201).send(order);
+  });
+}</code></pre></li>
+      <li>Module reports và inventory (<code>reports.routes.ts</code>, <code>inventory.routes.ts</code>) và <code>src/main.ts</code>:
+<pre><code>import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { currentUser, requireOwner } from '../../auth.js';
+import { pool } from '../../db.js';
+import { AppError } from '../../errors.js';
+
+const query = z.object({
+  storeId: z.coerce.number().int().positive(),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+});
+
+export function registerReportRoutes(app: FastifyInstance) {
+  // báo cáo cuối ngày theo giờ Việt Nam: chỉ chủ được xem
+  app.get('/reports/daily', async (req) =&gt; {
+    requireOwner(await currentUser(req));
+    const q = query.safeParse(req.query);
+    if (!q.success) throw new AppError(422, 'invalid_query');
+    const { rows } = await pool.query(
+      `SELECT o.channel, count(DISTINCT o.id)::int AS orders,
+              coalesce(sum(oi.qty * oi.unit_price_vnd), 0)::bigint AS revenue_vnd
+       FROM orders o JOIN order_items oi ON oi.order_id = o.id
+       WHERE o.store_id = $1 AND o.status = 'paid'
+         AND (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = $2::date
+       GROUP BY o.channel ORDER BY o.channel`,
+      [q.data.storeId, q.data.date],
+    );
+    const channels = rows.map((r) =&gt; ({
+      channel: r.channel as string, orders: r.orders as number, revenueVnd: Number(r.revenue_vnd),
+    }));
+    return { storeId: q.data.storeId, date: q.data.date, channels };
+  });
+}</code></pre>
+<pre><code>import type { FastifyInstance } from 'fastify';
+import { currentUser, requireStoreAccess } from '../../auth.js';
+import { pool } from '../../db.js';
+
+export function registerInventoryRoutes(app: FastifyInstance) {
+  app.get&lt;{ Params: { storeId: string } }&gt;('/stores/:storeId/inventory', async (req) =&gt; {
+    const storeId = Number(req.params.storeId);
+    requireStoreAccess(await currentUser(req), storeId);
+    const { rows } = await pool.query(
+      `SELECT v.sku, i.quantity FROM inventory i
+       JOIN product_variants v ON v.id = i.variant_id
+       WHERE i.store_id = $1 ORDER BY v.sku`,
+      [storeId],
+    );
+    return { storeId, items: rows };
+  });
+}</code></pre>
+<pre><code>import Fastify from 'fastify';
+import { AppError } from './errors.js';
+import { registerInventoryRoutes } from './modules/inventory/inventory.routes.js';
+import { registerOrderRoutes } from './modules/orders/orders.routes.js';
+import { registerReportRoutes } from './modules/reports/reports.routes.js';
+
+const app = Fastify({ logger: true });
+
+app.setErrorHandler((err, _req, reply) =&gt; {
+  if (err instanceof AppError) return reply.code(err.status).send({ error: err.code, detail: err.message });
+  app.log.error(err);
+  return reply.code(500).send({ error: 'internal' });
+});
+
+registerOrderRoutes(app);
+registerInventoryRoutes(app);
+registerReportRoutes(app);
+
+await app.listen({ port: Number(process.env.PORT ?? 3000), host: '0.0.0.0' });</code></pre></li>
+      <li>Chạy server: <code>DATABASE_URL=postgres://postgres:dev@localhost:5432/postgres npx tsx src/main.ts</code>. Ở terminal khác thử các tình huống:
+<pre><code>H='content-type: application/json'
+# thu ngân Q1 (user 2) bán 2 áo + 1 quần tại quầy
+curl -s -X POST localhost:3000/orders -H "$H" -H 'x-user-id: 2' \
+  -d '{"storeId":1,"channel":"counter","items":[{"variantId":1,"qty":2},{"variantId":3,"qty":1}]}'
+# thu ngân Q1 bán ở chi nhánh Q7: bị chặn
+curl -s -w ' %{http_code}\n' -X POST localhost:3000/orders -H "$H" -H 'x-user-id: 2' \
+  -d '{"storeId":2,"channel":"counter","items":[{"variantId":1,"qty":1}]}'
+# mua quá tồn kho
+curl -s -w ' %{http_code}\n' -X POST localhost:3000/orders -H "$H" -H 'x-user-id: 2' \
+  -d '{"storeId":1,"channel":"counter","items":[{"variantId":3,"qty":5}]}'
+# tồn kho và báo cáo
+curl -s localhost:3000/stores/1/inventory -H 'x-user-id: 2'
+curl -s -w ' %{http_code}\n' "localhost:3000/reports/daily?storeId=1&amp;date=$(date +%F)" -H 'x-user-id: 2'
+curl -s "localhost:3000/reports/daily?storeId=1&amp;date=$(date +%F)" -H 'x-user-id: 1'</code></pre></li>
+      <li>Thử tải: thu ngân Q7 (user 3), chi nhánh 2 còn 8 áo (biến thể 1). Bắn 50 đơn song song:
+<pre><code>seq 50 | xargs -P 50 -I{} curl -s -o /dev/null -w '%{http_code}\n' -X POST localhost:3000/orders \
+  -H "$H" -H 'x-user-id: 3' -d '{"storeId":2,"channel":"counter","items":[{"variantId":1,"qty":1}]}' \
+  | sort | uniq -c</code></pre></li>
+      <li><b>Kết quả mong đợi:</b> đơn đầu trả <code>{"id":1,"status":"paid","totalVnd":590000}</code>; đơn sang chi nhánh khác trả 403 với <code>forbidden</code>; đơn mua quá trả 409 với <code>out_of_stock</code>; tồn kho Q1 sau đơn đầu là <code>AT-L-TRANG</code> 5, <code>AT-M-TRANG</code> 8, <code>QJ-32</code> 2; báo cáo bằng thu ngân trả 403, bằng chủ trả <code>"revenueVnd":590000</code> cho kênh <code>counter</code>. Bài tải in <code>8 201</code> và <code>42 409</code>, đúng 8 đơn thành công. Dọn dẹp: <code>docker rm -f pg-shop</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Tin giá hoặc tổng tiền từ client. Luôn tính lại ở server từ giá trong database.</li>
+      <li>Kiểm tra quyền ở route danh sách nhưng quên ở route chi tiết (<code>GET /orders/:id</code>): lỗi IDOR.</li>
+      <li>Đọc tồn kho bằng <code>SELECT</code>, so sánh trong code rồi mới trừ: bán vượt khi nhiều thu ngân bán cùng lúc.</li>
+      <li>Báo cáo ngày cắt theo UTC: đơn bán sau 7 giờ tối giờ Việt Nam bị tính sang ngày hôm sau.</li>
+      <li>Tính doanh thu từ <code>products.price</code> hiện tại thay vì <code>order_items.unit_price_vnd</code>: đổi giá là lịch sử đổi theo.</li>
+      <li>Giữ kho cho đơn online <code>pending</code> mà không có cơ chế trả kho khi quá hạn: kho "kẹt" vĩnh viễn (xử lý ở 8.2).</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Cách xác thực bằng header <code>x-user-id</code> chỉ cho lab; không đưa lên production.</li>
+      <li>Thiết kế một process, một database này phù hợp một chuỗi vài chục cửa hàng. Nếu mỗi cửa hàng phải hoạt động khi mất mạng, cần mô hình đồng bộ ngoại tuyến, khác hẳn thiết kế này.</li>
+      <li>Nếu mỗi biến thể phải theo dõi theo lô và hạn dùng (thực phẩm, thuốc), bảng tồn kho cần mô hình chi tiết hơn một con số.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Chia module theo tính năng, giữ logic nghiệp vụ trong service, dùng chung auth, db, errors.</li>
+      <li>Tạo đơn là một transaction: lấy giá từ database, trừ kho nguyên tử theo thứ tự cố định, ghi đơn, commit.</li>
+      <li>Phân quyền phải kiểm tra ở từng endpoint, đặc biệt các endpoint nhận ID.</li>
+      <li>Báo cáo tính theo giờ Việt Nam, từ giá đã chụp, chỉ với đơn đã thanh toán.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao service sắp xếp các dòng hàng theo <code>variantId</code> trước khi trừ kho?</p><details class="ans"><summary>Xem đáp án</summary><p>Để mọi transaction khóa các dòng tồn kho theo cùng một thứ tự. Nếu đơn A khóa biến thể 1 rồi 3 còn đơn B khóa 3 rồi 1 thì có thể deadlock; cùng thứ tự thì một đơn phải chờ đơn kia chứ không chờ vòng tròn.</p></details></li>
+      <li><p>Đơn có hai dòng, dòng đầu đủ hàng, dòng hai hết hàng. Kho của dòng đầu cuối cùng ra sao?</p><details class="ans"><summary>Xem đáp án</summary><p>Không đổi. Lỗi ở dòng hai ném ngoại lệ, <code>withTransaction</code> chạy <code>ROLLBACK</code> và mọi thay đổi của đơn, kể cả phần đã trừ ở dòng đầu, bị hủy.</p></details></li>
+      <li><p>Phỏng vấn: thu ngân chi nhánh A gọi <code>GET /orders/123</code> với đơn thuộc chi nhánh B. Lỗi nào có thể xảy ra, sửa thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>IDOR: nếu chỉ kiểm tra đã đăng nhập thì thu ngân đọc được dữ liệu cửa hàng khác. Sửa bằng cách tải đơn rồi kiểm tra <code>order.store_id</code> với quyền của người dùng (<code>requireStoreAccess</code>), và trả 403 hoặc 404.</p></details></li>
+      <li><p>Đơn 2 áo giá 120.000 và 1 quần 350.000. Khách trả 1 áo, giá niêm yết áo hôm nay là 150.000. Hoàn bao nhiêu?</p><details class="ans"><summary>Xem đáp án</summary><p>120.000, theo giá đã chụp trong dòng đơn, không phải 150.000. Doanh thu thuần của đơn còn lại 590.000 - 120.000 = 470.000.</p></details></li>
+    </ol>
+  </details>
+</section>

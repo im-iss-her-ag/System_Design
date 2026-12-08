@@ -1,0 +1,248 @@
+<section class="topic" id="t-7-3">
+  <header class="t-head">
+    <p class="t-num">7.3</p>
+    <h3>Realtime trong code: WebSocket và SSE</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: chọn SSE hay WebSocket, xác thực và giữ kết nối sống, gửi bù sự kiện bị lỡ khi mất mạng, và chạy nhiều instance bằng Redis pub/sub.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Màn hình bếp cần thấy đơn mới ngay, bảng điều khiển cần số liệu tự cập nhật. Hỏi server liên tục (polling) tốn tài nguyên và vẫn trễ. Kết nối giữ mở cho phép server đẩy dữ liệu khi có. Cái giá là server giờ phải giữ hàng nghìn kết nối sống.</p>
+
+  <h4>Chọn SSE hay WebSocket</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Tiêu chí</th><th>SSE (Server-Sent Events)</th><th>WebSocket</th></tr></thead>
+    <tbody>
+      <tr><td>Hướng</td><td>Một chiều: server tới client</td><td>Hai chiều</td></tr>
+      <tr><td>Giao thức</td><td>HTTP thường, định dạng text</td><td>Nâng cấp từ HTTP (header Upgrade), có khung nhị phân</td></tr>
+      <tr><td>Kết nối lại</td><td>Trình duyệt tự làm, tự gửi header <code>Last-Event-ID</code></td><td>Tự viết</td></tr>
+      <tr><td>Xác thực từ trình duyệt</td><td>Cookie (EventSource không đặt được header tùy ý)</td><td>Cookie hoặc vé dùng một lần trong URL (API WebSocket của trình duyệt cũng không đặt được header tùy ý)</td></tr>
+      <tr><td>Hợp với</td><td>Thông báo, đơn mới, tiến trình, dashboard</td><td>Chat, game, chỉnh sửa cộng tác, điều khiển hai chiều</td></tr>
+    </tbody>
+  </table></div>
+  <p>Quy tắc: nếu client chỉ cần nhận, dùng SSE. Đơn giản hơn, đi qua proxy và load balancer thường dễ hơn, và có sẵn kết nối lại cộng gửi bù. Màn hình bếp chỉ nhận đơn mới; thao tác "đã nấu xong" là một request POST bình thường. Chỉ dùng WebSocket khi cần client gửi nhiều thông điệp nhỏ liên tục hoặc cần nhị phân. Lưu ý: SSE qua HTTP/1.1 bị trình duyệt giới hạn khoảng 6 kết nối mỗi domain; HTTP/2 cho phép ghép nhiều luồng nên không còn vướng.</p>
+
+  <h4>SSE: định dạng và kết nối lại</h4>
+  <p>Phản hồi có <code>Content-Type: text/event-stream</code>, giữ mở, và server ghi các khung dạng text, mỗi khung kết thúc bằng một dòng trống:</p>
+<pre><code>id: 42
+data: {"orderId":1042,"items":2}
+
+: ping            (dòng bắt đầu bằng dấu hai chấm là chú thích, dùng làm heartbeat)
+
+retry: 3000       (client đợi 3 giây trước khi nối lại)</code></pre>
+  <p>Khi mất kết nối, <code>EventSource</code> của trình duyệt tự nối lại và gửi header <code>Last-Event-ID</code> bằng id của khung cuối nó nhận được. Server dùng giá trị đó để gửi bù các sự kiện bị lỡ. Muốn vậy sự kiện phải có id tăng dần và được lưu ở nơi đọc lại được (bảng DB hoặc Redis Stream), kể cả sau khi instance khởi động lại.</p>
+
+  <h4>WebSocket: xác thực và heartbeat</h4>
+  <p>Trình duyệt không cho đặt header <code>Authorization</code> khi mở WebSocket. Cách an toàn: client gọi một API bình thường (đã xác thực) để xin một vé (ticket) dùng một lần, sống khoảng 30 giây, rồi mở <code>wss://.../ws?ticket=...</code>; server đổi vé thành người dùng ở bước handshake, từ chối bằng 401 nếu sai. Đừng đặt JWT dài hạn vào URL vì URL bị ghi vào log. Heartbeat: mạng di động và proxy âm thầm cắt kết nối rảnh, phía server không biết. Server gửi ping định kỳ; kết nối nào không trả pong kịp lần sau thì đóng.</p>
+<pre><code>import { WebSocketServer, WebSocket } from 'ws';
+
+type Conn = WebSocket &amp; { alive?: boolean };
+const wss = new WebSocketServer({ noServer: true });
+
+server.on('upgrade', async (req, socket, head) =&gt; {
+  const ticket = new URL(req.url ?? '/', 'http://localhost').searchParams.get('ticket');
+  const user = ticket ? await consumeTicket(ticket) : null;     // hàm tự viết: đọc và xóa vé trong Redis
+  if (!user) {
+    socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+    socket.destroy();
+    return;
+  }
+  wss.handleUpgrade(req, socket, head, (ws) =&gt; wss.emit('connection', ws, req));
+});
+
+wss.on('connection', (ws: Conn) =&gt; {
+  ws.alive = true;
+  ws.on('pong', () =&gt; { ws.alive = true; });
+});
+
+setInterval(() =&gt; {
+  for (const ws of wss.clients as Set&lt;Conn&gt;) {
+    if (ws.alive === false) { ws.terminate(); continue; }
+    ws.alive = false;
+    ws.ping();
+  }
+}, 30_000);</code></pre>
+
+  <h4>Nhiều instance: Redis pub/sub</h4>
+  <p>Khi chạy 3 instance, đơn mới của cửa hàng 12 do request rơi vào instance A, nhưng màn hình bếp của cửa hàng đó có thể đang nối vào instance C. Giải pháp: instance nào có kết nối của cửa hàng nào thì đăng ký (subscribe) kênh của cửa hàng đó trên Redis; ai tạo đơn thì <code>PUBLISH</code> vào kênh <code>store:12</code>; mọi instance đã đăng ký nhận và đẩy xuống các kết nối cục bộ. Redis pub/sub không lưu tin: instance mất kết nối Redis trong lúc đó sẽ lỡ tin. Vì vậy dùng pub/sub cho đường nóng (đẩy tức thời) và dùng nơi lưu bền với id tăng dần cho việc gửi bù.</p>
+<pre><code>import Redis from 'ioredis';
+import type { ServerResponse } from 'node:http';
+
+const sub = new Redis(process.env.REDIS_URL!);   // connection riêng: đã subscribe thì không chạy lệnh khác
+const pub = new Redis(process.env.REDIS_URL!);
+const rooms = new Map&lt;number, Set&lt;ServerResponse&gt;&gt;();
+
+sub.on('message', (channel, message) =&gt; {
+  const storeId = Number(channel.split(':')[1]);
+  for (const res of rooms.get(storeId) ?? []) res.write(message);   // message là khung SSE dựng sẵn
+});
+
+export async function join(storeId: number, res: ServerResponse) {
+  let set = rooms.get(storeId);
+  if (!set) { set = new Set(); rooms.set(storeId, set); await sub.subscribe(`store:${storeId}`); }
+  set.add(res);
+}
+export function leave(storeId: number, res: ServerResponse) {
+  const set = rooms.get(storeId);
+  set?.delete(res);
+  if (set &amp;&amp; set.size === 0) { rooms.delete(storeId); void sub.unsubscribe(`store:${storeId}`); }
+}
+export const publishOrder = (storeId: number, id: number, data: unknown) =&gt;
+  pub.publish(`store:${storeId}`, `id: ${id}\ndata: ${JSON.stringify(data)}\n\n`);</code></pre>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 260" role="img" aria-label="Màn hình bếp nối qua Nginx tới ba instance Node.js; các instance đăng ký kênh Redis pub/sub; Order API publish đơn mới vào kênh của cửa hàng">
+      <g class="n" transform="translate(20,94)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-client" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Màn hình bếp</text>
+      </g>
+      <g class="n alt" transform="translate(210,94)">
+        <rect width="110" height="52" rx="10"/>
+        <use href="#i-gateway" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Nginx</text>
+      </g>
+      <g class="n" transform="translate(390,20)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Instance 1</text>
+        <text class="sub" x="44" y="42">SSE hoặc WS</text>
+      </g>
+      <g class="n" transform="translate(390,94)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Instance 2</text>
+        <text class="sub" x="44" y="42">SSE hoặc WS</text>
+      </g>
+      <g class="n" transform="translate(390,168)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Instance 3</text>
+        <text class="sub" x="44" y="42">SSE hoặc WS</text>
+      </g>
+      <g class="n hl" transform="translate(570,94)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-event" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Redis</text>
+        <text class="sub" x="44" y="42">pub/sub</text>
+      </g>
+      <g class="n" transform="translate(570,190)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-service" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Order API</text>
+      </g>
+
+      <path class="e" d="M170 120 H210" marker-end="url(#ah)"/>
+      <path class="e" d="M320 112 L390 50" marker-end="url(#ah)"/>
+      <path class="e" d="M320 120 H390" marker-end="url(#ah)"/>
+      <path class="e" d="M320 128 L390 192" marker-end="url(#ah)"/>
+      <path class="e" d="M530 46 L570 106" marker-start="url(#ah-s)" marker-end="url(#ah)"/>
+      <path class="e" d="M530 120 H570" marker-start="url(#ah-s)" marker-end="url(#ah)"/>
+      <path class="e" d="M530 194 L570 134" marker-start="url(#ah-s)" marker-end="url(#ah)"/>
+      <path class="e hl" d="M640 190 V146" marker-end="url(#ah-hl)"/>
+      <text class="el" x="650" y="172">PUBLISH</text>
+    </svg>
+    </div>
+    <figcaption>Đơn mới được publish vào kênh của cửa hàng; chỉ các instance đang giữ kết nối của cửa hàng đó nhận và đẩy xuống màn hình.</figcaption>
+  </figure>
+
+  <p>Về hạ tầng: Nginx phải tắt đệm và nới timeout cho đường này: với SSE đặt <code>proxy_buffering off;</code> (hoặc để app gửi header <code>X-Accel-Buffering: no</code>) và <code>proxy_read_timeout</code> lớn hơn chu kỳ heartbeat nhiều lần; với WebSocket thêm <code>proxy_http_version 1.1;</code>, <code>proxy_set_header Upgrade $http_upgrade;</code>, <code>proxy_set_header Connection "upgrade";</code>. Sticky session (cùng client luôn về cùng instance) chỉ cần khi giao thức có nhiều request HTTP liên tiếp phải trúng cùng một instance, ví dụ Socket.IO dùng long polling dự phòng. Với SSE hoặc WebSocket thuần cộng pub/sub và gửi bù từ kho bền, instance nào cũng phục vụ được, không cần sticky.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Màn hình bếp nhận đơn realtime cho 2.000 cửa hàng, mỗi cửa hàng 3 màn hình. Tính số kết nối, bộ nhớ ước tính và thiết kế pub/sub theo kênh từng cửa hàng.</p>
+    <ol class="steps">
+      <li><b>Số kết nối:</b> 2.000 x 3 = 6.000 kết nối giữ mở. Mỗi kết nối chiếm một file descriptor, nên giới hạn mặc định thường là 1.024 phải nâng lên (ví dụ 65.536 qua <code>LimitNOFILE</code> của systemd hoặc <code>--ulimit nofile</code> của Docker).</li>
+      <li><b>Bộ nhớ:</b> giả sử mỗi kết nối tốn khoảng 20 đến 50 KB (socket, buffer, đối tượng ứng dụng; con số ước lượng, hãy đo bằng test thật). 6.000 x 20 KB = 120 MB đến 6.000 x 50 KB = 300 MB. Chia 3 instance: mỗi instance khoảng 2.000 kết nối, 40 đến 100 MB. Nhỏ so với RAM một máy, nên giới hạn thực tế là fd và CPU xử lý, không phải RAM.</li>
+      <li><b>Tải thông điệp:</b> giả sử giờ cao điểm mỗi cửa hàng nhận 1 đơn mỗi phút: 2.000 / 60 khoảng 33 sự kiện mỗi giây, mỗi sự kiện đẩy tới 3 màn hình, khoảng 100 lần ghi mỗi giây. Heartbeat 30 giây một lần cho 6.000 kết nối là 200 ping mỗi giây. Cả hai đều nhẹ.</li>
+      <li><b>Kênh:</b> một kênh Redis mỗi cửa hàng (<code>store:{id}</code>), 2.000 kênh. Instance chỉ subscribe cửa hàng có kết nối cục bộ và hủy subscribe khi hết kết nối. Tin nhắn mang id đơn tăng dần; kho bền (bảng <code>order_events</code>) giữ sự kiện gần đây để gửi bù theo <code>Last-Event-ID</code>.</li>
+      <li><b>Sự cố kết nối lại đồng loạt:</b> một instance khởi động lại làm khoảng 2.000 màn hình nối lại cùng lúc. Server gửi <code>retry:</code> và client cộng thêm độ trễ ngẫu nhiên 0 đến vài giây (jitter) để tránh dồn một cú; đặt giới hạn số kết nối mỗi instance và trả 503 khi vượt.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> 3 instance Node cỡ nhỏ là đủ cho 6.000 kết nối. Điểm cần cẩn thận nằm ở giới hạn fd, heartbeat, gửi bù và kết nối lại đồng loạt, không ở dung lượng.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Node 20, khoảng 25 phút, ba terminal.</p>
+    <ol>
+      <li>Tạo <code>sse.js</code>:
+<pre><code>const http = require('node:http');
+const history = [];
+const clients = new Set();
+let seq = 0;
+const frame = (e) =&gt; `id: ${e.id}\ndata: ${JSON.stringify(e.data)}\n\n`;
+
+http.createServer((req, res) =&gt; {
+  if (req.method === 'GET' &amp;&amp; req.url === '/events') {
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    });
+    res.write('retry: 3000\n\n');
+    const last = Number(req.headers['last-event-id'] ?? 0) || 0;
+    for (const e of history) if (e.id &gt; last) res.write(frame(e));
+    clients.add(res);
+    const hb = setInterval(() =&gt; res.write(': ping\n\n'), 15000);
+    req.on('close', () =&gt; { clearInterval(hb); clients.delete(res); });
+    return;
+  }
+  if (req.method === 'POST' &amp;&amp; req.url === '/orders') {
+    const e = { id: ++seq, data: { orderId: 1000 + seq } };
+    history.push(e);
+    if (history.length &gt; 100) history.shift();
+    for (const c of clients) c.write(frame(e));
+    res.writeHead(201, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify(e));
+  }
+  res.writeHead(404).end();
+}).listen(3000);</code></pre></li>
+      <li>Terminal 1: <code>node sse.js</code>. Terminal 2: <code>curl -N localhost:3000/events</code> (cờ <code>-N</code> tắt đệm để thấy dữ liệu ngay).</li>
+      <li>Terminal 3: chạy <code>curl -X POST localhost:3000/orders</code> ba lần. Quan sát terminal 2 nhận các khung <code>id: 1</code>, <code>id: 2</code>, <code>id: 3</code>.</li>
+      <li>Dừng terminal 2 (Ctrl+C). Ở terminal 3 gửi thêm hai đơn nữa (id 4 và 5) khi chưa có ai nghe.</li>
+      <li>Terminal 2: <code>curl -N -H 'Last-Event-ID: 3' localhost:3000/events</code>.</li>
+      <li><b>Kết quả mong đợi:</b> kết nối lại nhận ngay hai khung <code>id: 4</code> và <code>id: 5</code> (phần bị lỡ), rồi tiếp tục nhận đơn mới. Đó chính là điều <code>EventSource</code> của trình duyệt tự làm khi mất mạng.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Nginx đệm phản hồi SSE nên client không nhận gì cho tới khi đệm đầy: tắt buffering.</li>
+      <li>Không có heartbeat: proxy hoặc mạng di động cắt kết nối rảnh, server vẫn nghĩ kết nối còn sống và rò rỉ kết nối "ma".</li>
+      <li>Quên dọn khi client ngắt (<code>close</code>): tập kết nối phình mãi, rò bộ nhớ.</li>
+      <li>Tin rằng Redis pub/sub đảm bảo giao tin: nó không lưu, cần kho bền để gửi bù.</li>
+      <li>Đặt token dài hạn vào URL của WebSocket: lộ trong log. Dùng vé dùng một lần.</li>
+      <li>Không kiểm tra quyền khi subscribe: client đăng ký kênh <code>store:12</code> trong khi không thuộc cửa hàng 12 (xem <a href="#t-4-3">4.3 Phân quyền</a>).</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Dữ liệu cập nhật vài phút một lần: polling mỗi 30 đến 60 giây đơn giản và rẻ hơn kết nối giữ mở.</li>
+      <li>Không dùng WebSocket chỉ để đẩy thông báo một chiều: SSE đủ và dễ vận hành hơn.</li>
+      <li>Không cần realtime thì đừng thêm: mỗi kết nối giữ mở là tài nguyên và một điểm cần giám sát.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Chỉ cần server đẩy xuống thì dùng SSE; cần hai chiều thì dùng WebSocket.</li>
+      <li>Có heartbeat; xác thực khi bắt tay (cookie hoặc vé dùng một lần), kiểm tra quyền khi đăng ký kênh.</li>
+      <li>Sự kiện có id tăng dần và lưu bền để gửi bù theo <code>Last-Event-ID</code>.</li>
+      <li>Nhiều instance dùng Redis pub/sub theo kênh từng cửa hàng; giới hạn thực tế là file descriptor và CPU, kết nối lại cần jitter.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao phải có heartbeat cho kết nối WebSocket hoặc SSE?</p><details class="ans"><summary>Xem đáp án</summary><p>Proxy và mạng di động có thể cắt kết nối rảnh mà server không được báo. Heartbeat giữ kết nối sống qua timeout của proxy và giúp server phát hiện kết nối chết để dọn.</p></details></li>
+      <li><p>Khách mất mạng 20 giây khi đang nhận đơn. Làm sao không mất đơn nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Mỗi sự kiện có id tăng dần và được lưu bền. Khi nối lại, client gửi id cuối đã nhận (<code>Last-Event-ID</code> với SSE), server gửi bù các sự kiện có id lớn hơn rồi chuyển sang đẩy trực tiếp.</p></details></li>
+      <li><p>Vì sao Redis pub/sub không đủ để bảo đảm không mất tin?</p><details class="ans"><summary>Xem đáp án</summary><p>Pub/sub là fire-and-forget: tin chỉ tới các subscriber đang kết nối tại thời điểm publish và không được lưu lại. Instance mất kết nối Redis tạm thời sẽ lỡ tin; cần kho bền cộng gửi bù.</p></details></li>
+      <li><p>Phỏng vấn: Thiết kế tính năng thông báo realtime cho 50.000 người dùng đồng thời trên nhiều server.</p><details class="ans"><summary>Xem đáp án</summary><p>Chọn SSE hoặc WebSocket; load balancer hỗ trợ kết nối dài; nâng giới hạn file descriptor; mỗi instance giữ khoảng vài chục nghìn kết nối tùy tài nguyên (ví dụ 50.000 chia 5 instance là 10.000 mỗi cái); thông điệp phân phối qua Redis pub/sub hoặc broker theo kênh; kho bền cho gửi bù; heartbeat; giới hạn và jitter khi kết nối lại; giám sát số kết nối.</p></details></li>
+    </ol>
+  </details>
+</section>

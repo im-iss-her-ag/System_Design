@@ -1,0 +1,204 @@
+<section class="topic" id="t-8-5">
+  <header class="t-head">
+    <p class="t-num">8.5</p>
+    <h3>Phỏng vấn backend và lộ trình nghề</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: biết các nhóm câu hỏi phỏng vấn backend hay gặp và cách trả lời có cấu trúc, luyện được bài live coding điển hình, dựng portfolio từ các dự án đã làm, và có kế hoạch 8 tuần chuyển từ frontend sang backend.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Phỏng vấn không đo bạn biết bao nhiêu mà đo bạn nghĩ thế nào khi gặp vấn đề thật. Người đã tự tay làm các dự án ở tầng 8 thường trả lời tốt hơn người chỉ đọc, vì họ có chuyện cụ thể để kể.</p>
+
+  <h4>Các nhóm câu hỏi hay gặp</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Nhóm</th><th>Câu hỏi tiêu biểu</th><th>Ôn ở</th></tr></thead>
+    <tbody>
+      <tr><td>Database</td><td>Index hoạt động thế nào, thứ tự cột quan trọng ra sao? Vì sao query chậm và bạn tìm ra bằng cách nào? Isolation level mặc định là gì? N+1 là gì?</td><td><a href="#t-2-3">2.3</a>, <a href="#t-2-4">2.4</a>, <a href="#t-2-5">2.5</a></td></tr>
+      <tr><td>API</td><td>Offset hay cursor pagination? Idempotency key dùng để làm gì? 401 khác 403 thế nào? Khi nào dùng GraphQL?</td><td><a href="#t-3-1">3.1</a>, <a href="#t-3-4">3.4</a>, <a href="#t-1-2">1.2</a></td></tr>
+      <tr><td>Concurrency</td><td>Hai người cùng mua món cuối cùng thì sao? Event loop của Node làm việc thế nào, điều gì làm treo nó? Deadlock là gì?</td><td><a href="#t-1-3">1.3</a>, <a href="#t-2-4">2.4</a></td></tr>
+      <tr><td>Bảo mật</td><td>SQL injection phòng thế nào? IDOR là gì? Lưu mật khẩu ra sao? JWT khác session ở đâu?</td><td><a href="#t-4-1">4.1</a>, <a href="#t-4-3">4.3</a>, <a href="#t-4-4">4.4</a></td></tr>
+      <tr><td>System design cỡ nhỏ</td><td>Thiết kế rút gọn link, rate limiter, hệ thống thông báo, đặt lịch.</td><td><a href="../system-design/index.html#t-3-2">System Design 3.2 Caching</a>, <a href="../system-design/index.html#t-7-6">System Design 7.6</a></td></tr>
+      <tr><td>Vận hành</td><td>Deploy xong lỗi 502 thì làm gì? Làm sao biết service đang chậm? Log gì, đo gì?</td><td><a href="#t-7-1">7.1</a>, <a href="#t-7-2">7.2</a>, <a href="#t-6-3">6.3</a></td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Trả lời có cấu trúc</h4>
+  <p>Một khung dùng được cho hầu hết câu hỏi "thiết kế" và "xử lý sự cố": (1) <b>làm rõ</b> yêu cầu và con số (bao nhiêu người dùng, đọc nhiều hay ghi nhiều, sai thì hậu quả gì); (2) <b>đưa phương án đơn giản nhất</b> chạy được; (3) <b>chỉ ra nó gãy ở đâu</b> khi tải hoặc yêu cầu tăng; (4) <b>cải tiến</b> đúng chỗ gãy; (5) <b>nêu đánh đổi</b> và khi nào bạn chọn khác. Với câu hỏi lý thuyết, trả lời theo ba tầng: định nghĩa một câu, ví dụ thật từ dự án của bạn, và một trường hợp biên hoặc lỗi hay gặp. Ví dụ với "lost update": định nghĩa (hai transaction đọc cùng giá trị rồi ghi đè nhau), ví dụ trừ kho 2.000 người mua 100 áo, cách sửa bằng <code>UPDATE ... WHERE stock &gt;= 1</code>, và khi nào dùng khóa dòng hoặc version.</p>
+  <p>Thói quen đáng giá: nói to quá trình suy nghĩ; hỏi lại khi đề mơ hồ; khi không biết thì nói không biết rồi suy luận từ nguyên lý ("tôi chưa dùng cái này, nhưng nếu nó là index đảo thì..."). Nhà tuyển dụng đánh giá cao người biết giới hạn của mình hơn người đoán bừa tự tin.</p>
+
+  <h4>Live coding thường gặp</h4>
+  <p>Bài live coding backend ít khi là thuật toán thuần túy khó; thường là một bài nhỏ về cấu trúc dữ liệu hoặc xử lý dữ liệu, 30 đến 45 phút:</p>
+  <ul>
+    <li>LRU cache hoặc cache có TTL (dùng <code>Map</code> giữ thứ tự chèn).</li>
+    <li>Rate limiter: token bucket hoặc cửa sổ trượt cho mỗi người dùng.</li>
+    <li>Đọc log, đếm và lấy top K (đường dẫn hay lỗi nhất).</li>
+    <li>Gom nhóm, loại trùng, hợp khoảng thời gian chồng nhau (liên quan tới lịch hẹn).</li>
+    <li>SQL: top N mỗi nhóm bằng window function, tìm bản ghi trùng, khách quay lại trong 30 ngày.</li>
+    <li>Viết endpoint nhỏ có validate và transaction, ví dụ trừ kho an toàn.</li>
+  </ul>
+<pre><code>class LRU&lt;K, V&gt; {
+  private m = new Map&lt;K, V&gt;();
+  constructor(private cap: number) {}
+  get(k: K): V | undefined {
+    if (!this.m.has(k)) return undefined;
+    const v = this.m.get(k) as V;
+    this.m.delete(k);            // đưa về cuối = vừa dùng
+    this.m.set(k, v);
+    return v;
+  }
+  set(k: K, v: V): void {
+    this.m.delete(k);
+    this.m.set(k, v);
+    if (this.m.size &gt; this.cap) this.m.delete(this.m.keys().next().value as K); // bỏ phần tử cũ nhất
+  }
+}</code></pre>
+  <p>Điểm ghi điểm không phải ở việc nhớ lời giải mà ở cách làm: nói lại đề, chốt đầu vào đầu ra và trường hợp biên (cap bằng 0, khóa trùng), viết bản đúng trước rồi mới tối ưu, tự chạy vài ví dụ bằng tay, và nói độ phức tạp.</p>
+
+  <h4>Portfolio từ các dự án đã làm</h4>
+  <p>Hai dự án làm sâu có giá trị hơn mười dự án làm cho có. Chọn từ <a href="#t-8-1">8.1</a> đến <a href="#t-8-4">8.4</a> và làm cho một người lạ có thể đánh giá được trong 10 phút:</p>
+  <ul>
+    <li>README: dự án giải quyết gì, sơ đồ kiến trúc, cách chạy bằng một lệnh (<code>docker compose up</code>), các quyết định thiết kế và đánh đổi.</li>
+    <li>Có test chạy được (đặc biệt integration test với database thật), có migration, có xử lý lỗi và log có cấu trúc.</li>
+    <li>Có ít nhất một con số đo thật: "query từ 3 s xuống 40 ms sau khi thêm index", "50 request song song không bán âm kho".</li>
+    <li>Triển khai được lên một máy chủ nhỏ, có health check; không để khóa bí mật trong repo.</li>
+  </ul>
+  <p>Khi được hỏi về dự án, chuẩn bị sẵn ba câu chuyện: một điểm khó bạn đã giải (và cách bạn biết giải đúng), một sai lầm bạn mắc rồi sửa, và một thứ bạn sẽ làm khác nếu làm lại.</p>
+
+  <h4>Các bậc: junior, mid, senior</h4>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 320" role="img" aria-label="Thang ba bậc kỹ năng backend: junior viết đúng có người review, mid tự thiết kế và vận hành một tính năng, senior thiết kế hệ thống và dẫn dắt">
+      <g class="n" transform="translate(20,190)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-code" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Junior</text>
+        <text class="sub" x="44" y="42">làm đúng việc được giao</text>
+      </g>
+      <g class="n" transform="translate(260,120)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-layers" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Mid</text>
+        <text class="sub" x="44" y="42">tự làm trọn một tính năng</text>
+      </g>
+      <g class="n hl" transform="translate(500,50)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-target" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Senior</text>
+        <text class="sub" x="44" y="42">thiết kế và dẫn dắt</text>
+      </g>
+      <path class="e" d="M220 206 L260 156" marker-end="url(#ah)"/>
+      <path class="e" d="M460 136 L500 86" marker-end="url(#ah)"/>
+
+      <text class="sub" x="20" y="262">SQL, REST CRUD, Git</text>
+      <text class="sub" x="20" y="278">test cơ bản, đọc log</text>
+      <text class="sub" x="20" y="294">làm việc có review</text>
+
+      <text class="sub" x="260" y="192">schema, index, transaction</text>
+      <text class="sub" x="260" y="208">auth, cache, queue cơ bản</text>
+      <text class="sub" x="260" y="224">tự đo, tự gỡ lỗi production</text>
+
+      <text class="sub" x="500" y="122">thiết kế hệ thống, đánh đổi</text>
+      <text class="sub" x="500" y="138">định hướng kỹ thuật, review</text>
+      <text class="sub" x="500" y="154">độ tin cậy, chi phí, con người</text>
+    </svg>
+    </div>
+    <figcaption>Bậc nghề tăng theo phạm vi tự chịu trách nhiệm: từ làm đúng một việc, đến làm trọn một tính năng, đến thiết kế và dẫn dắt.</figcaption>
+  </figure>
+  <div class="scroll"><table>
+    <thead><tr><th>Bậc</th><th>Phạm vi</th><th>Dấu hiệu</th></tr></thead>
+    <tbody>
+      <tr><td>Junior</td><td>Một việc rõ ràng, có hướng dẫn</td><td>Code chạy đúng, có test, hỏi đúng lúc, sửa theo review; hiểu SQL và HTTP cơ bản</td></tr>
+      <tr><td>Mid</td><td>Một tính năng từ yêu cầu tới production</td><td>Tự thiết kế schema và API, xử lý đồng thời và lỗi, đo và sửa vấn đề hiệu năng, trực sự cố cơ bản</td></tr>
+      <tr><td>Senior</td><td>Một hệ thống hoặc nhiều nhóm</td><td>Chọn kiến trúc và nói rõ đánh đổi, thấy trước rủi ro, nâng chất lượng của cả nhóm qua review và hướng dẫn, cân chi phí và độ tin cậy</td></tr>
+    </tbody>
+  </table></div>
+  <p>Số năm kinh nghiệm không quyết định bậc; phạm vi chịu trách nhiệm và chất lượng công việc mới là thứ được đánh giá. Cách công ty định nghĩa bậc khác nhau, nên hãy xem mô tả công việc cụ thể.</p>
+
+  <h4>Từ frontend sang backend: lợi thế mang theo</h4>
+  <ul>
+    <li><b>Bạn là người dùng của API:</b> bạn biết một API khó dùng ra sao (lỗi mơ hồ, đặt tên lộn xộn, thiếu phân trang). Điều này giúp thiết kế API tốt hơn nhiều người chỉ làm backend.</li>
+    <li><b>HTTP, JSON, CORS, cache, cookie:</b> đã quen từ phía trình duyệt; mục này chỉ là nhìn từ phía còn lại.</li>
+    <li><b>TypeScript:</b> dùng chung ngôn ngữ với Node.js; chia sẻ kiểu giữa hai phía.</li>
+    <li><b>Hiểu hiệu năng cảm nhận được và trải nghiệm người dùng:</b> giúp ưu tiên điều gì đáng tối ưu.</li>
+  </ul>
+  <p>Khoảng trống thường gặp cần bù có chủ đích: database ở mức sâu (index, transaction, đồng thời), nghĩ về dữ liệu như thứ sống lâu hơn code, bảo mật phía server, vận hành (log, deploy, sự cố). Khi phỏng vấn, đừng giấu xuất phát điểm: kể cụ thể bạn đã bù bằng dự án nào, như vậy thuyết phục hơn nhiều lời tuyên bố.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Bạn là frontend developer 2 năm kinh nghiệm, đã quen TypeScript, muốn chuyển sang backend trong 8 tuần, dành khoảng 10 đến 15 giờ mỗi tuần (tổng khoảng 80 đến 120 giờ). Lập kế hoạch: tuần nào học mục nào, ra sản phẩm gì.</p>
+    <div class="scroll"><table>
+      <thead><tr><th>Tuần</th><th>Học</th><th>Sản phẩm cuối tuần</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td><a href="#t-1-1">1.1</a>, <a href="#t-1-2">1.2</a>, <a href="#t-1-3">1.3</a>, <a href="#t-2-1">2.1</a></td><td>Server HTTP bằng <code>node:http</code>, PostgreSQL chạy bằng Docker, 5 truy vấn SQL báo cáo</td></tr>
+        <tr><td>2</td><td><a href="#t-2-2">2.2</a>, <a href="#t-2-3">2.3</a></td><td>Schema bán hàng có ràng buộc; bảng 1 triệu dòng; ghi EXPLAIN trước và sau khi thêm index</td></tr>
+        <tr><td>3</td><td><a href="#t-1-4">1.4</a>, <a href="#t-2-4">2.4</a>, <a href="#t-2-5">2.5</a></td><td>API tạo đơn và trừ kho bằng Fastify; script 50 request song song chứng minh không bán âm</td></tr>
+        <tr><td>4</td><td><a href="#t-3-1">3.1</a>, <a href="#t-3-2">3.2</a>, <a href="#t-3-4">3.4</a></td><td>REST đầy đủ: phân trang cursor, validate bằng zod, idempotency key cho tạo đơn</td></tr>
+        <tr><td>5</td><td><a href="#t-4-1">4.1</a>, <a href="#t-4-3">4.3</a>, <a href="#t-4-4">4.4</a></td><td>Đăng nhập, vai trò chủ và thu ngân, sửa lỗi IDOR, checklist bảo mật</td></tr>
+        <tr><td>6</td><td><a href="#t-6-1">6.1</a>, <a href="#t-6-2">6.2</a>, <a href="#t-6-3">6.3</a></td><td>Bộ test integration với Testcontainers cho các luồng tiền và kho; log JSON có request id</td></tr>
+        <tr><td>7</td><td><a href="#t-7-1">7.1</a>, <a href="#t-7-2">7.2</a></td><td>Dockerfile, graceful shutdown, health check, metric cơ bản; chạy trên một máy chủ nhỏ</td></tr>
+        <tr><td>8</td><td><a href="#t-8-1">8.1</a>, mục này</td><td>Hoàn thiện dự án, viết README có sơ đồ và số đo, hai buổi phỏng vấn thử với người quen</td></tr>
+      </tbody>
+    </table></div>
+    <ol class="steps">
+      <li><b>Nguyên tắc:</b> mỗi tuần kết thúc bằng một thứ chạy được trong repo, không phải bằng việc đã đọc xong. Thứ đó nuôi lớn thành dự án ở tuần 8.</li>
+      <li><b>Tỷ lệ:</b> khoảng 30% đọc, 70% tự gõ và đo. Làm đủ các bài thực hành trong từng mục.</li>
+      <li><b>Điểm kiểm tra:</b> cuối tuần 4 nếu chưa có API chạy với DB thật, giảm phạm vi tuần 5 đến 6 thay vì bỏ qua việc làm.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> 8 tuần đủ để có nền tảng và một dự án trình bày được cho vị trí đầu vào nếu bạn đã vững TypeScript và HTTP. Nó không đủ để thành người làm vững các hệ thống lớn; phần đó cần thời gian làm việc thực tế. Hãy coi 8 tuần là điểm khởi đầu.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Node 20, Docker, đồng hồ bấm giờ, khoảng 45 phút. Mục tiêu là luyện live coding: tự đặt giờ giới hạn và nói to khi làm.</p>
+    <ol>
+      <li>Chuẩn bị (không tính giờ): chạy PostgreSQL và tạo bảng.
+<pre><code>docker run --name pgdrill -e POSTGRES_PASSWORD=pw -p 5432:5432 -d postgres:16
+docker exec -it pgdrill psql -U postgres -c "CREATE TABLE inventory (product_id int PRIMARY KEY, stock int NOT NULL CHECK (stock &gt;= 0)); INSERT INTO inventory VALUES (1, 10);"</code></pre></li>
+      <li>Bấm giờ 30 phút. Đề: viết endpoint <code>POST /buy</code> (Node, thư viện <code>pg</code>, framework tùy chọn) trừ 1 sản phẩm của <code>product_id = 1</code>; trả 200 nếu thành công, 409 nếu hết hàng. Dành 5 phút đầu nói to đề bài, các trường hợp biên và phương án trước khi gõ.</li>
+      <li>Khi xong hoặc hết giờ, đặt lại kho và bắn 50 request song song:
+<pre><code>docker exec -it pgdrill psql -U postgres -c "UPDATE inventory SET stock = 10;"
+seq 1 50 | xargs -P 50 -I{} curl -s -o /dev/null -w '%{http_code}\n' -X POST localhost:3000/buy | sort | uniq -c</code></pre></li>
+      <li>Giải thích to cho một người (hoặc ghi âm): vì sao cách bạn chọn đúng hoặc sai khi đồng thời, và bạn sẽ test nó thế nào (xem <a href="#t-6-2">6.2</a>).</li>
+      <li><b>Kết quả mong đợi:</b> với cách trừ nguyên tử (<code>UPDATE ... SET stock = stock - 1 WHERE product_id = 1 AND stock &gt;= 1</code>) bạn thấy 10 dòng <code>200</code> và 40 dòng <code>409</code>. Nếu bạn đọc rồi ghi lại, số <code>200</code> thường lớn hơn 10: bạn vừa tái hiện lỗi mà nhà tuyển dụng muốn thấy bạn nhận ra. Ghi lại chỗ bạn vấp để ôn.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Học thuộc đáp án thay vì hiểu: hỏi sâu thêm một tầng là lộ ra.</li>
+      <li>Trả lời dài vòng vo mà không có kết luận; hoặc ngược lại, trả lời một câu rồi im lặng.</li>
+      <li>Bắt tay vào code ngay khi đề còn mơ hồ.</li>
+      <li>Liệt kê công nghệ trong CV mà chưa từng dùng sâu: bị hỏi tới là mất điểm.</li>
+      <li>Dự án portfolio chỉ có CRUD, không có test, không có chỗ nào cho thấy bạn xử lý đồng thời, lỗi hoặc hiệu năng.</li>
+      <li>Chê công nghệ hay đồng nghiệp cũ khi kể chuyện.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Đừng luyện đề phỏng vấn thay cho việc tự xây dự án: dự án mới là nguồn của câu chuyện thật.</li>
+      <li>Đừng đòi mình biết mọi thứ trước khi nộp hồ sơ: mô tả công việc thường liệt kê mong muốn, không phải điều kiện cứng.</li>
+      <li>Đừng coi các khung trả lời ở đây là kịch bản: người phỏng vấn nhận ra ngay câu trả lời học thuộc.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Trả lời theo khung: làm rõ, phương án đơn giản, chỗ gãy, cải tiến, đánh đổi; nói to suy nghĩ.</li>
+      <li>Live coding: nói lại đề, chốt biên, viết bản đúng trước, tự chạy ví dụ, nói độ phức tạp.</li>
+      <li>Portfolio ít mà sâu: README, test, số đo, chạy được bằng một lệnh.</li>
+      <li>Bậc nghề tăng theo phạm vi chịu trách nhiệm; người từ frontend mang theo hiểu biết về API và người dùng, cần bù database, đồng thời và vận hành.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Phỏng vấn: Bạn làm frontend 2 năm, vì sao muốn làm backend và bạn thiếu gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Nêu lý do cụ thể (thích dữ liệu, độ tin cậy, thiết kế hệ thống) kèm bằng chứng: dự án backend bạn đã làm. Thừa nhận khoảng trống (database sâu, đồng thời, vận hành) và kể bạn đã bù thế nào, ví dụ bằng bài trừ kho song song và tối ưu bằng index. Nêu lợi thế: hiểu API từ phía người dùng.</p></details></li>
+      <li><p>Đề live coding còn mơ hồ. Bạn làm gì trong 5 phút đầu?</p><details class="ans"><summary>Xem đáp án</summary><p>Nói lại đề bằng lời của mình, hỏi về đầu vào, đầu ra, giới hạn kích thước, trường hợp biên và ngôn ngữ cho phép, đưa một ví dụ nhỏ để xác nhận, và nêu phương án dự định trước khi gõ.</p></details></li>
+      <li><p>Vì sao portfolio nên có một con số đo thật?</p><details class="ans"><summary>Xem đáp án</summary><p>Con số cho thấy bạn đo trước khi tối ưu và biết chứng minh một thay đổi có tác dụng. Đó là khác biệt giữa làm theo hướng dẫn và hiểu điều mình làm; và nó cho người phỏng vấn một chỗ cụ thể để hỏi sâu.</p></details></li>
+      <li><p>Phỏng vấn: Hãy mô tả khác biệt giữa mid và senior theo kinh nghiệm của bạn.</p><details class="ans"><summary>Xem đáp án</summary><p>Mid làm trọn một tính năng độc lập, từ schema đến vận hành. Senior chịu trách nhiệm ở phạm vi hệ thống: chọn kiến trúc và nêu đánh đổi, thấy trước rủi ro, nâng chất lượng nhóm qua review và hướng dẫn. Dùng ví dụ thật từ công việc của bạn, kể cả khi bạn chưa ở bậc đó, để cho thấy bạn hiểu khác biệt.</p></details></li>
+    </ol>
+  </details>
+</section>

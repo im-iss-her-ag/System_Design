@@ -1,0 +1,249 @@
+<section class="topic" id="t-1-3">
+  <header class="t-head">
+    <p class="t-num">1.3</p>
+    <h3>Mô hình đồng thời: thread, event loop, async</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: giải thích vì sao một vòng lặp nặng làm treo cả server Node, dùng Little's Law để tính số request đồng thời, và biết khi nào đẩy việc sang worker hoặc queue.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Server luôn phục vụ nhiều người cùng lúc. Cách runtime chia việc quyết định bạn được phép viết code kiểu gì: viết sai trong Node, một request nặng làm mọi request khác đứng im, kể cả health check, rồi load balancer tưởng app đã chết.</p>
+
+  <h4>CPU-bound và I/O-bound</h4>
+  <p>Phần lớn thời gian của một request backend là <b>chờ</b>: chờ database trả kết quả, chờ API ngoài, chờ đọc file. Đó là I/O-bound (giới hạn bởi tốc độ vào ra). CPU không làm gì trong lúc chờ. Ngược lại CPU-bound là việc tốn tính toán thật: resize ảnh, nén, băm mật khẩu, parse JSON khổng lồ, dựng PDF, mã hóa. Hai loại này cần hai cách xử lý khác nhau, nên việc đầu tiên khi gặp request chậm là xác định nó thuộc loại nào.</p>
+
+  <h4>Process, thread và các mô hình phục vụ request</h4>
+  <p>Process (tiến trình) có vùng nhớ riêng. Thread (luồng) là các dòng thực thi nằm trong cùng một process và dùng chung bộ nhớ. Có bốn mô hình thường gặp:</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Mô hình</th><th>Cách chạy</th><th>Ưu</th><th>Nhược</th></tr></thead>
+    <tbody>
+      <tr><td>Thread-per-request (Java truyền thống)</td><td>Mỗi request một OS thread; code chặn chờ I/O bình thường</td><td>Code tuần tự dễ viết, tận dụng nhiều core</td><td>Mỗi thread tốn bộ nhớ (thường vài trăm KB đến hơn 1 MB cho stack); hàng nghìn thread nặng nề; dùng chung bộ nhớ nên phải khóa</td></tr>
+      <tr><td>Event loop (Node.js)</td><td>Một thread chạy JavaScript; I/O không chặn, xong thì callback được xếp hàng</td><td>Hàng chục nghìn kết nối chờ I/O với ít tài nguyên; không có khóa trong code JS</td><td>Một tác vụ CPU chặn tất cả; một process chỉ dùng một core cho JS</td></tr>
+      <tr><td>Goroutine (Go)</td><td>Hàng trăm nghìn "luồng nhẹ" do runtime của Go lập lịch lên một số OS thread</td><td>Viết như code chặn nhưng rẻ; dùng nhiều core</td><td>Vẫn phải xử lý chia sẻ bộ nhớ (mutex, channel)</td></tr>
+      <tr><td>Virtual thread (Java 21)</td><td>Thread ảo rẻ do JVM lập lịch lên ít thread thật; chờ I/O thì nhường thread thật</td><td>Giữ nguyên phong cách thread-per-request mà mở rộng được</td><td>Tác vụ CPU nặng vẫn chiếm thread thật</td></tr>
+    </tbody>
+  </table></div>
+  <p>Bạn đang học Node, nên phần còn lại tập trung vào event loop. Các con số độ trễ (RAM, đĩa, mạng) để ước lượng nằm ở <a href="../system-design/index.html#t-1-3">System Design 1.3 Ước lượng nhanh bằng con số</a>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 312" role="img" aria-label="So sánh thread-per-request, mỗi request một thread, với event loop, một thread xử lý lần lượt nhiều request và giao I/O cho libuv">
+      <rect class="zone" x="10" y="10" width="260" height="290" rx="14"/>
+      <text class="zl" x="26" y="32">Thread-per-request</text>
+      <rect class="zone" x="290" y="10" width="420" height="290" rx="14"/>
+      <text class="zl" x="306" y="32">Event loop (Node.js)</text>
+
+      <g class="n" transform="translate(30,60)">
+        <rect width="210" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Thread 1</text>
+        <text class="sub" x="44" y="42">request A, đang chờ DB</text>
+      </g>
+      <g class="n" transform="translate(30,120)">
+        <rect width="210" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Thread 2</text>
+        <text class="sub" x="44" y="42">request B, đang chờ DB</text>
+      </g>
+      <g class="n" transform="translate(30,180)">
+        <rect width="210" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Thread 3</text>
+        <text class="sub" x="44" y="42">request C, đang chạy CPU</text>
+      </g>
+      <text class="sub" x="30" y="256">Mỗi request giữ một thread,</text>
+      <text class="sub" x="30" y="272">kể cả lúc chỉ ngồi chờ I/O.</text>
+
+      <g class="n" transform="translate(306,60)">
+        <rect width="80" height="52" rx="10"/>
+        <text x="40" y="31" text-anchor="middle">Req A</text>
+      </g>
+      <g class="n" transform="translate(306,120)">
+        <rect width="80" height="52" rx="10"/>
+        <text x="40" y="31" text-anchor="middle">Req B</text>
+      </g>
+      <g class="n" transform="translate(306,180)">
+        <rect width="80" height="52" rx="10"/>
+        <text x="40" y="31" text-anchor="middle">Req C</text>
+      </g>
+      <g class="n hl" transform="translate(430,120)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Event loop</text>
+        <text class="sub" x="44" y="42">1 thread chạy JS</text>
+      </g>
+      <g class="n alt" transform="translate(604,120)">
+        <rect width="100" height="52" rx="10"/>
+        <use href="#i-layers" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">libuv</text>
+      </g>
+
+      <path class="e" d="M386 86 L430 128" marker-end="url(#ah)"/>
+      <path class="e" d="M386 146 H430" marker-end="url(#ah)"/>
+      <path class="e" d="M386 206 L430 164" marker-end="url(#ah)"/>
+      <path class="e dash" d="M580 146 H604" marker-start="url(#ah-s)" marker-end="url(#ah)"/>
+
+      <text class="sub" x="306" y="256">Một thread chạy JS lần lượt; chờ I/O thì</text>
+      <text class="sub" x="306" y="272">nhường cho request khác, không giữ thread.</text>
+    </svg>
+    </div>
+    <figcaption>Thread-per-request tốn một thread cho mỗi request đang chờ; event loop dùng một thread cho mọi request và giao việc chờ I/O cho hệ điều hành.</figcaption>
+  </figure>
+
+  <h4>Event loop hoạt động ra sao</h4>
+  <p>Node chạy JavaScript trên đúng một thread. Khi code gọi I/O (đọc socket, query database), Node giao việc cho hệ điều hành thông qua thư viện libuv rồi chạy tiếp code khác. Khi I/O xong, callback được đưa vào hàng đợi và event loop lấy ra chạy khi thread rảnh. Một số việc (đọc file, <code>dns.lookup</code>, <code>crypto</code> bất đồng bộ, <code>zlib</code>) chạy trên thread pool của libuv (mặc định 4 thread, chỉnh bằng biến môi trường <code>UV_THREADPOOL_SIZE</code>), nhưng <b>code JavaScript của bạn luôn chạy trên một thread</b>.</p>
+  <p>Hệ quả quan trọng: nếu một đoạn code JS chạy 200 ms không nhả thread, trong 200 ms đó mọi request khác, mọi timer, mọi callback đều phải chờ. Các thủ phạm quen thuộc: vòng lặp tính toán nặng, <code>JSON.parse</code> body vài chục MB, regex bị backtracking thảm họa, hàm đồng bộ như <code>pbkdf2Sync</code>, <code>readFileSync</code> trong handler, sắp xếp mảng cả triệu phần tử.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Timeline: event loop bận 200 ms với một tác vụ CPU nên request B đến lúc 50 ms phải chờ 150 ms rồi mới chạy 5 ms">
+      <text x="20" y="75">Event loop</text>
+      <text x="20" y="155">Request B</text>
+
+      <rect class="bar hl" x="110" y="50" width="480" height="40"/>
+      <text x="350" y="75" text-anchor="middle">Resize ảnh A: CPU 200 ms</text>
+      <rect class="bar" x="590" y="50" width="12" height="40"/>
+      <text class="tick" x="596" y="42" text-anchor="middle">B chạy 5 ms</text>
+
+      <path class="e" d="M230 100 V130" marker-end="url(#ah)"/>
+      <text class="el" x="240" y="118">t = 50 ms: B đến</text>
+      <rect class="zone" x="230" y="130" width="360" height="40" rx="6"/>
+      <text x="410" y="155" text-anchor="middle">B chờ 150 ms</text>
+      <rect class="bar" x="590" y="130" width="12" height="40"/>
+
+      <line class="axis" x1="110" y1="200" x2="640" y2="200"/>
+      <line class="axis" x1="110" y1="196" x2="110" y2="204"/>
+      <line class="axis" x1="230" y1="196" x2="230" y2="204"/>
+      <line class="axis" x1="350" y1="196" x2="350" y2="204"/>
+      <line class="axis" x1="470" y1="196" x2="470" y2="204"/>
+      <line class="axis" x1="590" y1="196" x2="590" y2="204"/>
+      <text class="tick" x="110" y="220" text-anchor="middle">0</text>
+      <text class="tick" x="230" y="220" text-anchor="middle">50</text>
+      <text class="tick" x="350" y="220" text-anchor="middle">100</text>
+      <text class="tick" x="470" y="220" text-anchor="middle">150</text>
+      <text class="tick" x="590" y="220" text-anchor="middle">200</text>
+      <text class="tick" x="660" y="204" text-anchor="middle">ms</text>
+      <text x="360" y="252" text-anchor="middle">Độ trễ của B = 205 − 50 = 155 ms, thay vì 5 ms</text>
+    </svg>
+    </div>
+    <figcaption>Một tác vụ CPU 200 ms trên event loop làm mọi request đến trong khoảng đó phải xếp hàng sau nó.</figcaption>
+  </figure>
+
+  <h4>async/await thực chất là gì</h4>
+  <p><code>async/await</code> là cú pháp viết code bất đồng bộ trông như tuần tự, dựa trên Promise. Từ khóa <code>await</code> tạm dừng riêng hàm đó, trả quyền điều khiển lại cho event loop, và khi Promise xong thì hàm được tiếp tục. Nó <b>không</b> tạo thread mới và không làm tác vụ CPU nhanh hơn. <code>await</code> một hàm tính toán nặng vẫn chặn event loop; <code>async</code> chỉ có ích khi phía sau có I/O thật.</p>
+
+  <h4>worker_threads: đưa CPU ra khỏi event loop</h4>
+  <p>Module <code>node:worker_threads</code> tạo thread JavaScript riêng, mỗi worker có event loop và bộ nhớ riêng, giao tiếp bằng thông điệp. Tạo worker mỗi request khá tốn (khởi động engine), nên trên thực tế dùng một pool worker dựng sẵn (ví dụ thư viện Piscina). Cách khác: đẩy tác vụ vào hàng đợi cho tiến trình worker riêng xử lý (xem <a href="#t-5-2">5.2 Background job, queue và lịch chạy</a>). Muốn dùng nhiều core cho phần xử lý request, chạy nhiều process Node (cluster hoặc nhiều container sau load balancer).</p>
+
+  <h4>Race condition</h4>
+  <p>Trong một process Node, hai đoạn code chỉ xen kẽ nhau tại các điểm <code>await</code>, nên race xảy ra khi bạn kiểm tra điều kiện, <code>await</code> một thao tác, rồi mới cập nhật:</p>
+<pre><code>let stock = 1; // biến nằm trong RAM của process
+
+async function buy() {
+  if (stock &gt; 0) {            // request A và B cùng thấy stock = 1
+    await savePaymentToDb();   // nhường event loop ở đây
+    stock -= 1;                // cả hai cùng trừ: stock = -1
+  }
+}</code></pre>
+  <p>Khi chạy nhiều instance, trạng thái trong RAM còn không chia sẻ được giữa các process, nên mọi thứ cần đúng chung phải nằm ở nơi dùng chung có thao tác nguyên tử, thường là PostgreSQL (xem <a href="#t-2-4">2.4 Transaction trong code ứng dụng</a>).</p>
+
+  <h4>Little's Law</h4>
+  <p>Little's Law: <b>L = λ x W</b>. L là số request đang xử lý đồng thời trong hệ thống, λ (lambda) là tốc độ đến (request/giây), W là thời gian trung bình một request ở trong hệ thống (giây). Ví dụ API nhận 200 request/giây, mỗi request mất trung bình 50 ms: L = 200 x 0,05 = 10 request đồng thời, nên cần ít nhất khoảng 10 kết nối database cho mức tải này. Công thức dùng để tính cỡ pool kết nối, số worker, số instance (xem <a href="#t-2-5">2.5 ORM, N+1 và connection pool</a>).</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Endpoint resize ảnh sản phẩm tốn khoảng 200 ms CPU cho mỗi ảnh, chạy ngay trong handler Node, tải 50 request/giây. Máy có nhiều core. Tính tải, giải thích hiện tượng, đề xuất cách sửa.</p>
+    <ol class="steps">
+      <li><b>Tính tải:</b> 50 x 0,2 giây = 10 giây CPU cho mỗi giây thực. Event loop chỉ có 1 giây CPU mỗi giây, nên cần 1.000% công suất của một thread. Throughput tối đa của một process là 1 / 0,2 = 5 request/giây.</li>
+      <li><b>Hệ quả:</b> hàng đợi tăng 50 − 5 = 45 request mỗi giây. Sau 10 giây có khoảng 450 request đang chờ; request mới phải đợi khoảng 450 / 5 = 90 giây. Đây cũng là Little's Law: L tăng không giới hạn vì λ lớn hơn năng lực phục vụ. Trong lúc đó <code>/health</code> cũng không trả lời được, load balancer đánh dấu instance chết và dồn tải sang instance còn lại, kéo sập luôn.</li>
+      <li><b>Cách sửa 1, worker pool:</b> chuyển việc resize sang pool <code>worker_threads</code>. Mỗi worker xử lý 5 request/giây, nên cần ít nhất 50 / 5 = 10 core thật. Chừa dư địa (mục tiêu dùng khoảng 70% công suất): 10 / 0,7 khoảng 14,3, làm tròn 15 worker. Event loop chính chỉ còn chuyển thông điệp, vẫn trả lời bình thường.</li>
+      <li><b>Cách sửa 2, queue:</b> API nhận ảnh, lưu, trả 202 Accepted cùng id công việc, đẩy vào hàng đợi; tiến trình worker riêng xử lý và ghi kết quả. Tải đột biến chỉ làm hàng đợi dài chứ không làm API chậm. Với 15 worker, W khoảng 0,2 giây và λ = 50: L = 50 x 0,2 = 10 việc đang chạy cùng lúc.</li>
+      <li><b>Cách sửa 3:</b> bỏ việc ở request path, resize một lần lúc upload hoặc dùng dịch vụ ảnh/CDN có sẵn nếu chấp nhận.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> việc CPU nặng không được chạy trên event loop của server nhận request. Dùng worker pool hoặc queue, và tính số worker từ λ x W chia cho mức sử dụng mục tiêu.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Node 20, curl (hoặc autocannon qua <code>npx</code>). Khoảng 30 phút.</p>
+    <ol>
+      <li>Tạo <code>conc.mjs</code> với ba endpoint:
+<pre><code>import { createServer } from 'node:http';
+import { Worker } from 'node:worker_threads';
+
+function spin(ms) {
+  const end = Date.now() + ms;
+  while (Date.now() &lt; end) {}
+}
+
+const workerCode = `
+  const { parentPort } = require('node:worker_threads');
+  const end = Date.now() + 200;
+  while (Date.now() &lt; end) {}
+  parentPort.postMessage('done');
+`;
+
+createServer((req, res) =&gt; {
+  if (req.url === '/ping') {
+    res.end('pong\n');
+  } else if (req.url === '/block') {
+    spin(200); // CPU 200 ms trên event loop
+    res.end('blocked 200ms\n');
+  } else if (req.url === '/worker') {
+    const w = new Worker(workerCode, { eval: true });
+    w.once('message', () =&gt; res.end('worker done\n'));
+  } else {
+    res.statusCode = 404;
+    res.end();
+  }
+}).listen(3000);</code></pre></li>
+      <li>Chạy <code>node conc.mjs</code>. Ở terminal khác, bắn 5 request <code>/block</code> cùng lúc rồi đo <code>/ping</code>:
+<pre><code>for i in 1 2 3 4 5; do curl -s localhost:3000/block &gt;/dev/null &amp; done
+sleep 0.05
+curl -s -o /dev/null -w 'ping: %{time_total}s\n' localhost:3000/ping
+wait</code></pre></li>
+      <li>Lặp lại bằng <code>/worker</code> thay cho <code>/block</code> (đợi vài giây giữa hai lần).</li>
+      <li>Tùy chọn: đo dưới tải liên tục bằng <code>npx autocannon -c 10 -d 10 http://localhost:3000/ping</code> trong lúc một terminal khác liên tục gọi <code>/block</code>, và xem cột Latency.</li>
+      <li><b>Kết quả mong đợi:</b> với <code>/block</code>, <code>/ping</code> mất gần 1 giây (5 x 200 ms trừ phần đã trôi qua) dù chính nó rất nhẹ. Với <code>/worker</code>, <code>/ping</code> trả lời trong vài mili giây vì CPU chạy ở thread khác. Lưu ý: tạo worker mỗi request chỉ để minh họa; production dùng pool.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Gọi hàm đồng bộ (<code>*Sync</code>, vòng lặp lớn, <code>JSON.parse</code> body khổng lồ) trong handler.</li>
+      <li>Tưởng <code>async</code> là chạy song song. Nó chỉ nhường lượt khi chờ I/O.</li>
+      <li>Giữ trạng thái chung (bộ đếm, tồn kho) trong biến toàn cục rồi chạy nhiều instance.</li>
+      <li>Dùng <code>await</code> trong vòng lặp cho các việc độc lập, làm chúng chạy nối tiếp: 10 lời gọi 100 ms tốn 1 giây thay vì khoảng 100 ms với <code>Promise.all</code>. Ngược lại, <code>Promise.all</code> cho 5.000 query cùng lúc sẽ nghẽn pool kết nối; giới hạn mức song song.</li>
+      <li>Health check chạy chung event loop với việc nặng nên không phản ánh được tình trạng thật.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không cần worker pool cho việc CPU dưới vài mili giây; chi phí chuyển dữ liệu qua thread có thể lớn hơn lợi ích.</li>
+      <li>Nếu hệ thống chủ yếu là tính toán nặng (xử lý ảnh, video, mô hình số), Node không phải công cụ tự nhiên nhất; cân nhắc service riêng bằng ngôn ngữ phù hợp thay vì ép vào event loop.</li>
+      <li>Không cần Little's Law chính xác đến từng đơn vị: nó cho bậc độ lớn để chọn cỡ pool, rồi phải đo thực tế.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Node chạy JS trên một thread; chờ I/O thì rẻ, tính toán CPU thì chặn mọi request.</li>
+      <li><code>await</code> nhường event loop nhưng không biến việc CPU thành không chặn.</li>
+      <li>Việc CPU nặng đưa sang worker pool hoặc queue; muốn dùng nhiều core thì chạy nhiều process.</li>
+      <li>L = λ x W cho biết số request đồng thời; dùng để chọn cỡ pool và số worker.</li>
+      <li>Trạng thái dùng chung giữa nhiều instance phải nằm ở nơi có thao tác nguyên tử, như database.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao health check của một app Node có thể timeout khi có một request nặng CPU?</p><details class="ans"><summary>Xem đáp án</summary><p>Code JS chạy trên một thread. Khi request nặng chiếm thread, event loop không lấy được request health check ra xử lý cho đến khi việc nặng xong.</p></details></li>
+      <li><p><code>async function f() { heavyLoop(); }</code> có giúp heavyLoop không chặn event loop không?</p><details class="ans"><summary>Xem đáp án</summary><p>Không. <code>async</code> không tạo thread. <code>heavyLoop()</code> chạy đồng bộ ngay trong lần gọi và chiếm event loop cho đến khi xong.</p></details></li>
+      <li><p>Phỏng vấn: một service nhận 120 request/giây, thời gian xử lý trung bình 80 ms, phần lớn là chờ database. Có bao nhiêu request đang xử lý đồng thời, và điều đó nói gì về pool kết nối?</p><details class="ans"><summary>Xem đáp án</summary><p>L = 120 x 0,08 = 9,6, tức khoảng 10 request đồng thời. Nếu mỗi request giữ một kết nối database suốt thời gian đó, pool khoảng 10 kết nối là mức tối thiểu cho mỗi instance ở tải trung bình; cần thêm dư địa cho tải đỉnh, và phải đo thực tế.</p></details></li>
+      <li><p>Một process Node xử lý được tối đa bao nhiêu request/giây nếu mỗi request tốn 25 ms CPU?</p><details class="ans"><summary>Xem đáp án</summary><p>1 / 0,025 = 40 request/giây trên một process. Muốn chịu 200 request/giây cần ít nhất 5 process (thêm dư địa thì 7 hoặc 8), hoặc giảm CPU mỗi request.</p></details></li>
+    </ol>
+  </details>
+</section>

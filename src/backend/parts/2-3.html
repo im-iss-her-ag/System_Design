@@ -1,0 +1,251 @@
+<section class="topic" id="t-2-3">
+  <header class="t-head">
+    <p class="t-num">2.3</p>
+    <h3>Index và EXPLAIN: chữa query chậm</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: chọn index đúng cho một truy vấn, quyết định thứ tự cột, đọc được kết quả EXPLAIN ANALYZE và tìm ra query tốn nhất bằng pg_stat_statements.</p>
+    <p class="t-meta"><span class="pill">65 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Query chậm là nguyên nhân hàng đầu của một API chậm. Phần lớn trường hợp được chữa bằng một index đúng, không cần cache hay thêm máy. Nhưng thêm index sai làm tốn dung lượng, làm ghi chậm đi mà truy vấn vẫn chậm.</p>
+
+  <h4>B-tree và nguyên tắc cột bên trái</h4>
+  <p>Index mặc định của PostgreSQL là B-tree: một cây cân bằng giữ các khóa đã sắp xếp, mỗi mục trỏ tới vị trí dòng trong bảng. Tìm một giá trị chỉ cần đi vài tầng cây (bảng hàng chục triệu dòng vẫn chỉ vài tầng), và vì khóa đã sắp xếp nên cũng phục vụ được so sánh khoảng, <code>ORDER BY</code> và <code>LIMIT</code>. Cơ chế bên trong xem <a href="../system-design/index.html#t-1-4">System Design 1.4 Bên trong database</a>.</p>
+  <p>Index nhiều cột <code>(a, b, c)</code> sắp xếp theo a trước, trong cùng a thì theo b, rồi c. Hệ quả là nguyên tắc <b>tiền tố trái</b>: index dùng tốt cho điều kiện trên <code>a</code>, trên <code>a, b</code>, trên <code>a, b, c</code>, nhưng gần như vô dụng khi chỉ lọc theo <code>b</code>. Quy tắc chọn thứ tự cột: cột lọc bằng (<code>=</code>) đặt trước, cột sắp xếp hoặc lọc khoảng đặt sau.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 280" role="img" aria-label="Index nhiều cột dạng cây B-tree: các mục (store_id, status, created_at) nằm liền nhau trên các trang lá, truy vấn chỉ đọc các mục liền kề của store 7 và paid">
+      <g class="n" transform="translate(295,16)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-layers" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Nút gốc</text>
+      </g>
+      <rect class="zone" x="20" y="120" width="220" height="86" rx="14"/>
+      <text class="zl" x="34" y="140">Lá 1</text>
+      <rect class="zone" x="250" y="120" width="220" height="86" rx="14"/>
+      <text class="zl" x="264" y="140">Lá 2</text>
+      <rect class="zone" x="480" y="120" width="220" height="86" rx="14"/>
+      <text class="zl" x="494" y="140">Lá 3</text>
+      <path class="e" d="M360 68 L130 120" marker-end="url(#ah)"/>
+      <path class="e" d="M360 68 V120" marker-end="url(#ah)"/>
+      <path class="e" d="M360 68 L590 120" marker-end="url(#ah)"/>
+      <g class="n" transform="translate(30,152)">
+        <rect width="100" height="40" rx="6"/>
+        <text x="50" y="25" text-anchor="middle">6·paid·01/12</text>
+      </g>
+      <g class="n hl" transform="translate(135,152)">
+        <rect width="100" height="40" rx="6"/>
+        <text x="50" y="25" text-anchor="middle">7·paid·08/12</text>
+      </g>
+      <g class="n hl" transform="translate(260,152)">
+        <rect width="100" height="40" rx="6"/>
+        <text x="50" y="25" text-anchor="middle">7·paid·07/12</text>
+      </g>
+      <g class="n hl" transform="translate(365,152)">
+        <rect width="100" height="40" rx="6"/>
+        <text x="50" y="25" text-anchor="middle">7·paid·06/12</text>
+      </g>
+      <g class="n hl" transform="translate(490,152)">
+        <rect width="100" height="40" rx="6"/>
+        <text x="50" y="25" text-anchor="middle">7·paid·05/12</text>
+      </g>
+      <g class="n" transform="translate(595,152)">
+        <rect width="100" height="40" rx="6"/>
+        <text x="50" y="25" text-anchor="middle">8·paid·08/12</text>
+      </g>
+      <text x="360" y="238" text-anchor="middle">WHERE store_id = 7 AND status = 'paid' ORDER BY created_at DESC LIMIT 20</text>
+      <text class="sub" x="360" y="258" text-anchor="middle">Các mục thỏa điều kiện nằm liền nhau (vàng): đi từ mục đầu, đọc 20 mục rồi dừng</text>
+    </svg>
+    </div>
+    <figcaption>Index (store_id, status, created_at DESC): các mục của store 7 đang paid nằm liền nhau và đã theo thứ tự mới nhất trước, nên LIMIT 20 chỉ cần đọc 20 mục.</figcaption>
+  </figure>
+
+  <h4>Các loại index đáng biết</h4>
+  <dl class="terms">
+    <dt>Covering index (INCLUDE)</dt><dd><code>CREATE INDEX ... ON orders (store_id, created_at DESC) INCLUDE (total_vnd)</code> lưu thêm cột <code>total_vnd</code> trong index (không dùng để tìm kiếm). Truy vấn chỉ cần các cột có trong index có thể trả lời mà không chạm bảng: gọi là Index Only Scan. Điều kiện: bảng được VACUUM thường xuyên để bản đồ khả kiến (visibility map) cập nhật; nếu không, PostgreSQL vẫn phải kiểm tra bảng (<code>Heap Fetches</code> khác 0).</dd>
+    <dt>Partial index</dt><dd>Chỉ lập index cho một phần dòng: <code>... ON orders (store_id, created_at DESC) WHERE status = 'paid'</code>. Nhỏ hơn, ghi rẻ hơn, nhưng chỉ dùng được khi truy vấn có điều kiện khớp. Trên dữ liệu thử 1 triệu dòng bên dưới, index này chỉ khoảng một nửa kích thước index đầy đủ.</dd>
+    <dt>LIKE 'abc%'</dt><dd>Tìm theo tiền tố dùng được B-tree, nhưng với database dùng collation kiểu <code>en_US.UTF-8</code> (mặc định thường gặp) thì phải tạo index với operator class <code>text_pattern_ops</code>: <code>CREATE INDEX ... ON products (sku text_pattern_ops)</code>. Với collation <code>C</code> thì index thường là đủ.</dd>
+    <dt>LIKE '%abc%'</dt><dd>B-tree không giúp được vì không có tiền tố cố định để đi theo thứ tự. Dùng extension <code>pg_trgm</code> với index GIN: <code>CREATE EXTENSION pg_trgm; CREATE INDEX ... USING gin (name gin_trgm_ops)</code>. Tìm kiếm văn bản phức tạp hơn xem <a href="#t-5-4">5.4 Tìm kiếm full-text trong ứng dụng</a>.</dd>
+  </dl>
+
+  <h4>Đọc EXPLAIN ANALYZE</h4>
+  <p><code>EXPLAIN</code> cho biết kế hoạch dự kiến; <code>EXPLAIN (ANALYZE, BUFFERS)</code> thực sự chạy truy vấn rồi báo số thật. Vì nó chạy thật, với câu lệnh ghi (INSERT, UPDATE, DELETE) hãy bọc trong <code>BEGIN; ... ROLLBACK;</code>. Cách đọc: từ node trong cùng, thụt vào nhiều nhất, đi ra ngoài.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Node</th><th>Nghĩa</th><th>Tín hiệu cần để ý</th></tr></thead>
+    <tbody>
+      <tr><td>Seq Scan</td><td>Đọc cả bảng từ đầu đến cuối</td><td><code>Rows Removed by Filter</code> rất lớn so với số dòng trả về</td></tr>
+      <tr><td>Index Scan</td><td>Đi theo index rồi đọc từng dòng trong bảng</td><td>Tốt khi chọn ít dòng</td></tr>
+      <tr><td>Index Only Scan</td><td>Trả lời hoàn toàn từ index</td><td><code>Heap Fetches</code> cao nghĩa là cần VACUUM</td></tr>
+      <tr><td>Bitmap Heap Scan</td><td>Gom vị trí các dòng khớp từ index rồi đọc bảng theo thứ tự trang</td><td>Hợp khi số dòng khớp ở mức trung bình hoặc kết hợp nhiều index</td></tr>
+      <tr><td>Nested Loop</td><td>Với mỗi dòng bên ngoài, tìm các dòng bên trong</td><td>Tốt khi bên ngoài ít dòng và bên trong có index; tệ khi cả hai lớn</td></tr>
+      <tr><td>Hash Join</td><td>Băm một bảng vào bộ nhớ, rồi quét bảng kia</td><td>Tốt cho join lớn không có index; cần đủ <code>work_mem</code></td></tr>
+    </tbody>
+  </table></div>
+  <p>Hai việc cần làm mỗi khi đọc một plan. Thứ nhất, so <code>rows</code> ước lượng với số dòng thực (<code>actual ... rows=</code>): lệch hàng chục lần nghĩa là thống kê cũ hoặc truy vấn khó đoán; chạy <code>ANALYZE tên_bảng</code>. Thứ hai, tìm node tốn thời gian nhất (cột <code>actual time</code>, nhớ nhân với <code>loops</code>). Con số <code>cost</code> là đơn vị tương đối của planner, không phải mili giây.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 300" role="img" aria-label="Kế hoạch truy vấn trước và sau khi thêm index: trước là Seq Scan rồi Sort rồi Limit, sau là Index Scan rồi Limit">
+      <rect class="zone" x="10" y="10" width="340" height="280" rx="14"/>
+      <text class="zl" x="26" y="32">Trước: 28 ms với 1 triệu dòng</text>
+      <rect class="zone" x="370" y="10" width="340" height="280" rx="14"/>
+      <text class="zl" x="386" y="32">Sau: 0,08 ms</text>
+      <g class="n" transform="translate(50,50)">
+        <rect width="240" height="52" rx="6"/>
+        <text x="120" y="24" text-anchor="middle">Limit</text>
+        <text class="sub" x="120" y="39" text-anchor="middle">lấy 20 dòng đầu</text>
+      </g>
+      <g class="n" transform="translate(50,130)">
+        <rect width="240" height="52" rx="6"/>
+        <text x="120" y="24" text-anchor="middle">Sort</text>
+        <text class="sub" x="120" y="39" text-anchor="middle">top-N heapsort</text>
+      </g>
+      <g class="n bad" transform="translate(50,210)">
+        <rect width="240" height="52" rx="6"/>
+        <text x="120" y="24" text-anchor="middle">Seq Scan orders</text>
+        <text class="sub" x="120" y="39" text-anchor="middle">đọc cả bảng, bỏ ~967.000 dòng</text>
+      </g>
+      <g class="n" transform="translate(410,50)">
+        <rect width="240" height="52" rx="6"/>
+        <text x="120" y="24" text-anchor="middle">Limit</text>
+        <text class="sub" x="120" y="39" text-anchor="middle">lấy 20 dòng đầu</text>
+      </g>
+      <g class="n hl" transform="translate(410,130)">
+        <rect width="240" height="52" rx="6"/>
+        <text x="120" y="24" text-anchor="middle">Index Scan</text>
+        <text class="sub" x="120" y="39" text-anchor="middle">(store_id, status, created_at)</text>
+      </g>
+      <path class="e" d="M170 210 V182" marker-end="url(#ah)"/>
+      <text class="el" x="182" y="200">~32.500 dòng</text>
+      <path class="e" d="M170 130 V102" marker-end="url(#ah)"/>
+      <text class="el" x="182" y="120">20 dòng</text>
+      <path class="e hl" d="M530 130 V102" marker-end="url(#ah-hl)"/>
+      <text class="el" x="542" y="120">20 dòng</text>
+      <text class="sub" x="390" y="222">Index đã sắp sẵn theo created_at DESC,</text>
+      <text class="sub" x="390" y="240">nên LIMIT 20 dừng sau 20 mục: không cần Sort.</text>
+    </svg>
+    </div>
+    <figcaption>Plan trước và sau: thêm index đúng biến "đọc cả bảng rồi sắp xếp" thành "đọc 20 mục đã sắp sẵn".</figcaption>
+  </figure>
+
+  <h4>Cái giá của index</h4>
+  <p>Mỗi index phải được cập nhật trong mọi lần INSERT, DELETE, và UPDATE đổi cột có trong index. Một bảng có 8 index thì mỗi lần chèn một dòng thực chất ghi vào 9 nơi (bảng và 8 index). Index cũng chiếm dung lượng đĩa và RAM đệm. Vì vậy chỉ giữ index có truy vấn thật sự dùng, và xóa index thừa (xem <code>pg_stat_user_indexes.idx_scan</code> bằng 0 sau một thời gian dài). Không phải lúc nào planner cũng chọn index: nếu truy vấn lấy hơn một phần đáng kể của bảng (cỡ vài chục phần trăm), quét tuần tự rẻ hơn.</p>
+
+  <h4>Tìm truy vấn tốn nhất: pg_stat_statements</h4>
+  <p>Đừng đoán truy vấn nào chậm. Extension <code>pg_stat_statements</code> gom thống kê theo từng dạng truy vấn (đã bỏ giá trị tham số). Cần khai báo <code>shared_preload_libraries = 'pg_stat_statements'</code> trong cấu hình rồi khởi động lại, sau đó <code>CREATE EXTENSION pg_stat_statements;</code>:</p>
+<pre><code>SELECT calls,
+       round(total_exec_time::numeric, 1) AS total_ms,
+       round(mean_exec_time::numeric, 2) AS mean_ms,
+       left(query, 80) AS query
+FROM pg_stat_statements
+ORDER BY total_exec_time DESC
+LIMIT 10;</code></pre>
+  <p>Sắp xếp theo tổng thời gian cho biết query nào ngốn nhiều tài nguyên nhất của cả hệ thống; một query 5 ms nhưng gọi 2 triệu lần có thể quan trọng hơn một query 2 giây gọi ba lần mỗi ngày.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Bảng <code>orders</code> có 20 triệu dòng. Màn hình "đơn gần đây của cửa hàng" chạy <code>SELECT id, total_vnd, created_at FROM orders WHERE store_id = $1 AND status = 'paid' ORDER BY created_at DESC LIMIT 20</code> và mất khoảng 3 giây. Chọn index, giải thích thứ tự cột, ước lượng kích thước.</p>
+    <ol class="steps">
+      <li><b>Chẩn đoán:</b> <code>EXPLAIN ANALYZE</code> cho thấy Seq Scan trên cả bảng, bỏ gần hết dòng, rồi sắp xếp. Bảng khoảng 66 byte mỗi dòng (đo trên dữ liệu thử) tức khoảng 20.000.000 x 66 = 1,3 GB phải đọc.</li>
+      <li><b>Chọn index:</b> <code>CREATE INDEX ON orders (store_id, status, created_at DESC)</code>. Hai cột điều kiện bằng (<code>store_id</code>, <code>status</code>) đứng trước; cột sắp xếp (<code>created_at</code>) đứng cuối. Nhờ vậy các dòng thỏa điều kiện nằm liền nhau và đã theo đúng thứ tự cần, nên <code>LIMIT 20</code> chỉ đọc 20 mục đầu và bỏ hẳn bước Sort.</li>
+      <li><b>Vì sao không đổi thứ tự:</b> nếu index là <code>(created_at, store_id, status)</code>, index sắp theo thời gian của mọi cửa hàng lẫn nhau, phải đi ngược từ đơn mới nhất và bỏ qua các mục sai cửa hàng hoặc sai trạng thái. Với 20 cửa hàng đều nhau và 60% đơn paid, xác suất một mục khớp là 1/20 x 0,6 = 0,03, nên trung bình phải duyệt khoảng 20 / 0,03 khoảng 667 mục để đủ 20 dòng, và còn tệ hơn nhiều với cửa hàng nhỏ. Còn <code>(status, store_id, created_at)</code> vẫn dùng được cho truy vấn này nhưng không dùng được cho truy vấn chỉ lọc theo <code>store_id</code>.</li>
+      <li><b>Ước kích thước:</b> đo trên dữ liệu thử 1 triệu dòng, index này chiếm 39 MB, tức khoảng 40 byte mỗi mục (khóa, con trỏ dòng, phần đệm và dư địa của trang). Nhân lên 20 triệu dòng: 20.000.000 x 40 byte = 800 MB, tức khoảng 0,8 GB. Hãy đo thật bằng <code>pg_relation_size</code> thay vì tin con số này. Nếu chỉ phục vụ đơn paid, partial index <code>(store_id, created_at DESC) WHERE status = 'paid'</code> nhỏ hơn khoảng một nửa.</li>
+      <li><b>Đánh đổi:</b> mỗi INSERT vào <code>orders</code> thêm một mục vào index này. Với vài chục đơn mỗi giây, chi phí không đáng kể. Tạo index trên bảng đang chạy nên dùng <code>CREATE INDEX CONCURRENTLY</code> (xem <a href="#t-2-6">2.6 Migration schema an toàn</a>).</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> truy vấn từ khoảng 3 giây xuống mức mili giây, đổi lấy khoảng 0,8 GB đĩa và một chút chi phí ghi. Quy tắc: điều kiện bằng trước, sắp xếp sau.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: PostgreSQL (Docker: <code>docker run --name pg-lab -e POSTGRES_PASSWORD=dev -p 5432:5432 -d postgres:16</code>, rồi <code>docker exec -it pg-lab psql -U postgres</code>). Khoảng 30 phút.</p>
+    <ol>
+      <li>Tạo bảng và 1 triệu dòng:
+<pre><code>CREATE TABLE orders (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  store_id int NOT NULL,
+  customer_id int,
+  status text NOT NULL,
+  total_vnd bigint NOT NULL,
+  created_at timestamptz NOT NULL
+);
+
+INSERT INTO orders (store_id, customer_id, status, total_vnd, created_at)
+SELECT 1 + (random() * 19)::int,
+       1 + (random() * 50000)::int,
+       (ARRAY['paid', 'paid', 'paid', 'paid', 'paid', 'paid', 'pending', 'pending', 'shipped', 'cancelled'])[1 + (random() * 9)::int],
+       50000 + (random() * 2000000)::int,
+       now() - random() * interval '365 days'
+FROM generate_series(1, 1000000);
+
+ANALYZE orders;</code></pre></li>
+      <li>Đo trước khi có index:
+<pre><code>EXPLAIN (ANALYZE, BUFFERS)
+SELECT id, total_vnd, created_at FROM orders
+WHERE store_id = 7 AND status = 'paid'
+ORDER BY created_at DESC LIMIT 20;</code></pre>
+      Chú ý các dòng <code>Seq Scan</code> (có thể là <code>Parallel Seq Scan</code>), <code>Rows Removed by Filter</code>, <code>Sort Method: top-N heapsort</code> và <code>Execution Time</code>.</li>
+      <li>Thêm index rồi chạy lại đúng câu trên:
+<pre><code>CREATE INDEX orders_store_status_created_idx
+  ON orders (store_id, status, created_at DESC);
+ANALYZE orders;
+SELECT pg_size_pretty(pg_relation_size('orders_store_status_created_idx'));</code></pre></li>
+      <li>Thử LIKE theo tiền tố và bên trong chuỗi:
+<pre><code>CREATE TABLE products (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, sku text NOT NULL, name text NOT NULL);
+INSERT INTO products (sku, name)
+SELECT 'SKU' || lpad(g::text, 6, '0'), 'Áo thun mẫu ' || g FROM generate_series(1, 200000) g;
+CREATE INDEX products_sku_idx ON products (sku);
+ANALYZE products;
+EXPLAIN SELECT * FROM products WHERE sku LIKE 'SKU0001%';
+
+DROP INDEX products_sku_idx;
+CREATE INDEX products_sku_idx ON products (sku text_pattern_ops);
+EXPLAIN SELECT * FROM products WHERE sku LIKE 'SKU0001%';
+
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE INDEX products_name_trgm ON products USING gin (name gin_trgm_ops);
+EXPLAIN ANALYZE SELECT * FROM products WHERE name LIKE '%mẫu 1999%';</code></pre></li>
+      <li><b>Kết quả mong đợi:</b> trước index, plan có Seq Scan và Sort top-N, thời gian cỡ vài chục mili giây trên 1 triệu dòng (tăng gần tỉ lệ theo số dòng). Sau index, plan chỉ còn <code>Limit</code> và <code>Index Scan</code> với <code>Execution Time</code> dưới 1 ms, index khoảng 39 MB (số của bạn gần như vậy). Với <code>LIKE 'SKU0001%'</code>: lần đầu Seq Scan; sau khi dùng <code>text_pattern_ops</code> thì Index Scan với điều kiện khoảng (<code>~&gt;=~</code>, <code>~&lt;~</code>). Với <code>LIKE '%mẫu 1999%'</code> plan có <code>Bitmap Index Scan on products_name_trgm</code>. Nếu database của bạn dùng collation <code>C</code>, bước đầu của LIKE tiền tố có thể đã dùng index.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Bọc cột index trong hàm: <code>WHERE lower(email) = ...</code> hoặc <code>WHERE created_at::date = ...</code> không dùng được index trên cột gốc. Viết lại thành khoảng (<code>created_at &gt;= '2026-12-01' AND created_at &lt; '2026-12-02'</code>) hoặc tạo index theo biểu thức (<code>ON users (lower(email))</code>).</li>
+      <li>Kiểu dữ liệu không khớp (ví dụ cột <code>integer</code> so với giá trị <code>numeric</code>) có thể buộc ép kiểu cả cột và bỏ qua index; kiểm tra bằng EXPLAIN khi tham số đến từ ORM hoặc driver.</li>
+      <li>Tin vào EXPLAIN không có ANALYZE: số dòng và thời gian chỉ là ước lượng.</li>
+      <li>Thử trên bảng 1.000 dòng ở máy dev: planner chọn Seq Scan vì rẻ hơn, bạn kết luận "index vô dụng". Phải thử trên dữ liệu cỡ thật.</li>
+      <li>Tạo index cho từng cột riêng lẻ "cho chắc", thay vì thiết kế index nhiều cột theo truy vấn thật.</li>
+      <li><code>OFFSET</code> lớn (<code>OFFSET 100000</code>) vẫn phải đọc và bỏ 100.000 dòng; dùng phân trang theo con trỏ (keyset) dựa trên cột đã index.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không lập index cho bảng nhỏ (vài nghìn dòng) hoặc cột có rất ít giá trị phân biệt mà truy vấn lấy phần lớn bảng; quét tuần tự đã đủ nhanh.</li>
+      <li>Không lập index cho bảng ghi dày mà hầu như không ai đọc theo cột đó (log thô); chi phí ghi lớn hơn lợi ích.</li>
+      <li>Không dùng <code>LIKE '%...%'</code> trên bảng lớn rồi mong B-tree cứu; hoặc dùng <code>pg_trgm</code>, hoặc chuyển sang tìm kiếm full-text.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Index nhiều cột dùng theo tiền tố trái; cột lọc bằng đứng trước, cột sắp xếp hoặc khoảng đứng sau.</li>
+      <li>Đọc plan bằng <code>EXPLAIN (ANALYZE, BUFFERS)</code>: so dòng ước lượng với thực tế, tìm node tốn thời gian nhất.</li>
+      <li>Covering index cho Index Only Scan; partial index cho tập con dòng; <code>text_pattern_ops</code> cho LIKE tiền tố; <code>pg_trgm</code> cho LIKE chứa.</li>
+      <li>Mỗi index làm chậm ghi và tốn dung lượng; chỉ giữ index có truy vấn dùng.</li>
+      <li>Tìm query cần chữa bằng <code>pg_stat_statements</code>, đừng đoán.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Index <code>(store_id, status, created_at)</code> có giúp truy vấn <code>WHERE status = 'paid'</code> không?</p><details class="ans"><summary>Xem đáp án</summary><p>Gần như không: <code>status</code> không phải cột đầu, nên các mục thỏa điều kiện nằm rải rác khắp index. Index chỉ dùng tốt cho tiền tố trái <code>store_id</code>, <code>(store_id, status)</code>, <code>(store_id, status, created_at)</code>.</p></details></li>
+      <li><p>Vì sao <code>WHERE created_at::date = '2026-12-01'</code> chậm dù có index trên <code>created_at</code>?</p><details class="ans"><summary>Xem đáp án</summary><p>Index được xây trên giá trị <code>created_at</code>, không phải trên <code>created_at::date</code>. Viết lại thành khoảng <code>created_at &gt;= '2026-12-01' AND created_at &lt; '2026-12-02'</code> để dùng được index.</p></details></li>
+      <li><p>Phỏng vấn: một truy vấn mất 3 giây. Bạn làm gì từng bước?</p><details class="ans"><summary>Xem đáp án</summary><p>Chạy <code>EXPLAIN (ANALYZE, BUFFERS)</code> trên dữ liệu cỡ thật. Tìm node tốn nhất (Seq Scan lọc bỏ hầu hết dòng, Sort lớn, Nested Loop với nhiều vòng). So rows ước lượng với thực tế, chạy <code>ANALYZE</code> nếu lệch. Thiết kế index theo điều kiện bằng trước, sắp xếp sau; đo lại. Kiểm tra index mới không làm chậm ghi quá mức.</p></details></li>
+      <li><p>Index 40 byte mỗi mục, bảng 50 triệu dòng. Dung lượng ước tính?</p><details class="ans"><summary>Xem đáp án</summary><p>50.000.000 x 40 byte = 2.000.000.000 byte, khoảng 2 GB (xấp xỉ, đo thật bằng <code>pg_relation_size</code>). Index cần nằm gần hết trong RAM đệm mới nhanh, nên con số này ảnh hưởng đến cỡ máy.</p></details></li>
+    </ol>
+  </details>
+</section>

@@ -1,0 +1,187 @@
+<section class="topic" id="t-5-3">
+  <header class="t-head">
+    <p class="t-num">5.3</p>
+    <h3>NoSQL thực chiến: MongoDB và khi nào dùng</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: hiểu mô hình document và cách thiết kế theo truy vấn, quyết định embed hay reference, biết giới hạn của MongoDB, và so sánh nó với JSONB của PostgreSQL cho dữ liệu có thuộc tính đa dạng.</p>
+    <p class="t-meta"><span class="pill">50 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">"NoSQL" là nhãn chung cho nhiều loại khác nhau; ở đây nói về MongoDB, document database phổ biến nhất. Nó giải quyết tốt một số bài toán (dữ liệu đa dạng hình dạng, đọc cả cụm dữ liệu một lần) nhưng không phải lựa chọn mặc định thay cho PostgreSQL. Biết khi nào dùng và khi nào không quan trọng hơn biết cú pháp. Chọn database ở mức kiến trúc xem <a href="../system-design/index.html#t-1-5">System Design 1.5 Chọn database và mô hình hóa dữ liệu</a>.</p>
+
+  <h4>Mô hình document</h4>
+  <p>MongoDB lưu <b>document</b> (tài liệu dạng BSON, tương tự JSON nhưng có thêm kiểu như ngày, số nguyên 64 bit, ObjectId) trong <b>collection</b> (tương tự bảng). Các document trong cùng collection không bắt buộc cùng cấu trúc. Document lồng nhau được: mảng, đối tượng con. Kích thước mỗi document tối đa 16 MB.</p>
+<pre><code>db.products.insertOne({
+  sku: "AO-001", name: "Áo thun cổ tròn", category: "ao", price: 199000,
+  attrs: { sizes: ["S", "M", "L"], material: "cotton" }
+})
+db.products.insertOne({
+  sku: "DT-101", name: "Điện thoại X", category: "phone", price: 7990000,
+  attrs: { ram_gb: 8, storage_gb: 256, screen_inch: 6.1 }
+})
+db.products.createIndex({ category: 1, price: 1 })
+db.products.createIndex({ "attrs.ram_gb": 1 })
+db.products.find({ category: "phone", "attrs.ram_gb": { $gte: 8 } }).sort({ price: 1 })</code></pre>
+  <p>Hai sản phẩm có <code>attrs</code> khác hẳn nhau trong cùng collection mà không cần đổi schema. Index hoạt động giống B-tree ở PostgreSQL: index nhiều cột theo thứ tự, truy vấn nên khớp tiền tố. Với thuộc tính biến đổi có thể dùng wildcard index (<code>{ "attrs.$**": 1 }</code>).</p>
+
+  <h4>Embed hay reference</h4>
+  <p><b>Embed</b> (nhúng) đặt dữ liệu liên quan vào trong document cha. <b>Reference</b> (tham chiếu) lưu id của document khác, giống khóa ngoại nhưng không có ràng buộc do DB thi hành. Nguyên tắc: <b>thiết kế theo truy vấn</b>, không theo thực thể: hỏi "màn hình này đọc gì cùng nhau".</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 250" role="img" aria-label="So sánh embed, các dòng hàng nằm trong document đơn, với reference, document đơn chỉ lưu id của khách và sản phẩm">
+      <rect class="zone" x="10" y="10" width="340" height="230" rx="14"/>
+      <text class="zl" x="26" y="34">Embed: một document</text>
+      <rect class="zone" x="370" y="10" width="340" height="230" rx="14"/>
+      <text class="zl" x="386" y="34">Reference: nhiều document</text>
+
+      <g class="n hl" transform="translate(30,52)">
+        <rect width="300" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Order #1001</text>
+        <text class="sub" x="44" y="42">total, status, items[]</text>
+      </g>
+      <g class="n" transform="translate(30,140)">
+        <rect width="140" height="52" rx="10"/>
+        <text text-anchor="middle" x="70" y="31">áo M x2</text>
+      </g>
+      <g class="n" transform="translate(190,140)">
+        <rect width="140" height="52" rx="10"/>
+        <text text-anchor="middle" x="70" y="31">quần L x1</text>
+      </g>
+      <path class="e" d="M100 104 V140" marker-end="url(#ah)"/>
+      <path class="e" d="M260 104 V140" marker-end="url(#ah)"/>
+      <text x="30" y="225">Một lần đọc, sửa nguyên tử một document</text>
+
+      <g class="n hl" transform="translate(390,52)">
+        <rect width="300" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Order #1001</text>
+        <text class="sub" x="44" y="42">customer_id, product_id</text>
+      </g>
+      <g class="n" transform="translate(390,140)">
+        <rect width="140" height="52" rx="10"/>
+        <text text-anchor="middle" x="70" y="31">Customer #77</text>
+      </g>
+      <g class="n" transform="translate(550,140)">
+        <rect width="140" height="52" rx="10"/>
+        <text text-anchor="middle" x="70" y="31">Product #5</text>
+      </g>
+      <path class="e dash" d="M460 104 V140" marker-end="url(#ah)"/>
+      <text class="el" x="468" y="126">customer_id</text>
+      <path class="e dash" d="M620 104 V140" marker-end="url(#ah)"/>
+      <text class="el" x="628" y="126">product_id</text>
+      <text x="390" y="225">Nhiều lần đọc hoặc $lookup, dữ liệu dùng chung</text>
+    </svg>
+    </div>
+    <figcaption>Embed gom dữ liệu hay đọc cùng nhau; reference giữ dữ liệu dùng chung ở một nơi, đổi lại phải đọc nhiều lần.</figcaption>
+  </figure>
+
+  <ul>
+    <li><b>Embed khi:</b> dữ liệu con luôn đọc cùng cha, số lượng con bị chặn trên (dòng hàng của một đơn: vài chục), và con không có ý nghĩa nếu thiếu cha. Đây là ví dụ <code>items</code> trong đơn hàng: còn giữ được giá và tên tại thời điểm mua như một bản chụp.</li>
+    <li><b>Reference khi:</b> dữ liệu dùng chung nhiều nơi và đổi thường (thông tin khách hàng), hoặc con không giới hạn (mọi đơn của một khách: không nhúng vào khách vì mảng lớn dần vô hạn và chạm giới hạn 16 MB).</li>
+  </ul>
+
+  <h4>Transaction, validation và giới hạn</h4>
+  <ul>
+    <li><b>Transaction nhiều document:</b> có từ MongoDB 4.0 (trên replica set; từ 4.2 cho cả cụm shard). Dùng được nhưng tốn hơn thao tác đơn document, và thiết kế tốt thường cố gói dữ liệu cần đổi cùng nhau vào một document để không cần đến nó.</li>
+    <li><b>Schema validation:</b> dù linh hoạt, bạn vẫn nên khai báo ràng buộc tối thiểu bằng <code>$jsonSchema</code> khi tạo collection:</li>
+  </ul>
+<pre><code>db.createCollection("products", { validator: { $jsonSchema: {
+  bsonType: "object", required: ["sku", "category", "price"],
+  properties: {
+    sku: { bsonType: "string" },
+    category: { bsonType: "string" },
+    price: { bsonType: "number", minimum: 0 }
+  }
+} } })</code></pre>
+  <ul>
+    <li><b>Không có join mạnh:</b> <code>$lookup</code> tồn tại nhưng không rẻ và không thay được quan hệ chặt. Tính toàn vẹn tham chiếu do ứng dụng giữ.</li>
+    <li><b>Hợp:</b> catalog thuộc tính đa dạng, nội dung (bài viết, cấu hình), log và sự kiện, dữ liệu đọc theo cụm. <b>Không hợp:</b> dữ liệu quan hệ chặt, nhiều ràng buộc chéo, và nhất là tiền, tồn kho, sổ cái, nơi bạn cần transaction và ràng buộc mạnh.</li>
+    <li><b>JSONB của PostgreSQL là lựa chọn ở giữa:</b> cột <code>jsonb</code> lưu document linh hoạt ngay trong bảng quan hệ, có index GIN, và vẫn nằm trong cùng transaction với đơn hàng, thanh toán.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Catalog có 200 loại sản phẩm với thuộc tính khác nhau (điện thoại có RAM, áo có size và chất liệu). So sánh EAV, JSONB và MongoDB theo truy vấn lọc, ràng buộc và công vận hành.</p>
+    <ol class="steps">
+      <li><b>EAV (entity-attribute-value):</b> bảng <code>product_attributes(product_id, name, value)</code>. Giả sử 1.000.000 sản phẩm, trung bình 12 thuộc tính: 1.000.000 x 12 = 12.000.000 dòng. Lọc "RAM >= 8 và bộ nhớ >= 256" cần hai lần join (hoặc self-join) và ép kiểu từ text; ràng buộc kiểu gần như không có.</li>
+      <li><b>JSONB:</b> một cột <code>attrs jsonb</code> trong <code>products</code>: 1.000.000 dòng, mỗi dòng mang cả thuộc tính. Lọc bằng <code>attrs @&gt; '{"material":"cotton"}'</code> dùng GIN, hoặc index biểu thức cho so sánh số; có <code>CHECK</code> bắt buộc trường theo loại. Giữ nguyên transaction và join với đơn hàng.</li>
+      <li><b>MongoDB:</b> document linh hoạt, wildcard index cho thuộc tính, đọc cả sản phẩm một lần. Đổi lại thêm một hệ thống phải vận hành (sao lưu, giám sát, nâng cấp), dữ liệu sản phẩm tách khỏi đơn hàng ở PostgreSQL nên không join hay transaction chung được.</li>
+      <li><b>Chọn:</b> với đội đã dùng PostgreSQL, JSONB đủ cho catalog cỡ này và ít tốn công nhất. MongoDB đáng cân nhắc khi catalog là lõi sản phẩm, có hàng chục triệu document hình dạng biến động mạnh và đội có kinh nghiệm vận hành nó.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> thuộc tính đa dạng không tự động đồng nghĩa với "cần MongoDB"; JSONB giải được phần lớn trường hợp trong một hệ thống quan hệ.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker, <code>psql</code>. Khoảng 30 phút.</p>
+    <ol>
+      <li>Chạy PostgreSQL: <code>docker run --name pg -e POSTGRES_PASSWORD=pw -p 5432:5432 -d postgres:16</code>, rồi <code>PGPASSWORD=pw psql -h localhost -U postgres</code>.</li>
+      <li>Tạo bảng và nạp 200.000 sản phẩm gồm điện thoại và áo:
+<pre><code>CREATE TABLE products (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  sku text UNIQUE NOT NULL, category text NOT NULL,
+  price bigint NOT NULL CHECK (price &gt;= 0),
+  attrs jsonb NOT NULL DEFAULT '{}',
+  CHECK (category &lt;&gt; 'phone' OR attrs ? 'ram_gb')
+);
+INSERT INTO products (sku, category, price, attrs)
+SELECT 'SKU-' || g,
+       CASE WHEN g % 2 = 0 THEN 'phone' ELSE 'ao' END,
+       100000 + (g % 900) * 10000,
+       CASE WHEN g % 2 = 0
+         THEN jsonb_build_object('ram_gb', (ARRAY[4,6,8,12])[1 + (g/2) % 4], 'storage_gb', 128)
+         ELSE jsonb_build_object('size', (ARRAY['S','M','L','XL'])[1 + (g/2) % 4],
+                                 'material', (ARRAY['cotton','linen','silk','wool','denim'])[1 + g % 5])
+       END
+FROM generate_series(1, 200000) g;
+ANALYZE products;</code></pre></li>
+      <li>Đo trước khi có index: <code>EXPLAIN ANALYZE SELECT id, sku FROM products WHERE attrs @&gt; '{"material":"silk","size":"XL"}';</code> (kỳ vọng Seq Scan).</li>
+      <li>Tạo GIN rồi đo lại:
+<pre><code>CREATE INDEX products_attrs_gin ON products USING gin (attrs);
+ANALYZE products;
+EXPLAIN ANALYZE SELECT id, sku FROM products WHERE attrs @&gt; '{"material":"silk","size":"XL"}';</code></pre></li>
+      <li>Thử vi phạm ràng buộc: <code>INSERT INTO products (sku, category, price) VALUES ('X', 'phone', 1);</code> Rồi thử so sánh số bằng index biểu thức: <code>CREATE INDEX products_ram ON products (((attrs-&gt;&gt;'ram_gb')::int)) WHERE category = 'phone';</code> và <code>EXPLAIN SELECT id FROM products WHERE category = 'phone' AND (attrs-&gt;&gt;'ram_gb')::int = 12;</code></li>
+      <li><b>Kết quả mong đợi:</b> bước 3 là <code>Seq Scan</code> quét cả 200.000 dòng; bước 4 là <code>Bitmap Index Scan on products_attrs_gin</code> với thời gian thấp hơn rõ rệt; câu INSERT thiếu <code>ram_gb</code> bị từ chối vì CHECK; truy vấn cuối có thể dùng <code>products_ram</code> (tùy độ chọn lọc, planner có thể vẫn chọn quét tuần tự khi điều kiện khớp quá nhiều dòng).</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Dùng MongoDB chỉ vì "không phải khai báo schema": schema vẫn tồn tại, chỉ là nằm trong code, và dữ liệu cũ mới lẫn lộn.</li>
+      <li>Mảng nhúng tăng không giới hạn (bình luận, đơn của khách): document phình to, chậm, chạm 16 MB.</li>
+      <li>Mô hình hóa như SQL (mỗi thực thể một collection, tham chiếu khắp nơi) rồi phụ thuộc <code>$lookup</code>: mất ưu điểm và chậm.</li>
+      <li>Lưu tiền hoặc tồn kho trong MongoDB mà không có thiết kế chặt cho cập nhật nguyên tử.</li>
+      <li>Truy vấn JSONB bằng <code>attrs-&gt;&gt;'x' = ...</code> mà index GIN chỉ hỗ trợ <code>@&gt;</code>, <code>?</code>: index không được dùng; cần index biểu thức đúng với biểu thức truy vấn.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>MongoDB cho dữ liệu giao dịch cốt lõi (đơn hàng, thanh toán, kho) khi bạn cần ràng buộc và join giữa nhiều bảng.</li>
+      <li>Thêm một database mới chỉ để chứa vài chục nghìn bản ghi mà PostgreSQL đã giữ tốt.</li>
+      <li>JSONB cho dữ liệu mà bạn luôn lọc, sắp xếp và join theo một vài trường cố định: đưa chúng ra cột thật.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Document database phù hợp dữ liệu hình dạng biến động và đọc theo cụm; thiết kế theo truy vấn.</li>
+      <li>Embed khi con bị chặn số lượng và luôn đọc cùng cha; reference khi dữ liệu dùng chung hoặc tăng không giới hạn.</li>
+      <li>MongoDB có transaction nhiều document từ 4.0 nhưng tốn; tiền và quan hệ chặt vẫn thuộc về SQL.</li>
+      <li>JSONB với GIN thường đủ cho catalog thuộc tính đa dạng trong hệ thống đã dùng PostgreSQL.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao không nhúng toàn bộ đơn hàng của một khách vào document khách?</p><details class="ans"><summary>Xem đáp án</summary><p>Mảng đơn hàng tăng không giới hạn: document phình to, mỗi lần đọc khách đều kéo cả lịch sử, và có thể chạm giới hạn 16 MB. Nên để đơn hàng ở collection riêng, tham chiếu <code>customer_id</code>.</p></details></li>
+      <li><p>GIN mặc định trên cột <code>jsonb</code> hỗ trợ toán tử nào, và truy vấn nào không dùng được nó?</p><details class="ans"><summary>Xem đáp án</summary><p>Hỗ trợ <code>@&gt;</code> (chứa), <code>?</code>, <code>?|</code>, <code>?&amp;</code> (có khóa). Truy vấn so sánh hoặc khoảng như <code>(attrs-&gt;&gt;'ram_gb')::int &gt;= 8</code> không dùng được; cần index B-tree trên đúng biểu thức đó.</p></details></li>
+      <li><p>Vì sao <code>order_items</code> nhúng trong đơn hàng hợp với MongoDB nhưng tiền thì không?</p><details class="ans"><summary>Xem đáp án</summary><p>Dòng hàng chỉ đọc cùng đơn, số lượng bị chặn, nên nhúng gọn và nguyên tử trên một document. Còn tiền và tồn kho cần ràng buộc, cập nhật nguyên tử và transaction trên nhiều bản ghi, là thế mạnh của SQL.</p></details></li>
+      <li><p>Phỏng vấn: team muốn chuyển cả hệ thống bán hàng sang MongoDB "cho linh hoạt". Bạn phản biện thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Hỏi truy vấn và ràng buộc cần là gì. Đơn hàng, thanh toán, tồn kho là dữ liệu quan hệ cần transaction và toàn vẹn; chuyển đi là mất ràng buộc và join mạnh. Đề xuất giữ PostgreSQL, dùng JSONB cho phần thuộc tính linh hoạt, và chỉ thêm MongoDB cho bài toán cụ thể có lý do đo được.</p></details></li>
+    </ol>
+  </details>
+</section>
