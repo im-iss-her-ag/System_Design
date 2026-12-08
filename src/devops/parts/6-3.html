@@ -1,0 +1,215 @@
+<section class="topic" id="t-6-3">
+  <header class="t-head">
+    <p class="t-num">6.3</p>
+    <h3>Alerting và on-call</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: thiết kế cảnh báo theo triệu chứng và theo SLO, viết cảnh báo burn rate bằng Prometheus, cấu hình định tuyến Alertmanager và giữ lịch trực bền vững.</p>
+    <p class="t-meta"><span class="pill">65 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Cảnh báo tốt đánh thức đúng người vào đúng lúc vì một việc thật sự cần làm. Cảnh báo tệ làm mọi người quen bỏ qua, rồi bỏ lỡ cái quan trọng. Hệ thống có nhiều cảnh báo nhiễu thì sớm muộn có người trực nghỉ việc.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <p><b>Cảnh báo theo triệu chứng, không theo nguyên nhân.</b> Người dùng không quan tâm CPU máy chủ 90%; họ quan tâm trang chậm hoặc báo lỗi. Cảnh báo "tỷ lệ lỗi tăng", "p95 vượt ngưỡng" là triệu chứng, gọi người khi người dùng đã bị ảnh hưởng. Các chỉ số nguyên nhân (CPU, đĩa, số kết nối) để trên dashboard phục vụ chẩn đoán. Ngoại lệ: nguyên nhân sắp gây sự cố chắc chắn (đĩa sắp đầy sau vài giờ) thì cảnh báo dự báo, mức ticket hoặc page tùy thời gian còn lại.</p>
+  <p>Mỗi cảnh báo phải trả lời được ba câu: có cần hành động ngay không, ai cần hành động, và làm gì. Nếu câu trả lời là "không" thì nó không nên đánh thức ai. Phần SLO, SLI và error budget xem <a href="../system-design/index.html#t-5-1">System Design 5.1 Tính sẵn sàng</a>.</p>
+
+  <h4>Cảnh báo theo SLO và burn rate</h4>
+  <p>Giả sử SLO của API là 99,9% request thành công trong 30 ngày. Error budget (ngân sách lỗi) là 0,1% thời gian hoặc request: 30 ngày × 24 giờ × 60 phút = 43.200 phút, nhân 0,001 được <b>43,2 phút</b> ngừng hoàn toàn. <b>Burn rate</b> (tốc độ đốt) là tỷ lệ lỗi hiện tại chia cho tỷ lệ lỗi cho phép (0,001). Burn rate bằng 1 nghĩa là bạn tiêu đúng hết budget vào cuối kỳ; bằng 14,4 thì hết sau 30 ngày / 14,4 ≈ 2,1 ngày.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Burn rate</th><th>Cửa sổ dài và ngắn</th><th>Budget tiêu trong cửa sổ dài</th><th>Hết budget sau</th><th>Mức</th></tr></thead>
+    <tbody>
+      <tr><td>14,4</td><td>1 giờ và 5 phút</td><td>14,4 × 1 / 720 = 2%</td><td>khoảng 50 giờ</td><td>Page ngay</td></tr>
+      <tr><td>6</td><td>6 giờ và 30 phút</td><td>6 × 6 / 720 = 5%</td><td>5 ngày</td><td>Page hoặc ticket, tùy chính sách</td></tr>
+      <tr><td>1</td><td>3 ngày và 6 giờ</td><td>1 × 72 / 720 = 10%</td><td>30 ngày</td><td>Ticket</td></tr>
+    </tbody>
+  </table></div>
+  <p>Mỗi cảnh báo dùng <b>hai cửa sổ</b> (dài và ngắn) cùng vượt ngưỡng. Cửa sổ dài chứng minh sự cố đủ lớn đáng quan tâm; cửa sổ ngắn bảo đảm sự cố vẫn đang diễn ra (không báo tiếp sau khi đã hết). Ngưỡng tỷ lệ lỗi: 14,4 × 0,001 = 1,44% và 6 × 0,001 = 0,6%.</p>
+
+<pre><code>groups:
+  - name: api-slo-recording
+    rules:
+      - record: job:http_request_errors:ratio_rate5m
+        expr: |
+          sum by (job) (rate(http_requests_total{job="api",status=~"5.."}[5m]))
+          /
+          sum by (job) (rate(http_requests_total{job="api"}[5m]))
+      # tạo tương tự cho 30m, 1h, 6h (đổi tên record và cửa sổ [..])
+  - name: api-slo-alerts
+    rules:
+      - alert: ApiErrorBudgetFastBurn
+        expr: |
+          job:http_request_errors:ratio_rate1h{job="api"} &gt; (14.4 * 0.001)
+          and
+          job:http_request_errors:ratio_rate5m{job="api"} &gt; (14.4 * 0.001)
+        for: 2m
+        labels:
+          severity: page
+        annotations:
+          summary: "API đốt error budget nhanh (14,4 lần)"
+          runbook_url: "https://wiki.example.com/runbooks/api-fast-burn"
+      - alert: ApiErrorBudgetSlowBurn
+        expr: |
+          job:http_request_errors:ratio_rate6h{job="api"} &gt; (6 * 0.001)
+          and
+          job:http_request_errors:ratio_rate30m{job="api"} &gt; (6 * 0.001)
+        labels:
+          severity: ticket
+        annotations:
+          summary: "API đốt error budget chậm (6 lần)"
+          runbook_url: "https://wiki.example.com/runbooks/api-slow-burn"</code></pre>
+
+  <h4>Alertmanager: gom, định tuyến, ức chế</h4>
+  <p>Prometheus chỉ đánh giá luật và gửi cảnh báo; <b>Alertmanager</b> lo phần còn lại: gom nhóm (grouping), loại trùng, định tuyến theo nhãn, ức chế (inhibition) và tắt tiếng (silence).</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 290" role="img" aria-label="Prometheus gửi cảnh báo tới Alertmanager, Alertmanager gom nhóm rồi định tuyến theo severity tới pager, ticket hoặc kênh chat">
+      <g class="n" transform="translate(20,110)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-chart" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Prometheus</text>
+      </g>
+      <g class="n hl" transform="translate(210,110)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-bell" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Alertmanager</text>
+        <text class="sub" x="44" y="42">group, inhibit, silence</text>
+      </g>
+      <g class="n" transform="translate(520,30)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-bell" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Pager</text>
+        <text class="sub" x="44" y="42">gọi người trực</text>
+      </g>
+      <g class="n" transform="translate(520,110)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Ticket</text>
+        <text class="sub" x="44" y="42">xử lý giờ hành chính</text>
+      </g>
+      <g class="n" transform="translate(520,190)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-users" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Kênh chat</text>
+        <text class="sub" x="44" y="42">thông tin, không gọi</text>
+      </g>
+
+      <path class="e" d="M160 136 H210" marker-end="url(#ah)"/>
+      <text class="el" x="164" y="128">alert</text>
+      <path class="e hl" d="M400 126 L520 56" marker-end="url(#ah-hl)"/>
+      <text class="el" x="430" y="76">page</text>
+      <path class="e" d="M400 136 H520" marker-end="url(#ah)"/>
+      <text class="el" x="440" y="130">ticket</text>
+      <path class="e dash" d="M400 146 L520 216" marker-end="url(#ah)"/>
+      <text class="el" x="420" y="204">info</text>
+      <text class="sub" x="20" y="268">Inhibit: khi cảnh báo page của một job đang bắn thì ticket cùng job bị chặn.</text>
+    </svg>
+    </div>
+    <figcaption>Alertmanager gom và định tuyến cảnh báo theo nhãn severity; chỉ mức page mới đánh thức người.</figcaption>
+  </figure>
+
+<pre><code>route:
+  receiver: team-chat
+  group_by: [alertname, job]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    - matchers:
+        - severity="page"
+      receiver: oncall-pager
+      repeat_interval: 1h
+inhibit_rules:
+  - source_matchers:
+      - severity="page"
+    target_matchers:
+      - severity="ticket"
+    equal: [job]
+receivers:
+  - name: oncall-pager
+    webhook_configs:
+      - url: http://pager-bridge:8080/alert
+  - name: team-chat
+    webhook_configs:
+      - url: http://chat-bridge:8080/alert</code></pre>
+  <p>Các chống nhiễu quan trọng: <code>for</code> trong luật (điều kiện phải đúng liên tục một khoảng mới bắn); <code>group_by</code> gom 30 cảnh báo cùng nguyên nhân thành một thông báo; inhibition chặn cảnh báo con khi cảnh báo cha đang bắn; <code>repeat_interval</code> không để nhắc lại dồn dập.</p>
+
+  <h4>Runbook và lịch trực</h4>
+  <ul>
+    <li><b>Runbook:</b> mỗi cảnh báo page phải có đường dẫn tới hướng dẫn ngắn: ý nghĩa, tác động tới người dùng, cách kiểm tra (lệnh, dashboard), cách giảm thiệt hại (rollback, scale, tắt flag), khi nào leo thang cho ai. Viết sao cho người trực lúc 3 giờ sáng, đang buồn ngủ, làm theo được.</li>
+    <li><b>Lịch trực bền vững:</b> luân phiên đủ người (thường ít nhất vài người để mỗi người không trực quá thường), có người trực phụ và quy trình leo thang, trực xong có thời gian nghỉ bù, và có chính sách đãi ngộ rõ ràng. Theo dõi số lần bị đánh thức mỗi ca: sách SRE của Google gợi ý giữ ở mức vài sự cố mỗi ca, không phải hàng chục.</li>
+    <li><b>Rà soát hằng tuần:</b> xem lại từng cảnh báo đã bắn: có hành động không, có runbook không, có nên xóa hay chỉnh ngưỡng không.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Team nhận 200 cảnh báo mỗi tuần và 90% không cần làm gì. Lập kế hoạch cắt giảm, và viết hai cảnh báo burn rate cho SLO 99,9%.</p>
+    <ol class="steps">
+      <li><b>Đo hiện trạng:</b> 200 × 90% = 180 cảnh báo nhiễu; chỉ khoảng 20 cảnh báo cần hành động. Đếm số lần bắn theo từng luật: thường chỉ khoảng 10 luật gây ra phần lớn con số. Ghi mỗi cảnh báo vào một trong các nhóm: cần hành động ngay, cần hành động giờ hành chính, chỉ là thông tin, không ai làm gì.</li>
+      <li><b>Hành động theo nhóm:</b> xóa các cảnh báo không ai làm gì; chuyển cảnh báo thông tin sang dashboard hoặc kênh chat; chuyển cảnh báo "cần làm nhưng không gấp" thành ticket; chỉnh <code>for</code>, ngưỡng và gom nhóm cho những cái dao động; thêm inhibition cho cảnh báo cha-con (máy chết kéo theo 20 cảnh báo dịch vụ).</li>
+      <li><b>Thay bằng cảnh báo SLO:</b> thay hàng chục cảnh báo nguyên nhân bằng hai cảnh báo burn rate ở trên. Ngưỡng: 14,4 × 0,001 = 1,44% lỗi trong 1 giờ (và 5 phút) gọi người; 6 × 0,001 = 0,6% trong 6 giờ (và 30 phút) mở ticket.</li>
+      <li><b>Mục tiêu 3 tuần:</b> giảm từ 200 xuống khoảng 30 thông báo mỗi tuần (giảm 85%), trong đó page không quá khoảng 5 mỗi tuần, và ít nhất 70% thông báo còn lại dẫn tới hành động. Mỗi page có runbook.</li>
+      <li><b>Duy trì:</b> họp 30 phút mỗi tuần, mỗi cảnh báo bắn mà không có hành động thì phải sửa hoặc xóa.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> ít cảnh báo hơn nhưng mỗi cái đều đáng tin. Cảnh báo theo SLO bắt đúng những sự cố người dùng cảm nhận được, còn chỉ số nguyên nhân dành cho dashboard.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker. Khoảng 35 phút, không phát sinh chi phí cloud. Bài này kiểm tra cú pháp luật và thử định tuyến, chưa cần chạy Prometheus thật.</p>
+    <ol>
+      <li>Tạo <code>rules.yml</code> với nội dung ở phần "Cảnh báo theo SLO" và viết đủ bốn recording rule (<code>5m</code>, <code>30m</code>, <code>1h</code>, <code>6h</code>). Giữ annotation <code>runbook_url</code> trên cảnh báo page.</li>
+      <li>Kiểm tra cú pháp:
+<pre><code>docker run --rm -v "$PWD":/w --entrypoint promtool prom/prometheus:v3.0.0 check rules /w/rules.yml</code></pre>
+        Kết quả phải báo số luật (rules) hợp lệ và <code>SUCCESS</code>.</li>
+      <li>Tạo <code>alertmanager.yml</code> với cấu hình định tuyến ở trên và kiểm tra:
+<pre><code>docker run --rm -v "$PWD":/w --entrypoint amtool prom/alertmanager:v0.27.0 check-config /w/alertmanager.yml</code></pre></li>
+      <li>Thử định tuyến: một cảnh báo <code>severity=page</code> phải đi tới <code>oncall-pager</code>, mọi cảnh báo khác tới <code>team-chat</code>:
+<pre><code>docker run --rm -v "$PWD":/w --entrypoint amtool prom/alertmanager:v0.27.0 \
+  config routes test --config.file=/w/alertmanager.yml severity=page job=api
+docker run --rm -v "$PWD":/w --entrypoint amtool prom/alertmanager:v0.27.0 \
+  config routes test --config.file=/w/alertmanager.yml severity=ticket job=api</code></pre></li>
+      <li>Viết một runbook mẫu 10 dòng cho <code>ApiErrorBudgetFastBurn</code>: ý nghĩa, tác động, 3 lệnh hoặc dashboard cần xem đầu tiên, cách giảm thiệt hại (rollback bản mới nhất), khi nào gọi leo thang.</li>
+      <li><b>Kết quả mong đợi:</b> hai lệnh <code>promtool</code> và <code>amtool check-config</code> thành công; lệnh định tuyến in <code>oncall-pager</code> cho severity page và <code>team-chat</code> cho severity ticket; bạn có một runbook người khác đọc và làm theo được.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Cảnh báo theo nguyên nhân (CPU cao) đánh thức người trong khi người dùng không bị ảnh hưởng.</li>
+      <li>Không có <code>for</code> hoặc cửa sổ quá ngắn: một đợt gợn nhỏ cũng gọi người.</li>
+      <li>Cảnh báo không có runbook và không có chủ sở hữu.</li>
+      <li>Cảnh báo tỷ lệ lỗi khi lưu lượng rất thấp: 1 lỗi trên 2 request là 50%. Thêm điều kiện lưu lượng tối thiểu.</li>
+      <li>Một người trực mãi; hoặc cảnh báo gửi vào kênh chat chung mà không ai chịu trách nhiệm.</li>
+      <li>Chưa bao giờ thử cảnh báo: nó im lặng khi cần nhất. Kiểm tra bằng cách gây lỗi có kiểm soát ở môi trường staging.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Cảnh báo burn rate chưa hợp khi chưa có SLO hay chưa có đủ lưu lượng; bắt đầu bằng cảnh báo tỷ lệ lỗi và độ trễ theo ngưỡng đơn giản.</li>
+      <li>Đừng page cho thứ chỉ cần xử lý trong giờ hành chính; dùng ticket.</li>
+      <li>Đừng thêm cảnh báo mới sau mỗi sự cố theo phản xạ; hỏi trước xem cảnh báo triệu chứng hiện có đã bắt được chưa (xem <a href="#t-6-4">6.4 Xử lý sự cố và postmortem</a>).</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Cảnh báo theo triệu chứng người dùng thấy; nguyên nhân để dashboard.</li>
+      <li>Burn rate = tỷ lệ lỗi / (1 - SLO); dùng hai cửa sổ để vừa nhanh vừa ít nhiễu.</li>
+      <li>Alertmanager gom nhóm, định tuyến, ức chế; chỉ mức page mới gọi người.</li>
+      <li>Mỗi page có runbook và người chịu trách nhiệm; rà soát cảnh báo hằng tuần.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>SLO 99,9% trong 30 ngày cho bao nhiêu phút ngừng hoàn toàn?</p><details class="ans"><summary>Xem đáp án</summary><p>30 × 24 × 60 = 43.200 phút; nhân 0,001 được 43,2 phút.</p></details></li>
+      <li><p>Burn rate 14,4 kéo dài 1 giờ tiêu bao nhiêu phần trăm budget 30 ngày?</p><details class="ans"><summary>Xem đáp án</summary><p>14,4 × 1 giờ / 720 giờ = 2%. Nếu giữ nguyên thì budget hết sau 720 / 14,4 = 50 giờ.</p></details></li>
+      <li><p>Vì sao dùng cả cửa sổ dài và cửa sổ ngắn trong một cảnh báo?</p><details class="ans"><summary>Xem đáp án</summary><p>Cửa sổ dài tránh báo vì một đợt gợn ngắn; cửa sổ ngắn bảo đảm sự cố vẫn đang xảy ra nên cảnh báo tự tắt nhanh khi sự cố hết, thay vì tiếp tục bắn thêm giờ.</p></details></li>
+      <li><p>Phỏng vấn: Người trực than quá nhiều cảnh báo. Bạn xử lý thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Đo số cảnh báo theo luật và tỷ lệ có hành động; xóa, hạ mức hoặc gom nhóm theo kết quả; chuyển sang cảnh báo theo triệu chứng và SLO; thêm for, inhibition, runbook; đặt mục tiêu số page mỗi ca và rà soát hằng tuần cùng đội.</p></details></li>
+    </ol>
+  </details>
+</section>

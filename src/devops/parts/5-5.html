@@ -1,0 +1,191 @@
+<section class="topic" id="t-5-5">
+  <header class="t-head">
+    <p class="t-num">5.5</p>
+    <h3>IAM và quyền tối thiểu trên cloud</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: đọc và viết policy IAM, cấp quyền cho workload bằng role thay vì access key, áp dụng quyền tối thiểu và biết cách kiểm tra, thu hẹp và audit quyền.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Phần lớn sự cố bảo mật trên cloud không đến từ lỗ hổng phần mềm hiếm gặp mà từ quyền quá rộng và khóa bị lộ. IAM (Identity and Access Management) quyết định ai làm được gì với tài nguyên nào; làm chặt từ đầu rẻ hơn rất nhiều so với dọn hậu quả.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <dl class="terms">
+    <dt>Principal</dt><dd>Chủ thể gửi yêu cầu: user, role, dịch vụ AWS, tài khoản khác.</dd>
+    <dt>User và group</dt><dd>User là danh tính cố định của một người hoặc hệ thống (có mật khẩu hoặc access key dài hạn). Group gom user để gắn quyền chung. Với người trong tổ chức, nên đăng nhập qua một dịch vụ danh tính tập trung (AWS IAM Identity Center) thay vì tạo nhiều IAM user.</dd>
+    <dt>Role</dt><dd>Danh tính không gắn với một người; ai đó (người hoặc dịch vụ) <i>assume</i> (nhận) nó để lấy credentials tạm thời, tự hết hạn. Role có <b>trust policy</b> nói ai được nhận và <b>permission policy</b> nói nhận xong làm được gì.</dd>
+    <dt>Policy</dt><dd>Văn bản JSON gồm các statement: <code>Effect</code> (Allow hoặc Deny), <code>Action</code>, <code>Resource</code>, và tùy chọn <code>Condition</code>. Mặc định mọi thứ bị từ chối ngầm (implicit deny); Allow mở ra; Deny tường minh luôn thắng.</dd>
+  </dl>
+
+  <h4>Các nguyên tắc nền</h4>
+  <ul>
+    <li><b>Không dùng tài khoản root</b> cho việc hằng ngày. Bật MFA cho root, cất kỹ, chỉ dùng cho vài việc bắt buộc.</li>
+    <li><b>Bật MFA</b> cho mọi người dùng có quyền sửa.</li>
+    <li><b>Workload dùng role, không dùng access key.</b> Instance EC2 dùng instance profile, task ECS dùng task role, pod trên EKS dùng IRSA hoặc EKS Pod Identity, Lambda có execution role, GitHub Actions dùng OIDC (xem <a href="#t-3-4">3.4 Bảo mật pipeline</a>). Credentials tạm thời tự xoay và không nằm trong code hay biến môi trường lâu dài.</li>
+    <li><b>Quyền tối thiểu (least privilege):</b> chỉ cấp action và resource cần thiết, rồi siết thêm bằng điều kiện.</li>
+  </ul>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Task ECS gọi STS để assume role, nhận credentials tạm thời rồi dùng chúng để đọc S3 và gửi SQS">
+      <g class="n hl" transform="translate(20,110)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-container" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Task ECS</text>
+        <text class="sub" x="44" y="42">chạy với task role</text>
+      </g>
+      <g class="n" transform="translate(330,110)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-key" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">AWS STS</text>
+        <text class="sub" x="44" y="42">cấp credentials tạm</text>
+      </g>
+      <g class="n alt" transform="translate(540,24)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-storage" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">S3</text>
+        <text class="sub" x="44" y="42">bucket orders</text>
+      </g>
+      <g class="n alt" transform="translate(540,190)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-queue" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">SQS</text>
+        <text class="sub" x="44" y="42">queue order-events</text>
+      </g>
+
+      <path class="e" d="M190 124 H330" marker-end="url(#ah)"/>
+      <path class="e dash" d="M330 148 H190" marker-end="url(#ah)"/>
+      <text class="el" x="204" y="116">1. AssumeRole</text>
+      <text class="el" x="204" y="166">2. credentials tạm</text>
+
+      <path class="e hl" d="M105 110 V50 H540" marker-end="url(#ah-hl)"/>
+      <text class="el" x="300" y="42">3. GetObject (bucket orders)</text>
+      <path class="e hl" d="M105 162 V216 H540" marker-end="url(#ah-hl)"/>
+      <text class="el" x="300" y="208">4. SendMessage (queue order-events)</text>
+    </svg>
+    </div>
+    <figcaption>Workload không giữ khóa dài hạn: nó assume role qua STS, nhận credentials tạm hết hạn, rồi chỉ làm được những việc policy của role cho phép.</figcaption>
+  </figure>
+
+  <h4>Policy tối thiểu trông thế nào</h4>
+  <p>Bài toán: app chỉ cần đọc file trong bucket <code>acme-orders-data</code> và gửi tin vào hàng đợi <code>order-events</code>. Mỗi statement chỉ nêu đúng action và đúng resource. Chú ý <code>s3:GetObject</code> áp lên object (kết thúc bằng <code>/*</code>), còn <code>s3:ListBucket</code> áp lên chính bucket.</p>
+<pre><code>{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ReadObjects",
+      "Effect": "Allow",
+      "Action": "s3:GetObject",
+      "Resource": "arn:aws:s3:::acme-orders-data/*"
+    },
+    {
+      "Sid": "ListBucket",
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::acme-orders-data"
+    },
+    {
+      "Sid": "SendOrderEvents",
+      "Effect": "Allow",
+      "Action": "sqs:SendMessage",
+      "Resource": "arn:aws:sqs:ap-southeast-1:111122223333:order-events"
+    }
+  ]
+}</code></pre>
+  <p>Trust policy của role để task ECS nhận được:</p>
+<pre><code>{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Principal": { "Service": "ecs-tasks.amazonaws.com" },
+    "Action": "sts:AssumeRole"
+  }]
+}</code></pre>
+
+  <h4>Thu hẹp dần, tách tài khoản và audit</h4>
+  <ul>
+    <li><b>IAM Access Analyzer:</b> chỉ ra tài nguyên chia sẻ ra ngoài tài khoản, quyền không được dùng, và có thể sinh policy gợi ý từ hoạt động thật ghi trong CloudTrail. Quy trình thực tế: bắt đầu rộng vừa phải ở dev, quan sát vài tuần, rồi thu hẹp theo những gì thật sự được gọi.</li>
+    <li><b>Tách tài khoản bằng AWS Organizations:</b> mỗi môi trường (dev, staging, production) một tài khoản AWS riêng. Lỗi hay khóa lộ ở dev không chạm production; quyền và hóa đơn tách bạch; có thể áp chính sách chung bằng SCP (service control policy, giới hạn quyền tối đa cho cả tài khoản).</li>
+    <li><b>CloudTrail:</b> ghi lại mọi lời gọi API (ai, lúc nào, từ đâu, làm gì). Bật cho toàn tổ chức, lưu log vào bucket riêng, chống sửa xóa. Đây là cách trả lời "ai đã xóa cái này".</li>
+    <li><b>Condition:</b> thu hẹp thêm theo điều kiện: IP nguồn, MFA, tag của tài nguyên, VPC endpoint. Hợp với quyền nhạy cảm.</li>
+  </ul>
+  <p>Chi tiết về bảo mật cloud theo góc nhìn tấn công và phòng thủ xem <a href="../security/index.html#t-4-2">Security 4.2 Bảo mật cloud</a>.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">App cần đọc một bucket S3 và gửi message vào một hàng đợi SQS. Một đồng nghiệp đề xuất gắn <code>"Action": "*"</code> với <code>"Resource": "*"</code> "cho đỡ phải thử nhiều lần". Viết policy đúng và chỉ ra ba vấn đề của đề xuất đó.</p>
+    <ol class="steps">
+      <li><b>Liệt kê hành động thật sự cần:</b> đọc object (<code>s3:GetObject</code>), liệt kê (<code>s3:ListBucket</code> nếu app cần), gửi tin (<code>sqs:SendMessage</code>). Ba action, hai resource cụ thể (bucket và queue).</li>
+      <li><b>Viết policy</b> như ở trên, gắn vào <b>task role</b> của ứng dụng (không gắn vào người dùng).</li>
+      <li><b>Ba vấn đề của <code>"Action": "*"</code>:</b>
+        <ul>
+          <li>Quyền vượt xa nhu cầu: app (hoặc kẻ lấy được credentials của nó) xóa bucket, đọc mọi dữ liệu, tạo user mới, tắt CloudTrail. Phạm vi thiệt hại (blast radius) là toàn tài khoản.</li>
+          <li>Leo thang đặc quyền: với quyền <code>iam:*</code> hoặc <code>iam:PassRole</code>, một lỗ hổng nhỏ trong app (ví dụ SSRF gọi metadata) trở thành chiếm tài khoản.</li>
+          <li>Không kiểm tra và audit được: không ai biết app thật sự dùng gì; lúc có sự cố không phân biệt được hành vi bình thường với bất thường; vi phạm yêu cầu tuân thủ về quyền tối thiểu.</li>
+        </ul></li>
+      <li><b>Đánh đổi:</b> policy chặt đòi hỏi vài vòng thử khi phát triển (thêm action thiếu). Tiết kiệm bằng cách thử ở dev với Access Analyzer hoặc xem lỗi <code>AccessDenied</code> trong CloudTrail để biết action nào thiếu.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> ba action, hai resource, gắn vào task role; mọi người khác chỉ được <code>iam:PassRole</code> cho đúng role đó khi triển khai.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: AWS CLI đã đăng nhập vào tài khoản của bạn (user có quyền <code>iam:SimulateCustomPolicy</code>), <code>jq</code>. Chỉ mô phỏng, không tạo tài nguyên, không phát sinh chi phí. Khoảng 30 phút.</p>
+    <ol>
+      <li>Lưu policy tối thiểu ở trên thành <code>policy.json</code> (thay số tài khoản <code>111122223333</code> tùy ý; mô phỏng không cần tài nguyên thật).</li>
+      <li>Kiểm tra các hành động nên được phép:
+<pre><code>aws iam simulate-custom-policy --policy-input-list "$(jq -c . policy.json)" \
+  --action-names s3:GetObject \
+  --resource-arns arn:aws:s3:::acme-orders-data/reports/a.csv \
+  --query 'EvaluationResults[].[EvalActionName,EvalDecision]' --output text
+
+aws iam simulate-custom-policy --policy-input-list "$(jq -c . policy.json)" \
+  --action-names sqs:SendMessage \
+  --resource-arns arn:aws:sqs:ap-southeast-1:111122223333:order-events \
+  --query 'EvaluationResults[].[EvalActionName,EvalDecision]' --output text</code></pre></li>
+      <li>Kiểm tra các hành động phải bị từ chối: đổi <code>--action-names</code> thành <code>s3:PutObject</code> (với cùng object ARN), rồi <code>sqs:DeleteQueue</code> (với ARN của queue).</li>
+      <li>Làm lại bằng giao diện: trong console IAM mở công cụ IAM Policy Simulator, chọn policy hoặc dán JSON, chọn dịch vụ và action, chạy mô phỏng.</li>
+      <li><b>Kết quả mong đợi:</b> <code>s3:GetObject</code> và <code>sqs:SendMessage</code> trả <code>allowed</code>; <code>s3:PutObject</code> và <code>sqs:DeleteQueue</code> trả <code>implicitDeny</code>. Thử thêm <code>"Action": "*"</code> vào một statement và chạy lại: mọi thứ thành <code>allowed</code>, và đó là điều bạn không muốn.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Dùng access key dài hạn của user cho ứng dụng hoặc CI; commit nhầm lên Git. Dùng role và OIDC.</li>
+      <li>Gắn <code>AdministratorAccess</code> "tạm thời" rồi quên gỡ.</li>
+      <li>Dùng <code>Resource: "*"</code> cho action ghi hoặc xóa; hoặc <code>s3:*</code> trên mọi bucket.</li>
+      <li>Nhầm ARN của bucket (<code>arn:aws:s3:::name</code>) với ARN của object (<code>arn:aws:s3:::name/*</code>): policy hợp lệ nhưng không có tác dụng.</li>
+      <li>Chạy mọi môi trường trong một tài khoản duy nhất.</li>
+      <li>Không bật MFA cho root và cho người có quyền cao.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không cần ép policy chi tiết đến từng object ở môi trường học tập một người dùng; nhưng hãy tập thói quen đúng ở nơi có dữ liệu thật.</li>
+      <li>Không nên viết quyền theo kiểu "thử cho tới khi chạy": dùng Access Analyzer và CloudTrail để biết quyền thật sự cần.</li>
+      <li>Không dùng IAM user và access key khi có lựa chọn role: user chỉ còn hợp lý cho vài tích hợp bên ngoài không hỗ trợ cách khác, và cần xoay khóa định kỳ.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Mặc định từ chối; Allow mở ra; Deny tường minh luôn thắng.</li>
+      <li>Workload dùng role và credentials tạm, không dùng access key dài hạn.</li>
+      <li>Quyền tối thiểu: action cụ thể, resource cụ thể, thêm điều kiện nếu cần.</li>
+      <li>Tách tài khoản theo môi trường; bật CloudTrail và MFA.</li>
+      <li>Kiểm tra policy bằng Simulator và thu hẹp bằng Access Analyzer.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao <code>s3:GetObject</code> cần resource kết thúc bằng <code>/*</code> còn <code>s3:ListBucket</code> thì không?</p><details class="ans"><summary>Xem đáp án</summary><p>GetObject áp lên từng object (<code>bucket/key</code>), ListBucket áp lên chính bucket. Nhầm hai loại ARN làm policy không có hiệu lực dù hợp lệ về cú pháp.</p></details></li>
+      <li><p>Role khác user ở điểm nào về mặt credentials?</p><details class="ans"><summary>Xem đáp án</summary><p>User có credentials dài hạn (mật khẩu, access key). Role không có credentials riêng: ai nhận role qua STS sẽ có credentials tạm thời tự hết hạn. Nhờ đó khóa lộ cũng chỉ dùng được trong thời gian ngắn.</p></details></li>
+      <li><p>Một user có policy Allow <code>s3:*</code> và một policy khác Deny <code>s3:DeleteObject</code>. User xóa object được không?</p><details class="ans"><summary>Xem đáp án</summary><p>Không. Deny tường minh luôn thắng Allow.</p></details></li>
+      <li><p>Phỏng vấn: Một access key của tài khoản AWS bị lộ. Bạn làm gì và thiết kế thế nào để không lặp lại?</p><details class="ans"><summary>Xem đáp án</summary><p>Vô hiệu hóa (deactivate) key ngay, rồi xem CloudTrail để biết key đã được dùng làm gì; xoay các secret có thể bị đọc; xóa tài nguyên lạ nếu có. Về dài hạn, bỏ key dài hạn: dùng role cho workload, OIDC cho CI, IAM Identity Center cho người; bật quét secret trong repo.</p></details></li>
+    </ol>
+  </details>
+</section>

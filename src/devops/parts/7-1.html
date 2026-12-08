@@ -1,0 +1,388 @@
+<section class="topic" id="t-7-1">
+  <header class="t-head">
+    <p class="t-num">7.1</p>
+    <h3>Dự án: Một VPS, Docker Compose, Nginx, TLS và CI/CD</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: dựng từ đầu một hệ thống production nhỏ trên một VPS Ubuntu: hardening, Compose, Nginx với TLS Let's Encrypt, pipeline GitHub Actions build image lên GHCR rồi deploy qua SSH gần như không gián đoạn, backup database ra object storage và giám sát tối thiểu.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill case">Thực chiến</span></p>
+  </header>
+
+  <p class="why">Đa số doanh nghiệp nhỏ ở Việt Nam không cần Kubernetes ở năm đầu. Một VPS được cấu hình cẩn thận, deploy bằng pipeline và có backup kiểm chứng đã hơn hẳn "SSH vào rồi git pull". Dự án này ghép lại hầu hết kiến thức ở Tầng 1 đến 3 thành một hệ thống chạy được.</p>
+
+  <h4>Bối cảnh và yêu cầu</h4>
+  <p>Công ty bán lẻ nhỏ có một phần mềm quản lý bán hàng (web app Node, PostgreSQL) cho khoảng vài trăm người dùng mỗi ngày, hiện chạy trên một VPS và deploy bằng tay. Yêu cầu:</p>
+  <ul>
+    <li>Một VPS Ubuntu 24.04, 2 vCPU, 4 GB RAM; tên miền <code>shop.example.vn</code> (thay bằng tên miền của bạn).</li>
+    <li>HTTPS tự động gia hạn; chỉ cổng 22, 80, 443 mở ra ngoài; không đăng nhập bằng mật khẩu hay root.</li>
+    <li>Merge vào <code>main</code> thì tự build, đẩy image lên GHCR rồi deploy; người dùng gần như không thấy gián đoạn; rollback trong vài phút.</li>
+    <li>Backup database mỗi đêm ra object storage, giữ 30 ngày; được báo khi backup không chạy.</li>
+    <li>Giám sát tối thiểu: biết khi site chết và khi máy gần hết tài nguyên.</li>
+  </ul>
+
+  <h4>Toàn cảnh</h4>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 760 436" role="img" aria-label="Kiến trúc một VPS: người dùng vào Nginx cổng 443, Nginx chuyển tới app blue hoặc green, app dùng PostgreSQL, backup đêm đẩy ra object storage, Uptime Kuma và node_exporter giám sát">
+      <rect class="zone" x="170" y="14" width="570" height="332" rx="14"/>
+      <text class="zl" x="186" y="36">VPS Ubuntu 24.04 (ufw: 22, 80, 443)</text>
+
+      <g class="n" transform="translate(10,130)">
+        <rect width="135" height="52" rx="10"/>
+        <use href="#i-users" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Người dùng</text>
+      </g>
+      <g class="n hl" transform="translate(190,130)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-gateway" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Nginx</text>
+        <text class="sub" x="44" y="42">TLS, cổng 443</text>
+      </g>
+      <g class="n" transform="translate(370,56)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-container" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">app blue</text>
+        <text class="sub" x="44" y="42">127.0.0.1:8081</text>
+      </g>
+      <g class="n" transform="translate(370,204)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-container" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">app green</text>
+        <text class="sub" x="44" y="42">127.0.0.1:8082</text>
+      </g>
+      <g class="n" transform="translate(580,56)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">PostgreSQL</text>
+      </g>
+      <g class="n" transform="translate(190,204)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-eye" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Uptime Kuma</text>
+      </g>
+      <g class="n" transform="translate(190,274)">
+        <rect width="165" height="52" rx="10"/>
+        <use href="#i-chart" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">node_exporter</text>
+      </g>
+      <g class="n alt" transform="translate(555,366)">
+        <rect width="165" height="52" rx="10"/>
+        <use href="#i-storage" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Object storage</text>
+        <text class="sub" x="44" y="42">backup 30 ngày</text>
+      </g>
+
+      <path class="e hl" d="M145 156 H190" marker-end="url(#ah-hl)"/>
+      <text class="el" x="150" y="148">443</text>
+      <path class="e hl" d="M320 140 L370 100" marker-end="url(#ah-hl)"/>
+      <path class="e dash" d="M320 172 L370 214" marker-end="url(#ah)"/>
+      <path class="e hl" d="M520 82 H580" marker-end="url(#ah-hl)"/>
+      <text class="el" x="534" y="74">5432</text>
+      <path class="e dash" d="M520 214 L600 108" marker-end="url(#ah)"/>
+      <path class="e" d="M265 204 V182" marker-end="url(#ah)"/>
+      <path class="e" d="M670 108 V366" marker-end="url(#ah)"/>
+      <text class="el" x="660" y="240" text-anchor="end">pg_dump, 02:30</text>
+    </svg>
+    </div>
+    <figcaption>Chỉ Nginx nhận lưu lượng từ Internet; app chạy ở một trong hai "màu" bind vào 127.0.0.1; PostgreSQL, giám sát và backup nằm trong cùng máy, bản sao lưu đi ra object storage.</figcaption>
+  </figure>
+
+  <h4>Bước 1: Hardening cơ bản</h4>
+  <p>Làm ngay khi nhận VPS, từ phiên đăng nhập root đầu tiên. Tạo user <code>deploy</code>, chỉ cho đăng nhập bằng khóa, tắt mật khẩu và root, bật firewall, tự cập nhật bản vá, và chặn dò mật khẩu. Giữ một phiên ssh đang mở và thử đăng nhập bằng phiên khác trước khi đóng, kẻo tự khóa mình ngoài máy.</p>
+<pre><code>adduser --gecos "" deploy                   # đặt mật khẩu mạnh: chỉ dùng cho sudo, ssh bằng mật khẩu sẽ bị tắt
+usermod -aG sudo deploy
+install -d -m 700 -o deploy -g deploy /home/deploy/.ssh
+# dán public key của bạn vào /home/deploy/.ssh/authorized_keys (chmod 600)
+cat &gt; /etc/ssh/sshd_config.d/99-hardening.conf &lt;&lt;'EOF'
+PasswordAuthentication no
+PermitRootLogin no
+EOF
+sshd -t &amp;&amp; systemctl reload ssh
+ufw default deny incoming &amp;&amp; ufw allow OpenSSH &amp;&amp; ufw allow 80/tcp &amp;&amp; ufw allow 443/tcp &amp;&amp; ufw enable
+apt-get update &amp;&amp; apt-get install -y unattended-upgrades fail2ban nginx certbot python3-certbot-nginx rclone prometheus-node-exporter</code></pre>
+  <p>Cài Docker Engine theo tài liệu chính thức cho Ubuntu (hoặc script tiện ích của Docker khi chỉ dựng thử), rồi <code>usermod -aG docker deploy</code>. Nhóm <code>docker</code> tương đương quyền root trên máy, nên chỉ thêm user thật sự cần. Chi tiết hardening sâu hơn xem <a href="../security/index.html#t-4-1">Security 4.1 Hardening server và mạng</a>. Lưu ý quan trọng: cổng publish bởi Docker bỏ qua <code>ufw</code>, vì vậy ta chỉ publish vào <code>127.0.0.1</code>.</p>
+
+  <h4>Bước 2: Hạ tầng dùng chung bằng Compose</h4>
+  <p>Tách hai file Compose: <code>compose.infra.yaml</code> cho thứ ít đổi (PostgreSQL, Uptime Kuma) và <code>compose.app.yaml</code> cho ứng dụng (đổi mỗi lần deploy). Mạng <code>shop_net</code> nối chúng. Các file nằm ở <code>/opt/shop</code>. Xem nền tảng ở <a href="#t-2-3">2.3 Docker Compose</a>.</p>
+<pre><code>services:
+  db:
+    image: postgres:16-alpine
+    container_name: shop-db
+    restart: unless-stopped
+    env_file: ./db.env          # POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB (chmod 600)
+    volumes: [ "pgdata:/var/lib/postgresql/data" ]
+    networks: [ shop ]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shop"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    deploy: { resources: { limits: { cpus: "1.0", memory: 1280M } } }
+  kuma:
+    image: louislam/uptime-kuma:1
+    restart: unless-stopped
+    ports: [ "127.0.0.1:3001:3001" ]
+    volumes: [ "kuma:/app/data" ]
+volumes:
+  pgdata:
+  kuma:
+networks:
+  shop:
+    name: shop_net</code></pre>
+  <p>Chạy <code>docker compose -f compose.infra.yaml up -d</code>. Uptime Kuma chỉ nghe ở localhost; xem giao diện qua tunnel <code>ssh -N -L 3001:localhost:3001 deploy@server</code> (xem <a href="#t-1-3">1.3 Shell scripting</a>). Tag <code>louislam/uptime-kuma:1</code> là tag phiên bản chính; hãy xem tài liệu của dự án để chọn bản hiện hành. Ứng dụng:</p>
+<pre><code>services:
+  app:
+    image: ghcr.io/${GH_OWNER:?}/shop:${TAG:?}
+    restart: unless-stopped
+    init: true
+    env_file: /opt/shop/app.env     # DATABASE_URL=postgres://shop:...@shop-db:5432/shop
+    ports: [ "127.0.0.1:${APP_PORT:?}:3000" ]
+    networks: [ shop ]
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+    deploy: { resources: { limits: { cpus: "1.0", memory: 700M } } }
+networks:
+  shop:
+    external: true
+    name: shop_net</code></pre>
+
+  <h4>Bước 3: Nginx và TLS</h4>
+  <p>Nginx chạy trên máy (không trong container) để certbot cấu hình đơn giản. Upstream nằm trong một file riêng mà script deploy sẽ ghi đè; <code>proxy_pass</code> trỏ vào tên upstream. Tạo <code>/opt/shop/upstream.conf</code> với nội dung <code>upstream shop { server 127.0.0.1:8081; }</code> rồi liên kết vào <code>conf.d</code>:</p>
+<pre><code>sudo ln -s /opt/shop/upstream.conf /etc/nginx/conf.d/shop-upstream.conf
+sudo tee /etc/nginx/sites-available/shop &lt;&lt;'EOF'
+server {
+  listen 80;
+  server_name shop.example.vn;
+  location / {
+    proxy_pass http://shop;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+  }
+}
+EOF
+sudo ln -s /etc/nginx/sites-available/shop /etc/nginx/sites-enabled/shop
+sudo nginx -t &amp;&amp; sudo systemctl reload nginx
+sudo certbot --nginx -d shop.example.vn --redirect</code></pre>
+  <p>Điều kiện cho certbot: bản ghi DNS A của <code>shop.example.vn</code> đã trỏ về IP của VPS và cổng 80 mở (xem <a href="#t-1-4">1.4 Mạng cho DevOps</a>). Certbot sửa file site để thêm cổng 443 và chuyển hướng HTTP sang HTTPS, đồng thời cài timer tự gia hạn; kiểm tra bằng <code>sudo certbot renew --dry-run</code>.</p>
+
+  <h4>Bước 4: Deploy gần như không gián đoạn (blue-green trên một máy)</h4>
+  <p>Ý tưởng: ứng dụng chạy ở một trong hai "màu" (cổng 8081 hoặc 8082). Khi deploy, khởi động màu còn lại bằng image mới, chờ nó khỏe, đổi upstream của Nginx sang nó rồi <code>reload</code> (Nginx nạp cấu hình mới mà vẫn để worker cũ xong các request đang xử lý), cuối cùng dừng màu cũ. Script <code>/opt/shop/deploy.sh</code>:</p>
+<pre><code>#!/usr/bin/env bash
+set -euo pipefail
+cd /opt/shop
+TAG="$1"                                   # SHA đầy đủ của commit
+ACTIVE="$(cat .active 2&gt;/dev/null || echo blue)"
+if [ "$ACTIVE" = blue ]; then NEXT=green; PORT=8082; else NEXT=blue; PORT=8081; fi
+export TAG GH_OWNER=acme APP_PORT="$PORT"  # GH_OWNER: tên tổ chức, viết thường
+
+docker compose -p "shop-$NEXT" -f compose.app.yaml pull
+docker compose -p "shop-$NEXT" -f compose.app.yaml up -d --wait
+curl -fsS "http://127.0.0.1:$PORT/healthz" &gt; /dev/null
+
+echo "upstream shop { server 127.0.0.1:$PORT; }" &gt; /opt/shop/upstream.conf
+sudo /usr/sbin/nginx -t
+sudo /usr/bin/systemctl reload nginx
+echo "$NEXT" &gt; .active
+docker compose -p "shop-$ACTIVE" -f compose.app.yaml down --timeout 30 || true
+echo "deploy $TAG lên $NEXT xong"</code></pre>
+  <p>User <code>deploy</code> cần chạy hai lệnh trên bằng sudo không mật khẩu, và chỉ hai lệnh đó. Tạo file <code>/etc/sudoers.d/deploy</code> (bằng <code>sudo visudo -f /etc/sudoers.d/deploy</code>) với dòng: <code>deploy ALL=(root) NOPASSWD: /usr/sbin/nginx -t, /usr/bin/systemctl reload nginx</code>. Hai điều cần nhớ: (1) migration database phải tương thích ngược (thêm cột trước, bỏ cột sau ở lần deploy khác) vì bản cũ và bản mới chạy chung database trong lúc chuyển; (2) rollback chỉ là chạy lại <code>./deploy.sh SHA-cu</code>. Đặt healthcheck app trả lỗi khi chưa kết nối được database để <code>--wait</code> thật sự bảo vệ bạn. Chiến lược này mở rộng ở <a href="#t-3-2">3.2 Continuous Delivery và chiến lược release</a>.</p>
+
+  <h4>Bước 5: Pipeline GitHub Actions</h4>
+  <p>Workflow chạy test, build image với tag là SHA, đẩy lên GHCR rồi ssh vào VPS chạy <code>deploy.sh</code>. Bí mật nằm ở GitHub Secrets: khóa ssh riêng dành cho deploy (không dùng lại khóa cá nhân), địa chỉ máy, và dòng <code>known_hosts</code> của máy (lấy bằng <code>ssh-keyscan -t ed25519 IP</code> trên máy bạn, đối chiếu fingerprint). Trên VPS, chạy một lần <code>docker login ghcr.io</code> bằng token chỉ có quyền <code>read:packages</code> để kéo image riêng tư. Xem phần nền ở <a href="#t-3-1">3.1 Continuous Integration</a>.</p>
+<pre><code>name: deploy
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci &amp;&amp; npm test
+  deploy:
+    needs: test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/shop" &gt;&gt; "$GITHUB_ENV"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ env.IMAGE }}:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Deploy qua SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" &gt; ~/.ssh/id_ed25519 &amp;&amp; chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" &gt; ~/.ssh/known_hosts
+          ssh -o BatchMode=yes "deploy@$HOST" "/opt/shop/deploy.sh $GITHUB_SHA"</code></pre>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 256" role="img" aria-label="Luồng deploy: push main chạy GitHub Actions build và đẩy image lên GHCR, rồi ssh vào VPS để kéo image, khởi động màu mới, kiểm tra sức khỏe, đổi upstream Nginx và dừng màu cũ">
+      <g class="n" transform="translate(20,20)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-branch" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">git push</text>
+      </g>
+      <g class="n" transform="translate(210,20)">
+        <rect width="175" height="52" rx="10"/>
+        <use href="#i-pipeline" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">GitHub Actions</text>
+        <text class="sub" x="44" y="42">test, build, push</text>
+      </g>
+      <g class="n" transform="translate(435,20)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-package" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">GHCR</text>
+        <text class="sub" x="44" y="42">image :SHA</text>
+      </g>
+      <path class="e" d="M160 46 H210" marker-end="url(#ah)"/>
+      <path class="e" d="M385 46 H435" marker-end="url(#ah)"/>
+
+      <rect class="zone" x="20" y="108" width="690" height="130" rx="14"/>
+      <text class="zl" x="36" y="130">VPS: deploy.sh SHA</text>
+      <g class="n" transform="translate(40,156)">
+        <rect width="140" height="52" rx="10"/>
+        <text x="70" y="27" text-anchor="middle">Pull, khởi động</text>
+        <text class="sub" x="70" y="42" text-anchor="middle">màu mới, up --wait</text>
+      </g>
+      <g class="n" transform="translate(210,156)">
+        <rect width="140" height="52" rx="10"/>
+        <text x="70" y="27" text-anchor="middle">Healthcheck</text>
+        <text class="sub" x="70" y="42" text-anchor="middle">curl /healthz</text>
+      </g>
+      <g class="n hl" transform="translate(380,156)">
+        <rect width="140" height="52" rx="10"/>
+        <text x="70" y="27" text-anchor="middle">Đổi upstream</text>
+        <text class="sub" x="70" y="42" text-anchor="middle">nginx -t, reload</text>
+      </g>
+      <g class="n" transform="translate(550,156)">
+        <rect width="140" height="52" rx="10"/>
+        <text x="70" y="27" text-anchor="middle">Dừng màu cũ</text>
+        <text class="sub" x="70" y="42" text-anchor="middle">down --timeout 30</text>
+      </g>
+      <path class="e" d="M180 182 H210" marker-end="url(#ah)"/>
+      <path class="e" d="M350 182 H380" marker-end="url(#ah)"/>
+      <path class="e hl" d="M520 182 H550" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M297 72 V108" marker-end="url(#ah-hl)"/>
+      <text class="el" x="309" y="96">SSH</text>
+      <path class="e dash" d="M505 72 V108" marker-end="url(#ah)"/>
+      <text class="el" x="517" y="96">pull</text>
+    </svg>
+    </div>
+    <figcaption>Cùng một image build ở CI được VPS kéo về; màu cũ chỉ bị dừng sau khi Nginx đã chuyển sang màu mới đã qua healthcheck.</figcaption>
+  </figure>
+
+  <h4>Backup và giám sát</h4>
+  <p>Backup nén thẳng từ <code>pg_dump</code> ra object storage (không đi qua đĩa), kèm tín hiệu "tôi còn sống" gửi cho Uptime Kuma. Cấu hình một remote tên <code>backup</code> bằng <code>rclone config</code> (loại S3 tương thích; nhà cung cấp trong nước hay quốc tế đều có dịch vụ này). Script <code>/opt/shop/backup.sh</code>:</p>
+<pre><code>#!/usr/bin/env bash
+set -euo pipefail
+set -a; . /opt/shop/backup.env; set +a      # BUCKET, HEARTBEAT_URL (chmod 600)
+KEY="pg/shop-$(date +%F-%H%M).sql.gz"
+docker exec shop-db pg_dump -U shop shop | gzip | rclone rcat "backup:$BUCKET/$KEY"
+rclone delete "backup:$BUCKET/pg" --min-age 30d
+curl -fsS -m 10 "$HEARTBEAT_URL" &gt; /dev/null</code></pre>
+  <p>Đặt lịch: <code>/etc/cron.d/shop-backup</code> với dòng <code>30 2 * * * deploy /opt/shop/backup.sh &gt;&gt; /home/deploy/backup.log 2&gt;&amp;1</code>. Trong Uptime Kuma tạo monitor loại Push: nếu không nhận heartbeat trong khoảng 26 giờ thì báo lỗi. Cách này bắt được cả trường hợp cron không chạy, thứ mà script tự báo lỗi không bắt được. Thêm monitor HTTP(s) cho <code>https://shop.example.vn/healthz</code> với kiểm tra hạn chứng chỉ. <code>prometheus-node-exporter</code> mặc định nghe cổng 9100 trên mọi giao diện; ufw đã chặn ngoài, nhưng tốt hơn là đặt <code>ARGS="--web.listen-address=127.0.0.1:9100"</code> trong <code>/etc/default/prometheus-node-exporter</code> rồi restart, và dùng tunnel hoặc Prometheus ở nơi khác (xem <a href="#t-6-1">6.1 Monitoring với Prometheus và Grafana</a>) khi cần đọc. Backup chỉ có giá trị khi khôi phục được: diễn tập mỗi tháng theo <a href="#t-6-5">6.5 Backup, khôi phục và diễn tập</a>.</p>
+
+  <h4>Kiểm tra, vận hành và chi phí</h4>
+  <ul>
+    <li><b>Kiểm tra sau mỗi deploy:</b> <code>curl -sI https://shop.example.vn/healthz</code>, <code>docker ps</code> chỉ còn một màu, <code>cat /opt/shop/.active</code> khớp màu đang chạy.</li>
+    <li><b>Vận hành hằng ngày:</b> log ứng dụng bằng <code>docker logs -f shop-green-app-1</code> (tên theo màu), tài nguyên bằng <code>docker stats --no-stream</code>, đĩa bằng <code>df -h</code>; dọn image cũ bằng <code>docker image prune -a --filter "until=168h"</code> (xóa image không dùng cũ hơn 7 ngày).</li>
+    <li><b>Chi phí:</b> VPS (giá theo bảng giá hiện hành của nhà cung cấp bạn chọn), tên miền tính theo năm, object storage tính theo dung lượng lưu và lưu lượng ra, chứng chỉ Let's Encrypt miễn phí, Uptime Kuma tự host. Ước dung lượng backup: nếu database 2 GB và nén còn khoảng 1/5 (giả định) thì mỗi bản khoảng 0,4 GB, giữ 30 bản là 30 x 0,4 = 12 GB. Nhân với đơn giá lưu trữ tra trên trang giá của nhà cung cấp.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán mở rộng</h4>
+    <p class="ask">Thêm môi trường staging trên cùng VPS này, tại <code>staging.shop.example.vn</code>, để kiểm thử trước khi lên production. Tự làm theo hướng dẫn dưới đây rồi so với đáp án gợi ý.</p>
+    <ol class="steps">
+      <li><b>Ngân sách RAM:</b> production hiện tại gồm hệ điều hành 0,5 GB, PostgreSQL 1,0 GB, app 0,6 GB, Uptime Kuma 0,15 GB. Bình thường 0,5 + 1,0 + 0,6 + 0,15 = 2,25 GB. Lúc deploy hai màu cùng chạy: 2,85 GB. Thêm app staging với giới hạn 0,4 GB (chỉ một màu, chấp nhận gián đoạn ngắn): đỉnh 2,85 + 0,4 = 3,25 GB trên 4 GB, còn khoảng 0,75 GB cho page cache và backup.</li>
+      <li><b>Dữ liệu:</b> tạo database và user riêng <code>shop_staging</code> trên cùng PostgreSQL (không dùng chung dữ liệu với production), hoặc nạp bản backup đã ẩn dữ liệu cá nhân. Không cho staging đọc database production.</li>
+      <li><b>Compose:</b> chạy cùng <code>compose.app.yaml</code> với project <code>shop-staging</code>, <code>APP_PORT=8091</code> và <code>env_file</code> trỏ file riêng của staging; giới hạn bộ nhớ riêng.</li>
+      <li><b>Nginx và TLS:</b> thêm một <code>server</code> block cho <code>staging.shop.example.vn</code> trỏ tới <code>127.0.0.1:8091</code>, chạy certbot cho tên miền mới, và bảo vệ bằng basic auth hoặc giới hạn IP văn phòng.</li>
+      <li><b>Pipeline:</b> nhánh <code>develop</code> (hoặc mọi PR được gắn nhãn) deploy lên staging; <code>main</code> deploy production bằng cùng image đã qua staging (xem promote ở <a href="#t-2-4">2.4 Artifact, registry và version</a>).</li>
+      <li><b>Rủi ro cần nghĩ:</b> staging và production tranh nhau CPU và RAM trên cùng máy; một lỗi bộ nhớ ở staging có thể ảnh hưởng production nếu quên giới hạn. Đây là lý do khi tiền cho phép nên tách staging sang một VPS nhỏ riêng.</li>
+    </ol>
+    <p class="result"><b>Kết luận gợi ý:</b> khả thi nếu staging bị giới hạn chặt về tài nguyên; coi đây là bước tạm, và đo lại bằng <code>docker stats</code> sau một tuần.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: ứng dụng <code>ts-demo</code> ở <a href="#t-2-2">2.2</a> đã đẩy lên GHCR ở <a href="#t-2-4">2.4</a> (đặt gói ở chế độ công khai cho dễ kéo), và một máy Ubuntu 24.04. Có hai cách: thuê VPS (có phát sinh chi phí theo giờ hoặc tháng, nhớ xóa sau khi thực hành) hoặc dùng máy ảo trên laptop, ví dụ <code>multipass launch 24.04 --name shop --cpus 2 --memory 4G --disk 20G</code>. Trên máy ảo không có tên miền thật nên bỏ bước certbot và truy cập bằng HTTP theo IP của máy ảo. Khoảng 90 phút.</p>
+    <ol>
+      <li>Làm Bước 1 trên máy (bỏ qua ufw và khóa ssh nếu dùng máy ảo cục bộ), cài Docker, tạo <code>/opt/shop</code> thuộc user <code>deploy</code> và đặt các file: <code>compose.infra.yaml</code>, <code>compose.app.yaml</code>, <code>deploy.sh</code> (<code>chmod +x</code>), <code>db.env</code>, <code>app.env</code>. Với <code>ts-demo</code> không cần database nên <code>app.env</code> có thể để trống.</li>
+      <li>Chạy <code>docker compose -f compose.infra.yaml up -d</code>, dựng Nginx và <code>upstream.conf</code> như Bước 3 (chưa cần certbot).</li>
+      <li>Lấy SHA đã push ở bài 2.4, sửa <code>GH_OWNER</code> trong <code>deploy.sh</code> thành tên GitHub của bạn (chữ thường) rồi chạy <code>/opt/shop/deploy.sh SHA</code>. Kiểm tra <code>curl -s http://IP-MAY/</code> trả "hello".</li>
+      <li>Đẩy một image thứ hai (sửa một dòng, build và push với SHA mới). Trong một cửa sổ khác chạy vòng lặp đo trong lúc deploy:
+<pre><code>while true; do curl -s -o /dev/null -w "%{http_code}\n" http://IP-MAY/healthz; sleep 0.2; done | uniq -c</code></pre>
+        Sau đó chạy <code>/opt/shop/deploy.sh SHA-MOI</code> ở cửa sổ này.</li>
+      <li>Làm backup: dựng remote <code>rclone</code> trỏ vào một thư mục local (<code>rclone config</code>, loại <code>local</code>, và đặt <code>BUCKET=/tmp/backup-thu</code> trong <code>backup.env</code>) để thử không tốn tiền, chạy <code>/opt/shop/backup.sh</code>, rồi khôi phục thử vào database tạm bằng <code>gunzip -c file.sql.gz | docker exec -i shop-db psql -U shop -d postgres</code>.</li>
+      <li><b>Kết quả mong đợi:</b> vòng lặp đo chỉ in một dòng dạng <code>NNN 200</code> (không có mã 502 hay 000) trước, trong và sau deploy; <code>cat /opt/shop/.active</code> đổi màu sau mỗi lần deploy; <code>docker ps</code> chỉ còn một app; file backup xuất hiện và khôi phục được. Cuối bài, xóa VPS hoặc <code>multipass delete shop --purge</code> để không tốn thêm chi phí.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Publish cổng database hoặc dashboard (<code>"5432:5432"</code>, <code>"3001:3001"</code>) ra mọi giao diện: Docker bỏ qua ufw nên chúng mở ra Internet. Luôn gắn <code>127.0.0.1:</code>.</li>
+      <li>Tự khóa mình ngoài máy khi tắt mật khẩu ssh mà chưa thử đăng nhập bằng khóa ở phiên khác.</li>
+      <li>Migration phá vỡ tương thích ngược: trong lúc chuyển màu, bản cũ vẫn chạy với schema mới và lỗi.</li>
+      <li>Backup chạy mà chưa từng khôi phục thử: đến lúc cần mới biết file hỏng hoặc thiếu quyền.</li>
+      <li>Quên kiểm soát ai được ssh deploy: khóa deploy lộ ra là kẻ tấn công chạy được lệnh trên máy. Dùng khóa riêng, gắn <code>restrict,command=...</code> trong <code>authorized_keys</code> để khóa chỉ chạy được script deploy, và xoay khóa định kỳ.</li>
+      <li>Đĩa đầy vì image cũ và log: đặt <code>docker image prune</code> theo lịch và giới hạn log (<code>logging</code> driver với <code>max-size</code>).</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Khi không chấp nhận một điểm hỏng duy nhất (máy chết là cả hệ thống chết), hoặc cần co giãn theo tải nhanh: dùng nhiều máy, dịch vụ managed hoặc Kubernetes (xem <a href="#t-7-2">7.2 Dự án: Kubernetes bằng GitOps</a>).</li>
+      <li>Khi đội đã nhiều service và nhiều người cùng deploy: script blue-green tự viết khó mở rộng; chuyển sang nền tảng có sẵn rolling update.</li>
+      <li>Khi dữ liệu database quan trọng và không có ai lo backup, nâng cấp, failover: cân nhắc database managed thay vì container trên chính VPS.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ và mở rộng</h4>
+    <ul>
+      <li>Thêm staging (bài toán trên), rồi tách ra VPS riêng.</li>
+      <li>Thêm một VPS thứ hai và load balancer, hoặc chuyển database sang dịch vụ managed để có failover và backup có sẵn.</li>
+      <li>Chuyển hạ tầng sang code bằng Terraform (<a href="#t-5-3">5.3</a>) và cấu hình máy bằng Ansible (<a href="#t-5-4">5.4</a>) để dựng lại máy trong vài phút.</li>
+      <li>Đưa metric vào Prometheus và Grafana, log vào Loki, cảnh báo theo SLO (Tầng 6).</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao script deploy chỉ dừng màu cũ sau khi đã <code>reload</code> Nginx?</p><details class="ans"><summary>Xem đáp án</summary><p>Nếu dừng trước, các request tới lúc Nginx chưa chuyển sẽ gặp lỗi 502. Reload của Nginx là graceful: worker cũ xử lý nốt request đang chạy, worker mới nhận request mới trỏ vào màu mới, nên không có khoảng trống.</p></details></li>
+      <li><p>VPS 4 GB: hệ điều hành 0,5, PostgreSQL 1,0, app 0,6, Uptime Kuma 0,15. Lúc deploy hai màu app chạy cùng nhau, tổng bao nhiêu và còn bao nhiêu?</p><details class="ans"><summary>Xem đáp án</summary><p>0,5 + 1,0 + 2 x 0,6 + 0,15 = 2,85 GB; còn 4 - 2,85 = 1,15 GB.</p></details></li>
+      <li><p>Vì sao nên có monitor Push (heartbeat) cho backup thay vì chỉ để script tự báo khi lỗi?</p><details class="ans"><summary>Xem đáp án</summary><p>Script chỉ báo khi nó chạy mà thất bại. Nếu cron không chạy, máy tắt hoặc script bị xóa thì không có gì được báo. Heartbeat đảo ngược logic: thiếu tín hiệu thì báo động.</p></details></li>
+      <li><p>Phỏng vấn: bạn deploy bản mới lên VPS và thấy lỗi nghiêm trọng sau 3 phút. Bạn làm gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Rollback trước, tìm nguyên nhân sau: chạy lại <code>deploy.sh</code> với SHA của bản trước (image vẫn còn trong registry), xác nhận healthcheck và log, báo cho đội. Nếu migration không tương thích ngược thì cần kế hoạch riêng cho dữ liệu. Sau đó viết postmortem ngắn và bổ sung test hoặc kiểm tra chặn lỗi đó.</p></details></li>
+    </ol>
+  </details>
+</section>

@@ -1,0 +1,202 @@
+<section class="topic" id="t-2-3">
+  <header class="t-head">
+    <p class="t-num">2.3</p>
+    <h3>Docker Compose cho môi trường dev và server nhỏ</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: mô tả cả một stack (app, database, cache, proxy) trong một file compose.yaml, đảm bảo thứ tự khởi động bằng healthcheck, phân bổ tài nguyên cho từng service và biết giới hạn của việc chạy production bằng Compose trên một máy.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Một ứng dụng thật hiếm khi chỉ có một container. Compose cho bạn mô tả cả hệ thống bằng một file và dựng nó bằng một lệnh, cả trên laptop lẫn trên một VPS nhỏ. Với nhiều đội ở Việt Nam, đó là đích đến hợp lý lâu dài, không chỉ là bước đệm trước Kubernetes.</p>
+
+  <h4>Các khối của một file Compose</h4>
+  <dl class="terms">
+    <dt>service</dt><dd>Một thành phần của ứng dụng, chạy từ một image (hoặc build từ Dockerfile), có thể có nhiều container nếu scale.</dd>
+    <dt>network</dt><dd>Mạng ảo; các service cùng mạng gọi nhau bằng tên service (ví dụ <code>db:5432</code>) nhờ DNS nội bộ. Mạng khai báo <code>internal: true</code> không có đường ra Internet.</dd>
+    <dt>volume</dt><dd>Nơi lưu dữ liệu bền ngoài vòng đời container (volume do Docker quản lý, hoặc bind mount một thư mục máy chủ).</dd>
+    <dt>depends_on với healthcheck</dt><dd><code>depends_on</code> mặc định chỉ chờ container "đã khởi động", chưa chắc đã sẵn sàng. Kết hợp <code>condition: service_healthy</code> với <code>healthcheck</code> thì service phụ thuộc chỉ chạy khi đối tượng thật sự phục vụ được.</dd>
+    <dt>env_file và profiles</dt><dd>File chứa biến môi trường (không commit secret). <code>profiles</code> cho phép bật service tùy chọn (ví dụ công cụ debug) bằng <code>--profile debug</code>.</dd>
+  </dl>
+  <p>Dùng lệnh <code>docker compose</code> (plugin hiện hành), không phải <code>docker-compose</code> bản cũ. Hay dùng: <code>docker compose up -d</code>, <code>docker compose ps</code>, <code>docker compose logs -f app</code>, <code>docker compose down</code> (thêm <code>-v</code> sẽ xóa cả volume, cẩn thận).</p>
+
+  <h4>Dev giống production</h4>
+  <p>Mục tiêu: lỗi chỉ có trên production phải tái hiện được trên laptop. Dùng cùng loại và cùng phiên bản database (cùng image <code>postgres:16-alpine</code>), cùng cấu trúc service. Điểm khác (mount mã nguồn để hot reload, mở cổng debug) đặt trong file <code>compose.override.yaml</code>, tự được gộp khi chạy <code>docker compose up</code> ở máy dev; trên server chỉ dùng <code>docker compose -f compose.yaml up -d</code> để bỏ override.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 260" role="img" aria-label="Một stack Compose: Internet vào Nginx, Nginx chuyển tới app, app dùng PostgreSQL và Redis; PostgreSQL gắn volume pgdata, Nginx đọc cấu hình bind mount">
+      <g class="n" transform="translate(20,100)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-cdn" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Internet</text>
+      </g>
+      <g class="n" transform="translate(180,100)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-gateway" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Nginx</text>
+        <text class="sub" x="44" y="42">cổng 80, 443</text>
+      </g>
+      <g class="n hl" transform="translate(360,100)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">app</text>
+        <text class="sub" x="44" y="42">1 GB, 1 CPU</text>
+      </g>
+      <g class="n" transform="translate(560,30)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">PostgreSQL</text>
+        <text class="sub" x="44" y="42">1,5 GB</text>
+      </g>
+      <g class="n" transform="translate(560,170)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-cache" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Redis</text>
+        <text class="sub" x="44" y="42">256 MB</text>
+      </g>
+      <g class="n alt" transform="translate(560,100)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-storage" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">pgdata</text>
+      </g>
+      <g class="n alt" transform="translate(175,180)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-config" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">nginx.conf</text>
+        <text class="sub" x="44" y="42">bind mount</text>
+      </g>
+
+      <path class="e" d="M140 126 H180" marker-end="url(#ah)"/>
+      <text class="el" x="148" y="118">80</text>
+      <path class="e hl" d="M310 126 H360" marker-end="url(#ah-hl)"/>
+      <text class="el" x="316" y="118">proxy</text>
+      <path class="e hl" d="M490 112 L560 66" marker-end="url(#ah-hl)"/>
+      <text class="el" x="500" y="78">5432</text>
+      <path class="e" d="M490 140 L560 190" marker-end="url(#ah)"/>
+      <text class="el" x="500" y="190">6379</text>
+      <path class="e" d="M630 100 V82" marker-end="url(#ah)"/>
+      <path class="e" d="M245 180 V152" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Stack bốn service trên một máy: chỉ Nginx mở cổng ra ngoài; app nói chuyện với PostgreSQL và Redis qua mạng nội bộ, dữ liệu PostgreSQL nằm trong volume.</figcaption>
+  </figure>
+
+  <h4>Production nhỏ bằng Compose: được và không được</h4>
+  <p>Một VPS 2 vCPU, 4 GB chạy Compose thường đủ cho phần mềm nội bộ hoặc sản phẩm vài trăm đến vài nghìn người dùng mỗi ngày. Dùng <code>restart: unless-stopped</code> để container tự lên lại sau khi máy khởi động. Giới hạn cần biết: chỉ <b>một máy</b>, nên máy chết là hệ thống chết (không có failover); không tự co giãn theo tải; deploy không gián đoạn phải tự làm (xem <a href="#t-7-1">7.1 Dự án: Một VPS, Docker Compose, Nginx, TLS và CI/CD</a>); chỉnh tài nguyên bằng tay. Khi vượt giới hạn này mới nghĩ tới <a href="#t-4-1">Kubernetes</a>.</p>
+  <p><b>Sao lưu volume:</b> không chép thư mục dữ liệu PostgreSQL khi nó đang chạy (bản sao có thể hỏng). Dùng công cụ của database: <code>docker compose exec -T db pg_dump -U postgres postgres | gzip &gt; backup.sql.gz</code>. Với volume thường (file upload) có thể dùng <code>docker run --rm -v ten_volume:/data -v "$PWD":/backup alpine tar czf /backup/data.tgz -C /data .</code>. Chiến lược đầy đủ xem <a href="#t-6-5">6.5 Backup, khôi phục và diễn tập</a>.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Dựng app bán hàng, PostgreSQL, Redis và Nginx trên một VPS 2 vCPU, 4 GB RAM. Viết cấu hình và phân bổ tài nguyên cho từng service.</p>
+    <ol class="steps">
+      <li><b>Dành cho hệ thống:</b> hệ điều hành, Docker daemon, ssh và page cache khoảng 0,6 GB, còn khoảng 3,4 GB cho container.</li>
+      <li><b>Phân bổ RAM (giả định, chỉnh theo <code>docker stats</code>):</b> Nginx 0,1 GB; app 1,0 GB; PostgreSQL 1,5 GB; Redis 0,3 GB (với <code>maxmemory 256mb</code>, chừa 44 MB cho overhead). Tổng 0,1 + 1,0 + 1,5 + 0,3 = 2,9 GB, còn 0,5 GB đệm cho backup và đỉnh tải.</li>
+      <li><b>Cấu hình PostgreSQL theo giới hạn:</b> <code>shared_buffers</code> khoảng 25% bộ nhớ của nó: 1,5 GB x 25% = khoảng 384 MB. Đặt trong <code>command</code> của service: <code>postgres -c shared_buffers=384MB</code>.</li>
+      <li><b>CPU:</b> giới hạn CPU là trần chứ không phải chỗ đặt trước, nên có thể đặt app 1,0 và PostgreSQL 1,0 trên 2 vCPU; hai bên tranh nhau khi cùng cao điểm, chấp nhận được với tải này. Nginx 0,25, Redis 0,25.</li>
+      <li><b>Mạng:</b> hai mạng, <code>front</code> (Nginx, app) và <code>back</code> (app, PostgreSQL, Redis) với <code>internal: true</code>, nên database không có đường ra Internet và không mở cổng nào ra máy chủ.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> tổng 2,9 GB trong 3,4 GB khả dụng, đủ đệm. Nếu <code>docker stats</code> cho thấy app thường dùng hơn 800 MB thì tăng giới hạn app trước khi thêm tính năng.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker Engine với plugin Compose (<code>docker compose version</code>). Khoảng 30 phút. Không tốn tiền cloud.</p>
+    <ol>
+      <li>Tạo thư mục <code>stack</code> với file <code>.env</code> (<code>echo "DB_PASSWORD=doi-mat-khau-nay" &gt; .env</code>) và <code>nginx.conf</code>:
+<pre><code>server {
+  listen 80;
+  location / {
+    proxy_pass http://app:8000;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+  }
+}</code></pre></li>
+      <li>Lưu <code>compose.yaml</code> (app ở đây là một web server tĩnh để thay cho ứng dụng thật):
+<pre><code>services:
+  db:
+    image: postgres:16-alpine
+    environment: { POSTGRES_PASSWORD: "${DB_PASSWORD:?missing}" }
+    volumes: [ "pgdata:/var/lib/postgresql/data" ]
+    networks: [ back ]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    deploy: { resources: { limits: { cpus: "1.0", memory: 1536M } } }
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    networks: [ back ]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 5s, timeout: 3s, retries: 10 }
+    deploy: { resources: { limits: { cpus: "0.25", memory: 300M } } }
+  app:
+    image: python:3.12-alpine
+    command: ["python", "-m", "http.server", "8000"]
+    networks: [ front, back ]
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8000/"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    deploy: { resources: { limits: { cpus: "1.0", memory: 1G } } }
+  nginx:
+    image: nginx:1.27-alpine
+    ports: [ "8080:80" ]
+    volumes: [ "./nginx.conf:/etc/nginx/conf.d/default.conf:ro" ]
+    networks: [ front ]
+    depends_on:
+      app: { condition: service_healthy }
+volumes:
+  pgdata:
+networks:
+  front:
+  back:
+    internal: true</code></pre></li>
+      <li>Dựng và quan sát thứ tự: <code>docker compose up -d</code>. Trong phần in ra, <code>db</code> và <code>redis</code> phải "Healthy" trước khi <code>app</code> "Started", và <code>app</code> "Healthy" trước khi <code>nginx</code> "Started".</li>
+      <li>Kiểm tra: <code>docker compose ps</code>, <code>curl -sI localhost:8080 | head -1</code>, <code>docker stats --no-stream</code> (cột LIMIT khớp các giới hạn).</li>
+      <li>Thử cách ly mạng và sao lưu: <code>docker compose exec db wget -T 3 -qO- http://example.com || echo "không ra được Internet"</code> (có thể báo thiếu wget; đó cũng là một cách chứng minh), rồi <code>docker compose exec -T db pg_dump -U postgres postgres | gzip &gt; backup.sql.gz; ls -lh backup.sql.gz</code>.</li>
+      <li><b>Kết quả mong đợi:</b> bốn container chạy, <code>curl</code> trả <code>HTTP/1.1 200 OK</code>, <code>docker stats</code> hiển thị LIMIT 1.5GiB cho db và 1GiB cho app, file backup được tạo. Dọn dẹp: <code>docker compose down -v</code> (xóa cả volume dữ liệu thử).</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li><code>ports: "5432:5432"</code> cho database: mở ra mọi giao diện của máy chủ. Docker còn bỏ qua quy tắc <code>ufw</code> khi publish cổng. Chỉ publish thứ cần ra ngoài, hoặc gắn vào <code>127.0.0.1:5432:5432</code>.</li>
+      <li><code>depends_on</code> không kèm healthcheck: app khởi động khi database chưa sẵn sàng và lỗi kết nối. App vẫn nên tự retry khi mất kết nối.</li>
+      <li><code>docker compose down -v</code> trên server thật: xóa volume dữ liệu. Không đặt nó trong script.</li>
+      <li>Để file <code>.env</code> thật trong Git. Commit <code>.env.example</code> thay vào.</li>
+      <li>Quên giới hạn bộ nhớ: một service rò rỉ làm OOM cả máy (xem <a href="#t-2-1">2.1</a>).</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Hệ thống cần chịu lỗi một máy, co giãn tự động hoặc deploy phức tạp trên nhiều node: dùng Kubernetes hoặc dịch vụ container managed.</li>
+      <li>Database quan trọng nhưng không có ai lo backup, nâng cấp, failover: cân nhắc database managed thay vì container trên cùng VPS.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Compose mô tả service, network, volume trong một file; dùng <code>docker compose</code> (v2).</li>
+      <li><code>depends_on</code> cần <code>condition: service_healthy</code> và healthcheck để thật sự chờ.</li>
+      <li>Đặt giới hạn tài nguyên cho từng service và đo bằng <code>docker stats</code>.</li>
+      <li>Production bằng Compose là một máy, không tự co giãn: ổn cho quy mô nhỏ, nhớ backup bằng công cụ của database.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao app vẫn có thể lỗi kết nối database dù đã khai báo <code>depends_on: [db]</code>?</p><details class="ans"><summary>Xem đáp án</summary><p>Dạng ngắn chỉ chờ container db khởi động, chưa chắc PostgreSQL đã nhận kết nối. Cần healthcheck cho db và <code>condition: service_healthy</code>; app cũng nên retry.</p></details></li>
+      <li><p>Làm sao để database không truy cập được từ Internet trong Compose?</p><details class="ans"><summary>Xem đáp án</summary><p>Không publish cổng của nó (hoặc chỉ gắn <code>127.0.0.1</code>), và đặt vào mạng <code>internal: true</code> mà chỉ app cùng mạng truy cập được. Lưu ý Docker publish cổng bỏ qua <code>ufw</code>.</p></details></li>
+      <li><p>PostgreSQL được cấp 2 GB. Gợi ý <code>shared_buffers</code> theo quy tắc 25%?</p><details class="ans"><summary>Xem đáp án</summary><p>2 GB x 25% = 512 MB.</p></details></li>
+      <li><p>Phỏng vấn: khi nào bạn chuyển từ Compose sang Kubernetes?</p><details class="ans"><summary>Xem đáp án</summary><p>Khi một máy không đủ tải hoặc không chấp nhận được rủi ro một điểm hỏng, khi cần co giãn tự động, nhiều team cần triển khai độc lập trên chung hạ tầng, hoặc cần rolling update và self-healing nhiều node. Với quy mô nhỏ, chi phí vận hành Kubernetes thường lớn hơn lợi ích.</p></details></li>
+    </ol>
+  </details>
+</section>

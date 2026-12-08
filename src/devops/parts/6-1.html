@@ -1,0 +1,207 @@
+<section class="topic" id="t-6-1">
+  <header class="t-head">
+    <p class="t-num">6.1</p>
+    <h3>Monitoring với Prometheus và Grafana</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: hiểu mô hình pull của Prometheus, chọn đúng kiểu metric, viết PromQL cho tỷ lệ lỗi và p95 latency, ước số time series và dựng dashboard đầu tiên.</p>
+    <p class="t-meta"><span class="pill">70 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Không đo được thì không biết hệ thống đang khỏe hay hỏng, và không có số liệu thì mọi cuộc tranh luận sau sự cố chỉ là ý kiến. Prometheus và Grafana là bộ đôi mã nguồn mở phổ biến nhất để thu metric và hiển thị.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <p>Observability nói chung (log, metric, trace) được trình bày ở <a href="../system-design/index.html#t-5-3">System Design 5.3 Observability</a>; cách gắn metric vào code ở <a href="../backend/index.html#t-7-2">Backend 7.2 Observability từ trong code</a>. Mục này tập trung vào phía vận hành: thu, lưu, truy vấn.</p>
+  <p>Prometheus theo <b>mô hình pull</b>: cứ mỗi chu kỳ (<code>scrape_interval</code>, thường 15 giây) nó chủ động gọi HTTP vào endpoint <code>/metrics</code> của từng target và lưu lại. Ưu điểm: target không cần biết Prometheus ở đâu, dễ biết target nào sống (metric <code>up</code> bằng 1 hoặc 0), dễ thử bằng <code>curl</code>. Việc nào không scrape được (job ngắn) thì đẩy qua Pushgateway, nhưng đó là ngoại lệ.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 280" role="img" aria-label="Prometheus scrape các target, lưu time series, Grafana truy vấn bằng PromQL, Alertmanager nhận cảnh báo, và có thể ghi sang kho lưu trữ dài hạn">
+      <g class="n" transform="translate(20,30)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">node_exporter</text>
+        <text class="sub" x="44" y="42">CPU, RAM, đĩa</text>
+      </g>
+      <g class="n" transform="translate(20,110)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-code" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">App /metrics</text>
+        <text class="sub" x="44" y="42">request, lỗi, latency</text>
+      </g>
+      <g class="n" transform="translate(20,190)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">postgres_exporter</text>
+        <text class="sub" x="44" y="42">kết nối, truy vấn</text>
+      </g>
+      <g class="n hl" transform="translate(340,100)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-chart" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Prometheus</text>
+        <text class="sub" x="44" y="42">TSDB + luật cảnh báo</text>
+      </g>
+      <g class="n" transform="translate(560,100)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-eye" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Grafana</text>
+      </g>
+      <g class="n" transform="translate(340,210)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-bell" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Alertmanager</text>
+      </g>
+      <g class="n alt" transform="translate(530,210)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-storage" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Lưu dài hạn</text>
+        <text class="sub" x="44" y="42">Thanos, Mimir...</text>
+      </g>
+
+      <path class="e" d="M340 126 L210 56" marker-end="url(#ah)"/>
+      <path class="e" d="M340 126 L210 136" marker-end="url(#ah)"/>
+      <path class="e" d="M340 126 L210 216" marker-end="url(#ah)"/>
+      <text class="el" x="262" y="124">scrape</text>
+      <path class="e" d="M560 126 H510" marker-end="url(#ah)"/>
+      <text class="el" x="514" y="118">PromQL</text>
+      <path class="e dash" d="M425 152 V210" marker-end="url(#ah)"/>
+      <text class="el" x="435" y="186">cảnh báo</text>
+      <path class="e dash" d="M490 152 L560 210" marker-end="url(#ah)"/>
+      <text class="el" x="580" y="192">remote_write</text>
+    </svg>
+    </div>
+    <figcaption>Prometheus kéo metric từ các target, lưu trong TSDB; Grafana truy vấn bằng PromQL; Alertmanager lo gửi cảnh báo; kho dài hạn là tùy chọn.</figcaption>
+  </figure>
+
+  <h4>Exporter và kiểu metric</h4>
+  <p>Phần mềm không tự phát metric thì cần <b>exporter</b>: <code>node_exporter</code> cho máy Linux, <code>postgres_exporter</code> cho PostgreSQL, và nhiều cái khác. Ứng dụng của bạn tự mở <code>/metrics</code> bằng thư viện client.</p>
+  <dl class="terms">
+    <dt>Counter</dt><dd>Chỉ tăng (và về 0 khi tiến trình khởi động lại): số request, số lỗi. Luôn dùng qua <code>rate()</code>, không đọc giá trị thô.</dd>
+    <dt>Gauge</dt><dd>Lên xuống tự do: RAM đang dùng, số kết nối, độ dài queue.</dd>
+    <dt>Histogram</dt><dd>Đếm quan sát vào các bucket theo ngưỡng (<code>le</code>, nhỏ hơn hoặc bằng), kèm <code>_sum</code> và <code>_count</code>. Dùng để tính phân vị (p95, p99) bằng <code>histogram_quantile</code>, và cộng gộp được giữa nhiều pod.</dd>
+    <dt>Summary</dt><dd>Tính phân vị ngay trên client. Không cộng gộp được giữa nhiều instance, nên thường dùng histogram thay thế.</dd>
+  </dl>
+
+  <h4>PromQL cơ bản</h4>
+  <p>Giả sử app phát <code>http_requests_total{route, status}</code> (counter) và <code>http_request_duration_seconds_bucket{route, le}</code> (histogram).</p>
+<pre><code># tốc độ request mỗi giây, trung bình 5 phút gần nhất
+sum(rate(http_requests_total[5m]))
+
+# tỷ lệ lỗi 5xx theo endpoint
+sum by (route) (rate(http_requests_total{status=~"5.."}[5m]))
+  /
+sum by (route) (rate(http_requests_total[5m]))
+
+# p95 latency theo endpoint
+histogram_quantile(0.95,
+  sum by (le, route) (rate(http_request_duration_seconds_bucket[5m])))
+
+# CPU máy đang dùng (%), từ node_exporter
+100 * (1 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m])))</code></pre>
+  <p>Ba điểm hay sai: (1) <code>rate()</code> chỉ áp cho counter; (2) khi cộng gộp histogram phải giữ nhãn <code>le</code> trong <code>sum by</code>; (3) chia hai chuỗi chỉ ghép được khi nhãn khớp, nên cả tử và mẫu cùng <code>sum by (route)</code>.</p>
+
+  <h4>Cardinality: kẻ giết Prometheus</h4>
+  <p><b>Cardinality</b> là số time series, mỗi tổ hợp giá trị nhãn tạo một series. Series nhiều thì RAM, đĩa và thời gian truy vấn đều tăng. Không bao giờ đặt nhãn có số giá trị không giới hạn như <code>user_id</code>, <code>email</code>, URL đầy đủ có tham số, hay <code>request_id</code>.</p>
+
+  <h4>USE, RED và dashboard tốt</h4>
+  <ul>
+    <li><b>USE</b> cho tài nguyên (CPU, đĩa, mạng): Utilization (mức dùng), Saturation (mức nghẽn, hàng đợi), Errors.</li>
+    <li><b>RED</b> cho service: Rate (số request mỗi giây), Errors (tỷ lệ lỗi), Duration (độ trễ, nhìn p50, p95, p99).</li>
+    <li>Dashboard tốt trả lời một câu hỏi: "service này có đang ổn với người dùng không?". Hàng đầu là RED, dưới là USE của máy chạy nó, rồi mới tới chi tiết. Tránh 40 biểu đồ không ai nhìn.</li>
+    <li><b>Lưu trữ dài hạn:</b> TSDB cục bộ của Prometheus phù hợp vài tuần (đặt bằng <code>--storage.tsdb.retention.time</code>). Muốn giữ nhiều tháng thì đẩy sang hệ thống chuyên dụng (Thanos, Mimir, VictoriaMetrics) qua <code>remote_write</code>.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">API có 20 endpoint, 5 mã status khác nhau (200, 201, 400, 404, 500), chạy trên 10 pod. Histogram latency có 10 bucket hữu hạn. Cần PromQL cho tỷ lệ lỗi 5xx và p95 theo endpoint, và ước số time series.</p>
+    <ol class="steps">
+      <li><b>Truy vấn:</b> như ở phần PromQL: tỷ lệ lỗi bằng <code>sum by (route)</code> của rate 5xx chia cho rate tổng; p95 bằng <code>histogram_quantile(0.95, sum by (le, route) (rate(..._bucket[5m])))</code>.</li>
+      <li><b>Tổ hợp nhãn:</b> 20 endpoint × 5 status × 10 pod = 1.000 tổ hợp.</li>
+      <li><b>Counter <code>http_requests_total</code>:</b> 1.000 series.</li>
+      <li><b>Histogram:</b> mỗi tổ hợp có 10 bucket hữu hạn + bucket <code>+Inf</code> = 11 series, cộng <code>_sum</code> và <code>_count</code> là 13. Vậy 1.000 × 13 = 13.000 series. Riêng các bucket: 20 × 5 × 10 × 11 = 11.000.</li>
+      <li><b>Chi phí:</b> khoảng 14.000 series; nếu mỗi series tốn vài KB RAM (con số thực tế phụ thuộc phiên bản, hãy đo bằng metric <code>prometheus_tsdb_head_series</code> và RSS của tiến trình) thì khoảng vài chục MB. Chấp nhận được.</li>
+      <li><b>Khi sai nhãn:</b> thêm nhãn <code>user_id</code> với 10.000 người dùng: 1.000 × 10.000 × 13 = 130 triệu series. Prometheus hết RAM. Khắc phục: bỏ nhãn đó khỏi metric (đưa vào log hoặc trace), hoặc dùng <code>metric_relabel_configs</code> để loại.</li>
+      <li><b>Giảm hợp lý:</b> bỏ nhãn <code>pod</code> khỏi histogram bằng cách cộng gộp ở thời điểm ghi (recording rule) nếu bạn chỉ xem theo service. Từ 13.000 xuống 20 × 5 × 13 = 1.300.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> cardinality nhân với nhau; mỗi nhãn mới phải được cân nhắc về số giá trị. Hãy ước lượng như trên trước khi thêm nhãn, rồi theo dõi <code>prometheus_tsdb_head_series</code>.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker và Docker Compose trên Linux (trên macOS hoặc Windows bỏ <code>pid</code> và <code>volumes</code> của node-exporter, bạn sẽ chỉ thấy số liệu của máy ảo Docker). Khoảng 40 phút, không phát sinh chi phí cloud.</p>
+    <ol>
+      <li>Tạo thư mục <code>mon-lab</code> với file <code>prometheus.yml</code>:
+<pre><code>global:
+  scrape_interval: 15s
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+  - job_name: node
+    static_configs:
+      - targets: ["node-exporter:9100"]</code></pre></li>
+      <li>Tạo <code>compose.yaml</code> (nên ghim phiên bản; nếu tag dưới đây không còn thì chọn bản mới trên Docker Hub):
+<pre><code>services:
+  prometheus:
+    image: prom/prometheus:v3.0.0
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports: ["9090:9090"]
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    pid: host
+    command: ["--path.rootfs=/host"]
+    volumes:
+      - /:/host:ro,rslave
+  grafana:
+    image: grafana/grafana:11.3.0
+    ports: ["3000:3000"]
+    volumes:
+      - grafana-data:/var/lib/grafana
+volumes:
+  grafana-data:</code></pre></li>
+      <li>Chạy <code>docker compose up -d</code>. Mở <code>http://localhost:9090/targets</code>: cả hai target phải ở trạng thái UP.</li>
+      <li>Trong ô truy vấn của Prometheus (<code>http://localhost:9090</code>), thử <code>up</code>, rồi <code>100 * (1 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m])))</code>, và <code>1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes</code>.</li>
+      <li>Mở Grafana tại <code>http://localhost:3000</code> (tài khoản mặc định <code>admin</code>, mật khẩu <code>admin</code>, hệ thống sẽ yêu cầu đổi). Vào Connections, Data sources, thêm Prometheus với URL <code>http://prometheus:9090</code>, nhấn Save and test.</li>
+      <li>Tạo dashboard mới với 3 panel dùng 3 truy vấn ở bước 4 (CPU, RAM, và một panel đĩa: <code>1 - node_filesystem_avail_bytes{fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay"}</code>). Tạo tải để thấy biểu đồ nhúc nhích: <code>docker run --rm busybox sh -c 'while :; do :; done'</code> (dừng bằng Ctrl+C).</li>
+      <li><b>Kết quả mong đợi:</b> bạn thấy dashboard có CPU nhảy lên khi chạy vòng lặp, RAM và đĩa ổn định. Dọn dẹp: <code>docker compose down -v</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Nhãn có số giá trị không giới hạn (user_id, URL thô): cardinality nổ.</li>
+      <li>Vẽ trung bình thay vì phân vị: p50 đẹp nhưng p99 tệ, người dùng vẫn than.</li>
+      <li>Đọc counter thô thay vì <code>rate()</code>, hoặc dùng <code>rate()</code> với khoảng thời gian ngắn hơn hai lần chu kỳ scrape (ví dụ <code>[15s]</code> khi scrape 15s) làm kết quả trống.</li>
+      <li>Dùng Prometheus làm kho lưu dài hạn duy nhất: một node, dữ liệu mất khi đĩa hỏng. Cần backup hoặc remote_write.</li>
+      <li>Để cổng 9090 và 9100 mở ra Internet: lộ thông tin hệ thống.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Metric không thay thế log: không dùng Prometheus để lưu từng sự kiện hoặc dữ liệu có nhãn không giới hạn; dùng log (xem <a href="#t-6-2">6.2 Logging tập trung</a>).</li>
+      <li>Nếu đã dùng dịch vụ monitoring trả phí đủ nhu cầu và đội quá nhỏ để vận hành Prometheus, dịch vụ đó hợp lý hơn; vận hành Prometheus cũng là một công việc.</li>
+      <li>Dữ liệu cần chính xác tuyệt đối (số tiền, hóa đơn): metric là xấp xỉ, nguồn sự thật phải ở database.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Prometheus kéo metric theo chu kỳ từ <code>/metrics</code>; <code>up</code> cho biết target sống hay chết.</li>
+      <li>Counter dùng với <code>rate()</code>; phân vị dùng histogram với <code>histogram_quantile</code> và giữ nhãn <code>le</code>.</li>
+      <li>Số series bằng tích số giá trị của các nhãn nhân với số series mỗi tổ hợp; đừng để nhãn không giới hạn.</li>
+      <li>RED cho service, USE cho tài nguyên; dashboard trả lời một câu hỏi.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao không vẽ trực tiếp <code>http_requests_total</code> mà phải qua <code>rate()</code>?</p><details class="ans"><summary>Xem đáp án</summary><p>Counter chỉ tăng và về 0 khi tiến trình khởi động lại, nên giá trị thô vô nghĩa về tốc độ. <code>rate()</code> tính số tăng mỗi giây trên một khoảng và xử lý được việc đặt lại về 0.</p></details></li>
+      <li><p>Histogram 12 bucket hữu hạn, 50 tổ hợp nhãn. Bao nhiêu series?</p><details class="ans"><summary>Xem đáp án</summary><p>Mỗi tổ hợp: 12 bucket + 1 bucket <code>+Inf</code> + <code>_sum</code> + <code>_count</code> = 15. Tổng 50 × 15 = 750.</p></details></li>
+      <li><p>Vì sao nên dùng histogram thay vì summary khi có nhiều pod?</p><details class="ans"><summary>Xem đáp án</summary><p>Bucket của histogram cộng gộp được giữa các pod rồi mới tính phân vị toàn service. Phân vị đã tính sẵn của summary không cộng hay lấy trung bình được một cách đúng.</p></details></li>
+      <li><p>Phỏng vấn: Prometheus đột nhiên hết RAM sau khi một team thêm metric mới. Bạn điều tra thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Xem <code>prometheus_tsdb_head_series</code> tăng khi nào; dùng trang TSDB status hoặc truy vấn <code>topk(10, count by (__name__) ({__name__=~".+"}))</code> để tìm metric nhiều series nhất, rồi xem nhãn nào có nhiều giá trị. Loại nhãn đó ở nguồn hoặc bằng <code>metric_relabel_configs</code>, và thêm bước review nhãn cho metric mới.</p></details></li>
+    </ol>
+  </details>
+</section>

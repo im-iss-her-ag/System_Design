@@ -1,0 +1,174 @@
+<section class="topic" id="t-6-4">
+  <header class="t-head">
+    <p class="t-num">6.4</p>
+    <h3>Xử lý sự cố và postmortem</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: phân vai khi có sự cố, ưu tiên giảm thiệt hại trước khi tìm nguyên nhân, dựng dòng thời gian, viết postmortem không đổ lỗi và biến bài học thành hành động có chủ.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Sự cố không tránh được; thứ phân biệt đội tốt và đội yếu là sự cố đó kéo dài bao lâu và có lặp lại hay không. Một quy trình rõ ràng biến sự hỗn loạn lúc 2 giờ sáng thành một chuỗi bước bình tĩnh, và postmortem biến mỗi sự cố thành bài học rẻ nhất mà hệ thống có được.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <p>Sự cố (incident) là sự kiện làm dịch vụ giảm chất lượng so với cam kết, cần phản ứng ngay. Mục tiêu đầu tiên không phải là hiểu vì sao, mà là <b>đưa người dùng trở lại bình thường nhanh nhất</b>.</p>
+
+  <h4>Vai trò khi có sự cố</h4>
+  <dl class="terms">
+    <dt>Người chỉ huy (incident commander, IC)</dt><dd>Điều phối, quyết định, giữ tập trung. IC không tự gõ lệnh sửa; việc của IC là biết ai đang làm gì và tiếp theo làm gì. Có thể là người trực đầu tiên, rồi bàn giao cho người có kinh nghiệm hơn.</dd>
+    <dt>Người xử lý (ops lead)</dt><dd>Chẩn đoán và thực hiện thay đổi kỹ thuật. Có thể gọi thêm chuyên gia.</dd>
+    <dt>Người liên lạc (communications lead)</dt><dd>Cập nhật trang trạng thái (status page), báo nội bộ và khách hàng theo nhịp đều (ví dụ mỗi 15 đến 30 phút), kể cả khi chưa có tin mới.</dd>
+    <dt>Người ghi chép (scribe)</dt><dd>Ghi dòng thời gian: giờ, sự kiện, quyết định. Đây là nguyên liệu của postmortem.</dd>
+  </dl>
+  <p>Đội nhỏ thì một người kiêm nhiều vai, nhưng vẫn nên nói rõ ai là IC và ai liên lạc, để việc sửa không bị cắt ngang bởi câu hỏi "tình hình sao rồi".</p>
+
+  <h4>Mức nghiêm trọng</h4>
+  <p>Định nghĩa mức (severity) để mọi người cùng hiểu cần huy động bao nhiêu. Ví dụ, đội bạn tự điều chỉnh cho phù hợp:</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Mức</th><th>Ví dụ</th><th>Phản ứng</th></tr></thead>
+    <tbody>
+      <tr><td>SEV1</td><td>Dịch vụ chính ngừng, hoặc mất dữ liệu, hoặc lộ dữ liệu</td><td>Gọi ngay, mọi giờ, có IC và người liên lạc</td></tr>
+      <tr><td>SEV2</td><td>Một tính năng quan trọng hỏng, hoặc một phần lớn người dùng bị ảnh hưởng</td><td>Gọi người trực, xử lý ngay</td></tr>
+      <tr><td>SEV3</td><td>Ảnh hưởng nhỏ, có cách tạm</td><td>Ticket, xử lý giờ hành chính</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Giảm thiệt hại trước, tìm nguyên nhân sau</h4>
+  <p>Quy tắc quan trọng nhất: khi người dùng đang bị ảnh hưởng, hãy dùng biện pháp nhanh và an toàn nhất để chặn thiệt hại, dù chưa hiểu nguyên nhân. Các biện pháp thường dùng: <b>rollback</b> bản vừa deploy (xem <a href="#t-3-2">3.2 Continuous Delivery và chiến lược release</a>), tắt feature flag, chuyển sang bản dự phòng (failover), scale thêm, chặn bớt lưu lượng, tăng dung lượng tạm thời. Sau khi dịch vụ ổn mới điều tra sâu, mà không còn áp lực của từng phút. Thiết kế tốt là thiết kế cho phép rollback nhanh (xem <a href="../system-design/index.html#t-5-1">System Design 5.1 Tính sẵn sàng</a>).</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 250" role="img" aria-label="Dòng thời gian sự cố: ổ đĩa đầy lúc 20:00, cảnh báo lúc 20:06, xác nhận 20:09, tìm nguyên nhân 20:15, giảm thiệt hại 20:25, hồi phục 20:45, kết thúc 20:52">
+      <text x="150" y="30">Ảnh hưởng người dùng: 45 phút</text>
+      <rect class="bar hl" x="150" y="38" width="405" height="14" rx="3"/>
+      <text x="150" y="78">Phát hiện: 6 phút</text>
+      <rect class="bar" x="150" y="86" width="54" height="14" rx="3"/>
+      <text x="204" y="126">Từ lúc phát hiện đến khắc phục: 39 phút</text>
+      <rect class="bar" x="204" y="134" width="351" height="14" rx="3"/>
+
+      <line class="axis" x1="50" y1="190" x2="700" y2="190"/>
+      <line class="axis" x1="60" y1="190" x2="60" y2="198"/>
+      <line class="axis" x1="150" y1="190" x2="150" y2="198"/>
+      <line class="axis" x1="285" y1="190" x2="285" y2="198"/>
+      <line class="axis" x1="420" y1="190" x2="420" y2="198"/>
+      <line class="axis" x1="555" y1="190" x2="555" y2="198"/>
+      <line class="axis" x1="690" y1="190" x2="690" y2="198"/>
+      <text class="tick" x="60" y="218" text-anchor="middle">19:50</text>
+      <text class="tick" x="150" y="218" text-anchor="middle">20:00</text>
+      <text class="tick" x="285" y="218" text-anchor="middle">20:15</text>
+      <text class="tick" x="420" y="218" text-anchor="middle">20:30</text>
+      <text class="tick" x="555" y="218" text-anchor="middle">20:45</text>
+      <text class="tick" x="690" y="218" text-anchor="middle">21:00</text>
+
+      <g class="badge" transform="translate(150,190)"><circle r="11"/><text y="4">1</text></g>
+      <g class="badge" transform="translate(204,190)"><circle r="11"/><text y="4">2</text></g>
+      <g class="badge" transform="translate(231,190)"><circle r="11"/><text y="4">3</text></g>
+      <g class="badge" transform="translate(285,190)"><circle r="11"/><text y="4">4</text></g>
+      <g class="badge" transform="translate(375,190)"><circle r="11"/><text y="4">5</text></g>
+      <g class="badge" transform="translate(555,190)"><circle r="11"/><text y="4">6</text></g>
+      <g class="badge" transform="translate(618,190)"><circle r="11"/><text y="4">7</text></g>
+    </svg>
+    </div>
+    <figcaption>Dòng thời gian của sự cố ổ đĩa đầy: thời gian phát hiện là phần đo bằng cảnh báo, thời gian khắc phục là phần đo bằng quy trình; số trong vòng tròn ứng với bảng bên dưới.</figcaption>
+  </figure>
+
+  <h4>Postmortem không đổ lỗi</h4>
+  <p>Postmortem (còn gọi là báo cáo sau sự cố, hay blameless review) mô tả chuyện gì đã xảy ra và hệ thống cần thay đổi gì. Không đổ lỗi nghĩa là hỏi "vì sao hệ thống cho phép điều này xảy ra" thay vì "ai làm sai". Nếu người ta sợ bị trách thì họ giấu thông tin, và bạn mất nguyên liệu quý nhất.</p>
+  <ul>
+    <li><b>Nội dung chính:</b> tóm tắt, tác động (bao nhiêu người dùng, bao lâu, thiệt hại), dòng thời gian, nguyên nhân gốc và các yếu tố góp phần, điều gì tốt, điều gì may mắn, bài học, hành động.</li>
+    <li><b>5 whys</b> (hỏi "vì sao" liên tiếp) là cách bắt đầu hữu ích, nhưng có giới hạn: nó dẫn tới một chuỗi nhân quả tuyến tính trong khi sự cố thật thường do nhiều yếu tố cùng lúc, và người hỏi dễ dừng ở "con người sai". Hãy liệt kê nhiều yếu tố góp phần thay vì tìm một "nguyên nhân gốc" duy nhất.</li>
+    <li><b>Hành động khắc phục:</b> cụ thể, có người chịu trách nhiệm (owner), có hạn, có mức ưu tiên, và được theo dõi trong cùng hệ thống ticket với công việc thường. Một hành động không có owner và hạn là một lời hứa suông.</li>
+    <li><b>Diễn tập (game day):</b> cố ý tạo sự cố trong môi trường an toàn để luyện quy trình, runbook và công cụ trước khi sự cố thật xảy ra.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Ngày 11/11, database PostgreSQL của hệ thống đặt hàng đầy ổ đĩa lúc 20:00, API trả lỗi 5xx. Từ log và tin nhắn bên dưới hãy dựng dòng thời gian, tính thời gian phát hiện và khắc phục, và viết postmortem. SLO của API là 99,9% mỗi 30 ngày.</p>
+    <div class="scroll"><table>
+      <thead><tr><th>#</th><th>Giờ</th><th>Sự kiện</th></tr></thead>
+      <tbody>
+        <tr><td>0</td><td>19:30</td><td>Cảnh báo "đĩa DB trên 80%" gửi vào kênh chat; không ai xử lý</td></tr>
+        <tr><td>1</td><td>20:00</td><td>Đĩa đạt 100%; PostgreSQL không ghi được; API trả 5xx</td></tr>
+        <tr><td>2</td><td>20:06</td><td>Cảnh báo burn rate (page) đánh thức người trực</td></tr>
+        <tr><td>3</td><td>20:09</td><td>Người trực xác nhận, mở sự cố SEV1, nhận vai IC, gọi thêm một DBA</td></tr>
+        <tr><td>4</td><td>20:15</td><td>Tìm ra thư mục WAL chiếm gần hết ổ; một replication slot không hoạt động (replica đã chết hai ngày) giữ WAL lại</td></tr>
+        <tr><td>5</td><td>20:25</td><td>Giảm thiệt hại: tăng dung lượng volume thêm 50 GB và mở rộng filesystem</td></tr>
+        <tr><td>6</td><td>20:45</td><td>PostgreSQL khởi động lại và ghi được; tỷ lệ lỗi về bình thường</td></tr>
+        <tr><td>7</td><td>20:52</td><td>Theo dõi ổn định 7 phút, đóng sự cố; xóa slot không dùng sau khi hết áp lực</td></tr>
+      </tbody>
+    </table></div>
+    <ol class="steps">
+      <li><b>Các chỉ số:</b> thời gian phát hiện (đến khi có người được gọi) 20:06 - 20:00 = 6 phút. Thời gian xác nhận 20:09 - 20:06 = 3 phút. Thời gian khắc phục tính từ lúc bắt đầu ảnh hưởng 20:45 - 20:00 = 45 phút; tính từ lúc phát hiện 20:45 - 20:06 = 39 phút.</li>
+      <li><b>Tác động lên SLO:</b> budget 30 ngày là 43,2 phút ngừng hoàn toàn. Nếu cả 45 phút đều lỗi toàn phần thì tiêu 45 / 43,2 ≈ 104% budget, tức vượt cả ngân sách của tháng. (Nếu chỉ một phần request lỗi, con số thấp hơn; hãy tính từ số request thật.)</li>
+      <li><b>Yếu tố góp phần</b> (thay vì một nguyên nhân gốc): WAL tích tụ vì replication slot của replica đã chết không được dọn; không có giới hạn <code>max_slot_wal_keep_size</code> cho slot; cảnh báo đĩa 80% là mức chat nên bị bỏ qua; không có cảnh báo dự báo đĩa sắp đầy; không có cảnh báo replica mất kết nối; runbook "đĩa đầy" chưa có nên mất 10 phút tìm hướng. Điểm tốt: cảnh báo burn rate đánh thức đúng người trong 6 phút, người trực mở sự cố ngay.</li>
+      <li><b>Hành động khắc phục</b> (mỗi cái có owner và hạn):
+<pre><code>1. Cảnh báo dự báo đĩa đầy trong 4 giờ        Owner: SRE    Hạn: 25/11  P1
+   predict_linear(node_filesystem_avail_bytes{mountpoint="/var/lib/postgresql"}[6h], 4*3600) &lt; 0
+2. Cảnh báo replica mất kết nối / slot không hoạt động   Owner: DBA  Hạn: 25/11  P1
+3. Đặt max_slot_wal_keep_size cho PostgreSQL            Owner: DBA  Hạn: 18/11  P1
+4. Viết runbook "đĩa DB đầy" và diễn tập               Owner: SRE    Hạn: 02/12  P2
+5. Nâng cảnh báo đĩa 80% từ chat lên ticket có SLA     Owner: SRE    Hạn: 18/11  P2</code></pre></li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> phát hiện nhanh (6 phút) nhưng khắc phục chậm (39 phút) vì thiếu runbook và thiếu cảnh báo sớm. Hành động quan trọng nhất là chặn nguyên nhân tích tụ (slot) và báo sớm trước khi đầy, chứ không phải nhắc người trực "chú ý hơn".</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: 3 đến 6 người (hoặc tự đóng nhiều vai), một phòng họp hoặc cuộc gọi, đồng hồ, tài liệu chia sẻ để ghi. Khoảng 60 phút gồm chuẩn bị. Không cần cài đặt gì; đây là diễn tập trên giấy (tabletop), không đụng hệ thống thật.</p>
+    <ol>
+      <li>Lưu mẫu postmortem sau vào tài liệu chung:
+<pre><code>Tiêu đề: [dịch vụ] [triệu chứng] ngày [dd/mm]
+Mức: SEV?   Thời gian: [bắt đầu] - [kết thúc]   Thời lượng: ... phút
+Tác động: bao nhiêu người dùng / request lỗi, thiệt hại
+Tóm tắt: 3 câu
+Dòng thời gian: giờ | sự kiện | ai làm
+Các yếu tố góp phần: (nhiều gạch đầu dòng, không nêu tên người)
+Điều làm tốt / điều may mắn / điều chưa tốt
+Hành động: việc | owner | hạn | ưu tiên | ticket</code></pre></li>
+      <li>Chọn kịch bản, ví dụ "đĩa database đầy" ở bài toán trên. Chọn một người điều phối buổi diễn tập (không tham gia xử lý); phân vai IC, người xử lý, người liên lạc, người ghi chép.</li>
+      <li>Điều phối đưa tình huống theo 3 lượt, mỗi lượt khoảng 5 phút: (a) cảnh báo page lúc 20:06, API 5xx; (b) người xử lý hỏi, điều phối trả lời như thể chạy lệnh (ví dụ truy vấn slot: <code>SELECT slot_name, active, pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)) FROM pg_replication_slots;</code> cho thấy một slot không hoạt động giữ hàng chục GB); (c) giảm thiệt hại và cập nhật trang trạng thái.</li>
+      <li>Người liên lạc soạn đúng một tin cập nhật cho khách hàng mỗi lượt. Người ghi chép ghi dòng thời gian bằng giờ trong kịch bản.</li>
+      <li>Dành 15 phút cuối điền mẫu postmortem: tính thời gian phát hiện và khắc phục, liệt kê yếu tố góp phần, viết 3 hành động có owner và hạn.</li>
+      <li><b>Kết quả mong đợi:</b> một postmortem hoàn chỉnh 1 trang, ít nhất 3 hành động có owner và hạn, và một danh sách "điều chúng ta chưa biết cách làm" (thiếu runbook, thiếu quyền, thiếu công cụ). Không ai bị nêu tên như người có lỗi.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Cố tìm nguyên nhân gốc trong khi người dùng đang chịu lỗi, thay vì rollback hoặc giảm thiệt hại trước.</li>
+      <li>Mọi người cùng thao tác lên hệ thống, không ai điều phối; hai người cùng sửa một chỗ làm tình hình tệ hơn.</li>
+      <li>Trong sự cố đĩa PostgreSQL đầy, tự tay xóa file trong thư mục WAL (<code>pg_wal</code>): có thể làm hỏng database. Hãy mở rộng ổ hoặc xử lý qua cơ chế của PostgreSQL.</li>
+      <li>Im lặng không cập nhật: khách hàng và đồng nghiệp tưởng bạn không làm gì.</li>
+      <li>Postmortem chỉ ra "lỗi con người" rồi dừng. Hãy hỏi vì sao hệ thống cho phép lỗi đó gây hậu quả.</li>
+      <li>Hành động khắc phục không owner, không hạn, không bao giờ được làm.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không cần quy trình SEV1 đầy đủ cho sự cố nhỏ SEV3; dùng ticket và ghi ngắn.</li>
+      <li>Không viết postmortem dài cho mọi sự cố vặt; viết cho sự cố từ mức SEV2 trở lên, hoặc sự cố có điều gì đáng học.</li>
+      <li>Không dùng 5 whys như thủ tục đóng dấu; nếu chỉ ra được đúng một nguyên nhân và kết luận "người X quên", bạn chưa phân tích đủ.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Có IC, người xử lý, người liên lạc, người ghi chép; IC không tự sửa.</li>
+      <li>Giảm thiệt hại (rollback, failover, tắt flag) trước, tìm nguyên nhân sau.</li>
+      <li>Cập nhật đều đặn qua kênh nhất quán và trang trạng thái.</li>
+      <li>Postmortem không đổ lỗi, nêu nhiều yếu tố góp phần, hành động có owner và hạn.</li>
+      <li>Diễn tập (game day) để quy trình không chỉ nằm trên giấy.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Sự cố bắt đầu 14:10, cảnh báo bắn 14:18, hồi phục 15:02. Thời gian phát hiện và thời gian khắc phục tính từ lúc bắt đầu là bao nhiêu?</p><details class="ans"><summary>Xem đáp án</summary><p>Phát hiện: 14:18 - 14:10 = 8 phút. Khắc phục tính từ lúc bắt đầu: 15:02 - 14:10 = 52 phút (tính từ lúc phát hiện là 44 phút).</p></details></li>
+      <li><p>Vì sao IC không nên tự gõ lệnh sửa?</p><details class="ans"><summary>Xem đáp án</summary><p>IC cần giữ bức tranh toàn cảnh: ai đang làm gì, có xung đột không, cần gọi thêm ai, nhịp cập nhật. Khi IC đắm vào chi tiết kỹ thuật thì không ai điều phối và việc liên lạc bị bỏ rơi.</p></details></li>
+      <li><p>Giới hạn của 5 whys là gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Nó giả định một chuỗi nhân quả tuyến tính và một nguyên nhân gốc, trong khi sự cố thường do nhiều yếu tố cùng lúc. Kết quả còn phụ thuộc người hỏi và dễ dừng ở "lỗi con người". Nên liệt kê nhiều yếu tố góp phần.</p></details></li>
+      <li><p>Phỏng vấn: Bạn là người trực, vừa deploy xong thì tỷ lệ lỗi tăng vọt. Bạn làm gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Xác nhận cảnh báo, báo kênh sự cố và nhận hoặc giao vai IC. Vì mới deploy, rollback là biện pháp nhanh và an toàn nhất; làm ngay rồi xác nhận tỷ lệ lỗi giảm. Cập nhật trang trạng thái. Sau khi ổn mới điều tra nguyên nhân từ log và diff, rồi viết postmortem.</p></details></li>
+    </ol>
+  </details>
+</section>

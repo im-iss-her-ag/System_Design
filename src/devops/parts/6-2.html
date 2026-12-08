@@ -1,0 +1,176 @@
+<section class="topic" id="t-6-2">
+  <header class="t-head">
+    <p class="t-num">6.2</p>
+    <h3>Logging tập trung</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: vẽ được đường đi của log từ container đến nơi truy vấn, so sánh Loki với Elasticsearch về dung lượng và chi phí, và viết truy vấn LogQL cơ bản.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Khi có 30 pod chạy, không ai SSH vào từng máy để <code>grep</code> log, và pod chết là log chết theo. Log tập trung cho bạn một chỗ để tìm lỗi của cả hệ thống, nhưng cũng là khoản chi phí lặng lẽ phình ra nếu không kiểm soát.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <p>Nguyên tắc 12-factor: ứng dụng chỉ ghi log ra <b>stdout và stderr</b>, không tự quản lý file log hay xoay file. Runtime (Docker, containerd) gom stream đó thành file trên node (ở Kubernetes thường là <code>/var/log/containers/...</code>). Một <b>agent</b> chạy trên mỗi node (DaemonSet) đọc các file đó, gắn nhãn (namespace, pod, app), rồi gửi đến kho log. Cách viết log có cấu trúc trong code xem <a href="../backend/index.html#t-6-3">Backend 6.3 Xử lý lỗi và log có cấu trúc</a>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 260" role="img" aria-label="Log từ stdout của pod được agent trên node đọc, đẩy tới Loki, lưu chunk trên object storage, Grafana truy vấn bằng LogQL">
+      <rect class="zone" x="10" y="8" width="420" height="116" rx="14"/>
+      <text class="zl" x="26" y="30">Mỗi node (DaemonSet)</text>
+      <g class="n" transform="translate(30,54)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-container" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Pod</text>
+        <text class="sub" x="44" y="42">ghi ra stdout</text>
+      </g>
+      <g class="n hl" transform="translate(250,54)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Agent</text>
+        <text class="sub" x="44" y="42">Alloy / Fluent Bit</text>
+      </g>
+      <g class="n" transform="translate(500,54)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-log" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Loki</text>
+        <text class="sub" x="44" y="42">index theo nhãn</text>
+      </g>
+      <g class="n alt" transform="translate(500,176)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-storage" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">S3 / đĩa</text>
+        <text class="sub" x="44" y="42">chunk nén</text>
+      </g>
+      <g class="n" transform="translate(250,176)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-eye" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Grafana</text>
+      </g>
+
+      <path class="e" d="M180 80 H250" marker-end="url(#ah)"/>
+      <text class="el" x="186" y="72">file log</text>
+      <path class="e hl" d="M420 80 H500" marker-end="url(#ah-hl)"/>
+      <text class="el" x="446" y="72">push</text>
+      <path class="e" d="M585 106 V176" marker-end="url(#ah)"/>
+      <text class="el" x="595" y="146">lưu chunk</text>
+      <path class="e" d="M420 176 L500 98" marker-end="url(#ah)"/>
+      <text class="el" x="458" y="172">LogQL</text>
+    </svg>
+    </div>
+    <figcaption>Log đi từ stdout của pod, qua agent trên node, vào Loki; Grafana truy vấn bằng LogQL.</figcaption>
+  </figure>
+
+  <h4>Nơi lưu: Loki và Elasticsearch</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Tiêu chí</th><th>Loki</th><th>Elasticsearch / OpenSearch</th></tr></thead>
+    <tbody>
+      <tr><td>Cách lập chỉ mục</td><td>Chỉ lập chỉ mục các nhãn (app, namespace, level); nội dung log để nguyên, nén</td><td>Lập chỉ mục toàn văn mọi trường</td></tr>
+      <tr><td>Tìm kiếm</td><td>Chọn luồng theo nhãn rồi quét nội dung (LogQL); nhanh khi thu hẹp nhãn tốt</td><td>Rất mạnh với tìm kiếm tự do, phân tích phức tạp</td></tr>
+      <tr><td>Dung lượng</td><td>Nhỏ, vì chỉ mục nhỏ và dữ liệu nén</td><td>Lớn hơn nhiều: chỉ mục, bản gốc, bản sao</td></tr>
+      <tr><td>Vận hành</td><td>Đơn giản hơn, hợp với Grafana</td><td>Phức tạp hơn (shard, heap, nâng cấp)</td></tr>
+    </tbody>
+  </table></div>
+  <p>Hiểu đúng để chọn: Loki đánh đổi khả năng tìm toàn văn tức thì lấy chi phí thấp; Elasticsearch ngược lại. Nhu cầu của đa số đội DevOps ("cho tôi log của service X trong 10 phút qua có chữ error") hợp với Loki.</p>
+
+  <h4>Log có cấu trúc và nhãn</h4>
+  <p>Log JSON (một dòng một sự kiện) cho phép lọc theo trường mà không cần regex. Nhãn của Loki phải <b>ít giá trị</b> (app, namespace, level, môi trường). Nhãn như <code>user_id</code> hoặc <code>trace_id</code> làm số luồng nổ, giống vấn đề cardinality của Prometheus (xem <a href="#t-6-1">6.1</a>). Thông tin biến thiên đặt trong nội dung dòng log và lọc lúc truy vấn.</p>
+<pre><code># mọi dòng có chữ "timeout" của app api
+{app="api"} |= "timeout"
+
+# log JSON: lọc theo trường, chỉ lấy status từ 500 trở lên
+{app="api"} | json | status &gt;= 500
+
+# số dòng lỗi mỗi phút theo app, trong namespace prod
+sum by (app) (count_over_time({namespace="prod"} |= "error" [1m]))</code></pre>
+
+  <h4>Thời gian lưu, chi phí, lấy mẫu và dữ liệu cá nhân</h4>
+  <ul>
+    <li><b>Thời gian lưu theo loại log:</b> log ứng dụng thường 7 đến 30 ngày; log kiểm toán (audit) có thể phải giữ lâu hơn; log debug chỉ vài ngày. Trong Loki đặt qua <code>retention_period</code> trong <code>limits_config</code> kèm bật retention ở compactor; xem tài liệu chính thức của Loki để cấu hình đúng theo phiên bản bạn dùng.</li>
+    <li><b>Giảm lượng log:</b> hạ mức log (DEBUG xuống INFO ở production), bỏ log health check và log request thành công lặp lại, lấy mẫu (sampling) cho log nhiều mà ít giá trị, gộp log lỗi lặp.</li>
+    <li><b>Dữ liệu cá nhân:</b> không ghi mật khẩu, token, số thẻ, và hạn chế email, số điện thoại, số căn cước trong log. Log là nơi dữ liệu nhạy cảm rò rỉ nhiều nhất. Lọc ở ứng dụng hoặc ở agent; xem thêm <a href="../system-design/index.html#t-6-4">System Design 6.4 Dữ liệu cá nhân, tuân thủ và audit</a> (có nhắc tới các quy định về dữ liệu cá nhân của Việt Nam).</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">30 pod sinh ra 50 GB log mỗi ngày, cần giữ 30 ngày. So sánh dung lượng lưu giữa Loki và Elasticsearch, rồi đề xuất cách giảm. Mọi hệ số dưới đây là giả định để minh họa; hãy đo bằng dữ liệu thật của bạn.</p>
+    <ol class="steps">
+      <li><b>Dữ liệu thô:</b> 50 GB × 30 ngày = 1.500 GB.</li>
+      <li><b>Loki</b> (giả định nén khoảng 6 lần, chỉ mục không đáng kể): 1.500 / 6 = 250 GB.</li>
+      <li><b>Elasticsearch</b> (giả định mỗi bản chiếm khoảng 1,2 lần dữ liệu thô gồm chỉ mục và bản gốc, 1 bản sao): 50 × 1,2 × 2 = 120 GB mỗi ngày, × 30 = 3.600 GB, chưa kể dung lượng trống dự phòng (thường cần thêm vài chục phần trăm).</li>
+      <li><b>Giảm lượng log:</b> giả sử log health check và load balancer chiếm 30%: bỏ đi còn 50 × 0,7 = 35 GB mỗi ngày. Hạ DEBUG xuống INFO giảm tiếp 40% phần còn lại: 35 × 0,6 = 21 GB mỗi ngày.</li>
+      <li><b>Tính lại:</b> dữ liệu thô 21 × 30 = 630 GB. Loki: 630 / 6 = 105 GB. Elasticsearch: 21 × 1,2 × 2 × 30 = 1.512 GB. Giảm khoảng 58% so với ban đầu cho cả hai.</li>
+      <li><b>Thời gian lưu theo loại:</b> log debug 3 ngày, log ứng dụng 14 đến 30 ngày, log audit lưu lâu ở object storage rẻ. Cùng một khối lượng, tổng dung lượng giảm thêm.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> giảm nguồn phát log hiệu quả hơn mua thêm ổ đĩa. Với nhu cầu tìm lỗi thường ngày, Loki cho dung lượng nhỏ hơn nhiều lần; chỉ chọn Elasticsearch khi cần tìm kiếm toàn văn và phân tích sâu.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker và Docker Compose. Khoảng 35 phút, không phát sinh chi phí cloud. Để đơn giản (và dùng <code>date</code> của GNU/Linux), bài này đẩy log vào Loki bằng <code>curl</code> thay vì chạy agent; trong thực tế agent làm việc đó.</p>
+    <ol>
+      <li>Tạo <code>compose.yaml</code> (ghim phiên bản; nếu tag không còn thì chọn bản mới trên Docker Hub):
+<pre><code>services:
+  loki:
+    image: grafana/loki:3.2.0
+    command: ["-config.file=/etc/loki/local-config.yaml"]
+    ports: ["3100:3100"]
+  grafana:
+    image: grafana/grafana:11.3.0
+    ports: ["3000:3000"]</code></pre>
+        Chạy <code>docker compose up -d</code>, đợi khoảng 15 giây rồi kiểm tra <code>curl http://localhost:3100/ready</code> (trả <code>ready</code>).</li>
+      <li>Đẩy vài dòng log giả:
+<pre><code>for i in 1 2 3; do
+  ts=$(date +%s%N)
+  curl -s -X POST http://localhost:3100/loki/api/v1/push \
+    -H 'Content-Type: application/json' \
+    -d '{"streams":[{"stream":{"app":"demo","level":"error"},"values":[["'"$ts"'","payment failed order='"$i"'"]]}]}'
+done
+ts=$(date +%s%N)
+curl -s -X POST http://localhost:3100/loki/api/v1/push -H 'Content-Type: application/json' \
+  -d '{"streams":[{"stream":{"app":"demo","level":"info"},"values":[["'"$ts"'","health check ok"]]}]}'</code></pre></li>
+      <li>Truy vấn bằng API:
+<pre><code>curl -G -s http://localhost:3100/loki/api/v1/query_range \
+  --data-urlencode 'query={app="demo"} |= "payment"'</code></pre></li>
+      <li>Mở Grafana tại <code>http://localhost:3000</code> (admin/admin), thêm data source Loki với URL <code>http://loki:3100</code>, rồi vào Explore và chạy: <code>{app="demo"}</code>, <code>{app="demo", level="error"}</code>, <code>{app="demo"} != "health"</code>, và <code>count_over_time({app="demo"}[5m])</code>.</li>
+      <li><b>Kết quả mong đợi:</b> truy vấn đầu trả 3 dòng "payment failed"; <code>{app="demo"} != "health"</code> loại dòng health check; truy vấn đếm cho ra con số theo khoảng thời gian. Nếu không thấy gì, kiểm tra khoảng thời gian trong Explore (đặt Last 15 minutes). Dọn dẹp: <code>docker compose down -v</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Đặt nhãn có số giá trị lớn (user_id, request_id, IP) trong Loki: số luồng nổ, hệ thống chậm và đắt.</li>
+      <li>Ghi mật khẩu, token hoặc dữ liệu cá nhân vào log; log được nhiều người đọc và lưu lâu.</li>
+      <li>Không giới hạn thời gian lưu: dung lượng chỉ tăng, không bao giờ giảm.</li>
+      <li>Log đa dòng (stack trace) bị tách thành nhiều dòng rời rạc vì agent chưa cấu hình gộp dòng.</li>
+      <li>Phụ thuộc hoàn toàn vào log để phát hiện sự cố, thay vì metric và cảnh báo.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không dùng log để đếm hay vẽ biểu đồ thường xuyên; dùng metric (<a href="#t-6-1">6.1</a>), rẻ và nhanh hơn nhiều.</li>
+      <li>Đừng dựng cụm Elasticsearch chỉ để grep log cho một ứng dụng nhỏ; một Loki đơn giản hoặc dịch vụ log của cloud là đủ.</li>
+      <li>Không dùng log để lưu bằng chứng kiểm toán bắt buộc nếu chưa có cơ chế chống sửa và giữ đủ lâu; cần kho riêng.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Ứng dụng ghi ra stdout; agent trên mỗi node đọc và gửi đi.</li>
+      <li>Loki chỉ lập chỉ mục nhãn nên rẻ; nhãn phải ít giá trị.</li>
+      <li>Giảm nguồn phát log trước khi tăng dung lượng: bỏ health check, hạ level, đặt thời gian lưu theo loại.</li>
+      <li>Không để dữ liệu cá nhân và secret lọt vào log.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao Loki thường rẻ hơn Elasticsearch cho cùng một khối lượng log?</p><details class="ans"><summary>Xem đáp án</summary><p>Loki chỉ lập chỉ mục nhãn và lưu nội dung log nén thành chunk, nên chỉ mục nhỏ. Elasticsearch lập chỉ mục toàn văn cho mọi trường và thường giữ thêm bản sao, nên chiếm nhiều dung lượng hơn. Đổi lại Elasticsearch tìm kiếm tự do mạnh hơn.</p></details></li>
+      <li><p>Có nên đặt <code>user_id</code> làm nhãn trong Loki?</p><details class="ans"><summary>Xem đáp án</summary><p>Không. Mỗi giá trị nhãn mới tạo một luồng (stream) mới; hàng nghìn người dùng làm số luồng nổ. Đặt <code>user_id</code> trong nội dung dòng log và lọc bằng <code>|= "user_id=..."</code> hoặc <code>| json</code>.</p></details></li>
+      <li><p>Tính nhanh: 40 GB log mỗi ngày, giữ 14 ngày, nén 5 lần. Cần bao nhiêu dung lượng?</p><details class="ans"><summary>Xem đáp án</summary><p>40 × 14 = 560 GB thô; chia 5 là 112 GB (hệ số nén là giả định, cần đo thật).</p></details></li>
+      <li><p>Phỏng vấn: Hóa đơn lưu log tăng gấp ba trong hai tháng. Bạn làm gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Tìm ai sinh nhiều log nhất (theo app, theo level) bằng truy vấn đếm theo nhãn; xem có phải do log DEBUG, health check, hay vòng lặp lỗi. Hạ level, bỏ log vô ích, lấy mẫu log lặp, đặt thời gian lưu theo loại, và thêm cảnh báo khi lượng log vượt ngưỡng.</p></details></li>
+    </ol>
+  </details>
+</section>

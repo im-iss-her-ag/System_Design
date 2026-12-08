@@ -1,0 +1,240 @@
+<section class="topic" id="t-4-3">
+  <header class="t-head">
+    <p class="t-num">4.3</p>
+    <h3>Mạng trong Kubernetes</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: giải thích mạng phẳng giữa các pod, chọn đúng loại Service, đưa dịch vụ ra internet bằng Ingress có TLS và dùng NetworkPolicy để chỉ cho phép đúng luồng cần thiết.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Pod sinh ra và chết đi, IP của chúng đổi liên tục. Mạng Kubernetes giải hai bài toán: các pod tìm thấy nhau ổn định bằng tên, và người dùng bên ngoài vào được đúng dịch vụ qua một cổng vào duy nhất.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <p>Kubernetes đặt ba quy tắc: mỗi pod có IP riêng; mọi pod nói chuyện được với mọi pod khác không qua NAT; node nói chuyện được với pod. Kết quả là một mạng phẳng (flat network). Phần hiện thực do <b>CNI plugin</b> (Container Network Interface) đảm nhiệm: Calico, Cilium, Flannel hay CNI của nhà cung cấp cloud. Lựa chọn CNI quyết định bạn có dùng được NetworkPolicy hay không.</p>
+  <dl class="terms">
+    <dt>Service</dt><dd>Địa chỉ ổn định (IP ảo và tên DNS) đứng trước một nhóm pod, chọn pod bằng label và cân bằng tải giữa các pod đang Ready.</dd>
+    <dt>Endpoints / EndpointSlice</dt><dd>Danh sách IP của pod đang Ready phía sau một Service. Pod thất bại readiness bị loại khỏi danh sách này.</dd>
+    <dt>Ingress</dt><dd>Quy tắc định tuyến HTTP và HTTPS từ bên ngoài vào Service, theo host và path. Cần một ingress controller để thực thi.</dd>
+    <dt>Gateway API</dt><dd>Thế hệ API mới kế tiếp Ingress, tách vai trò (hạ tầng định nghĩa Gateway, team ứng dụng định nghĩa Route) và hỗ trợ nhiều giao thức hơn.</dd>
+    <dt>NetworkPolicy</dt><dd>Quy tắc cho phép luồng giữa các pod theo label, namespace và cổng. Chỉ có tác dụng nếu CNI hỗ trợ.</dd>
+  </dl>
+
+  <h4>Ba loại Service</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Loại</th><th>Truy cập từ</th><th>Cách hoạt động</th><th>Dùng khi</th></tr></thead>
+    <tbody>
+      <tr><td>ClusterIP (mặc định)</td><td>Trong cluster</td><td>IP ảo nội bộ và tên <code>ten-service.namespace.svc.cluster.local</code></td><td>Giao tiếp giữa các service</td></tr>
+      <tr><td>NodePort</td><td>Ngoài, qua IP node</td><td>Mở một cổng (mặc định dải 30000 đến 32767) trên mọi node</td><td>Thử nghiệm, hoặc làm nền cho load balancer ngoài</td></tr>
+      <tr><td>LoadBalancer</td><td>Ngoài, qua IP công khai</td><td>Yêu cầu cloud tạo load balancer chuyển vào Service</td><td>Cổng vào cho dịch vụ (thường là cho ingress controller)</td></tr>
+    </tbody>
+  </table></div>
+  <p>DNS nội bộ cho phép gọi <code>http://api</code> trong cùng namespace hoặc <code>http://api.shop</code> từ namespace khác (<code>api</code> trong namespace <code>shop</code>). Mỗi LoadBalancer thường tạo một load balancer cloud riêng và tính tiền riêng; đưa nhiều dịch vụ ra ngoài bằng một load balancer cho ingress controller thay vì một cái cho mỗi service là cách tiết kiệm phổ biến.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 260" role="img" aria-label="Đường đi của request từ Internet qua load balancer cloud vào ingress controller, sau đó tới Service và các pod trong cluster">
+      <rect class="zone" x="340" y="10" width="370" height="240" rx="14"/>
+      <text class="zl" x="356" y="30">Trong cluster</text>
+
+      <g class="n" transform="translate(10,40)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-cdn" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Internet</text>
+      </g>
+      <g class="n alt" transform="translate(170,40)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-lb" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">LoadBalancer</text>
+        <text class="sub" x="44" y="42">của cloud</text>
+      </g>
+      <g class="n hl" transform="translate(360,40)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-gateway" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Ingress</text>
+        <text class="sub" x="44" y="42">controller, TLS</text>
+      </g>
+      <g class="n" transform="translate(360,170)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-service" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Service</text>
+        <text class="sub" x="44" y="42">ClusterIP</text>
+      </g>
+      <g class="n" transform="translate(560,170)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-package" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Pods</text>
+        <text class="sub" x="44" y="42">3 bản sao</text>
+      </g>
+
+      <path class="e hl" d="M140 66 H170" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M320 66 H360" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M435 92 V170" marker-end="url(#ah-hl)"/>
+      <text class="el" x="446" y="136">host, path</text>
+      <path class="e" d="M510 196 H560" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Một load balancer cloud đưa mọi lưu lượng vào ingress controller; controller định tuyến theo host và path tới các Service ClusterIP.</figcaption>
+  </figure>
+
+  <h4>Ingress, TLS và cert-manager</h4>
+  <p>Ingress controller là một Deployment chạy trong cluster, đọc các tài nguyên Ingress và cấu hình một reverse proxy tương ứng (khái niệm xem <a href="../system-design/index.html#t-3-1">System Design 3.1 Load balancer, reverse proxy, API gateway</a>). Có nhiều lựa chọn (Traefik, HAProxy, Envoy-based, các controller của cloud). Lưu ý: dự án <code>ingress-nginx</code> do cộng đồng Kubernetes duy trì đã được thông báo (11/2025) là ngừng bảo trì từ tháng 3/2026; hãy kiểm tra tình trạng hiện hành và cân nhắc Gateway API hoặc controller khác cho hệ thống mới.</p>
+  <p><b>cert-manager</b> tự xin và gia hạn chứng chỉ (ví dụ Let's Encrypt) và lưu thành Secret. Bạn khai báo một ClusterIssuer, rồi chú thích Ingress để nó cấp chứng chỉ:</p>
+<pre><code>apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-prod
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    email: ops@example.vn
+    privateKeySecretRef:
+      name: letsencrypt-prod-key
+    solvers:
+      - http01:
+          ingress:
+            ingressClassName: traefik</code></pre>
+  <p>Tên <code>ingressClassName</code> phụ thuộc controller bạn cài. Ingress dưới đây đưa ba service ra cùng một domain theo path:</p>
+<pre><code>apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: shop
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [shop.example.vn]
+      secretName: shop-tls
+  rules:
+    - host: shop.example.vn
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service: { name: api, port: { number: 80 } }
+          - path: /admin
+            pathType: Prefix
+            backend:
+              service: { name: admin, port: { number: 80 } }
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: web, port: { number: 80 } }</code></pre>
+  <p>Với <code>Prefix</code>, request khớp đường dẫn dài nhất, nên <code>/api/orders</code> vào <code>api</code> còn <code>/</code> chỉ nhận phần còn lại.</p>
+
+  <h4>NetworkPolicy: chặn mặc định</h4>
+  <p>Mặc định mọi pod nói chuyện được với mọi pod. Khi có bất kỳ NetworkPolicy nào chọn một pod cho hướng ingress, pod đó chỉ nhận các luồng được cho phép. Cách làm phổ biến: chặn tất cả trong namespace, rồi mở từng luồng cần thiết.</p>
+<pre><code>apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: shop
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: db-from-api
+  namespace: shop
+spec:
+  podSelector:
+    matchLabels: { app: db }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app: api }
+      ports:
+        - protocol: TCP
+          port: 5432</code></pre>
+  <p>Lưu ý: nếu chặn mặc định mà quên cho phép luồng từ ingress controller vào <code>web</code> và <code>api</code>, website sẽ ngừng hoạt động. Chính sách egress (chặn đi ra) mạnh hơn nhưng phải nhớ mở DNS. Xem thêm góc nhìn bảo mật ở <a href="../security/index.html#t-4-2">Security 4.2 Bảo mật cloud</a>.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Đưa 3 service <code>web</code> (trang chủ), <code>api</code> và <code>admin</code> ra internet dưới domain <code>shop.example.vn</code>, định tuyến theo path, có HTTPS. Database chỉ nhận kết nối từ <code>api</code> trên cổng 5432. Viết manifest.</p>
+    <ol class="steps">
+      <li><b>Service:</b> mỗi ứng dụng có một Service ClusterIP (cổng 80, chọn theo label <code>app</code>). Không cần LoadBalancer cho từng cái: 3 service dùng chung 1 load balancer của ingress controller, tức 1 load balancer thay vì 3.</li>
+      <li><b>Ingress:</b> dùng manifest ở trên với ba path; <code>/</code> đặt cuối vì nó khớp mọi thứ nên chỉ nhận phần còn lại. Đặt DNS trỏ <code>shop.example.vn</code> tới địa chỉ của load balancer.</li>
+      <li><b>TLS:</b> cài cert-manager, tạo ClusterIssuer; annotation trên Ingress khiến cert-manager xin chứng chỉ và lưu vào Secret <code>shop-tls</code>. Dùng môi trường staging của Let's Encrypt khi thử để tránh bị giới hạn tần suất.</li>
+      <li><b>Cách ly database:</b> chặn mặc định ingress cho namespace, rồi cho phép <code>app: api</code> vào <code>app: db</code> cổng 5432; thêm quy tắc cho ingress controller vào <code>web</code>, <code>api</code>, <code>admin</code>.</li>
+      <li><b>Kiểm tra:</b> từ pod <code>api</code> kết nối được tới db; từ pod <code>web</code> thì timeout.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> một cổng vào, định tuyến theo path, chứng chỉ tự gia hạn, và database chỉ mở cho đúng một client. Giả định thêm: CNI hỗ trợ NetworkPolicy.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker, k3d, kubectl. Khoảng 30 phút. k3d dùng k3s, đã kèm sẵn Traefik làm ingress controller. Chạy trên laptop, không phát sinh chi phí cloud.</p>
+    <ol>
+      <li>Tạo cluster, ánh xạ cổng 8080 của máy vào cổng 80 của load balancer trong cluster: <code>k3d cluster create lab -p "8080:80@loadbalancer"</code>. Kiểm tra <code>kubectl get pods -n kube-system</code> có pod Traefik.</li>
+      <li>Tạo hai app (image <code>traefik/whoami</code> trả về tên pod) và Service cho chúng:
+<pre><code>kubectl create deployment a --image=traefik/whoami
+kubectl create deployment b --image=traefik/whoami
+kubectl expose deployment a --port=80
+kubectl expose deployment b --port=80</code></pre></li>
+      <li>Tạo Ingress theo path (không cần <code>ingressClassName</code> vì Traefik là class mặc định của k3s):
+<pre><code>kubectl apply -f - &lt;&lt;'EOF'
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: demo
+spec:
+  rules:
+    - http:
+        paths:
+          - path: /a
+            pathType: Prefix
+            backend:
+              service: { name: a, port: { number: 80 } }
+          - path: /b
+            pathType: Prefix
+            backend:
+              service: { name: b, port: { number: 80 } }
+EOF</code></pre></li>
+      <li>Gọi thử: <code>curl localhost:8080/a</code> và <code>curl localhost:8080/b</code>.</li>
+      <li>Xem DNS nội bộ: <code>kubectl run t --rm -it --image=busybox:1.36 --restart=Never -- wget -qO- http://a</code>.</li>
+      <li><b>Kết quả mong đợi:</b> hai lệnh curl trả về thông tin có trường <code>Hostname</code> là tên pod của <code>a</code> và <code>b</code> tương ứng; bước 5 cũng trả về thông tin của <code>a</code> nhờ tên Service. Dọn dẹp: <code>k3d cluster delete lab</code>. Muốn thử NetworkPolicy cần CNI có hỗ trợ (Calico hoặc Cilium); CNI mặc định của cluster thử nghiệm có thể không thực thi chính sách, tùy phiên bản.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Tạo NetworkPolicy trên cluster mà CNI không hỗ trợ: tài nguyên được chấp nhận nhưng không có tác dụng, bạn tưởng đã an toàn.</li>
+      <li>Selector của Service không khớp label của pod: Service không có endpoint, request treo hoặc bị từ chối. Kiểm tra <code>kubectl get endpoints NAME</code>.</li>
+      <li>Mỗi service một LoadBalancer: tốn tiền và quản lý nhiều địa chỉ.</li>
+      <li>Chặn mặc định nhưng quên mở DNS (egress) hoặc luồng từ ingress controller.</li>
+      <li>Dùng Let's Encrypt production khi thử cấu hình: dễ chạm giới hạn tần suất.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>NodePort cho production: cổng lạ, không có kiểm tra sức khỏe cho node; hãy dùng LoadBalancer cộng ingress.</li>
+      <li>Ingress cho giao thức không phải HTTP (TCP, UDP thuần): dùng Service LoadBalancer hoặc Gateway API với route TCP.</li>
+      <li>Service mesh khi chỉ cần định tuyến cơ bản: thêm độ phức tạp lớn; bắt đầu bằng Service và Ingress.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Mọi pod có IP riêng và nói chuyện được với nhau; Service cho địa chỉ và tên ổn định.</li>
+      <li>Một load balancer cộng ingress controller thay cho nhiều load balancer.</li>
+      <li>cert-manager tự cấp và gia hạn chứng chỉ TLS.</li>
+      <li>NetworkPolicy: chặn mặc định, mở từng luồng, và phải có CNI hỗ trợ.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Trong namespace <code>shop</code>, pod <code>web</code> gọi <code>api</code> bằng địa chỉ nào? Từ namespace khác thì sao?</p><details class="ans"><summary>Xem đáp án</summary><p>Cùng namespace: <code>http://api</code>. Namespace khác: <code>http://api.shop</code> hoặc đầy đủ <code>api.shop.svc.cluster.local</code>.</p></details></li>
+      <li><p>Vì sao nên dùng ingress controller thay vì Service LoadBalancer cho mỗi dịch vụ?</p><details class="ans"><summary>Xem đáp án</summary><p>Mỗi LoadBalancer thường là một load balancer cloud riêng, tốn chi phí và địa chỉ. Một ingress controller sau một load balancer định tuyến theo host và path tới nhiều service, gom TLS vào một chỗ.</p></details></li>
+      <li><p>Phỏng vấn: bạn áp NetworkPolicy chặn mặc định và website ngừng hoạt động. Vì sao?</p><details class="ans"><summary>Xem đáp án</summary><p>Luồng từ ingress controller tới các pod web không còn được phép. Cần thêm policy cho phép ingress từ namespace hoặc pod của ingress controller. Với egress thì còn phải mở DNS.</p></details></li>
+      <li><p>Phỏng vấn: Service không có endpoint. Bạn xem những gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Selector của Service có khớp label pod không; pod có Ready không (readiness probe); <code>targetPort</code> có đúng cổng container không; pod có cùng namespace với Service không. Dùng <code>kubectl get endpoints</code> và <code>describe</code>.</p></details></li>
+    </ol>
+  </details>
+</section>

@@ -1,0 +1,371 @@
+<section class="topic" id="t-7-2">
+  <header class="t-head">
+    <p class="t-num">7.2</p>
+    <h3>Dự án: Đưa ứng dụng lên Kubernetes bằng GitOps</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: dựng được một nền tảng Kubernetes nhỏ cho hai môi trường, trong đó mọi thay đổi đi qua Git, ứng dụng triển khai bằng Helm và Argo CD, có TLS, secret, tự co giãn, giám sát và release canary.</p>
+    <p class="t-meta"><span class="pill">95 phút</span><span class="pill case">Thực chiến</span></p>
+  </header>
+
+  <p class="why">Mục này ghép lại cả Tầng 4 và GitOps (<a href="#t-3-3">3.3</a>) thành một hệ thống chạy thật. Mỗi phần bạn đã học riêng, ở đây là chỗ chúng nối với nhau, và cũng là chỗ phát sinh phần lớn lỗi thực tế.</p>
+
+  <h4>Bối cảnh và yêu cầu</h4>
+  <p>Công ty bán hàng trực tuyến cỡ vừa có bốn dev, chưa có người vận hành chuyên trách. Ứng dụng gồm <code>web</code> (giao diện), <code>api</code> (backend) và một database. Hiện triển khai bằng Compose trên VPS (xem <a href="#t-7-1">7.1 Dự án: Một VPS, Docker Compose, Nginx, TLS và CI/CD</a>). Công ty muốn thêm môi trường staging đúng bản production, deploy nhiều lần mỗi ngày, chịu được đợt khuyến mãi tăng tải, và có thể lùi một bản lỗi trong vài phút. Yêu cầu của dự án:</p>
+  <ul>
+    <li>Hai môi trường <code>staging</code> và <code>production</code> trên cùng một cluster, tách bằng namespace.</li>
+    <li>Mọi thay đổi triển khai là một commit trong repo cấu hình; không ai sửa tay bằng <code>kubectl</code>.</li>
+    <li>HTTPS tự động, secret không nằm trong Git, tự co giãn theo tải, có dashboard và cảnh báo.</li>
+    <li>Release production theo canary; rollback bằng <code>git revert</code>.</li>
+    <li>Database dùng dịch vụ managed ngoài cluster (lý do ở <a href="#t-4-4">4.4 Cấu hình, secret và lưu trữ</a>).</li>
+  </ul>
+
+  <h4>Kiến trúc tổng thể</h4>
+  <p>Cluster là Kubernetes managed (EKS hoặc GKE) để nhà cung cấp lo control plane và etcd. Nếu ngân sách hạn hẹp hoặc chỉ để học, k3s tự dựng trên 3 VM cho trải nghiệm gần như tương tự, đổi lại bạn tự nâng cấp và backup etcd. Cloud trong nước cũng có dịch vụ Kubernetes managed; kiểm tra phiên bản được hỗ trợ và cách tính phí.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 290" role="img" aria-label="Toàn cảnh cluster: người dùng vào Ingress rồi namespace production; Argo CD kéo repo cấu hình và đồng bộ production và staging; ESO, Prometheus và Grafana là các thành phần nền tảng">
+      <rect class="zone" x="200" y="10" width="510" height="272" rx="14"/>
+      <text class="zl" x="216" y="32">Cluster Kubernetes (EKS, GKE hoặc k3s)</text>
+
+      <g class="n" transform="translate(10,50)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-user" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Người dùng</text>
+      </g>
+      <g class="n" transform="translate(10,130)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-branch" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Git config</text>
+        <text class="sub" x="44" y="42">repo cấu hình</text>
+      </g>
+
+      <g class="n" transform="translate(215,50)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-gateway" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Ingress</text>
+        <text class="sub" x="44" y="42">TLS tự động</text>
+      </g>
+      <g class="n hl" transform="translate(385,50)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-service" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">production</text>
+        <text class="sub" x="44" y="42">shop-production</text>
+      </g>
+      <g class="n alt" transform="translate(555,50)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-service" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">staging</text>
+        <text class="sub" x="44" y="42">shop-staging</text>
+      </g>
+      <g class="n hl" transform="translate(215,130)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-pipeline" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Argo CD</text>
+      </g>
+      <g class="n" transform="translate(215,210)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-key" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">ESO</text>
+        <text class="sub" x="44" y="42">đồng bộ secret</text>
+      </g>
+      <g class="n" transform="translate(385,210)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-chart" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Prometheus</text>
+        <text class="sub" x="44" y="42">kube-prom-stack</text>
+      </g>
+      <g class="n" transform="translate(555,210)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-eye" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Grafana</text>
+      </g>
+
+      <path class="e hl" d="M150 76 H215" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M355 76 H385" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M150 156 H215" marker-end="url(#ah)"/>
+      <text class="el" x="170" y="148">pull</text>
+      <path class="e hl" d="M355 145 L420 102" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M355 170 H600 V102" marker-end="url(#ah)"/>
+      <text class="el" x="460" y="162">sync</text>
+      <path class="e" d="M555 236 H525" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Người dùng đi qua Ingress vào production; Argo CD kéo repo cấu hình và đồng bộ cả hai namespace. Secret, giám sát và dashboard là các thành phần nền tảng cài một lần cho cả cluster.</figcaption>
+  </figure>
+
+  <p>Ước lượng cỡ cluster (giả định để minh họa): production lúc cao điểm 10 pod, mỗi pod request 250m CPU và 256 MiB, tức 2,5 CPU và 2,5 GiB. Staging 2 pod: 0,5 CPU và 0,5 GiB. Kube-prometheus-stack khoảng 1 CPU và 3 GiB; Argo CD, ingress, cert-manager và ESO khoảng 1 CPU và 2 GiB. Tổng khoảng 5 CPU và 8 GiB. Mỗi node 4 vCPU, 16 GiB cho khoảng 3,5 CPU allocatable, nên cần 2 node; thêm 1 node để chịu mất một node và rolling update: 3 node. Nếu tính chi phí, tra bảng giá hiện hành của nhà cung cấp cho phần cố định của control plane (nếu có), 3 node, load balancer và ổ đĩa.</p>
+
+  <h4>Cấu trúc repo cấu hình</h4>
+  <p>Repo cấu hình tách khỏi repo code, như đã bàn ở <a href="#t-3-3">3.3 GitOps</a>:</p>
+<pre><code>shop-config/
+  charts/
+    shop/                 # chart của ứng dụng (web, api)
+      Chart.yaml
+      values.yaml         # mặc định
+      templates/
+  envs/
+    staging/values.yaml   # tag image, replica, host
+    production/values.yaml
+  platform/
+    applicationset.yaml   # sinh Application cho 2 môi trường
+    rollouts-values.yaml</code></pre>
+  <p>Một chart duy nhất cho cả hai môi trường; khác biệt nằm trong <code>envs/*/values.yaml</code>. Điều này bảo đảm staging và production chỉ khác ở các giá trị bạn thấy rõ trong Git:</p>
+<pre><code># envs/production/values.yaml
+image:
+  repository: ghcr.io/acme/shop-api
+  tag: "a1b2c3d"          # CI cập nhật dòng này
+replicaCount: 4
+resources:
+  requests: { cpu: 250m, memory: 256Mi }
+  limits: { memory: 512Mi }
+autoscaling:
+  enabled: true
+  minReplicas: 4
+  maxReplicas: 12
+  targetCPUUtilizationPercentage: 60
+ingress:
+  host: shop.example.vn</code></pre>
+  <p>Tên khóa do chart của bạn định nghĩa; ví dụ trên theo quy ước của <code>helm create</code>. Chart cần có template cho Deployment (hoặc Rollout), Service, Ingress và HPA, như đã viết ở <a href="#t-4-5">4.5 Helm, Kustomize và tự co giãn</a>.</p>
+
+  <h4>Argo CD sinh ứng dụng cho từng môi trường</h4>
+  <p>Một ApplicationSet với list generator tạo hai Application từ một mẫu. Thêm môi trường mới chỉ là thêm một phần tử vào danh sách.</p>
+<pre><code>apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: shop
+  namespace: argocd
+spec:
+  generators:
+    - list:
+        elements:
+          - env: staging
+          - env: production
+  template:
+    metadata:
+      name: 'shop-{{env}}'
+    spec:
+      project: default
+      source:
+        repoURL: https://github.com/acme/shop-config.git
+        targetRevision: main
+        path: charts/shop
+        helm:
+          valueFiles:
+            - values.yaml
+            - ../../envs/{{env}}/values.yaml
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: 'shop-{{env}}'
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true</code></pre>
+  <p>Với <code>selfHeal: true</code>, mọi sửa tay trong cluster bị ghi đè lại theo Git. Production có thể bắt đầu với sync thủ công cho tới khi team quen quy trình.</p>
+
+  <h4>Ingress, TLS và secret</h4>
+  <p>Cài ingress controller và cert-manager bằng Helm (nên đặt chúng trong cùng GitOps, dưới dạng Application riêng trỏ tới chart công khai):</p>
+<pre><code>helm repo add jetstack https://charts.jetstack.io
+helm install cert-manager jetstack/cert-manager \
+  --namespace cert-manager --create-namespace \
+  --set crds.enabled=true</code></pre>
+  <p>Khai báo ClusterIssuer và annotation <code>cert-manager.io/cluster-issuer</code> trên Ingress như ở <a href="#t-4-3">4.3 Mạng trong Kubernetes</a>. Dùng môi trường staging của Let's Encrypt cho tới khi mọi thứ chạy đúng.</p>
+  <p>Secret (mật khẩu database, khóa API) lưu trong AWS Secrets Manager hoặc kho tương đương. External Secrets Operator (cài bằng chart <code>external-secrets</code>) đọc chúng bằng quyền tối thiểu rồi tạo Secret Kubernetes trong từng namespace. Git chỉ chứa tham chiếu tới tên secret. Cách khai báo <code>SecretStore</code> và <code>ExternalSecret</code> (kể cả <code>apiVersion</code>) phụ thuộc phiên bản bạn cài; theo tài liệu của ESO. Trên EKS, cấp quyền cho ESO qua IRSA hoặc EKS Pod Identity, không dùng access key (xem <a href="#t-3-4">3.4 Bảo mật pipeline</a> cho cùng triết lý).</p>
+
+  <h4>Giám sát và tự co giãn</h4>
+<pre><code>helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+helm install monitoring prometheus-community/kube-prometheus-stack \
+  --namespace monitoring --create-namespace</code></pre>
+  <p>Chart này cài Prometheus, Alertmanager, Grafana, node-exporter, kube-state-metrics và bộ dashboard sẵn cho cluster. Bạn thêm dashboard và cảnh báo cho ứng dụng (tỷ lệ lỗi, độ trễ). HPA đã nằm trong chart ứng dụng; nó cần metrics-server (EKS và nhiều bản managed cần cài thêm, k3s có sẵn).</p>
+
+  <h4>Release canary với Argo Rollouts</h4>
+  <p>Argo Rollouts thay <code>Deployment</code> bằng tài nguyên <code>Rollout</code>, thêm các chiến lược canary và blue-green. Khai báo từng nấc tăng lưu lượng và thời gian dừng để quan sát:</p>
+<pre><code>apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: api
+spec:
+  replicas: 4
+  selector:
+    matchLabels:
+      app: api
+  template:
+    # giống pod template của Deployment
+    metadata:
+      labels:
+        app: api
+    spec:
+      containers:
+        - name: api
+          image: ghcr.io/acme/shop-api:a1b2c3d
+  strategy:
+    canary:
+      steps:
+        - setWeight: 10
+        - pause: { duration: 5m }
+        - setWeight: 50
+        - pause: { duration: 5m }</code></pre>
+  <p>Nếu không cấu hình định tuyến lưu lượng (qua ingress controller hoặc Gateway API), Rollouts xấp xỉ tỷ lệ bằng số pod, nên 10% trên 4 bản sao chưa thật sự chính xác. Giai đoạn đầu có thể chấp nhận; sau đó thêm phân tích tự động bằng số đo từ Prometheus để tự hủy canary khi tỷ lệ lỗi tăng. Chiến lược canary và rủi ro xem <a href="#t-3-2">3.2 Continuous Delivery và chiến lược release</a>.</p>
+
+  <h4>Luồng từ commit tới production</h4>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 380" role="img" aria-label="Luồng triển khai: dev push, CI build và đẩy image lên registry, CI sửa tag trong repo cấu hình, Argo CD tự sync staging, PR promote cho production dùng canary, rollback bằng git revert">
+      <g class="n" transform="translate(10,40)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-code" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Dev push</text>
+      </g>
+      <g class="n" transform="translate(250,40)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-pipeline" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">CI</text>
+        <text class="sub" x="44" y="42">test, build, quét</text>
+      </g>
+      <g class="n alt" transform="translate(490,40)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-package" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Registry</text>
+        <text class="sub" x="44" y="42">tag = git SHA</text>
+      </g>
+      <g class="n hl" transform="translate(250,170)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-config" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Git config</text>
+        <text class="sub" x="44" y="42">PR đổi tag</text>
+      </g>
+      <g class="n" transform="translate(490,170)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-test" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Staging</text>
+        <text class="sub" x="44" y="42">Argo CD tự sync</text>
+      </g>
+      <g class="n hl" transform="translate(490,300)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-cloud" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Production</text>
+        <text class="sub" x="44" y="42">canary 10 → 100%</text>
+      </g>
+
+      <path class="e" d="M170 66 H250" marker-end="url(#ah)"/>
+      <text class="el" x="180" y="58">git push</text>
+      <path class="e" d="M410 66 H490" marker-end="url(#ah)"/>
+      <text class="el" x="432" y="58">image</text>
+      <path class="e hl" d="M330 92 V170" marker-end="url(#ah-hl)"/>
+      <text class="el" x="342" y="136">cập nhật tag</text>
+      <path class="e hl" d="M410 196 H490" marker-end="url(#ah-hl)"/>
+      <text class="el" x="438" y="188">pull</text>
+      <path class="e hl" d="M575 222 V300" marker-end="url(#ah-hl)"/>
+      <text class="el" x="587" y="266">duyệt PR</text>
+      <path class="e bad dash" d="M490 326 H330 V222" marker-end="url(#ah-bad)"/>
+      <text class="el" x="340" y="318">rollback: git revert</text>
+    </svg>
+    </div>
+    <figcaption>CI chỉ build và sửa tag trong repo cấu hình; staging tự cập nhật, production cần một PR được duyệt và chạy canary. Lùi bản là một lệnh git revert.</figcaption>
+  </figure>
+
+  <p>Bước CI sửa tag cho staging có thể là một job trong workflow của repo code, dùng token chỉ có quyền ghi vào repo cấu hình (GitHub App hoặc token chi tiết theo repo, xem <a href="#t-3-4">3.4 Bảo mật pipeline</a>):</p>
+<pre><code>  bump-staging:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: acme/shop-config
+          token: ${{ secrets.CONFIG_REPO_TOKEN }}
+      - run: |
+          yq -i '.image.tag = strenv(TAG)' envs/staging/values.yaml
+          git config user.name ci-bot
+          git config user.email ci-bot@example.vn
+          git commit -am "staging: shop-api ${TAG}"
+          git push
+        env:
+          TAG: ${{ github.sha }}</code></pre>
+
+  <h4>Kiểm tra và vận hành</h4>
+  <ul>
+    <li><b>Sau mỗi thay đổi:</b> <code>kubectl get applications -n argocd</code> phải là Synced và Healthy; <code>kubectl get pods -n shop-production</code> đủ pod Ready; truy cập <code>https://shop.example.vn</code> thấy chứng chỉ hợp lệ.</li>
+    <li><b>Co giãn:</b> tạo tải thử ở staging, xem <code>kubectl get hpa -n shop-staging -w</code> tăng pod rồi giảm lại.</li>
+    <li><b>Cảnh báo tối thiểu:</b> pod CrashLoopBackOff, tỷ lệ lỗi 5xx tăng, node gần hết tài nguyên, chứng chỉ sắp hết hạn, Argo CD OutOfSync quá lâu.</li>
+    <li><b>Nâng cấp:</b> nâng phiên bản Kubernetes của cluster managed theo lịch (vài lần mỗi năm); thử ở cluster staging trước, kiểm tra các API đã bị loại bỏ.</li>
+    <li><b>Backup:</b> repo Git là bản sao cấu hình; dữ liệu ứng dụng nằm ở database managed, có backup riêng (xem <a href="#t-6-5">6.5 Backup, khôi phục và diễn tập</a>). Vẫn nên diễn tập dựng lại cluster từ repo cấu hình.</li>
+  </ul>
+
+  <h4>Chi phí và mở rộng</h4>
+  <p>Các khoản chính: control plane (nếu nhà cung cấp tính), các node, load balancer, ổ đĩa, băng thông ra, và database managed. Giả định 3 node như trên; mọi đơn giá lấy từ bảng giá hiện hành. Cách giảm: staging dùng node nhỏ hơn hoặc tắt ngoài giờ làm việc, dùng instance dự phòng (spot) cho workload chịu gián đoạn, chỉnh cỡ requests theo số đo thực.</p>
+  <p>Hướng mở rộng khi đã vững: thêm cluster cho từng môi trường, Gateway API thay Ingress, phân tích canary tự động, policy-as-code (Kyverno hoặc OPA) để chặn manifest sai, và nền tảng cho nhiều team (xem <a href="#t-7-4">7.4 Platform engineering, FinOps và nghề DevOps/SRE</a>).</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán mở rộng</h4>
+    <p class="ask">Tự làm: viết checklist để thêm một service mới (ví dụ <code>notification</code>) vào nền tảng này trong 1 giờ, và kiểm tra bằng cách thật sự thêm một service thử.</p>
+    <ol class="steps">
+      <li><b>Chuẩn bị (10 phút):</b> repo code có Dockerfile, endpoint <code>/healthz</code> và xử lý SIGTERM; CI dùng lại workflow mẫu (lint, test, build, quét, đẩy image tag theo SHA).</li>
+      <li><b>Chart (15 phút):</b> tái dùng chart <code>shop</code> làm chart chung hoặc nhân bản; khai báo requests và limits, readiness và liveness, HPA, PDB.</li>
+      <li><b>Cấu hình môi trường (10 phút):</b> thêm file giá trị cho staging và production; secret cần thiết khai báo bằng ExternalSecret, tạo secret trong kho bên ngoài.</li>
+      <li><b>Đăng ký với Argo CD (5 phút):</b> thêm service vào ApplicationSet (thêm phần tử hoặc generator thư mục).</li>
+      <li><b>Mạng và quyền (10 phút):</b> thêm path vào Ingress, thêm NetworkPolicy cho phép đúng luồng.</li>
+      <li><b>Quan sát (10 phút):</b> dashboard và cảnh báo mặc định; đặt tên metric đúng quy ước.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> 10 + 15 + 10 + 5 + 10 + 10 = 60 phút. Nếu bước nào quá hạn, đó là chỗ cần tự động hóa thêm: mẫu chart, mẫu workflow, hoặc một repo template (hướng tới golden path ở mục 7.4).</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker, k3d, kubectl, Helm 3, Git, một repo GitHub public để làm repo cấu hình. Khoảng 60 phút. Bản thu nhỏ chạy trên laptop; bỏ qua TLS thật, secret và canary. Không phát sinh chi phí cloud.</p>
+    <ol>
+      <li>Tạo cluster và cài Argo CD:
+<pre><code>k3d cluster create gitops -p "8080:80@loadbalancer"
+kubectl create namespace argocd
+kubectl apply -n argocd --server-side --force-conflicts \
+  -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+kubectl -n argocd rollout status deployment/argocd-server</code></pre></li>
+      <li>Tạo repo cấu hình: <code>mkdir shop-config &amp;&amp; cd shop-config &amp;&amp; mkdir charts envs</code>, rồi <code>helm create charts/shop</code>. Tạo <code>envs/staging/values.yaml</code> với <code>replicaCount: 1</code> và <code>envs/production/values.yaml</code> với <code>replicaCount: 2</code>. Commit và push lên repo GitHub public của bạn.</li>
+      <li>Lưu ApplicationSet ở trên thành <code>applicationset.yaml</code> (đổi <code>repoURL</code> thành repo của bạn) và <code>kubectl apply -f applicationset.yaml</code>.</li>
+      <li>Kiểm tra: <code>kubectl get applications -n argocd</code> (hai ứng dụng <code>shop-staging</code> và <code>shop-production</code>), <code>kubectl get pods -n shop-staging</code> và <code>kubectl get pods -n shop-production</code>.</li>
+      <li>Sửa trong Git: đổi <code>replicaCount</code> của staging từ 1 lên 2, commit và push. Ép Argo CD kiểm tra ngay: <code>kubectl -n argocd annotate application shop-staging argocd.argoproj.io/refresh=hard --overwrite</code>.</li>
+      <li>Thử sửa tay: <code>kubectl -n shop-production scale deployment shop --replicas=5</code> (tên Deployment theo tên release và chart; xem bằng <code>kubectl get deploy -n shop-production</code>) và quan sát Argo CD kéo về lại 2.</li>
+      <li><b>Kết quả mong đợi:</b> hai namespace được tạo tự động và có pod chạy; đổi giá trị trong Git thì cluster đổi theo (sau lần refresh hoặc tối đa vài phút); sửa tay bị hoàn nguyên. Dọn dẹp: <code>k3d cluster delete gitops</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Cài nhiều thành phần nền tảng một lượt rồi không biết cái nào lỗi: thêm từng cái, kiểm tra xong mới thêm cái sau.</li>
+      <li>Để Argo CD tự sync production khi chưa có review cho PR cấu hình: bất kỳ ai gộp PR cũng lên production.</li>
+      <li>Quên requests cho các pod: HPA không hoạt động và scheduler xếp sai.</li>
+      <li>Dùng chung một ClusterIssuer production để thử: chạm giới hạn tần suất của Let's Encrypt.</li>
+      <li>Nâng cấp cluster mà không kiểm tra API bị loại bỏ: manifest cũ ngừng được chấp nhận.</li>
+      <li>Phụ thuộc vào một người biết hết cluster: viết runbook cho các thao tác chính.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Ứng dụng nhỏ, một team, ít deploy: một VPS với Compose (<a href="#t-7-1">7.1</a>) rẻ hơn và đơn giản hơn nhiều.</li>
+      <li>Team chưa có ai theo dõi cluster: chọn dịch vụ container managed (ví dụ ECS Fargate, xem <a href="#t-7-3">7.3</a>) trước.</li>
+      <li>Canary và phân tích tự động khi lưu lượng thấp hoặc chưa có chỉ số tốt: bắt đầu bằng rolling update và giám sát.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Một chart, nhiều môi trường; khác biệt nằm trong file giá trị theo môi trường, nằm trong Git.</li>
+      <li>CI build và sửa tag; Argo CD đồng bộ. CI không cầm quyền vào cluster.</li>
+      <li>Thêm nền tảng từng lớp: ingress và TLS, secret, giám sát, co giãn, rồi canary.</li>
+      <li>Cỡ cluster tính từ requests cộng phần nền tảng; chừa node cho sự cố và rolling update.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao CI nên sửa tag trong repo cấu hình thay vì tự chạy <code>helm upgrade</code>?</p><details class="ans"><summary>Xem đáp án</summary><p>Mọi thay đổi triển khai thành một commit có lịch sử và review; CI không cần quyền vào cluster; Argo CD đối chiếu liên tục nên phát hiện và sửa drift. Rollback là <code>git revert</code>.</p></details></li>
+      <li><p>Tính lại: production 12 pod, mỗi pod 250m CPU. Mỗi node có 3,5 CPU allocatable. Chỉ tính production thì CPU của một node có đủ không, và vì sao thực tế vẫn cần nhiều node hơn?</p><details class="ans"><summary>Xem đáp án</summary><p>12 × 250m = 3.000m = 3 CPU, một node 3,5 CPU đủ về con số. Nhưng còn phần nền tảng (giám sát, Argo CD, ingress), staging, và dự phòng để chịu mất một node cùng rolling update, nên thực tế cần nhiều node hơn.</p></details></li>
+      <li><p>Phỏng vấn: có người sửa production bằng <code>kubectl</code> khi sự cố. Hệ thống GitOps xử lý ra sao và bạn thiết kế quy trình khẩn cấp thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Argo CD báo OutOfSync và, với selfHeal, ghi đè lại. Quy trình khẩn: tạm dừng sync cho ứng dụng đó có ghi lại, sửa, rồi đưa thay đổi vào Git qua PR và bật lại sync; hoặc ưu tiên rollback bằng <code>git revert</code>.</p></details></li>
+      <li><p>Phỏng vấn: bản mới của <code>api</code> làm tỷ lệ lỗi tăng sau khi lên canary 10%. Bạn làm gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Hủy hoặc đảo canary (abort Rollout) để lưu lượng về bản ổn định, rồi <code>git revert</code> commit đổi tag trong repo cấu hình để Git khớp với trạng thái thực. Sau đó điều tra bằng log và số đo của bản canary.</p></details></li>
+    </ol>
+  </details>
+</section>

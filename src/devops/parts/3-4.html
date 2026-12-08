@@ -1,0 +1,174 @@
+<section class="topic" id="t-3-4">
+  <header class="t-head">
+    <p class="t-num">3.4</p>
+    <h3>Bảo mật pipeline</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: bỏ access key dài hạn khỏi CI bằng OIDC, giới hạn quyền của GITHUB_TOKEN, ghim action theo commit SHA và biết phản ứng đúng thứ tự khi key bị lộ.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Pipeline CI/CD có quyền ghi vào production, nên với kẻ tấn công nó là mục tiêu đáng giá hơn chính ứng dụng. Phần lớn sự cố đến từ những lỗi lặp lại: key dài hạn nằm trong secret, action của bên thứ ba không ghim phiên bản, token quyền quá rộng.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <dl class="terms">
+    <dt>Secret trong CI</dt><dd>Giá trị nhạy cảm (token, mật khẩu) lưu ở repo, environment hoặc organization và được đưa vào job qua <code>${{ secrets.TEN }}</code>. GitHub tự che giá trị này trong log, nhưng che chỉ khớp chuỗi nguyên văn: giá trị bị mã hóa base64 hay cắt khúc sẽ lọt ra.</dd>
+    <dt>OIDC (OpenID Connect) federation</dt><dd>Job xin GitHub cấp một token ngắn hạn ký bằng khóa của GitHub, trong đó có thông tin repo, nhánh, environment. Cloud tin GitHub làm nhà cung cấp danh tính, kiểm tra token rồi đổi lấy thông tin truy cập tạm thời. Không cần lưu key nào trong GitHub.</dd>
+    <dt>GITHUB_TOKEN</dt><dd>Token tự sinh cho mỗi lần chạy workflow, hết hạn khi job kết thúc. Quyền của nó khai báo bằng <code>permissions</code>.</dd>
+    <dt>Pin theo SHA</dt><dd>Tham chiếu action bằng mã commit đầy đủ 40 ký tự thay vì tag. Tag có thể bị di chuyển; SHA thì không.</dd>
+  </dl>
+
+  <h4>OIDC từ GitHub Actions sang AWS</h4>
+  <p>Với cách cũ, bạn tạo IAM user, sinh access key và dán vào secret của repo. Key này dài hạn: lộ một lần là dùng được cho tới khi có người nhớ thu hồi. Với OIDC, job nhận key tạm thời có hiệu lực khoảng một giờ theo mặc định, chỉ cấp cho đúng repo và nhánh mà role cho phép.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 260" role="img" aria-label="OIDC giữa GitHub Actions và AWS: job xin token từ GitHub, gửi token cho STS, STS xác minh với GitHub rồi trả key tạm, job dùng key tạm gọi dịch vụ AWS">
+      <g class="n" transform="translate(10,120)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-pipeline" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">GitHub Actions</text>
+        <text class="sub" x="44" y="42">job của bạn</text>
+      </g>
+      <g class="n" transform="translate(215,20)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-id" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">GitHub OIDC</text>
+        <text class="sub" x="44" y="42">phát token</text>
+      </g>
+      <g class="n hl" transform="translate(405,120)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-key" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">AWS STS</text>
+        <text class="sub" x="44" y="42">kiểm tra điều kiện</text>
+      </g>
+      <g class="n alt" transform="translate(580,120)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-storage" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">ECR / S3</text>
+      </g>
+
+      <path class="e" d="M95 120 L235 72" marker-end="url(#ah)"/>
+      <text class="el" x="20" y="88">1. xin token</text>
+      <path class="e hl" d="M180 146 H405" marker-end="url(#ah-hl)"/>
+      <text class="el" x="232" y="138">2. AssumeRole</text>
+      <path class="e dash" d="M375 60 L450 120" marker-end="url(#ah)"/>
+      <text class="el" x="392" y="48">3. xác minh</text>
+      <path class="e dash" d="M405 166 H180" marker-end="url(#ah)"/>
+      <text class="el" x="232" y="184">4. key tạm</text>
+      <path class="e hl" d="M95 172 V230 H645 V172" marker-end="url(#ah-hl)"/>
+      <text class="el" x="250" y="222">5. gọi API bằng key tạm</text>
+    </svg>
+    </div>
+    <figcaption>Không có key dài hạn nào được lưu: token của GitHub được đổi lấy key tạm, và điều kiện nằm ở trust policy của role.</figcaption>
+  </figure>
+
+  <p>Phần quan trọng nhất nằm ở <b>trust policy</b> của IAM role: nó quy định token nào được phép assume role. Điều kiện <code>sub</code> khóa vào repo và nhánh cụ thể. Nếu bỏ điều kiện này, mọi repo GitHub của mọi người đều có thể assume role của bạn.</p>
+<pre><code>{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Principal": { "Federated": "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com" },
+    "Action": "sts:AssumeRoleWithWebIdentity",
+    "Condition": {
+      "StringEquals": {
+        "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+        "token.actions.githubusercontent.com:sub": "repo:acme/shop:ref:refs/heads/main"
+      }
+    }
+  }]
+}</code></pre>
+  <p>Phía workflow, cấp quyền <code>id-token: write</code> để job xin được token, rồi dùng action cấu hình credential của AWS:</p>
+<pre><code>permissions:
+  id-token: write
+  contents: read
+
+steps:
+  - uses: aws-actions/configure-aws-credentials@v4
+    with:
+      role-to-assume: arn:aws:iam::123456789012:role/gha-deploy
+      aws-region: ap-southeast-1
+  - run: aws sts get-caller-identity</code></pre>
+  <p>Azure, Google Cloud và HashiCorp Vault cũng hỗ trợ cùng mô hình OIDC. Khái niệm IAM xem ở <a href="#t-5-5">5.5 IAM và quyền tối thiểu trên cloud</a>.</p>
+
+  <h4>Các lớp phòng thủ khác</h4>
+  <ul>
+    <li><b>Quyền tối thiểu cho GITHUB_TOKEN:</b> đặt <code>permissions: contents: read</code> ở cấp workflow, chỉ nâng cấp ở job thật sự cần (ví dụ <code>packages: write</code> để đẩy image lên GHCR).</li>
+    <li><b>Ghim action theo SHA:</b> viết <code>uses: actions/checkout@&lt;40 ký tự SHA&gt;</code> kèm comment ghi phiên bản. Một action bị chiếm quyền và tag bị đẩy sang mã độc sẽ không ảnh hưởng bạn. Dùng Dependabot để cập nhật SHA có kiểm soát.</li>
+    <li><b>PR từ fork:</b> workflow chạy trên sự kiện <code>pull_request</code> từ fork nhận token chỉ đọc và không thấy secret; đó là hành vi an toàn. Sự kiện <code>pull_request_target</code> chạy với quyền và secret của repo gốc: tuyệt đối không checkout và chạy code của PR trong job đó.</li>
+    <li><b>Runner tự host:</b> job của PR có thể để lại mã độc trên máy nếu runner dùng lại giữa các job, và máy thường nằm trong mạng nội bộ. Không dùng cho repo public; ưu tiên runner tạm thời (ephemeral), tách theo mức tin cậy.</li>
+    <li><b>Tiêm lệnh qua dữ liệu đầu vào:</b> đừng nhúng trực tiếp <code>${{ github.event.pull_request.title }}</code> vào lệnh <code>run</code>; truyền qua biến môi trường rồi dùng <code>"$TITLE"</code>.</li>
+    <li><b>Quét trong pipeline:</b> secret scanning chặn commit chứa khóa, SCA kiểm tra dependency, quét image bằng Trivy, và ký artifact để chứng minh nguồn gốc. Chi tiết ở <a href="../security/index.html#t-3-2">Security 3.2 Kiểm thử bảo mật tự động</a> và <a href="../security/index.html#t-3-3">Security 3.3 An ninh chuỗi cung ứng phần mềm</a>.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Một workflow có bước <code>env</code> debug và in ra access key AWS dài hạn trong log của một repo public. Bot quét key công khai có thể tìm thấy trong vài phút. Hãy phản ứng theo thứ tự rồi thiết kế lại.</p>
+    <ol class="steps">
+      <li><b>Vô hiệu hóa ngay (vài phút đầu):</b> chuyển key sang Inactive, chưa xóa để còn đối chiếu: <code>aws iam update-access-key --user-name ci-bot --access-key-id AKIA... --status Inactive</code>. Thu hồi trước mọi việc khác; xóa log không làm key hết nguy hiểm vì bản sao có thể đã bị lấy.</li>
+      <li><b>Đánh giá thiệt hại:</b> tra CloudTrail theo access key đó trong khoảng thời gian từ lúc lộ: có hành động nào ngoài dự kiến, tài nguyên nào mới tạo (instance đào coin, user mới, key mới)? Kiểm tra mọi region.</li>
+      <li><b>Dọn dẹp:</b> xóa tài nguyên lạ, xóa mọi credential mà kẻ tấn công có thể tạo thêm (user, key, role), rồi mới xóa key cũ.</li>
+      <li><b>Xóa dấu vết lộ:</b> xóa các lần chạy workflow chứa log đó và sửa workflow. Coi key đã lộ vĩnh viễn.</li>
+      <li><b>Thiết kế lại:</b> thay bằng OIDC và role gắn quyền tối thiểu, trust policy khóa vào repo và nhánh main; xóa IAM user <code>ci-bot</code>. Không còn key dài hạn thì cũng không còn gì để lộ.</li>
+      <li><b>Phòng ngừa:</b> bật secret scanning và push protection của GitHub, cảnh báo ngân sách và bất thường chi phí, và viết vào postmortem (xem <a href="#t-6-4">6.4 Xử lý sự cố và postmortem</a>).</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> thứ tự là thu hồi, đánh giá, dọn dẹp, rồi mới sửa gốc. Dùng key tạm do OIDC cấp thì lần sau chuỗi này rút xuống còn "token hết hạn sau khoảng một giờ".</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: tài khoản AWS (IAM miễn phí), AWS CLI đã cấu hình bằng tài khoản quản trị tạm thời của bạn, một repo GitHub. Khoảng 40 phút. Các bước IAM không tính tiền; vẫn nên xóa tài nguyên sau khi thử. Chỉ làm trong tài khoản lab của riêng bạn.</p>
+    <ol>
+      <li>Tạo OIDC provider cho GitHub (một lần mỗi tài khoản):
+<pre><code>aws iam create-open-id-connect-provider \
+  --url https://token.actions.githubusercontent.com \
+  --client-id-list sts.amazonaws.com</code></pre>
+        Nếu CLI phiên bản của bạn đòi thêm <code>--thumbprint-list</code>, xem tài liệu AWS về cách lấy giá trị; hoặc tạo provider bằng console.</li>
+      <li>Lưu trust policy ở trên thành <code>trust.json</code>, thay <code>123456789012</code> bằng ID tài khoản của bạn (<code>aws sts get-caller-identity --query Account --output text</code>) và <code>acme/shop</code> bằng <code>tên-người-dùng/tên-repo</code>.</li>
+      <li>Tạo role và gắn một quyền chỉ đọc để thử:
+<pre><code>aws iam create-role --role-name gha-deploy \
+  --assume-role-policy-document file://trust.json
+aws iam attach-role-policy --role-name gha-deploy \
+  --policy-arn arn:aws:iam::aws:policy/AmazonS3ReadOnlyAccess</code></pre></li>
+      <li>Trong repo, tạo workflow chạy khi push vào main với bước <code>configure-aws-credentials</code> và <code>aws sts get-caller-identity</code> như ví dụ ở trên (thay ARN role và region).</li>
+      <li>Push vào main và xem log. Sau đó tạo nhánh khác, sửa workflow cho chạy ở nhánh đó (thêm tên nhánh vào <code>on.push.branches</code>) và push.</li>
+      <li><b>Kết quả mong đợi:</b> trên main, bước <code>get-caller-identity</code> in ra ARN dạng <code>assumed-role/gha-deploy/...</code> mà không có secret nào trong repo; trên nhánh khác, bước assume role thất bại với thông báo kiểu "Not authorized to perform sts:AssumeRoleWithWebIdentity", chứng tỏ điều kiện <code>sub</code> có tác dụng. Dọn dẹp: <code>aws iam detach-role-policy</code> và <code>aws iam delete-role</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Trust policy dùng <code>StringLike</code> với <code>repo:acme/*</code> hoặc bỏ hẳn <code>sub</code>: cho phép quá nhiều repo, kể cả repo mới tạo.</li>
+      <li>Gắn <code>AdministratorAccess</code> cho role CI "cho tiện": lộ role là lộ cả tài khoản.</li>
+      <li>Ghim action theo tag (<code>@v4</code>) rồi tưởng đã an toàn; tag di chuyển được.</li>
+      <li><code>pull_request_target</code> kết hợp checkout code của PR: kẻ tấn công chạy code tùy ý với secret của bạn.</li>
+      <li><code>echo</code> secret để gỡ lỗi, hoặc <code>set -x</code> trong script có biến nhạy cảm.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>OIDC không dùng được khi dịch vụ đích không hỗ trợ federation (một số API bên thứ ba chỉ có token tĩnh); khi đó dùng secret có phạm vi hẹp, đặt trong environment có required reviewers và xoay vòng định kỳ.</li>
+      <li>Ghim SHA cho toàn bộ action của team nhỏ thử nghiệm có thể quá tốn công; ít nhất hãy ghim các action bên thứ ba có quyền với secret hoặc deploy.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Ưu tiên OIDC để CI nhận key tạm; không lưu access key dài hạn.</li>
+      <li>Trust policy phải khóa vào repo và nhánh (hoặc environment) cụ thể.</li>
+      <li>Khai báo <code>permissions</code> tối thiểu; ghim action bên thứ ba theo SHA.</li>
+      <li>Key lộ thì thu hồi trước, đánh giá thiệt hại sau, rồi mới sửa gốc.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao OIDC an toàn hơn access key lưu trong secret?</p><details class="ans"><summary>Xem đáp án</summary><p>Không có credential dài hạn để lộ; key tạm hết hạn sau khoảng một giờ, và trust policy giới hạn repo và nhánh nào được cấp. Không cần xoay vòng key thủ công.</p></details></li>
+      <li><p>Điều kiện nào trong trust policy ngăn repo của người khác assume role của bạn?</p><details class="ans"><summary>Xem đáp án</summary><p>Điều kiện trên claim <code>sub</code> (ví dụ <code>repo:acme/shop:ref:refs/heads/main</code>) và <code>aud</code> là <code>sts.amazonaws.com</code>. Thiếu <code>sub</code> thì token của bất kỳ repo GitHub nào cũng có thể khớp.</p></details></li>
+      <li><p>Phỏng vấn: Key AWS xuất hiện trong log CI công khai. Hành động đầu tiên là gì và vì sao không phải là xóa log?</p><details class="ans"><summary>Xem đáp án</summary><p>Vô hiệu hóa key ngay. Log có thể đã bị bot sao chép, nên xóa log không giảm rủi ro. Tiếp theo tra CloudTrail, dọn tài nguyên lạ, rồi thay bằng OIDC.</p></details></li>
+      <li><p>Vì sao <code>pull_request_target</code> nguy hiểm khi checkout code của PR?</p><details class="ans"><summary>Xem đáp án</summary><p>Sự kiện này chạy với quyền ghi và secret của repo gốc. Nếu job chạy code từ PR của người lạ, họ có thể lấy secret hoặc đẩy mã độc. Chỉ dùng để làm việc không chạy code của PR (gắn nhãn, bình luận).</p></details></li>
+    </ol>
+  </details>
+</section>

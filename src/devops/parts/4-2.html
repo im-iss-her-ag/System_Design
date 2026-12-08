@@ -1,0 +1,249 @@
+<section class="topic" id="t-4-2">
+  <header class="t-head">
+    <p class="t-num">4.2</p>
+    <h3>Workload, probe và tài nguyên</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: chọn đúng loại workload, viết Deployment có probe và requests/limits hợp lý, tính số pod mỗi node, và cấu hình rolling update cùng dừng pod êm để deploy không rớt request.</p>
+    <p class="t-meta"><span class="pill">65 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Phần lớn sự cố Kubernetes trong thực tế không đến từ cluster mà từ cách khai báo workload: thiếu probe nên traffic vào pod chưa sẵn sàng, đặt limit sai nên bị throttle hoặc OOMKilled, không có graceful shutdown nên rớt request mỗi lần deploy.</p>
+
+  <h4>Các loại workload</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Loại</th><th>Dùng cho</th><th>Đặc điểm</th></tr></thead>
+    <tbody>
+      <tr><td>Deployment</td><td>Ứng dụng không giữ trạng thái (API, web)</td><td>Quản lý ReplicaSet; rolling update và rollback; pod thay thế được cho nhau</td></tr>
+      <tr><td>StatefulSet</td><td>Ứng dụng có trạng thái (database, Kafka)</td><td>Tên pod ổn định (<code>db-0</code>, <code>db-1</code>), mỗi pod có volume riêng, khởi động và dừng theo thứ tự</td></tr>
+      <tr><td>DaemonSet</td><td>Một pod trên mỗi node (agent log, giám sát)</td><td>Node mới tham gia thì tự có pod</td></tr>
+      <tr><td>Job</td><td>Việc chạy một lần tới khi xong</td><td>Có thể thử lại khi lỗi và chạy song song</td></tr>
+      <tr><td>CronJob</td><td>Việc theo lịch (backup, báo cáo)</td><td>Tạo Job theo biểu thức cron</td></tr>
+    </tbody>
+  </table></div>
+  <p>Deployment không quản lý pod trực tiếp mà quản lý ReplicaSet; mỗi lần đổi template (ví dụ đổi image) nó tạo một ReplicaSet mới và chuyển dần. ReplicaSet cũ được giữ lại (theo <code>revisionHistoryLimit</code>) để rollback.</p>
+
+  <h4>Rolling update</h4>
+  <p>Hai tham số điều khiển tốc độ thay thế. <code>maxSurge</code> là số pod được tạo thêm ngoài số bản sao mong muốn. <code>maxUnavailable</code> là số pod được phép không sẵn sàng. Đặt <code>maxUnavailable: 0</code> và <code>maxSurge: 1</code> nghĩa là luôn đủ số pod phục vụ, và thay từng cái một.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Rolling update với 4 bản sao, maxSurge 1 và maxUnavailable 0: tạo thêm một pod v2, khi nó sẵn sàng thì dừng một pod v1, lặp lại tới khi toàn bộ là v2">
+      <text x="20" y="48">Bước 0</text>
+      <g class="n"><rect x="140" y="20" width="72" height="44" rx="10"/><text x="176" y="47" text-anchor="middle">v1</text></g>
+      <g class="n"><rect x="220" y="20" width="72" height="44" rx="10"/><text x="256" y="47" text-anchor="middle">v1</text></g>
+      <g class="n"><rect x="300" y="20" width="72" height="44" rx="10"/><text x="336" y="47" text-anchor="middle">v1</text></g>
+      <g class="n"><rect x="380" y="20" width="72" height="44" rx="10"/><text x="416" y="47" text-anchor="middle">v1</text></g>
+      <text x="550" y="47">4 pod v1, đủ tải</text>
+
+      <text x="20" y="108">Bước 1</text>
+      <g class="n"><rect x="140" y="80" width="72" height="44" rx="10"/><text x="176" y="107" text-anchor="middle">v1</text></g>
+      <g class="n"><rect x="220" y="80" width="72" height="44" rx="10"/><text x="256" y="107" text-anchor="middle">v1</text></g>
+      <g class="n"><rect x="300" y="80" width="72" height="44" rx="10"/><text x="336" y="107" text-anchor="middle">v1</text></g>
+      <g class="n"><rect x="380" y="80" width="72" height="44" rx="10"/><text x="416" y="107" text-anchor="middle">v1</text></g>
+      <g class="n hl"><rect x="460" y="80" width="72" height="44" rx="10"/><text x="496" y="107" text-anchor="middle">v2</text></g>
+      <text x="550" y="107">+1 pod v2, chưa Ready</text>
+
+      <text x="20" y="168">Bước 2</text>
+      <g class="n"><rect x="140" y="140" width="72" height="44" rx="10"/><text x="176" y="167" text-anchor="middle">v1</text></g>
+      <g class="n"><rect x="220" y="140" width="72" height="44" rx="10"/><text x="256" y="167" text-anchor="middle">v1</text></g>
+      <g class="n"><rect x="300" y="140" width="72" height="44" rx="10"/><text x="336" y="167" text-anchor="middle">v1</text></g>
+      <g class="n alt"><rect x="380" y="140" width="72" height="44" rx="10"/><text x="416" y="167" text-anchor="middle">dừng</text></g>
+      <g class="n hl"><rect x="460" y="140" width="72" height="44" rx="10"/><text x="496" y="167" text-anchor="middle">v2</text></g>
+      <text x="550" y="167">v2 Ready, dừng 1 v1</text>
+
+      <text x="20" y="228">Cuối</text>
+      <g class="n hl"><rect x="140" y="200" width="72" height="44" rx="10"/><text x="176" y="227" text-anchor="middle">v2</text></g>
+      <g class="n hl"><rect x="220" y="200" width="72" height="44" rx="10"/><text x="256" y="227" text-anchor="middle">v2</text></g>
+      <g class="n hl"><rect x="300" y="200" width="72" height="44" rx="10"/><text x="336" y="227" text-anchor="middle">v2</text></g>
+      <g class="n hl"><rect x="380" y="200" width="72" height="44" rx="10"/><text x="416" y="227" text-anchor="middle">v2</text></g>
+      <text x="550" y="227">lặp bước 1 và 2, xong</text>
+    </svg>
+    </div>
+    <figcaption>Với maxSurge 1 và maxUnavailable 0, luôn có ít nhất 4 pod Ready trong suốt quá trình; bước 1 và 2 lặp lại cho tới khi cả bốn pod là v2.</figcaption>
+  </figure>
+  <p>Hình tóm tắt bước đầu rồi nhảy tới kết quả; thực tế bước 1 và 2 lặp lại ba lần trước khi ra trạng thái cuối. Nếu pod v2 không bao giờ Ready (ví dụ image lỗi), rollout dừng ở đó và các pod v1 còn lại tiếp tục phục vụ: đó là lợi ích của việc có readiness probe.</p>
+
+  <h4>Probe: ba loại</h4>
+  <dl class="terms">
+    <dt>Startup probe</dt><dd>Hỏi "ứng dụng đã khởi động xong chưa?". Khi nó đang chạy, liveness và readiness bị hoãn. Dùng cho ứng dụng khởi động chậm (nạp dữ liệu, JVM).</dd>
+    <dt>Readiness probe</dt><dd>Hỏi "có nhận traffic được chưa?". Thất bại thì pod bị bỏ khỏi danh sách endpoint của Service, nhưng không bị khởi động lại.</dd>
+    <dt>Liveness probe</dt><dd>Hỏi "tiến trình còn sống đúng nghĩa không?". Thất bại thì kubelet khởi động lại container. Chỉ kiểm tra tình trạng nội tại; đừng kiểm tra dependency ngoài (database), vì database chậm sẽ khiến mọi pod bị khởi động lại cùng lúc.</dd>
+  </dl>
+
+  <h4>Requests, limits và QoS</h4>
+  <p><b>Requests</b> là lượng tài nguyên scheduler dùng để xếp pod: pod chỉ được gán vào node còn đủ requests. <b>Limits</b> là trần tại runtime. CPU là tài nguyên nén được: vượt limit thì bị chậm lại (throttling). Bộ nhớ không nén được: vượt limit thì container bị giết với trạng thái <code>OOMKilled</code>.</p>
+  <ul>
+    <li><b>Guaranteed:</b> requests bằng limits cho mọi tài nguyên của mọi container. Bị đuổi sau cùng khi node thiếu tài nguyên.</li>
+    <li><b>Burstable:</b> có requests nhưng nhỏ hơn limits (hoặc chỉ đặt một phần). Mức phổ biến nhất.</li>
+    <li><b>BestEffort:</b> không đặt gì. Bị đuổi đầu tiên; không nên dùng cho workload thật.</li>
+  </ul>
+  <p>CPU throttling hoạt động theo chu kỳ 100 ms (CFS quota). Limit CPU 500m nghĩa là mỗi chu kỳ 100 ms container được dùng tổng 50 ms thời gian CPU. Ứng dụng đa luồng với 4 luồng bận cùng lúc dùng hết 50 ms chỉ sau 12,5 ms, rồi bị chặn khoảng 87,5 ms còn lại: độ trễ tăng vọt dù CPU trung bình của node còn rảnh. Nhiều team chỉ đặt CPU requests và bỏ CPU limit để tránh hiện tượng này, nhưng vẫn đặt memory limit bằng memory request.</p>
+
+  <p>Một Deployment đủ các thành phần trên:</p>
+<pre><code>apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 4
+  selector:
+    matchLabels:
+      app: web
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: web
+          image: nginx:1.27
+          ports:
+            - containerPort: 80
+          resources:
+            requests: { cpu: 100m, memory: 64Mi }
+            limits: { memory: 128Mi }
+          startupProbe:
+            httpGet: { path: /, port: 80 }
+            failureThreshold: 30
+            periodSeconds: 2
+          readinessProbe:
+            httpGet: { path: /, port: 80 }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /, port: 80 }
+            periodSeconds: 10
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "5"]</code></pre>
+
+  <h4>Dừng pod êm và PodDisruptionBudget</h4>
+  <p>Khi pod bị xóa, Kubernetes gửi SIGTERM, chờ tối đa <code>terminationGracePeriodSeconds</code> rồi mới gửi SIGKILL. Việc gỡ pod khỏi danh sách endpoint của Service và việc gửi SIGTERM diễn ra song song, nên một vài request vẫn có thể tới pod đang tắt. Hook <code>preStop</code> với vài giây <code>sleep</code> cho phép các bên cập nhật xong danh sách rồi ứng dụng mới bắt đầu tắt. Ứng dụng phải bắt SIGTERM, ngừng nhận kết nối mới và hoàn tất request đang xử lý, xem <a href="../backend/index.html#t-7-1">Backend 7.1 Sẵn sàng production</a>.</p>
+  <p><b>PodDisruptionBudget (PDB)</b> bảo vệ khi bảo trì có chủ đích (drain node, nâng cấp cluster): nó giới hạn số pod bị đuổi cùng lúc.</p>
+<pre><code>apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: web
+spec:
+  minAvailable: 3
+  selector:
+    matchLabels:
+      app: web</code></pre>
+  <p>PDB không bảo vệ khỏi sự cố ngoài ý muốn (node chết đột ngột).</p>
+
+  <h4>Scheduler xếp pod theo requests</h4>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Scheduler nhận pod yêu cầu 500m CPU, loại node chỉ còn 0,25 CPU và chọn node còn nhiều tài nguyên nhất trong các node đủ chỗ">
+      <g class="n" transform="translate(10,110)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-package" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Pod mới</text>
+        <text class="sub" x="44" y="42">request 500m</text>
+      </g>
+      <g class="n hl" transform="translate(200,110)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-layers" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Scheduler</text>
+      </g>
+      <g class="n" transform="translate(470,30)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Node A</text>
+        <text class="sub" x="44" y="42">còn 1,0 CPU</text>
+      </g>
+      <g class="n bad" transform="translate(470,110)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Node B</text>
+        <text class="sub" x="44" y="42">còn 0,25 CPU</text>
+      </g>
+      <g class="n hl" transform="translate(470,190)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Node C</text>
+        <text class="sub" x="44" y="42">còn 2,0 CPU</text>
+      </g>
+
+      <path class="e" d="M160 136 H200" marker-end="url(#ah)"/>
+      <path class="e" d="M340 125 L470 56" marker-end="url(#ah)"/>
+      <text class="el" x="395" y="70">đủ</text>
+      <path class="e bad" d="M340 136 H470" marker-end="url(#ah-bad)"/>
+      <text class="el" x="385" y="128">thiếu</text>
+      <path class="e hl" d="M340 148 L470 216" marker-end="url(#ah-hl)"/>
+      <text class="el" x="362" y="206">đủ, được chọn</text>
+    </svg>
+    </div>
+    <figcaption>Scheduler lọc bỏ node không đủ requests rồi chấm điểm các node còn lại; mặc định thiên về node còn trống nhiều hơn để dàn đều tải.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Node 4 vCPU, 16 GB RAM. Mỗi pod request 500m CPU và 1 GiB RAM. Cần chạy 30 pod. Hỏi mỗi node chứa được bao nhiêu pod, cần bao nhiêu node, và chuyện gì xảy ra nếu limit CPU đặt quá thấp?</p>
+    <ol class="steps">
+      <li><b>Allocatable (phần cấp cho pod):</b> không phải toàn bộ node. Giả định hệ điều hành, kubelet và các DaemonSet (log, giám sát) chiếm khoảng 0,5 CPU và 2 GiB, còn lại 3,5 CPU và 14 GiB. Giá trị thật xem <code>kubectl describe node</code>, mục Allocatable.</li>
+      <li><b>Theo CPU:</b> 3.500m / 500m = 7 pod. <b>Theo RAM:</b> 14 GiB / 1 GiB = 14 pod. Tài nguyên cạn trước quyết định: 7 pod mỗi node (CPU); RAM thừa 7 GiB mỗi node.</li>
+      <li><b>Số node cho 30 pod:</b> 30 / 7 = 4,29, làm tròn lên 5 node (35 chỗ). Nên có dư để chịu một node hỏng và để rolling update (pod surge): 6 node cho 42 chỗ; còn 5 node sau khi mất một, vẫn có 35 chỗ cho 30 pod.</li>
+      <li><b>Tối ưu:</b> tỷ lệ CPU:RAM của pod là 1:2 (0,5 CPU : 1 GiB) còn node là 1:4. Chọn loại máy nghiêng về CPU (khoảng 1:2) sẽ ít lãng phí RAM hơn.</li>
+      <li><b>Limit CPU quá thấp:</b> nếu pod cần đỉnh 2 CPU khi khởi động nhưng bạn đặt limit 500m, ứng dụng bị throttle: khởi động chậm gấp khoảng 4 lần, probe hết thời gian, bị khởi động lại, vòng lặp crash. Đo mức dùng thực tế (<code>kubectl top pod</code>) rồi mới đặt.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> 7 pod mỗi node theo CPU, cần 5 node tối thiểu và 6 node để chịu mất một node; điều chỉnh loại máy theo tỷ lệ CPU:RAM của workload.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker, kind hoặc k3d, kubectl. Khoảng 30 phút. Chạy trên laptop; không phát sinh chi phí cloud.</p>
+    <ol>
+      <li>Tạo cluster nếu chưa có: <code>kind create cluster --name lab</code>.</li>
+      <li>Lưu Deployment và PDB ở trên vào <code>web.yaml</code> (cách nhau bằng dòng <code>---</code>) rồi <code>kubectl apply -f web.yaml</code>. Chờ xong bằng <code>kubectl rollout status deployment/web</code>.</li>
+      <li>Mở terminal thứ hai: <code>kubectl get pods -l app=web -w</code>. Ở terminal đầu đổi image: <code>kubectl set image deployment/web web=nginx:1.27-alpine</code> và quan sát pod mới tạo trước, pod cũ dừng sau.</li>
+      <li>Thử bản lỗi: <code>kubectl set image deployment/web web=nginx:khong-ton-tai</code>. Chạy <code>kubectl get pods -l app=web</code> và <code>kubectl rollout status deployment/web --timeout=30s</code>.</li>
+      <li>Khôi phục: <code>kubectl rollout undo deployment/web</code>. Xem tài nguyên node bằng <code>kubectl describe node | grep -A 8 "Allocated resources"</code>.</li>
+      <li><b>Kết quả mong đợi:</b> khi đổi image hợp lệ, luôn có đủ 4 pod Ready, pod mới tạo trước pod cũ; với image không tồn tại, pod mới ở trạng thái <code>ErrImagePull</code> hoặc <code>ImagePullBackOff</code> và 4 pod cũ vẫn chạy (rollout không hoàn tất); <code>rollout undo</code> đưa mọi thứ trở lại bình thường. Dọn dẹp: <code>kind delete cluster --name lab</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Không đặt requests: scheduler coi pod như không tốn gì, node bị nhồi quá tải.</li>
+      <li>Liveness probe gọi vào database hay dịch vụ ngoài: sự cố bên ngoài biến thành khởi động lại hàng loạt.</li>
+      <li>Memory limit sát mức dùng thực tế: một đỉnh nhỏ cũng bị OOMKilled. JVM và Node có heap riêng, đặt limit cao hơn heap tối đa.</li>
+      <li>Không có readiness probe: traffic vào pod đang khởi động và rolling update coi pod là sẵn sàng ngay.</li>
+      <li>Chỉ có một bản sao kèm PDB <code>minAvailable: 1</code>: node không thể drain được, nâng cấp cluster bị kẹt.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>StatefulSet cho database trong cluster khi team nhỏ: cân nhắc database managed, xem <a href="#t-4-4">4.4 Cấu hình, secret và lưu trữ</a>.</li>
+      <li>CPU limit chặt cho ứng dụng nhạy độ trễ: ưu tiên chỉ đặt requests.</li>
+      <li>Liveness probe cho ứng dụng chưa hiểu rõ: probe sai còn tệ hơn không có; bắt đầu bằng readiness.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Deployment cho ứng dụng không trạng thái; StatefulSet khi cần định danh và volume riêng; Job và CronJob cho việc chạy xong là thôi.</li>
+      <li>Readiness quyết định có nhận traffic không; liveness quyết định có khởi động lại không; startup che chở ứng dụng chậm.</li>
+      <li>Requests dùng để xếp pod, limits là trần: vượt CPU bị chậm, vượt RAM bị giết.</li>
+      <li>Rolling update êm cần readiness probe, <code>maxUnavailable: 0</code> và xử lý SIGTERM đúng.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Khác nhau giữa readiness và liveness probe khi thất bại?</p><details class="ans"><summary>Xem đáp án</summary><p>Readiness thất bại: pod bị bỏ khỏi endpoint của Service, không nhận traffic nhưng không bị khởi động lại. Liveness thất bại: kubelet khởi động lại container.</p></details></li>
+      <li><p>Node 8 vCPU, 32 GiB, allocatable 7,5 CPU và 30 GiB. Pod request 250m và 512 MiB. Tối đa bao nhiêu pod?</p><details class="ans"><summary>Xem đáp án</summary><p>CPU: 7.500 / 250 = 30. RAM: 30 GiB / 0,5 GiB = 60. Tối đa 30 pod, do CPU quyết định (và còn giới hạn số pod mỗi node mặc định của kubelet, thường khoảng 110).</p></details></li>
+      <li><p>Phỏng vấn: mỗi lần deploy vài request bị lỗi 502. Bạn kiểm tra gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Readiness probe có chưa; <code>maxUnavailable</code>; ứng dụng có bắt SIGTERM và hoàn tất request đang xử lý không; <code>preStop</code> với khoảng chờ ngắn để endpoint kịp cập nhật; <code>terminationGracePeriodSeconds</code> đủ dài; và cấu hình keep-alive giữa proxy và ứng dụng.</p></details></li>
+      <li><p>Vì sao container bị <code>OOMKilled</code> trong khi node còn nhiều RAM trống?</p><details class="ans"><summary>Xem đáp án</summary><p>Bộ nhớ của container bị giới hạn bởi memory limit qua cgroup. Vượt limit thì kernel giết tiến trình dù node còn RAM; không liên quan tới RAM trống của node.</p></details></li>
+    </ol>
+  </details>
+</section>

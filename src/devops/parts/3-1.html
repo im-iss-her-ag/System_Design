@@ -1,0 +1,211 @@
+<section class="topic" id="t-3-1">
+  <header class="t-head">
+    <p class="t-num">3.1</p>
+    <h3>Continuous Integration</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: dựng pipeline CI bằng GitHub Actions gồm lint, test, build image; rút thời gian chạy xuống dưới 10 phút bằng cache, chạy song song và lọc theo thư mục; và khóa nhánh main bằng required checks.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">CI là hàng rào đầu tiên giữa code của một người và nhánh chung của cả team. Pipeline chậm hoặc hay đỏ vô cớ khiến mọi người ngừng tin nó, và khi đó CI chỉ còn là thủ tục.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <p>Continuous Integration (tích hợp liên tục) là thói quen gộp code vào nhánh chung thường xuyên, mỗi lần gộp đều được máy tự kiểm tra. Máy làm các việc lặp lại: cài dependency, lint (kiểm tra phong cách và lỗi tĩnh), chạy test, build artifact, quét lỗ hổng. Người chỉ cần đọc kết quả xanh hoặc đỏ.</p>
+  <p>Quy tắc quan trọng nhất: <b>nhánh main luôn xanh</b>. Nếu main đỏ, việc đầu tiên của cả team là sửa hoặc revert, không ai gộp thêm gì. Muốn vậy, mọi thay đổi vào main phải đi qua pull request (PR) và qua CI trước khi gộp.</p>
+  <dl class="terms">
+    <dt>Workflow</dt><dd>Một file YAML trong <code>.github/workflows/</code> mô tả khi nào chạy (trigger) và chạy gì.</dd>
+    <dt>Job</dt><dd>Một nhóm step chạy trên cùng một runner. Các job mặc định chạy song song; khai báo <code>needs</code> để tạo thứ tự.</dd>
+    <dt>Step</dt><dd>Một lệnh shell (<code>run</code>) hoặc một action dựng sẵn (<code>uses</code>).</dd>
+    <dt>Runner</dt><dd>Máy chạy job. <code>ubuntu-24.04</code> là runner do GitHub cung cấp, mỗi job một máy ảo mới. Runner tự host là máy của bạn, xem <a href="#t-3-4">3.4 Bảo mật pipeline</a>.</dd>
+    <dt>Matrix</dt><dd>Chạy cùng một job với nhiều tổ hợp tham số (phiên bản Node, hệ điều hành, shard test).</dd>
+    <dt>Cache và artifact</dt><dd>Cache giữ file giữa các lần chạy để nhanh hơn (thư mục dependency). Artifact là kết quả của một lần chạy, truyền giữa các job hoặc tải về (báo cáo test, file build).</dd>
+  </dl>
+
+  <h4>Hình dạng của một pipeline tốt</h4>
+  <p>Các bước độc lập với nhau (lint, test, kiểm tra kiểu) nên chạy song song. Bước build image chỉ chạy khi các bước kiểm tra đã qua, vì build image tốn thời gian và không có ý nghĩa nếu code đã hỏng.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Pipeline CI: PR kích hoạt ba job song song lint, test, typecheck; khi cả ba qua thì build image rồi quét lỗ hổng">
+      <rect class="zone" x="170" y="6" width="160" height="256" rx="14"/>
+      <text class="zl" x="186" y="26">Chạy song song</text>
+
+      <g class="n" transform="translate(10,114)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-branch" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Push / PR</text>
+      </g>
+      <g class="n" transform="translate(180,44)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-code" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Lint</text>
+      </g>
+      <g class="n" transform="translate(180,114)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-test" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Test</text>
+      </g>
+      <g class="n" transform="translate(180,184)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-check" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Typecheck</text>
+      </g>
+      <g class="n hl" transform="translate(380,114)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-container" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Build image</text>
+        <text class="sub" x="44" y="42">có cache layer</text>
+      </g>
+      <g class="n" transform="translate(570,114)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-shield" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Quét Trivy</text>
+      </g>
+
+      <path class="e" d="M140 140 L180 70" marker-end="url(#ah)"/>
+      <path class="e" d="M140 140 H180" marker-end="url(#ah)"/>
+      <path class="e" d="M140 140 L180 210" marker-end="url(#ah)"/>
+      <path class="e hl" d="M320 70 L380 128" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M320 140 H380" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M320 210 L380 152" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M530 140 H570" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Ba job kiểm tra chạy song song; build image chỉ bắt đầu khi cả ba qua (khai báo bằng <code>needs</code>).</figcaption>
+  </figure>
+
+  <h4>Workflow GitHub Actions cho app Node</h4>
+  <p>Ví dụ dưới chạy trên mỗi PR và mỗi lần push vào main. Ba điểm đáng chú ý: <code>permissions</code> chỉ cho quyền đọc, <code>concurrency</code> hủy lần chạy cũ khi có commit mới trên cùng nhánh, và <code>cache: npm</code> của <code>setup-node</code> giữ thư mục cache npm giữa các lần chạy.</p>
+<pre><code>name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        node: [20, 22]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  image:
+    needs: [lint, test]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          tags: app:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max</code></pre>
+  <p>Ở bước này <code>push: false</code>: CI chỉ chứng minh image build được. Việc đẩy image lên registry thường thuộc pipeline trên nhánh main, xem <a href="#t-2-4">2.4 Artifact, registry và version</a>. GitLab CI làm tương tự bằng file <code>.gitlab-ci.yml</code> với <code>stages</code>, <code>script</code>, <code>cache</code>, <code>artifacts</code> và <code>needs</code>; khái niệm gần như một đổi một.</p>
+
+  <h4>Giữ pipeline dưới 10 phút</h4>
+  <ul>
+    <li><b>Cache dependency và layer Docker.</b> Cài lại toàn bộ <code>node_modules</code> mỗi lần là lãng phí lớn nhất thường gặp.</li>
+    <li><b>Song song hóa.</b> Tách job độc lập; chia bộ test thành nhiều shard bằng matrix (nhiều runner test mỗi runner một phần, ví dụ <code>--shard=1/3</code> ở Jest hoặc Vitest).</li>
+    <li><b>Chỉ chạy phần bị ảnh hưởng.</b> Trong monorepo, dùng <code>paths</code> ở trigger để service nào đổi thì chạy service đó. Lưu ý: nếu job nằm trong required checks mà bị bỏ qua vì <code>paths</code>, PR có thể treo ở trạng thái "chờ"; cách xử lý là một job tổng hợp luôn chạy và là check bắt buộc duy nhất.</li>
+    <li><b>Test nhanh chạy trước.</b> Lint và unit test (vài giây đến vài phút) báo lỗi sớm; integration test nặng chạy sau hoặc song song.</li>
+    <li><b>Đo, đừng đoán.</b> Xem thời gian từng step trong giao diện Actions rồi tối ưu bước chiếm nhiều nhất.</li>
+  </ul>
+
+  <h4>Khóa nhánh main</h4>
+  <p>CI chỉ có tác dụng khi nó là điều kiện bắt buộc. Trong cài đặt repo, bật branch protection (hoặc ruleset) cho main: yêu cầu PR, yêu cầu các status check cụ thể phải xanh (required checks), yêu cầu ít nhất một review, và cấm push thẳng. Tên check phải khớp tên job (ví dụ <code>lint</code>, <code>test</code>).</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Pipeline của một app Node.js mất 25 phút, chạy tuần tự trên một runner. Team 8 người, mỗi người mở khoảng 3 PR mỗi ngày, mỗi PR đẩy thêm trung bình 2 lần. Mục tiêu: khoảng 8 phút.</p>
+    <ol class="steps">
+      <li><b>Đo hiện trạng (giả định số đo):</b> cài dependency 5 phút, lint 2, unit test 7, integration test 6, build image 4, quét 1. Tổng 5 + 2 + 7 + 6 + 4 + 1 = 25 phút.</li>
+      <li><b>Cache:</b> cache npm đưa cài dependency từ 5 xuống khoảng 1 phút mỗi job; cache layer Docker (<code>type=gha</code>) đưa build image từ 4 xuống khoảng 1,5 phút khi code đổi ít.</li>
+      <li><b>Song song:</b> lint, unit test (chia 3 shard, mỗi shard khoảng 7 / 3 ≈ 2,5 phút), integration test (chia 2 shard, mỗi shard 6 / 2 = 3 phút) chạy cùng lúc, mỗi job tự cài dependency 1 phút. Giai đoạn này kéo dài bằng job chậm nhất: 1 + 3 = 4 phút.</li>
+      <li><b>Nối tiếp:</b> build image 1,5 phút rồi quét 1 phút. Tổng 4 + 1,5 + 1 = 6,5 phút; cộng khoảng 1 đến 1,5 phút chờ khởi động runner cho hai giai đoạn, ra khoảng 8 phút.</li>
+      <li><b>Đánh đổi:</b> tổng phút runner gần như không đổi: lint 1 + 2 = 3, unit test 3 × (1 + 2,5) = 10,5, integration 2 × (1 + 3) = 8, build 1,5, quét 1; cộng lại khoảng 24 phút máy so với 25 phút trước. Thời gian chờ của người giảm hơn 3 lần mà chi phí máy gần như giữ nguyên. Tra chính sách tính phút hiện hành của GitHub để biết phần nào tính tiền.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> cache cộng song song đưa pipeline từ 25 xuống khoảng 8 phút. Thời gian chờ là chi phí của người; thường đáng tiêu thêm phút máy để tiết kiệm phút người.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: tài khoản GitHub, Git, Node 20, Docker. Khoảng 40 phút. Repo riêng tư hoặc public đều được; không phát sinh chi phí cloud.</p>
+    <ol>
+      <li>Tạo repo mới với app Node tối thiểu: <code>npm init -y</code>, thêm script <code>"lint"</code> và <code>"test"</code> vào <code>package.json</code> (có thể là <code>"lint": "node --check index.js"</code> và <code>"test": "node --test"</code>), tạo <code>index.js</code>, và commit <code>package-lock.json</code> (cần cho <code>npm ci</code>).</li>
+      <li>Thêm một <code>Dockerfile</code> ngắn (<code>FROM node:20-slim</code>, <code>WORKDIR /app</code>, <code>COPY . .</code>, <code>CMD ["node","index.js"]</code>) và kiểm tra cục bộ: <code>docker build -t app:local .</code></li>
+      <li>Chép workflow ở trên vào <code>.github/workflows/ci.yml</code>. Tạo nhánh, commit, push và mở PR.</li>
+      <li>Mở tab Actions của repo: xem ba job chạy, và hai lần chạy của job <code>test</code> theo matrix Node 20 và 22.</li>
+      <li>Push thêm một commit không đổi dependency. So sánh thời gian bước <code>npm ci</code> và bước build image với lần đầu.</li>
+      <li>Vào Settings, Branches (hoặc Rules), tạo rule cho main: yêu cầu PR và required checks <code>lint</code>, <code>test</code>, <code>image</code>.</li>
+      <li><b>Kết quả mong đợi:</b> PR hiện ba check; lần chạy thứ hai nhanh hơn rõ rệt nhờ cache; sửa cố ý để test đỏ thì nút Merge bị khóa.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Test chập chờn (flaky test): chạy lại cho xanh rồi bỏ qua. Lâu dần không ai tin kết quả đỏ. Cô lập, sửa hoặc tạm tắt test đó và ghi nhận nợ.</li>
+      <li>Cache sai khóa: khóa không đổi khi lockfile đổi thì dùng dependency cũ. Dùng khóa gồm hash của lockfile (action <code>setup-node</code> đã làm sẵn).</li>
+      <li>Để quyền mặc định rộng cho <code>GITHUB_TOKEN</code>. Luôn khai báo <code>permissions</code> tối thiểu.</li>
+      <li>Dùng <code>@main</code> hoặc tag di động cho action của bên thứ ba; xem cách ghim ở <a href="#t-3-4">3.4 Bảo mật pipeline</a>.</li>
+      <li>Required check nhưng job bị bỏ qua do <code>paths</code>: PR treo vĩnh viễn.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Đừng nhồi mọi thứ vào CI trên mỗi PR: test hiệu năng nặng, quét toàn bộ dependency sâu, test end-to-end hàng giờ nên chạy theo lịch (nightly) hoặc trên main.</li>
+      <li>Đừng tự host runner cho repo public nhận PR từ người lạ; rủi ro lớn hơn lợi ích.</li>
+      <li>Team một người, dự án thử: một workflow đơn giản là đủ; chưa cần matrix hay shard.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>CI tồn tại để giữ main luôn xanh; biến nó thành check bắt buộc bằng branch protection.</li>
+      <li>Job độc lập chạy song song, job phụ thuộc nối bằng <code>needs</code>.</li>
+      <li>Ba đòn bẩy tốc độ: cache, song song, chỉ chạy phần bị ảnh hưởng. Đo từng bước trước khi tối ưu.</li>
+      <li>Khai báo <code>permissions</code> tối thiểu và đừng chấp nhận test chập chờn.</li>
+    </ul>
+  </div>
+
+  <p>Liên quan: <a href="../backend/index.html#t-6-2">Backend 6.2 Integration test với database thật và test API</a> cho phần test chạy trong CI; <a href="#t-3-2">3.2 Continuous Delivery và chiến lược release</a> cho bước sau CI.</p>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Job A và job B không có <code>needs</code>. Chúng chạy tuần tự hay song song? Làm sao bắt job C chờ cả hai?</p><details class="ans"><summary>Xem đáp án</summary><p>Song song, mỗi job trên một runner riêng. Khai báo <code>needs: [A, B]</code> ở job C để C chỉ chạy sau khi cả hai thành công.</p></details></li>
+      <li><p>Vì sao <code>npm ci</code> thích hợp hơn <code>npm install</code> trong CI?</p><details class="ans"><summary>Xem đáp án</summary><p><code>npm ci</code> cài đúng theo lockfile, xóa <code>node_modules</code> cũ và báo lỗi nếu lockfile lệch với <code>package.json</code>. Kết quả lặp lại được, không âm thầm đổi phiên bản dependency.</p></details></li>
+      <li><p>Phỏng vấn: Pipeline CI mất 30 phút và dev than phiền. Bạn bắt đầu từ đâu?</p><details class="ans"><summary>Xem đáp án</summary><p>Đo thời gian từng step để biết nút thắt. Sau đó theo thứ tự thường hiệu quả: cache dependency và layer Docker, song song hóa job độc lập, chia shard test, chỉ chạy phần bị ảnh hưởng bằng <code>paths</code>, đẩy test nặng sang nightly. Cuối cùng cân nhắc runner mạnh hơn.</p></details></li>
+      <li><p>Tính lại: giai đoạn song song gồm job 2 phút, job 2,5 phút và job 3 phút (chưa tính cài dependency 1 phút mỗi job). Giai đoạn đó mất bao lâu?</p><details class="ans"><summary>Xem đáp án</summary><p>Bằng job chậm nhất cộng thời gian cài: 1 + 3 = 4 phút, không phải tổng 2 + 2,5 + 3. Đó là lợi ích của song song hóa.</p></details></li>
+    </ol>
+  </details>
+</section>

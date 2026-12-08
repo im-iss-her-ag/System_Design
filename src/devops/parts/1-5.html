@@ -1,0 +1,184 @@
+<section class="topic" id="t-1-5">
+  <header class="t-head">
+    <p class="t-num">1.5</p>
+    <h3>Git nâng cao và chiến lược nhánh</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: hiểu Git lưu dữ liệu thế nào, chọn giữa merge và rebase, chọn chiến lược nhánh (trunk-based hay GitFlow), đặt version và tag đúng cách, và xử lý đúng khi lỡ commit secret.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Git là nơi mọi pipeline bắt đầu. Cách chia nhánh quyết định bạn tích hợp code thường xuyên hay dồn thành những cuộc "merge địa ngục", và quyết định luôn việc CI/CD sau này chạy trơn tru đến đâu.</p>
+
+  <h4>Git lưu dữ liệu thế nào</h4>
+  <p>Git là một kho lưu đối tượng theo nội dung. Có bốn loại đối tượng, mỗi cái được đặt tên bằng mã băm của nội dung của nó:</p>
+  <dl class="terms">
+    <dt>blob</dt><dd>Nội dung của một file (không có tên).</dd>
+    <dt>tree</dt><dd>Một thư mục: danh sách tên, quyền và con trỏ tới blob hoặc tree con.</dd>
+    <dt>commit</dt><dd>Con trỏ tới một tree (ảnh chụp toàn bộ dự án), cộng tác giả, thông điệp và con trỏ tới commit cha.</dd>
+    <dt>ref (tham chiếu)</dt><dd>Tên có thể di chuyển trỏ tới một commit: nhánh (<code>refs/heads/main</code>), tag (<code>refs/tags/v1.2.0</code>), <code>HEAD</code> là nơi bạn đang đứng.</dd>
+  </dl>
+  <p>Hệ quả quan trọng: commit là bất biến và nhánh chỉ là một cái nhãn nhẹ, nên tạo nhánh gần như không tốn gì. Có thể xem tận mắt bằng <code>git cat-file -p HEAD</code> và <code>git cat-file -p 'HEAD^{tree}'</code>.</p>
+
+  <h4>Merge và rebase</h4>
+  <p><b>Merge</b> gộp hai nhánh bằng một commit mới có hai cha, giữ nguyên lịch sử thật (nhưng đồ thị rối nếu có nhiều nhánh sống lâu). <b>Rebase</b> "ghép lại" các commit của nhánh bạn lên đầu nhánh đích, tạo commit mới với cha mới, cho lịch sử thẳng. Quy tắc vàng: <b>không rebase nhánh đã được người khác dùng chung</b>, vì bạn viết lại commit mà họ đang dựa vào. Rebase nhánh cá nhân của chính mình trước khi mở PR thì an toàn. Nhiều đội dùng squash merge (gộp cả PR thành một commit trên main) để lịch sử gọn và mỗi commit trên main tương ứng một thay đổi có thể revert.</p>
+
+  <h4>GitFlow và trunk-based</h4>
+  <p><b>GitFlow</b> có nhánh <code>main</code>, <code>develop</code>, <code>feature/*</code>, <code>release/*</code>, <code>hotfix/*</code>. Hợp với phần mềm phát hành theo phiên bản (app cài đặt, thư viện), nhiều phiên bản cùng được hỗ trợ. <b>Trunk-based development</b> có một nhánh chính; mọi người tích hợp vào đó ít nhất mỗi ngày bằng nhánh sống ngắn (vài giờ đến một hai ngày), tính năng chưa xong được che sau <b>feature flag</b> (công tắc bật tắt tính năng bằng cấu hình). Nó hợp với dịch vụ web deploy liên tục, và gắn chặt với các chỉ số ở <a href="#t-1-1">1.1 DevOps là gì và đo bằng gì</a>: nhánh sống lâu làm lead time dài và conflict lớn.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 296" role="img" aria-label="So sánh GitFlow gồm feature, develop, release, main với trunk-based gồm nhánh ngắn, PR nhỏ, main luôn deploy được và feature flag">
+      <rect class="zone" x="20" y="14" width="690" height="140" rx="14"/>
+      <text class="zl" x="36" y="36">GitFlow: nhiều nhánh sống lâu</text>
+      <g class="n" transform="translate(38,50)">
+        <rect width="136" height="52" rx="10"/>
+        <text x="68" y="27" text-anchor="middle">feature/*</text>
+        <text class="sub" x="68" y="42" text-anchor="middle">sống 1–3 tuần</text>
+      </g>
+      <g class="n" transform="translate(208,50)">
+        <rect width="136" height="52" rx="10"/>
+        <text x="68" y="27" text-anchor="middle">develop</text>
+        <text class="sub" x="68" y="42" text-anchor="middle">tích hợp muộn</text>
+      </g>
+      <g class="n" transform="translate(378,50)">
+        <rect width="136" height="52" rx="10"/>
+        <text x="68" y="27" text-anchor="middle">release/*</text>
+        <text class="sub" x="68" y="42" text-anchor="middle">ổn định 1–2 tuần</text>
+      </g>
+      <g class="n" transform="translate(548,50)">
+        <rect width="136" height="52" rx="10"/>
+        <text x="68" y="27" text-anchor="middle">main + tag</text>
+        <text class="sub" x="68" y="42" text-anchor="middle">mỗi tháng một lần</text>
+      </g>
+      <path class="e" d="M174 76 H208" marker-end="url(#ah)"/>
+      <path class="e" d="M344 76 H378" marker-end="url(#ah)"/>
+      <path class="e" d="M514 76 H548" marker-end="url(#ah)"/>
+      <path class="e dash" d="M616 102 V128 H276 V102" marker-end="url(#ah)"/>
+      <text class="el" x="370" y="122">merge ngược hotfix</text>
+
+      <rect class="zone" x="20" y="170" width="690" height="110" rx="14"/>
+      <text class="zl" x="36" y="192">Trunk-based: một nhánh chính, nhánh phụ ngắn</text>
+      <g class="n" transform="translate(38,206)">
+        <rect width="136" height="52" rx="10"/>
+        <text x="68" y="27" text-anchor="middle">Nhánh ngắn</text>
+        <text class="sub" x="68" y="42" text-anchor="middle">tối đa 1–2 ngày</text>
+      </g>
+      <g class="n" transform="translate(208,206)">
+        <rect width="136" height="52" rx="10"/>
+        <text x="68" y="27" text-anchor="middle">PR nhỏ + CI</text>
+        <text class="sub" x="68" y="42" text-anchor="middle">duyệt trong vài giờ</text>
+      </g>
+      <g class="n hl" transform="translate(378,206)">
+        <rect width="136" height="52" rx="10"/>
+        <text x="68" y="27" text-anchor="middle">main</text>
+        <text class="sub" x="68" y="42" text-anchor="middle">luôn deploy được</text>
+      </g>
+      <g class="n" transform="translate(548,206)">
+        <rect width="136" height="52" rx="10"/>
+        <text x="68" y="27" text-anchor="middle">Feature flag</text>
+        <text class="sub" x="68" y="42" text-anchor="middle">ẩn tính năng dở</text>
+      </g>
+      <path class="e" d="M174 232 H208" marker-end="url(#ah)"/>
+      <path class="e" d="M344 232 H378" marker-end="url(#ah)"/>
+      <path class="e hl" d="M514 232 H548" marker-end="url(#ah-hl)"/>
+    </svg>
+    </div>
+    <figcaption>GitFlow đi qua nhiều nhánh sống lâu rồi mới tới main; trunk-based tích hợp vào main liên tục và dùng feature flag thay cho nhánh dài.</figcaption>
+  </figure>
+
+  <h4>Review, version và release</h4>
+  <ul>
+    <li><b>PR nhỏ:</b> khoảng dưới 400 dòng thay đổi và một mục đích; PR lớn thì review qua loa. Review nhằm chia sẻ hiểu biết, không chỉ bắt lỗi.</li>
+    <li><b>Tag và semantic versioning:</b> <code>MAJOR.MINOR.PATCH</code>. Tăng PATCH khi sửa lỗi, MINOR khi thêm tính năng tương thích ngược, MAJOR khi có thay đổi phá vỡ. Gắn tag trên commit phát hành: <code>git tag -a v1.4.0 -m "release 1.4.0"</code>. Tag là cơ sở để tag image (xem <a href="#t-2-4">2.4 Artifact, registry và version</a>).</li>
+    <li><b>Release branch và hotfix:</b> khi cần vá bản đã phát hành mà main đã đi xa, tạo nhánh <code>release/1.4</code> từ tag, <code>git cherry-pick</code> commit sửa lỗi từ main sang rồi gắn tag <code>v1.4.1</code>.</li>
+    <li><b>Conventional Commits:</b> thông điệp dạng <code>feat: thêm đăng nhập</code>, <code>fix: sửa lỗi làm tròn</code>, <code>feat!: đổi định dạng API</code> (dấu <code>!</code> hoặc dòng <code>BREAKING CHANGE:</code> báo thay đổi phá vỡ). Nhờ quy ước này, công cụ (ví dụ release-please, semantic-release, git-cliff) tự sinh changelog và gợi ý số version.</li>
+    <li><b>Monorepo và polyrepo:</b> monorepo (nhiều dịch vụ một repo) dễ thay đổi xuyên dịch vụ và dùng chung công cụ nhưng cần pipeline chỉ chạy phần bị ảnh hưởng; polyrepo tách quyền và vòng đời rõ nhưng thay đổi liên repo vất vả. Chọn theo cách đội làm việc, không theo mốt.</li>
+  </ul>
+
+  <h4>Lỡ commit secret thì làm gì</h4>
+  <p>Thứ tự quan trọng: (1) <b>thu hồi ngay secret</b> (đổi mật khẩu, xóa và tạo lại access key, xoay token). Từ lúc đẩy lên remote, hãy coi nó đã lộ vì bot quét repo công khai trong vài phút. (2) Kiểm tra log xem key đã bị dùng chưa. (3) Mới đến việc xóa khỏi lịch sử, bằng công cụ như <code>git filter-repo</code> hoặc BFG, rồi force-push. Xóa khỏi lịch sử không thay thế được bước 1: các bản clone, fork và cache vẫn còn bản cũ. (4) Thêm quét secret vào pre-commit và CI (xem <a href="#t-3-4">3.4 Bảo mật pipeline</a>).</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Team 6 dev dùng GitFlow, tuần nào cũng mất hàng giờ xử lý conflict lớn khi merge nhánh feature vào develop, và release mỗi tháng một lần. Lập kế hoạch chuyển sang trunk-based kèm feature flag.</p>
+    <ol class="steps">
+      <li><b>Đo hiện trạng:</b> nhánh feature sống trung bình 2 tuần; lead time theo <a href="#t-1-1">1.1</a> khoảng 2 tuần cộng thời gian chờ release (tối đa 4 tuần); 1 lần release mỗi tháng. Ghi lại số giờ xử lý conflict mỗi tuần làm baseline.</li>
+      <li><b>Điều kiện cần (tuần 1 đến 2):</b> CI chạy mỗi PR trong dưới 10 phút (xem <a href="#t-3-1">3.1 Continuous Integration</a>), có test cho đường chính, bật branch protection (bắt buộc CI xanh và 1 người duyệt) trên main.</li>
+      <li><b>Hợp nhất nhánh (tuần 3):</b> gộp <code>develop</code> và <code>main</code> thành một nhánh chính; dừng tạo <code>release/*</code> dài ngày, release bằng tag trên main.</li>
+      <li><b>Quy ước làm việc (tuần 3 đến 4):</b> nhánh phụ tối đa 1 đến 2 ngày; PR dưới khoảng 400 dòng; tính năng lớn chia thành các bước nhỏ đều merge được, phần chưa xong nằm sau feature flag mặc định tắt.</li>
+      <li><b>Ước tác dụng:</b> 6 dev, mỗi người merge trung bình 1 đến 2 PR mỗi ngày là khoảng 6 đến 12 merge mỗi ngày vào main. Mỗi PR chỉ chênh vài chục dòng so với main nên conflict nhỏ và xử lý ngay trong PR; không còn cuộc merge lớn mỗi tuần.</li>
+      <li><b>Rủi ro:</b> tính năng dở lọt ra production nếu quên flag (giải pháp: flag mặc định tắt, review kiểm tra); flag nợ kỹ thuật (xóa flag sau khi tính năng ổn định, đặt hạn xóa trong ticket).</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> mục tiêu sau 1 tháng: nhánh sống dưới 2 ngày, deploy ít nhất hàng tuần (rồi hàng ngày), lead time dưới vài ngày. Công cụ chính là CI nhanh và feature flag, không phải bản thân quy ước nhánh.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Git 2.28 trở lên (Ubuntu 24.04 có Git 2.43). Khoảng 25 phút. Làm trong thư mục thử, không đụng repo thật.</p>
+    <ol>
+      <li>Tạo repo thử và hai commit trên một nhánh phụ:
+<pre><code>git init -b main git-lab &amp;&amp; cd git-lab
+git config user.name "Lab" &amp;&amp; git config user.email "lab@example.com"
+echo "v1" &gt; app.txt &amp;&amp; git add app.txt &amp;&amp; git commit -m "chore: khởi tạo"
+git switch -c feature/greeting
+echo "hello" &gt; greeting.txt &amp;&amp; git add . &amp;&amp; git commit -m "feat: thêm greeting"
+echo "hello world" &gt; greeting.txt &amp;&amp; git commit -am "feat: đổi lời chào"</code></pre></li>
+      <li>Cho main đi tiếp rồi rebase nhánh phụ lên main:
+<pre><code>git switch main
+echo "v2" &gt; app.txt &amp;&amp; git commit -am "fix: cập nhật app"
+git switch feature/greeting
+git rebase main
+git log --oneline --graph --all</code></pre></li>
+      <li>Đưa nhánh vào main bằng fast-forward và đánh tag:
+<pre><code>git switch main &amp;&amp; git merge --ff-only feature/greeting
+git tag -a v1.0.0 -m "release 1.0.0"
+git switch -c release/1.0 v1.0.0</code></pre></li>
+      <li>Main tiếp tục có tính năng mới, rồi có một bản sửa lỗi; đưa riêng bản sửa lỗi sang nhánh release bằng cherry-pick (<code>main</code> ở đây là commit đầu nhánh, tức bản sửa lỗi):
+<pre><code>git switch main
+echo "v1.1" &gt; app.txt &amp;&amp; git commit -am "feat: tính năng cho 1.1"
+echo "hotfix" &gt; hotfix.txt &amp;&amp; git add . &amp;&amp; git commit -m "fix: vá lỗi khẩn"
+git switch release/1.0 &amp;&amp; git cherry-pick main
+git tag -a v1.0.1 -m "release 1.0.1"</code></pre></li>
+      <li>Hoàn tác bằng revert (tạo commit đảo ngược, không viết lại lịch sử): <code>git revert --no-edit HEAD</code>, rồi <code>git log --oneline --graph --all --decorate</code>.</li>
+      <li><b>Kết quả mong đợi:</b> sau bước 2 đồ thị là một đường thẳng (hai commit feature nằm trên commit "cập nhật app" với mã băm đã đổi); <code>release/1.0</code> có commit "vá lỗi khẩn" với mã băm khác bản trên main, cộng một commit "Revert" ở cuối; tag <code>v1.0.1</code> nằm trước commit revert.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li><code>git push --force</code> lên nhánh chung: ghi đè commit của người khác. Dùng <code>--force-with-lease</code> trên nhánh cá nhân và cấm force-push lên main bằng branch protection.</li>
+      <li>Rebase nhánh đã chia sẻ: người khác gặp lịch sử "nhân đôi" và conflict kỳ lạ.</li>
+      <li>Chỉ xóa file secret ở commit mới: nó vẫn nằm trong lịch sử. Thu hồi secret mới là bước đầu.</li>
+      <li>Feature flag bị bỏ quên: sau vài tháng code đầy nhánh chết khó hiểu. Đặt hạn xóa cho mỗi flag.</li>
+      <li>Commit file lớn hoặc file nhị phân vào Git: lịch sử phình mãi. Dùng Git LFS hoặc lưu ở nơi khác.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Trunk-based không hợp khi bạn chưa có CI đủ tin cậy: deploy thẳng từ main mà không có test chỉ là đẩy rủi ro sang production.</li>
+      <li>GitFlow vẫn hợp lý với sản phẩm phải duy trì song song nhiều phiên bản cho khách hàng (phần mềm cài đặt, thư viện công khai). Đừng đổi chỉ vì mốt.</li>
+      <li>Squash hoặc rebase kiểu viết lại lịch sử không phù hợp với nhánh có nhiều người cùng đẩy commit.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Commit là ảnh chụp bất biến; nhánh và tag chỉ là nhãn trỏ tới commit.</li>
+      <li>Không rebase nhánh chung; không force-push lên main.</li>
+      <li>Nhánh sống ngắn, PR nhỏ, feature flag cho phần chưa xong là nền của deploy thường xuyên.</li>
+      <li>Lộ secret: thu hồi trước, xóa lịch sử sau.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao nên thu hồi secret trước rồi mới xóa khỏi lịch sử Git?</p><details class="ans"><summary>Xem đáp án</summary><p>Từ lúc đẩy lên, secret có thể đã bị bot hoặc người khác sao chép; xóa lịch sử không lấy lại được các bản đó. Thu hồi làm secret vô dụng ngay lập tức; xóa lịch sử chỉ là dọn dẹp.</p></details></li>
+      <li><p>Phiên bản <code>2.3.1</code>, bạn thêm một tính năng tương thích ngược. Số phiên bản mới?</p><details class="ans"><summary>Xem đáp án</summary><p><code>2.4.0</code>: tăng MINOR và đặt PATCH về 0.</p></details></li>
+      <li><p>Khác nhau giữa <code>git revert</code> và <code>git reset --hard</code> khi hoàn tác một commit đã đẩy lên main?</p><details class="ans"><summary>Xem đáp án</summary><p><code>revert</code> thêm một commit mới đảo ngược thay đổi, lịch sử giữ nguyên nên an toàn với nhánh chung. <code>reset --hard</code> kéo nhánh lùi và bỏ commit; muốn đẩy lên phải force-push, làm hỏng bản của người khác.</p></details></li>
+      <li><p>Phỏng vấn: team bạn release mỗi tháng và hay gặp conflict lớn. Bạn đề xuất gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Rút ngắn vòng đời nhánh (tích hợp vào nhánh chính ít nhất mỗi ngày), PR nhỏ, CI nhanh làm cổng chặn, và feature flag cho tính năng chưa hoàn thành, để từ đó release thường xuyên hơn. Đo trước và sau bằng lead time và số giờ xử lý conflict.</p></details></li>
+    </ol>
+  </details>
+</section>

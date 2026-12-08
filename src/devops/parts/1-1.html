@@ -1,0 +1,239 @@
+<section class="topic" id="t-1-1">
+  <header class="t-head">
+    <p class="t-num">1.1</p>
+    <h3>DevOps là gì và đo bằng gì</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: giải thích DevOps giải quyết vấn đề gì, đo mức độ "khỏe" của quy trình giao phần mềm bằng bốn chỉ số DORA, phân biệt DevOps, SRE và platform engineering, và biết mình sẽ học gì ở các tầng tiếp theo.</p>
+    <p class="t-meta"><span class="pill">45 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Phần lớn đau đầu khi đưa phần mềm lên production không nằm ở code mà nằm ở quy trình: deploy bằng tay, ít khi deploy, mỗi lần deploy là một lần hồi hộp. DevOps là cách làm cho việc đó nhàm chán, lặp lại được và đo được.</p>
+
+  <h4>Vấn đề DevOps sinh ra để giải quyết</h4>
+  <p>Mô hình cũ chia hai đội: dev viết code và được thưởng khi ra tính năng mới; ops giữ hệ thống chạy ổn và được thưởng khi không có gì thay đổi. Hai mục tiêu ngược nhau. Dev "ném code qua tường", ops nhận một bản build không hiểu rõ, deploy lúc nửa đêm, lỗi thì hai bên đổ qua lại. Càng sợ deploy thì càng gộp nhiều thay đổi vào một lần, bản phát hành càng lớn, rủi ro càng cao, và vòng luẩn quẩn khép lại.</p>
+  <p>DevOps phá vòng đó bằng ba việc: cùng một đội chịu trách nhiệm từ code đến vận hành ("you build it, you run it"), tự động hóa mọi bước lặp lại, và chia thay đổi thành các phần nhỏ, ra thường xuyên. Thay đổi nhỏ thì dễ kiểm, dễ lùi, dễ tìm nguyên nhân khi lỗi.</p>
+
+  <h4>CALMS: năm trụ cột</h4>
+  <dl class="terms">
+    <dt>Culture (văn hóa)</dt><dd>Chung trách nhiệm, không đổ lỗi cá nhân khi có sự cố, coi sự cố là dữ liệu để cải thiện (xem <a href="#t-6-4">6.4 Xử lý sự cố và postmortem</a>).</dd>
+    <dt>Automation (tự động hóa)</dt><dd>Build, test, deploy, cấp hạ tầng đều chạy bằng script hoặc pipeline, không phụ thuộc trí nhớ của một người.</dd>
+    <dt>Lean</dt><dd>Giảm hàng chờ và lãng phí: batch nhỏ, giới hạn việc đang làm dở, bỏ bước phê duyệt không tạo giá trị.</dd>
+    <dt>Measurement (đo lường)</dt><dd>Quyết định dựa trên số liệu: tần suất deploy, thời gian lỗi, độ trễ. Không đo thì không biết mình đang tốt lên hay tệ đi.</dd>
+    <dt>Sharing (chia sẻ)</dt><dd>Tài liệu, runbook, kiến thức vận hành nằm ở nơi cả đội đọc được; dev và ops review code của nhau.</dd>
+  </dl>
+  <p>CALMS là khung để tự hỏi "đội mình thiếu gì", không phải danh sách công cụ. Công cụ tốt trong một văn hóa đổ lỗi vẫn cho ra quy trình tồi.</p>
+
+  <h4>Vòng đời DevOps</h4>
+  <p>Người ta hay vẽ DevOps thành một vòng tròn vô hạn vì sản phẩm không bao giờ "xong": dữ liệu từ vận hành quay lại làm đầu vào cho kế hoạch tiếp theo.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 212" role="img" aria-label="Vòng đời DevOps gồm tám giai đoạn: plan, code, build, test ở hàng trên, release, deploy, operate, monitor ở hàng dưới, monitor quay lại plan">
+      <g class="n" transform="translate(20,30)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-calendar" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Plan</text>
+      </g>
+      <g class="n" transform="translate(200,30)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-code" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Code</text>
+      </g>
+      <g class="n" transform="translate(380,30)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-package" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Build</text>
+      </g>
+      <g class="n" transform="translate(560,30)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-test" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Test</text>
+      </g>
+      <g class="n" transform="translate(560,130)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-tag" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Release</text>
+      </g>
+      <g class="n hl" transform="translate(380,130)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-cloud" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Deploy</text>
+      </g>
+      <g class="n" transform="translate(200,130)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-wrench" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Operate</text>
+      </g>
+      <g class="n" transform="translate(20,130)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-eye" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Monitor</text>
+      </g>
+
+      <path class="e" d="M140 56 H200" marker-end="url(#ah)"/>
+      <path class="e" d="M320 56 H380" marker-end="url(#ah)"/>
+      <path class="e" d="M500 56 H560" marker-end="url(#ah)"/>
+      <path class="e" d="M620 82 V130" marker-end="url(#ah)"/>
+      <path class="e" d="M560 156 H500" marker-end="url(#ah)"/>
+      <path class="e" d="M380 156 H320" marker-end="url(#ah)"/>
+      <path class="e" d="M200 156 H140" marker-end="url(#ah)"/>
+      <path class="e hl" d="M80 130 V82" marker-end="url(#ah-hl)"/>
+      <text x="360" y="112" text-anchor="middle">dữ liệu vận hành quay lại kế hoạch</text>
+    </svg>
+    </div>
+    <figcaption>Vòng đời DevOps: mỗi vòng ngắn, và những gì quan sát được khi vận hành quyết định việc cần làm tiếp theo.</figcaption>
+  </figure>
+
+  <h4>Bốn chỉ số DORA</h4>
+  <p>DORA (DevOps Research and Assessment) là nghiên cứu nhiều năm về các đội giao phần mềm. Nó chọn ra bốn chỉ số, hai về tốc độ và hai về độ ổn định, và phát hiện rằng đội giỏi thường tốt cả hai, không phải đánh đổi cái này lấy cái kia.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Chỉ số</th><th>Câu hỏi</th><th>Cách đo đơn giản</th></tr></thead>
+    <tbody>
+      <tr><td>Deployment frequency (tần suất deploy)</td><td>Bao lâu lên production một lần?</td><td>Đếm số lần deploy production mỗi tuần, từ tag Git hoặc lịch sử pipeline</td></tr>
+      <tr><td>Lead time for changes (thời gian từ commit đến chạy thật)</td><td>Một thay đổi mất bao lâu để tới tay người dùng?</td><td>Thời điểm deploy trừ thời điểm commit được merge; lấy trung vị</td></tr>
+      <tr><td>Change failure rate (tỷ lệ deploy gây lỗi)</td><td>Bao nhiêu phần trăm deploy phải rollback hoặc sửa gấp?</td><td>Số deploy cần hotfix hoặc rollback chia tổng số deploy</td></tr>
+      <tr><td>Time to restore (thời gian khôi phục)</td><td>Có sự cố thì mất bao lâu để dịch vụ chạy lại bình thường?</td><td>Từ lúc cảnh báo đến lúc hết lỗi, lấy từ ghi chép sự cố</td></tr>
+    </tbody>
+  </table></div>
+  <p>Các mức phân loại "elite, high, medium, low" thay đổi theo từng năm trong báo cáo DORA, nên hãy tra báo cáo hiện hành thay vì thuộc ngưỡng. Quan trọng hơn là xu hướng của chính đội bạn. Hai lưu ý khi đo: đừng biến chỉ số thành chỉ tiêu cá nhân (người ta sẽ "chơi" số), và đo ở mức đội chứ không so sánh giữa các đội khác bối cảnh.</p>
+
+  <h4>DevOps, SRE và platform engineering</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Vai trò</th><th>Trọng tâm</th><th>Công việc điển hình</th></tr></thead>
+    <tbody>
+      <tr><td>DevOps</td><td>Văn hóa và quy trình giao phần mềm nhanh, an toàn</td><td>Pipeline CI/CD, hạ tầng bằng code, đưa vận hành vào đội dev</td></tr>
+      <tr><td>SRE (site reliability engineering)</td><td>Độ tin cậy đo bằng SLO, dùng tư duy kỹ sư phần mềm cho vận hành</td><td>SLO và error budget, giám sát, on-call, postmortem, giảm toil (việc tay lặp lại)</td></tr>
+      <tr><td>Platform engineering</td><td>Xây "nền tảng nội bộ" như một sản phẩm cho developer</td><td>Golden path, self-service, template dịch vụ (xem <a href="#t-7-4">7.4 Platform engineering, FinOps và nghề DevOps/SRE</a>)</td></tr>
+    </tbody>
+  </table></div>
+  <p>Ranh giới giữa ba vai trò mờ và khác nhau theo công ty. Ở công ty nhỏ, một hai người làm cả ba. Đừng coi "DevOps" là chức danh của một người ngồi giữa dev và ops; đó chính là cái tường mà DevOps muốn bỏ.</p>
+
+  <h4>Bản đồ roadmap này</h4>
+  <p>Roadmap đi từ nền đến cao: <a href="#t-1-2">Linux</a> và mạng (Tầng 1), <a href="#t-2-1">container</a> (Tầng 2), <a href="#t-3-1">CI/CD</a> (Tầng 3), <a href="#t-4-1">Kubernetes</a> (Tầng 4), <a href="#t-5-1">cloud</a> và <a href="#t-5-3">Terraform</a> (Tầng 5), <a href="#t-6-1">giám sát và vận hành</a> (Tầng 6), rồi ghép lại trong các dự án thực chiến (Tầng 7, bắt đầu với <a href="#t-7-1">7.1</a>). Chiến lược triển khai an toàn và lý thuyết hệ thống xem thêm <a href="../system-design/index.html#t-5-4">System Design 5.4 Triển khai an toàn</a>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 256" role="img" aria-label="So sánh quy trình deploy làm tay mỗi hai tuần với quy trình tự động: các bước build, test, deploy từ nhiều giờ xuống vài phút">
+      <rect class="zone" x="20" y="14" width="680" height="104" rx="14"/>
+      <text class="zl" x="36" y="36">Trước: làm tay, hai tuần một lần</text>
+      <g class="n" transform="translate(40,48)">
+        <rect width="130" height="52" rx="10"/>
+        <text x="65" y="27" text-anchor="middle">Gộp code</text>
+        <text class="sub" x="65" y="42" text-anchor="middle">mỗi 2 tuần</text>
+      </g>
+      <g class="n" transform="translate(210,48)">
+        <rect width="130" height="52" rx="10"/>
+        <text x="65" y="27" text-anchor="middle">Build tay</text>
+        <text class="sub" x="65" y="42" text-anchor="middle">30 phút</text>
+      </g>
+      <g class="n" transform="translate(380,48)">
+        <rect width="130" height="52" rx="10"/>
+        <text x="65" y="27" text-anchor="middle">Test tay</text>
+        <text class="sub" x="65" y="42" text-anchor="middle">60 phút</text>
+      </g>
+      <g class="n bad" transform="translate(550,48)">
+        <rect width="130" height="52" rx="10"/>
+        <text x="65" y="27" text-anchor="middle">SSH deploy</text>
+        <text class="sub" x="65" y="42" text-anchor="middle">90 phút</text>
+      </g>
+      <path class="e" d="M170 74 H210" marker-end="url(#ah)"/>
+      <path class="e" d="M340 74 H380" marker-end="url(#ah)"/>
+      <path class="e" d="M510 74 H550" marker-end="url(#ah)"/>
+
+      <rect class="zone" x="20" y="134" width="680" height="104" rx="14"/>
+      <text class="zl" x="36" y="156">Sau: pipeline tự động, nhiều lần mỗi tuần</text>
+      <g class="n" transform="translate(40,168)">
+        <rect width="130" height="52" rx="10"/>
+        <text x="65" y="27" text-anchor="middle">Push, merge</text>
+        <text class="sub" x="65" y="42" text-anchor="middle">PR nhỏ</text>
+      </g>
+      <g class="n" transform="translate(210,168)">
+        <rect width="130" height="52" rx="10"/>
+        <text x="65" y="27" text-anchor="middle">CI</text>
+        <text class="sub" x="65" y="42" text-anchor="middle">build và test, 8 phút</text>
+      </g>
+      <g class="n hl" transform="translate(380,168)">
+        <rect width="130" height="52" rx="10"/>
+        <text x="65" y="27" text-anchor="middle">Deploy</text>
+        <text class="sub" x="65" y="42" text-anchor="middle">tự động, 5 phút</text>
+      </g>
+      <g class="n" transform="translate(550,168)">
+        <rect width="130" height="52" rx="10"/>
+        <text x="65" y="27" text-anchor="middle">Giám sát</text>
+        <text class="sub" x="65" y="42" text-anchor="middle">cảnh báo, rollback</text>
+      </g>
+      <path class="e" d="M170 194 H210" marker-end="url(#ah)"/>
+      <path class="e" d="M340 194 H380" marker-end="url(#ah)"/>
+      <path class="e hl" d="M510 194 H550" marker-end="url(#ah-hl)"/>
+    </svg>
+    </div>
+    <figcaption>Cùng một thay đổi: làm tay tốn khoảng 3 giờ và dồn vào một buổi hồi hộp; tự động hóa còn vài phút và chạy mỗi khi có merge.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Một team 5 người deploy 2 tuần một lần, hoàn toàn bằng tay, mỗi lần mất 3 giờ. Cứ 4 lần deploy thì 1 lần lỗi và phải sửa gấp. Hãy tính bốn chỉ số DORA hiện tại và đặt mục tiêu cho 3 tháng tới.</p>
+    <ol class="steps">
+      <li><b>Deployment frequency:</b> 1 lần mỗi 2 tuần = 0,5 lần mỗi tuần, tức khoảng 26 lần mỗi năm.</li>
+      <li><b>Lead time:</b> code được merge rải đều trong chu kỳ 14 ngày rồi chờ tới ngày deploy, nên trung bình chờ khoảng 7 ngày (tệ nhất 14 ngày), cộng 3 giờ deploy. Lead time cỡ 7 ngày.</li>
+      <li><b>Change failure rate:</b> 1 trên 4 = 25%. Mỗi năm khoảng 26 / 4 = 6,5 lần deploy lỗi.</li>
+      <li><b>Time to restore:</b> giả sử qua ghi chép thấy sửa gấp mất trung bình 4 giờ. Chi phí lỗi mỗi năm khoảng 6,5 x 4 = 26 giờ người dùng bị ảnh hưởng, chưa kể thời gian người sửa.</li>
+      <li><b>Chi phí làm tay:</b> 26 lần x 3 giờ = 78 giờ mỗi năm chỉ để deploy (tính một người làm), chưa kể giờ chờ và hồi hộp.</li>
+      <li><b>Mục tiêu 3 tháng:</b> deploy ít nhất 2 lần mỗi tuần (tăng 4 lần so với 0,5), lead time dưới 2 ngày, thời gian deploy dưới 15 phút nhờ pipeline, change failure rate dưới 15% nhờ test tự động và thay đổi nhỏ, time to restore dưới 1 giờ nhờ rollback bằng một lệnh. Lý do giảm được time to restore: không phải tìm nguyên nhân trước mà lùi về bản trước.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> không cần mua công cụ nào trước. Bắt đầu bằng đo (đếm tag, ghi giờ), tự động hóa bước tốn thời gian và dễ sai nhất, rồi chia nhỏ batch. Ba mục tiêu này đạt được dần qua <a href="#t-3-1">3.1 Continuous Integration</a> và <a href="#t-3-2">3.2 Continuous Delivery</a>.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: một repo Git của dự án bạn đang làm (hoặc dự án mã nguồn mở), bất kỳ trình soạn thảo văn bản. Khoảng 30 phút. Không tốn tiền cloud.</p>
+    <ol>
+      <li>Viết quy trình deploy hiện tại của bạn thành checklist đánh số, mỗi dòng một hành động (ví dụ "SSH vào server", "git pull", "chạy migration", "restart service", "kiểm tra trang chủ").</li>
+      <li>Đánh dấu cột bên cạnh: <b>T</b> nếu bước làm tay, <b>S</b> nếu bước dễ sai (quên, sai thứ tự, sai môi trường), <b>C</b> nếu bước chờ người khác.</li>
+      <li>Ước thời gian từng bước, cộng lại. Đây là baseline của bạn.</li>
+      <li>Đo thử hai chỉ số từ Git. Số lần tag trong từng tháng:
+<pre><code>git for-each-ref --sort=creatordate \
+  --format='%(creatordate:format:%Y-%m)' refs/tags | sort | uniq -c</code></pre>
+        Các commit đã merge trong 30 ngày gần nhất để ước lead time:
+<pre><code>git log --since="30 days ago" --format='%h %ad %s' --date=short | head -20</code></pre></li>
+      <li>Chọn 3 bước đánh dấu T và S để tự động hóa đầu tiên, ghi lại bằng cách nào (script, pipeline).</li>
+      <li><b>Kết quả mong đợi:</b> một trang có danh sách bước, tổng thời gian baseline, 3 con số DORA ước lượng (dù thô) và 3 việc ưu tiên. Bạn sẽ quay lại trang này ở <a href="#t-3-1">3.1</a> và <a href="#t-7-1">7.1</a>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Tuyển một "DevOps engineer" rồi để dev và ops vẫn tách nhau: chỉ thêm một cái tường thứ ba.</li>
+      <li>Biến chỉ số thành mục tiêu thưởng phạt: người ta sẽ tách deploy cho đẹp số hoặc giấu lỗi.</li>
+      <li>Mua công cụ trước khi hiểu quy trình: tự động hóa một quy trình tồi chỉ làm lỗi nhanh hơn.</li>
+      <li>Làm tất cả cùng lúc: chọn một điểm nghẽn, sửa, đo lại rồi mới sang điểm kế tiếp.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không cần nghi thức đầy đủ cho một script chạy một lần hoặc một sản phẩm thử nghiệm vài người dùng: một VPS và một script deploy đủ tốt.</li>
+      <li>Môi trường có ràng buộc pháp lý hoặc phần cứng (firmware, thiết bị y tế) có thể không cho phép deploy nhiều lần mỗi ngày. Khi đó giữ tinh thần (tự động hóa, batch nhỏ, đo lường) nhưng điều chỉnh nhịp.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>DevOps là chung trách nhiệm, tự động hóa và thay đổi nhỏ; không phải một chức danh hay một bộ công cụ.</li>
+      <li>Bốn chỉ số DORA: tần suất deploy, lead time, tỷ lệ deploy lỗi, thời gian khôi phục. Hai chỉ số đầu đo tốc độ, hai chỉ số sau đo ổn định.</li>
+      <li>Đo trước, tự động sau: chọn bước tốn thời gian và dễ sai nhất để làm đầu tiên.</li>
+      <li>SRE nhấn vào độ tin cậy đo bằng SLO; platform engineering xây nền tảng nội bộ cho developer.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao deploy ít lần thường làm mỗi lần deploy rủi ro hơn?</p><details class="ans"><summary>Xem đáp án</summary><p>Ít deploy nghĩa là mỗi lần gộp nhiều thay đổi. Nhiều thay đổi thì khó biết cái nào gây lỗi, khó rollback từng phần, và người ta càng sợ deploy nên càng ít deploy hơn.</p></details></li>
+      <li><p>Nêu bốn chỉ số DORA và cho biết chỉ số nào đo tốc độ, chỉ số nào đo ổn định.</p><details class="ans"><summary>Xem đáp án</summary><p>Tốc độ: deployment frequency và lead time for changes. Ổn định: change failure rate và time to restore.</p></details></li>
+      <li><p>Một team deploy 3 lần mỗi tuần, trong 12 lần deploy gần nhất có 3 lần phải rollback. Change failure rate là bao nhiêu?</p><details class="ans"><summary>Xem đáp án</summary><p>3 / 12 = 25%.</p></details></li>
+      <li><p>Phỏng vấn: DevOps khác SRE ở chỗ nào?</p><details class="ans"><summary>Xem đáp án</summary><p>DevOps là văn hóa và tập hợp thực hành để giao phần mềm nhanh và an toàn. SRE là một cách triển khai cụ thể tập trung vào độ tin cậy: đặt SLO, dùng error budget để cân bằng tốc độ và ổn định, giảm toil bằng tự động hóa. Hai thứ bổ sung nhau, không loại trừ nhau.</p></details></li>
+    </ol>
+  </details>
+</section>

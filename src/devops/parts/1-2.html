@@ -1,0 +1,191 @@
+<section class="topic" id="t-1-2">
+  <header class="t-head">
+    <p class="t-num">1.2</p>
+    <h3>Linux cho DevOps</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: đọc được cây thư mục Linux, quản lý quyền và process, chạy ứng dụng như một service systemd tự khởi động lại, và tìm ra vì sao một tiến trình bị OOM killer giết.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Gần như mọi thứ bạn deploy (container, Kubernetes node, VPS) cuối cùng là Linux. Khi sự cố xảy ra lúc nửa đêm, công cụ duy nhất bạn có thường là một dòng lệnh trên server; biết đọc đúng chỗ sẽ rút ngắn thời gian tìm lỗi từ hàng giờ xuống vài phút.</p>
+
+  <h4>Cây thư mục, người dùng và quyền</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Thư mục</th><th>Chứa gì</th><th>Dùng khi</th></tr></thead>
+    <tbody>
+      <tr><td><code>/etc</code></td><td>Cấu hình hệ thống và dịch vụ</td><td>Sửa cấu hình Nginx, sshd, unit systemd tự viết (<code>/etc/systemd/system</code>)</td></tr>
+      <tr><td><code>/var/log</code></td><td>Log (nhiều dịch vụ ghi vào đây; systemd ghi vào journal)</td><td>Tìm lỗi, kiểm tra dung lượng log</td></tr>
+      <tr><td><code>/var/lib</code></td><td>Dữ liệu bền của dịch vụ (PostgreSQL, Docker)</td><td>Theo dõi dung lượng, sao lưu</td></tr>
+      <tr><td><code>/opt</code></td><td>Phần mềm cài ngoài hệ thống gói</td><td>Đặt ứng dụng tự deploy</td></tr>
+      <tr><td><code>/proc</code>, <code>/sys</code></td><td>Giao diện ảo vào kernel: process, bộ nhớ, cgroup</td><td>Đọc <code>/proc/meminfo</code>, <code>/proc/&lt;pid&gt;/limits</code></td></tr>
+      <tr><td><code>/home</code>, <code>/tmp</code></td><td>Dữ liệu người dùng; file tạm</td><td><code>/tmp</code> có thể bị xóa khi khởi động lại</td></tr>
+    </tbody>
+  </table></div>
+  <p>Mỗi file có chủ sở hữu (user), nhóm (group) và ba bộ quyền đọc, ghi, thực thi (r, w, x) cho chủ, nhóm và người khác. <code>chmod 640 file</code> nghĩa là chủ đọc ghi, nhóm đọc, người khác không có quyền gì. <code>chown deploy:deploy file</code> đổi chủ. Nguyên tắc: dịch vụ chạy bằng user riêng không có shell đăng nhập, chỉ ghi được vào thư mục của nó; dùng <code>sudo</code> cho từng lệnh cần quyền root, không đăng nhập thẳng bằng root.</p>
+
+  <h4>Process và tín hiệu</h4>
+  <p>Mỗi chương trình đang chạy là một process có PID. <code>ps aux</code> liệt kê tất cả, <code>top</code> hoặc <code>htop</code> xem theo thời gian thực (cột RES là RAM đang dùng thật). Giao tiếp với process bằng signal: <code>SIGTERM</code> (15, mặc định của <code>kill</code>) xin dừng lịch sự để process dọn dẹp; <code>SIGKILL</code> (9) kernel dừng ngay, process không kịp xử lý; <code>SIGHUP</code> thường dùng để yêu cầu nạp lại cấu hình. Luôn thử SIGTERM trước.</p>
+
+  <h4>systemd: quản lý vòng đời service</h4>
+  <p>systemd là tiến trình số 1 trên Ubuntu 24.04, khởi động các dịch vụ và giữ chúng sống. Mỗi dịch vụ được mô tả bằng một <b>unit file</b> (đuôi <code>.service</code>). systemd lo việc chạy đúng thứ tự, đúng user, giới hạn tài nguyên, tự khởi động lại và gom log vào journal, nên bạn không cần tự viết script <code>nohup</code> hay vòng lặp giám sát.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 210" role="img" aria-label="Vòng đời một service systemd: inactive chuyển sang activating rồi active; khi crash chuyển sang failed và được khởi động lại sau RestartSec">
+      <g class="n" transform="translate(20,40)">
+        <rect width="140" height="52" rx="10"/>
+        <text x="70" y="31" text-anchor="middle">inactive</text>
+      </g>
+      <g class="n" transform="translate(230,40)">
+        <rect width="140" height="52" rx="10"/>
+        <text x="70" y="31" text-anchor="middle">activating</text>
+      </g>
+      <g class="n hl" transform="translate(440,40)">
+        <rect width="140" height="52" rx="10"/>
+        <text x="70" y="27" text-anchor="middle">active</text>
+        <text class="sub" x="70" y="42" text-anchor="middle">running</text>
+      </g>
+      <g class="n bad" transform="translate(440,140)">
+        <rect width="140" height="52" rx="10"/>
+        <text x="70" y="31" text-anchor="middle">failed</text>
+      </g>
+      <path class="e" d="M160 66 H230" marker-end="url(#ah)"/>
+      <text class="el" x="180" y="58">start</text>
+      <path class="e hl" d="M370 66 H440" marker-end="url(#ah-hl)"/>
+      <text class="el" x="388" y="58">xong</text>
+      <path class="e bad" d="M510 92 V140" marker-end="url(#ah-bad)"/>
+      <text class="el" x="522" y="122">crash</text>
+      <path class="e dash" d="M440 166 H300 V92" marker-end="url(#ah)"/>
+      <text class="el" x="312" y="158">sau RestartSec</text>
+    </svg>
+    </div>
+    <figcaption>Với <code>Restart=on-failure</code>, service bị crash sẽ rơi vào failed rồi systemd khởi động lại sau khoảng chờ RestartSec.</figcaption>
+  </figure>
+
+  <p>Những lệnh dùng hằng ngày: <code>systemctl status|start|stop|restart|enable --now ten</code>, <code>systemctl daemon-reload</code> sau khi sửa unit, <code>journalctl -u ten -f</code> để theo dõi log, <code>journalctl -p err -b</code> để xem lỗi từ lần khởi động hiện tại. Khi muốn chạy việc định kỳ có thể dùng cron (<code>crontab -e</code>) hoặc <b>systemd timer</b>. Timer ghi log vào journal, có thể đặt <code>Persistent=true</code> để chạy bù khi máy tắt đúng giờ hẹn, và xem lịch bằng <code>systemctl list-timers</code>.</p>
+
+  <h4>Gói, ổ đĩa, bộ nhớ, giới hạn</h4>
+  <ul>
+    <li><b>Gói:</b> <code>sudo apt update</code>, <code>sudo apt install nginx</code>, <code>apt list --upgradable</code>. Bật <code>unattended-upgrades</code> để tự cài bản vá bảo mật.</li>
+    <li><b>Ổ đĩa:</b> <code>df -h</code> xem dung lượng theo phân vùng, <code>df -i</code> xem inode (mỗi file tốn một inode; hết inode thì không tạo được file dù còn dung lượng), <code>du -sh /var/* | sort -h</code> tìm thư mục ngốn chỗ, <code>mount</code> hoặc <code>findmnt</code> xem điểm gắn.</li>
+    <li><b>Bộ nhớ:</b> <code>free -h</code>. Cột <code>available</code> mới là RAM còn dùng được, vì Linux dùng RAM trống làm <b>page cache</b> (bộ đệm file) và trả lại khi cần. Khi RAM thật sự cạn (không thu hồi được nữa), <b>OOM killer</b> của kernel chọn một process để giết, thường là process có điểm <code>oom_score</code> cao nhất (đại thể là dùng nhiều RAM nhất). Log nằm trong <code>dmesg</code> và journal của kernel.</li>
+    <li><b>File descriptor:</b> mỗi file mở, socket, kết nối đều tốn một file descriptor. Mặc định mỗi process có giới hạn (xem bằng <code>ulimit -n</code>); server nhiều kết nối cần nâng bằng <code>LimitNOFILE=</code> trong unit. Lỗi "too many open files" là dấu hiệu.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Server 2 vCPU, 4 GB RAM, chạy app Node, PostgreSQL và một job backup lúc 2 giờ sáng. App chết mỗi đêm vào đúng giờ đó. Xem <code>journalctl -k</code> và <code>dmesg</code> thấy dòng "Out of memory: Killed process ... (node)" ngay khi job backup chạy.</p>
+    <ol class="steps">
+      <li><b>Chẩn đoán:</b> <code>journalctl -k --since "02:00" --until "02:30" | grep -i -E "out of memory|killed process"</code> cho tên process bị giết và RSS của nó. <code>journalctl -u backup.service</code> cho thấy job chạy cùng lúc.</li>
+      <li><b>Tính bộ nhớ (số giả định, đo bằng <code>ps</code> hoặc <code>docker stats</code>):</b> hệ điều hành và dịch vụ nền 0,4 GB; PostgreSQL 1,0 GB; app Node 1,5 GB. Tổng 2,9 GB. Job backup nạp cả file dump vào RAM trước khi nén, mất khoảng 1,2 GB. Tổng 2,9 + 1,2 = 4,1 GB lớn hơn 4 GB. Page cache thu hồi được nhưng bộ nhớ của process thì không, nên kernel giết process lớn nhất là app (1,5 GB).</li>
+      <li><b>Sửa nguyên nhân:</b> đổi job sang dạng stream (<code>pg_dump | gzip | upload</code>) để không giữ cả file trong RAM; chạy job bằng service riêng có <code>MemoryMax=512M</code>. Khi đó job dùng tối đa 0,5 GB: 2,9 + 0,5 = 3,4 GB, còn khoảng 0,6 GB dư cho page cache.</li>
+      <li><b>Lưới an toàn:</b> thêm swap 2 GB với <code>vm.swappiness=10</code> để có đệm khi tăng đột biến (swap chậm nên không phải chỗ để dùng thường xuyên), và <code>OOMScoreAdjust=-500</code> cho unit của app để kernel ưu tiên giết thứ khác trước. Đổi giờ backup sang lúc ít tải cũng giúp nhưng chỉ che triệu chứng.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> nguyên nhân là cộng dồn bộ nhớ, không phải app rò rỉ. Giới hạn tài nguyên ở từng job, đo trước khi đoán, và đặt cảnh báo khi RAM available xuống dưới khoảng 15% (xem <a href="#t-6-3">6.3 Alerting và on-call</a>).</p>
+  </div>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 210" role="img" aria-label="Phân bổ 4 GB RAM trước và sau khi sửa: trước đó tổng 4,1 GB vượt giới hạn 4 GB, sau khi giới hạn job backup còn 3,4 GB">
+      <text x="40" y="26">Trước: job backup nạp cả file vào RAM (tổng 4,1 GB)</text>
+      <rect class="bar" x="40" y="36" width="64" height="40" rx="4"/>
+      <rect class="bar" x="104" y="36" width="160" height="40" rx="4"/>
+      <rect class="bar" x="264" y="36" width="240" height="40" rx="4"/>
+      <rect class="bar hl" x="504" y="36" width="192" height="40" rx="4"/>
+      <text x="72" y="61" text-anchor="middle">HĐH</text>
+      <text x="184" y="61" text-anchor="middle">PostgreSQL 1,0</text>
+      <text x="384" y="61" text-anchor="middle">App Node 1,5</text>
+      <text x="600" y="61" text-anchor="middle">Backup 1,2</text>
+
+      <text x="40" y="112">Sau: backup stream và MemoryMax=512M (tổng 3,4 GB)</text>
+      <rect class="bar" x="40" y="122" width="64" height="40" rx="4"/>
+      <rect class="bar" x="104" y="122" width="160" height="40" rx="4"/>
+      <rect class="bar" x="264" y="122" width="240" height="40" rx="4"/>
+      <rect class="bar hl" x="504" y="122" width="80" height="40" rx="4"/>
+      <text x="72" y="147" text-anchor="middle">HĐH</text>
+      <text x="184" y="147" text-anchor="middle">PostgreSQL 1,0</text>
+      <text x="384" y="147" text-anchor="middle">App Node 1,5</text>
+      <text x="544" y="147" text-anchor="middle">Backup 0,5</text>
+
+      <line class="axis" x1="40" y1="180" x2="680" y2="180"/>
+      <line class="axis" x1="680" y1="30" x2="680" y2="180"/>
+      <text class="tick" x="40" y="198" text-anchor="middle">0</text>
+      <text class="tick" x="200" y="198" text-anchor="middle">1 GB</text>
+      <text class="tick" x="360" y="198" text-anchor="middle">2 GB</text>
+      <text class="tick" x="520" y="198" text-anchor="middle">3 GB</text>
+      <text class="tick" x="680" y="198" text-anchor="middle">4 GB</text>
+    </svg>
+    </div>
+    <figcaption>Cộng dồn bộ nhớ: thanh trên vượt vạch 4 GB nên OOM killer ra tay; thanh dưới nằm trong giới hạn nhờ giới hạn riêng cho job.</figcaption>
+  </figure>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Ubuntu 24.04 (máy ảo, máy thật hoặc WSL2 đã bật systemd), quyền sudo, Python 3 có sẵn. Khoảng 25 phút. Chỉ làm trên máy lab của bạn.</p>
+    <ol>
+      <li>Tạo user và nội dung cho app thử:
+<pre><code>sudo useradd --system --no-create-home --shell /usr/sbin/nologin demo
+sudo mkdir -p /srv/demo && echo "xin chao" | sudo tee /srv/demo/index.html</code></pre></li>
+      <li>Viết unit:
+<pre><code>sudo tee /etc/systemd/system/demo.service &lt;&lt;'EOF'
+[Unit]
+Description=Demo app
+After=network.target
+
+[Service]
+User=demo
+ExecStart=/usr/bin/python3 -m http.server 8080 --directory /srv/demo
+Restart=on-failure
+RestartSec=2
+MemoryMax=256M
+
+[Install]
+WantedBy=multi-user.target
+EOF</code></pre></li>
+      <li>Nạp và chạy: <code>sudo systemctl daemon-reload &amp;&amp; sudo systemctl enable --now demo</code>, rồi <code>curl -s localhost:8080</code>.</li>
+      <li>Giết app bằng tín hiệu 9 và quan sát nó tự sống lại:
+<pre><code>sudo kill -9 $(systemctl show -p MainPID --value demo)
+sleep 3; systemctl status demo --no-pager | head -5
+curl -s localhost:8080</code></pre></li>
+      <li>Xem log: <code>journalctl -u demo -n 20 --no-pager</code>.</li>
+      <li><b>Kết quả mong đợi:</b> sau lệnh kill, journal có dòng "Main process exited, code=killed, status=9/KILL" rồi "Scheduled restart job"; sau vài giây <code>status</code> báo <code>active (running)</code> với PID mới và <code>curl</code> vẫn trả "xin chao". Dọn dẹp: <code>sudo systemctl disable --now demo &amp;&amp; sudo rm /etc/systemd/system/demo.service</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li><code>chmod 777</code> để "cho chạy được": mọi người dùng trên máy đọc ghi được. Tìm đúng user và nhóm thay vì mở hết quyền.</li>
+      <li>Sửa unit mà quên <code>systemctl daemon-reload</code>: systemd vẫn dùng bản cũ.</li>
+      <li>Đọc <code>free</code> thấy "used" cao rồi hoảng: nhìn cột <code>available</code>, vì page cache chiếm RAM trống là bình thường.</li>
+      <li>Đĩa đầy do log hoặc file bị xóa nhưng process vẫn giữ mở (<code>df</code> báo đầy, <code>du</code> không thấy): <code>lsof +L1</code> tìm file đã xóa còn mở.</li>
+      <li>Thêm swap rồi coi như đủ RAM: server dùng swap liên tục sẽ chậm đến mức như treo.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không cần unit systemd cho app đã chạy trong container: trình quản lý container (Docker với <code>restart: unless-stopped</code>, Kubernetes) lo việc khởi động lại; hãy để Docker daemon là service systemd.</li>
+      <li>Không dùng cron cho việc cần retry, phụ thuộc hay giám sát chạy nhiều máy; dùng hàng đợi hoặc scheduler của nền tảng (xem <a href="../backend/index.html#t-7-1">Backend 7.1 Sẵn sàng production</a> cho cách ứng dụng phối hợp với trình quản lý service).</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Chạy dịch vụ bằng user riêng và quản lý bằng systemd; xem log bằng <code>journalctl -u</code>.</li>
+      <li>Linux dùng RAM trống làm cache; nhìn cột <code>available</code>. Khi cạn thật, OOM killer giết process lớn nhất.</li>
+      <li>Đặt giới hạn tài nguyên cho job phụ (<code>MemoryMax</code>) để chúng không kéo dịch vụ chính xuống.</li>
+      <li>SIGTERM trước, SIGKILL là biện pháp cuối.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Server báo "No space left on device" nhưng <code>df -h</code> còn 30% trống. Nguyên nhân có thể là gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Hết inode (kiểm tra bằng <code>df -i</code>), thường do rất nhiều file nhỏ như session hoặc cache. Cũng có thể quota hoặc phân vùng khác đầy.</p></details></li>
+      <li><p>Khác nhau giữa SIGTERM và SIGKILL?</p><details class="ans"><summary>Xem đáp án</summary><p>SIGTERM cho process cơ hội xử lý (đóng kết nối, ghi dữ liệu) rồi tự thoát; có thể bị bắt hoặc bỏ qua. SIGKILL kernel dừng ngay, không thể bắt, nên có thể để lại file tạm hoặc dữ liệu dở dang.</p></details></li>
+      <li><p>Tính: server 4 GB RAM, HĐH 0,4 GB, PostgreSQL 1 GB, app 1,5 GB. Job mới tối đa dùng bao nhiêu để không vượt RAM, nếu muốn chừa 0,5 GB dư?</p><details class="ans"><summary>Xem đáp án</summary><p>4 - (0,4 + 1 + 1,5) - 0,5 = 0,6 GB. Đặt <code>MemoryMax</code> không quá 0,6 GB.</p></details></li>
+      <li><p>Phỏng vấn: app chết đột ngột không có log lỗi nào của ứng dụng. Bạn kiểm tra gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Xem log kernel và journal (<code>dmesg</code>, <code>journalctl -k</code>) tìm OOM killer; <code>systemctl status</code> xem mã thoát và tín hiệu; kiểm tra giới hạn của unit (<code>MemoryMax</code>), đĩa đầy, và ai đó có chạy <code>kill</code> hay deploy lúc đó không.</p></details></li>
+    </ol>
+  </details>
+</section>

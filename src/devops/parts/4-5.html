@@ -1,0 +1,204 @@
+<section class="topic" id="t-4-5">
+  <header class="t-head">
+    <p class="t-num">4.5</p>
+    <h3>Helm, Kustomize và tự co giãn</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: đóng gói manifest bằng Helm hoặc Kustomize, cấu hình HPA, và hiểu cách HPA, Cluster Autoscaler, Karpenter và KEDA phối hợp để co giãn đúng lúc.</p>
+    <p class="t-meta"><span class="pill">65 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Một ứng dụng thật cần hàng chục file YAML, nhân với ba môi trường. Sao chép và sửa tay là cách chắc chắn nhất để môi trường lệch nhau. Đóng gói và co giãn tự động là hai việc giúp một cluster nhỏ phục vụ tải lúc cao điểm mà không phải trả tiền cho tải đó cả ngày.</p>
+
+  <h4>Helm: chart, values, release</h4>
+  <p>Helm là trình quản lý gói cho Kubernetes. Một <b>chart</b> là thư mục chứa các template YAML (dùng ngôn ngữ template của Go) và file <code>values.yaml</code> làm giá trị mặc định. Một <b>release</b> là một lần cài chart vào cluster với bộ giá trị cụ thể; Helm lưu lịch sử các lần nâng cấp để rollback.</p>
+<pre><code>helm create web                           # sinh khung chart
+helm template web ./web -f values-prod.yaml   # xem YAML sinh ra, chưa cài
+helm install web ./web -n shop --create-namespace
+helm upgrade web ./web -n shop --set image.tag=1.4.2
+helm history web -n shop
+helm rollback web 1 -n shop</code></pre>
+  <p>Ghi đè giá trị bằng <code>-f file.yaml</code> (khuyến nghị: file nằm trong Git) hoặc <code>--set khoa=giatri</code>. Chart của cộng đồng (ví dụ <code>kube-prometheus-stack</code>, <code>cert-manager</code>) cũng cài theo cách này. Nhược điểm của Helm: template trộn logic vào YAML nên khó đọc khi chart phức tạp; luôn dùng <code>helm template</code> để xem kết quả thật trước khi cài.</p>
+
+  <h4>Kustomize: base và overlay</h4>
+  <p>Kustomize không dùng template. Bạn có thư mục <b>base</b> chứa YAML thuần, và các <b>overlay</b> cho từng môi trường khai báo phần cần vá. Kustomize đã tích hợp sẵn trong kubectl.</p>
+<pre><code># overlays/prod/kustomization.yaml
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+replicas:
+  - name: web
+    count: 6
+images:
+  - name: web
+    newTag: "1.4.2"</code></pre>
+  <p>Áp dụng bằng <code>kubectl apply -k overlays/prod</code>, xem trước bằng <code>kubectl kustomize overlays/prod</code>.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Tiêu chí</th><th>Helm</th><th>Kustomize</th></tr></thead>
+    <tbody>
+      <tr><td>Mô hình</td><td>Template cộng values</td><td>YAML thuần cộng bản vá</td></tr>
+      <tr><td>Đóng gói và phân phối</td><td>Mạnh: chart, phiên bản, kho chart</td><td>Yếu hơn: chủ yếu thư mục trong Git</td></tr>
+      <tr><td>Độ dễ đọc</td><td>Giảm khi template phức tạp</td><td>Cao: thấy đúng YAML cuối cùng</td></tr>
+      <tr><td>Lịch sử và rollback</td><td>Có sẵn (release)</td><td>Dựa vào Git</td></tr>
+      <tr><td>Dùng khi</td><td>Cài phần mềm của người khác; ứng dụng cần tham số hóa nhiều</td><td>Ứng dụng của mình khác nhau ít giữa các môi trường</td></tr>
+    </tbody>
+  </table></div>
+  <p>Hai công cụ không loại trừ nhau; nhiều team dùng Helm cho phần mềm bên thứ ba và Kustomize hoặc chart riêng cho ứng dụng của mình, đồng bộ bằng GitOps (<a href="#t-3-3">3.3 GitOps</a>).</p>
+
+  <h4>Tự co giãn ở nhiều lớp</h4>
+  <dl class="terms">
+    <dt>HPA (Horizontal Pod Autoscaler)</dt><dd>Tăng giảm <em>số pod</em> theo metric (CPU, RAM, hoặc metric tùy chỉnh). Cần metrics-server cung cấp số đo CPU và RAM.</dd>
+    <dt>VPA (Vertical Pod Autoscaler)</dt><dd>Đề xuất hoặc tự đổi <em>requests và limits</em> của pod theo mức dùng thực tế. Hữu ích để chỉnh cỡ; không nên để VPA và HPA cùng điều khiển một metric CPU.</dd>
+    <dt>Cluster Autoscaler và Karpenter</dt><dd>Tăng giảm <em>số node</em>. Khi có pod Pending vì không đủ chỗ, thêm node; khi node dư và trống, gỡ bớt. Cluster Autoscaler làm việc theo nhóm node định sẵn; Karpenter (chủ yếu trên AWS) chọn trực tiếp loại máy phù hợp với pod đang chờ và thường nhanh hơn.</dd>
+    <dt>KEDA</dt><dd>Co giãn theo sự kiện bên ngoài (độ dài hàng đợi, lag Kafka, lịch cron) và hỗ trợ scale về 0 pod, điều HPA thuần không làm mặc định.</dd>
+  </dl>
+  <p>Công thức của HPA: số pod mong muốn = làm tròn lên của (số pod hiện tại × metric hiện tại / metric mục tiêu). Ví dụ 4 pod đang dùng CPU trung bình 90% so với requests, mục tiêu 60% thì cần ceil(4 × 90 / 60) = 6 pod. CPU được đo <em>so với requests</em>, nên HPA theo CPU chỉ có nghĩa khi pod có requests.</p>
+<pre><code>apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: web
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: web
+  minReplicas: 4
+  maxReplicas: 20
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 60
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300</code></pre>
+  <p><code>behavior.scaleDown.stabilizationWindowSeconds</code> làm HPA chờ 5 phút trước khi giảm, tránh dao động khi tải lên xuống thất thường.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 260" role="img" aria-label="HPA và Cluster Autoscaler phối hợp: metrics-server cung cấp số đo, HPA tăng replicas của Deployment, pod mới không đủ chỗ ở trạng thái Pending, Cluster Autoscaler thêm node mới">
+      <g class="n" transform="translate(10,40)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-chart" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">metrics-server</text>
+      </g>
+      <g class="n hl" transform="translate(230,40)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-target" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">HPA</text>
+        <text class="sub" x="44" y="42">CPU mục tiêu 60%</text>
+      </g>
+      <g class="n" transform="translate(430,40)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Deployment</text>
+        <text class="sub" x="44" y="42">replicas 4 → 10</text>
+      </g>
+      <g class="n bad" transform="translate(430,170)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-clock" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Pod Pending</text>
+        <text class="sub" x="44" y="42">không đủ chỗ</text>
+      </g>
+      <g class="n hl" transform="translate(190,170)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-wrench" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Cluster Autoscaler</text>
+        <text class="sub" x="44" y="42">hoặc Karpenter</text>
+      </g>
+      <g class="n alt" transform="translate(10,170)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Node mới</text>
+      </g>
+
+      <path class="e" d="M180 66 H230" marker-end="url(#ah)"/>
+      <path class="e hl" d="M380 66 H430" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M505 92 V170" marker-end="url(#ah)"/>
+      <path class="e" d="M430 196 H390" marker-end="url(#ah)"/>
+      <path class="e hl" d="M190 196 H140" marker-end="url(#ah-hl)"/>
+
+      <g class="badge" transform="translate(205,44)"><circle r="11"/><text y="4">1</text></g>
+      <g class="badge" transform="translate(405,44)"><circle r="11"/><text y="4">2</text></g>
+      <g class="badge" transform="translate(530,131)"><circle r="11"/><text y="4">3</text></g>
+      <g class="badge" transform="translate(410,172)"><circle r="11"/><text y="4">4</text></g>
+      <g class="badge" transform="translate(165,172)"><circle r="11"/><text y="4">5</text></g>
+    </svg>
+    </div>
+    <figcaption>Hai lớp co giãn nối tiếp: (1) số đo CPU, (2) HPA tăng replicas, (3) pod mới không có chỗ, (4) Autoscaler thấy pod Pending, (5) thêm node.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Lưu lượng từ 11h đến 13h tăng gấp 5 lần ngày thường. Ngày thường 4 pod, mỗi pod request 500m CPU và 1 GiB, dùng trung bình 30% CPU so với requests. Thiết kế HPA (min, max, mục tiêu CPU 60%), tính số pod và node lúc cao điểm và thời gian cần để co giãn xong. Node như ở <a href="#t-4-2">4.2 Workload, probe và tài nguyên</a>: mỗi node chứa 7 pod.</p>
+    <ol class="steps">
+      <li><b>Tải ngày thường:</b> 4 pod × 30% × 500m = 600m CPU tổng cộng.</li>
+      <li><b>Tải cao điểm:</b> 600m × 5 = 3.000m. Nếu vẫn 4 pod thì mỗi pod dùng 750m, tức 150% requests.</li>
+      <li><b>Số pod cần:</b> 3.000m / (500m × 60%) = 3.000 / 300 = 10 pod. Kiểm tra bằng công thức HPA: ceil(4 × 150 / 60) = 10. Đặt <code>minReplicas: 4</code>, <code>maxReplicas: 20</code> (dư gấp đôi để chịu đỉnh bất ngờ và có trần để chặn chi phí).</li>
+      <li><b>Số node:</b> 10 pod / 7 pod mỗi node = 1,43, làm tròn lên 2 node. Ngày thường 4 pod nằm vừa trong 1 node, nên cao điểm cần thêm 1 node. Nếu bạn giữ sẵn 2 node cho tính sẵn sàng thì cao điểm không cần thêm node nào.</li>
+      <li><b>Thời gian (ước lượng, phụ thuộc cấu hình và hạ tầng):</b> metrics-server và HPA cập nhật khoảng 15 giây một lần, nên phát hiện mất khoảng 30 đến 45 giây; pod mới khởi động (kéo image, probe) khoảng 20 đến 40 giây; nếu cần node mới thêm khoảng 2 đến 5 phút (Karpenter thường nhanh hơn Cluster Autoscaler). Tổng khoảng 1,5 đến 2 phút nếu node còn chỗ, khoảng 3 đến 6 phút nếu phải thêm node.</li>
+      <li><b>Cải thiện:</b> tải tăng theo lịch dự đoán được nên không đợi phản ứng: tăng <code>minReplicas</code> hoặc dùng KEDA với scaler cron để có 10 pod trước 11h, và giữ node dự phòng; hạ lại sau 13h.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> HPA min 4, max 20, CPU 60% cho 10 pod và 2 node lúc cao điểm; tăng chủ động trước giờ cao điểm vì co giãn phản ứng mất vài phút.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker, k3d, kubectl, Helm 3. Khoảng 40 phút. k3s có sẵn metrics-server nên HPA chạy ngay. Không phát sinh chi phí cloud; con số co giãn tùy máy của bạn.</p>
+    <ol>
+      <li>Tạo cluster: <code>k3d cluster create lab</code>. Tạo chart: <code>helm create web</code>. Chart mẫu có sẵn template HPA và Service (tên theo release).</li>
+      <li>Cài với HPA bật, đặt requests nhỏ để dễ chạm ngưỡng:
+<pre><code>helm install web ./web \
+  --set autoscaling.enabled=true \
+  --set autoscaling.minReplicas=1 \
+  --set autoscaling.maxReplicas=6 \
+  --set autoscaling.targetCPUUtilizationPercentage=50 \
+  --set resources.requests.cpu=20m</code></pre></li>
+      <li>Kiểm tra: <code>kubectl get hpa web</code> (cột TARGETS có thể là <code>&lt;unknown&gt;</code> vài chục giây đầu) và <code>kubectl get pods</code>.</li>
+      <li>Tạo tải trong terminal thứ hai: <code>kubectl create deployment load --image=busybox:1.36 --replicas=3 -- sh -c "while true; do wget -q -O- http://web; done"</code>, và theo dõi <code>kubectl get hpa web -w</code>.</li>
+      <li>Xóa tải: <code>kubectl delete deployment load</code>. Chờ vài phút (cửa sổ ổn định mặc định cho scale down là 5 phút).</li>
+      <li><b>Kết quả mong đợi:</b> TARGETS vượt 50%, REPLICAS tăng dần từ 1 lên tối đa 6; sau khi dừng tải, CPU giảm và sau khoảng 5 phút số pod giảm về 1. Nếu CPU không đủ cao, tăng số bản sao của <code>load</code>. Tiện thể thử <code>helm template web ./web</code>, <code>helm history web</code>, <code>helm rollback</code>. Dọn dẹp: <code>k3d cluster delete lab</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>HPA theo CPU mà pod không có requests: không tính được phần trăm, HPA báo <code>unknown</code> và không co giãn.</li>
+      <li>Đặt CPU limit chặt: pod bị throttle nên CPU đo thấp hơn nhu cầu thật, HPA scale chậm.</li>
+      <li><code>maxReplicas</code> vượt xa khả năng của database hoặc dịch vụ phía sau: co giãn ứng dụng kéo theo nghẽn ở nơi khác (xem <a href="../system-design/index.html#t-5-6">System Design 5.6 Hiệu năng và mở rộng</a>).</li>
+      <li>Quên <code>PodDisruptionBudget</code> khi autoscaler gỡ node: pod bị đuổi đồng loạt.</li>
+      <li>Helm: lưu giá trị bí mật trong <code>values.yaml</code> rồi commit; dùng cơ chế secret ở <a href="#t-4-4">4.4 Cấu hình, secret và lưu trữ</a>.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Tải ổn định và dự đoán được: số bản sao cố định đơn giản hơn và dễ gỡ lỗi hơn.</li>
+      <li>Ứng dụng khởi động mất vài phút: HPA phản ứng quá chậm với đột biến; cần dự phòng sẵn hoặc co giãn theo lịch.</li>
+      <li>Helm cho ứng dụng đơn giản chỉ khác nhau số replica: Kustomize hoặc vài file YAML đủ.</li>
+      <li>Scale về 0 cho dịch vụ nhạy độ trễ: khởi động lạnh làm request đầu tiên rất chậm.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Helm tham số hóa và phân phối gói; Kustomize vá YAML thuần theo môi trường.</li>
+      <li>HPA đổi số pod theo CPU so với requests: mong muốn = ceil(hiện tại × đo / mục tiêu).</li>
+      <li>Hết chỗ cho pod thì Cluster Autoscaler hoặc Karpenter thêm node; chuỗi này mất vài phút.</li>
+      <li>KEDA co giãn theo sự kiện và về 0; tải dự đoán được thì tăng chủ động trước giờ cao điểm.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>6 pod đang dùng CPU trung bình 90% requests, mục tiêu HPA là 45%. HPA muốn bao nhiêu pod?</p><details class="ans"><summary>Xem đáp án</summary><p>ceil(6 × 90 / 45) = ceil(12) = 12 pod (nếu không vượt <code>maxReplicas</code>).</p></details></li>
+      <li><p>Khác nhau giữa HPA và Cluster Autoscaler?</p><details class="ans"><summary>Xem đáp án</summary><p>HPA đổi số pod theo metric; Cluster Autoscaler đổi số node khi có pod không đủ chỗ hoặc node dư. Hai lớp phối hợp: HPA tạo pod mới, nếu hết chỗ thì Autoscaler thêm node.</p></details></li>
+      <li><p>Phỏng vấn: khi nào chọn Kustomize thay Helm?</p><details class="ans"><summary>Xem đáp án</summary><p>Khi quản lý YAML của chính mình với khác biệt nhỏ giữa môi trường (replica, tag, tài nguyên): Kustomize giữ YAML thuần, dễ đọc và duyệt. Helm hợp khi cài phần mềm bên thứ ba hoặc cần tham số hóa và phân phối chart.</p></details></li>
+      <li><p>Phỏng vấn: hệ thống gửi email xử lý qua hàng đợi, ban đêm không có việc. Bạn co giãn thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Dùng KEDA với scaler theo độ dài hàng đợi để worker tăng theo số tin chờ và về 0 khi hàng đợi rỗng. HPA thuần theo CPU không phản ánh việc chờ trong hàng đợi và không scale về 0 mặc định.</p></details></li>
+    </ol>
+  </details>
+</section>

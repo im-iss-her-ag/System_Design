@@ -1,0 +1,192 @@
+<section class="topic" id="t-1-3">
+  <header class="t-head">
+    <p class="t-num">1.3</p>
+    <h3>Shell scripting và dòng lệnh</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: viết script bash an toàn (biến, điều kiện, exit code, <code>set -euo pipefail</code>), xử lý log bằng chuỗi lệnh nối pipe, dùng ssh và rsync thành thạo, và biết khi nào nên đổi sang Python.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Shell là chất keo của vận hành: backup, deploy, dọn dẹp, phân tích log. Một dòng lệnh nối pipe thường nhanh hơn viết cả chương trình, nhưng một script bash viết ẩu cũng là nguồn gây sự cố kinh điển (xóa nhầm thư mục vì biến rỗng). Mục này dạy cách dùng nó an toàn.</p>
+
+  <h4>Bash cốt lõi</h4>
+<pre><code>#!/usr/bin/env bash
+set -euo pipefail
+
+name="${1:-world}"                 # tham số 1, mặc định "world"
+if [[ -z "$name" ]]; then echo "thiếu tên" &gt;&amp;2; exit 2; fi
+
+greet() { local who="$1"; echo "xin chào, $who"; }
+
+for f in /var/log/*.log; do
+  [[ -e "$f" ]] || continue         # glob không khớp thì bỏ qua
+  greet "$name"
+done</code></pre>
+  <ul>
+    <li><b>Exit code:</b> mọi lệnh trả về số; 0 là thành công, khác 0 là lỗi. <code>$?</code> là mã của lệnh vừa chạy. Pipeline, <code>if</code> và <code>&amp;&amp;</code> dựa vào nó.</li>
+    <li><b><code>set -e</code></b> thoát khi một lệnh lỗi; <b><code>set -u</code></b> coi biến chưa gán là lỗi (tránh <code>rm -rf "$DIR/"</code> với <code>$DIR</code> rỗng thành <code>rm -rf /</code>); <b><code>set -o pipefail</code></b> làm pipeline trả lỗi nếu bất kỳ lệnh nào trong đó lỗi, không chỉ lệnh cuối.</li>
+    <li><b>Trích dẫn biến:</b> luôn viết <code>"$var"</code>. Không có dấu nháy, giá trị có khoảng trắng bị tách thành nhiều đối số và ký tự đại diện (<code>*</code>) bị bung. Dùng <code>[[ ]]</code> thay <code>[ ]</code> cho điều kiện trong bash.</li>
+    <li><b>Dọn dẹp khi lỗi:</b> <code>trap 'rm -f "$tmp"' EXIT</code> chạy khi script kết thúc, kể cả khi lỗi.</li>
+    <li><b>Kiểm tra script:</b> <code>shellcheck script.sh</code> bắt phần lớn lỗi trích dẫn và cú pháp; cài bằng <code>sudo apt install shellcheck</code>.</li>
+  </ul>
+
+  <h4>Pipe và công cụ xử lý văn bản</h4>
+  <p>Triết lý Unix: mỗi công cụ làm một việc, kết quả của lệnh này là đầu vào của lệnh kia qua dấu <code>|</code>. Bộ công cụ cần thuộc:</p>
+  <dl class="terms">
+    <dt>grep</dt><dd>Lọc dòng khớp mẫu: <code>grep -E "5[0-9]{2}" file</code>, <code>-v</code> đảo ngược, <code>-c</code> đếm.</dd>
+    <dt>awk</dt><dd>Xử lý theo cột: <code>awk '{print $1, $9}'</code>. Có biến, điều kiện, mảng kết hợp, nên có thể gom nhóm và đếm không cần sort.</dd>
+    <dt>sed, cut</dt><dd><code>sed 's/cũ/mới/g'</code> thay thế theo mẫu; <code>cut -d, -f2</code> lấy cột theo dấu phân cách.</dd>
+    <dt>sort, uniq</dt><dd><code>sort | uniq -c</code> đếm số lần xuất hiện (<code>uniq</code> chỉ gộp dòng liền nhau, nên phải sort trước); <code>sort -rn</code> sắp giảm theo số.</dd>
+    <dt>xargs</dt><dd>Biến mỗi dòng đầu vào thành đối số của lệnh khác: <code>find . -name '*.tmp' -print0 | xargs -0 rm</code>.</dd>
+    <dt>jq</dt><dd>Xử lý JSON: <code>curl -s https://api.example.com/items | jq -r '.items[] | .name'</code>. Cài bằng <code>sudo apt install jq</code>.</dd>
+  </dl>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 150" role="img" aria-label="Chuỗi lệnh nối bằng pipe tìm 10 địa chỉ IP gọi nhiều nhất: dữ liệu thu nhỏ từ 10 triệu dòng còn 10 dòng qua từng bước">
+      <g class="n" transform="translate(10,16)">
+        <rect width="116" height="52" rx="10"/>
+        <text x="58" y="27" text-anchor="middle">access.log</text>
+        <text class="sub" x="58" y="42" text-anchor="middle">10M dòng, 2 GB</text>
+      </g>
+      <g class="n" transform="translate(156,16)">
+        <rect width="116" height="52" rx="10"/>
+        <text x="58" y="27" text-anchor="middle">cut -d' ' -f1</text>
+        <text class="sub" x="58" y="42" text-anchor="middle">10M dòng, 150 MB</text>
+      </g>
+      <g class="n hl" transform="translate(302,16)">
+        <rect width="116" height="52" rx="10"/>
+        <text x="58" y="27" text-anchor="middle">sort | uniq -c</text>
+        <text class="sub" x="58" y="42" text-anchor="middle">~200K IP</text>
+      </g>
+      <g class="n" transform="translate(448,16)">
+        <rect width="116" height="52" rx="10"/>
+        <text x="58" y="27" text-anchor="middle">sort -rn</text>
+        <text class="sub" x="58" y="42" text-anchor="middle">~200K IP</text>
+      </g>
+      <g class="n" transform="translate(594,16)">
+        <rect width="116" height="52" rx="10"/>
+        <text x="58" y="27" text-anchor="middle">head -10</text>
+        <text class="sub" x="58" y="42" text-anchor="middle">10 dòng</text>
+      </g>
+      <path class="e" d="M126 42 H156" marker-end="url(#ah)"/>
+      <path class="e" d="M272 42 H302" marker-end="url(#ah)"/>
+      <path class="e" d="M418 42 H448" marker-end="url(#ah)"/>
+      <path class="e" d="M564 42 H594" marker-end="url(#ah)"/>
+
+      <rect class="bar" x="10" y="92" width="116" height="14" rx="3"/>
+      <rect class="bar" x="156" y="92" width="116" height="14" rx="3"/>
+      <rect class="bar hl" x="302" y="92" width="40" height="14" rx="3"/>
+      <rect class="bar" x="448" y="92" width="40" height="14" rx="3"/>
+      <rect class="bar" x="594" y="92" width="6" height="14" rx="3"/>
+      <text class="tick" x="10" y="130">Lượng dữ liệu qua từng bước (minh họa, không theo tỉ lệ)</text>
+    </svg>
+    </div>
+    <figcaption>Mỗi lệnh trong pipe thu nhỏ dữ liệu: bước tốn nhất là sort 10 triệu dòng; sau uniq -c chỉ còn vài trăm nghìn dòng.</figcaption>
+  </figure>
+
+  <h4>ssh, khóa, tunnel và rsync</h4>
+  <p>Đăng nhập bằng khóa thay vì mật khẩu: <code>ssh-keygen -t ed25519</code> tạo cặp khóa; <code>ssh-copy-id deploy@server</code> đưa khóa công khai lên server. Khóa riêng (<code>~/.ssh/id_ed25519</code>) không bao giờ rời máy bạn. Để khỏi gõ lại, khai báo trong <code>~/.ssh/config</code>:</p>
+<pre><code>Host prod
+  HostName 203.0.113.10
+  User deploy
+  IdentityFile ~/.ssh/id_ed25519
+  ServerAliveInterval 30</code></pre>
+  <p>Sau đó <code>ssh prod</code> là đủ. <code>ssh-agent</code> giữ khóa đã mở khóa bằng passphrase trong bộ nhớ. <b>Tunnel</b> chuyển tiếp cổng qua ssh, ví dụ truy cập PostgreSQL không mở ra Internet: <code>ssh -N -L 5433:localhost:5432 prod</code>, rồi <code>psql -h localhost -p 5433</code> trên máy bạn. <code>rsync -avz --delete ./dist/ prod:/srv/app/</code> đồng bộ thư mục chỉ gửi phần khác biệt; chú ý dấu <code>/</code> cuối và <code>--delete</code> (xóa bên đích file không còn ở nguồn, nên thử trước với <code>--dry-run</code>).</p>
+
+  <h4>Khi nào chuyển sang Python</h4>
+  <p>Giữ bash khi script chủ yếu gọi lệnh khác và dưới khoảng 50 đến 100 dòng. Chuyển sang Python (hoặc ngôn ngữ khác) khi cần cấu trúc dữ liệu phức tạp, xử lý JSON lồng nhau, gọi API có xác thực và retry, xử lý lỗi chi tiết, hay cần test tự động. Dấu hiệu: bạn bắt đầu viết mảng kết hợp lồng nhau hoặc phân tích chuỗi bằng nhiều lớp <code>sed</code>.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">File access log Nginx 2 GB, định dạng combined mặc định. Chỉ dùng dòng lệnh, tìm 10 IP gọi nhiều nhất và tỷ lệ lỗi 5xx theo từng giờ. Ước thời gian chạy.</p>
+    <ol class="steps">
+      <li><b>Ước số dòng:</b> mỗi dòng log khoảng 200 byte (giả định), nên 2 GB chia 200 B là khoảng 10 triệu dòng.</li>
+      <li><b>Top 10 IP:</b> <code>awk '{print $1}' access.log | sort | uniq -c | sort -rn | head -10</code>. Cột 1 là IP. Đúng nhưng <code>sort</code> phải xử lý 10 triệu dòng. Nhanh hơn là gom bằng awk, chỉ còn vài trăm nghìn IP rồi mới sort:
+<pre><code>awk '{c[$1]++} END {for (ip in c) print c[ip], ip}' access.log \
+  | sort -rn | head -10</code></pre></li>
+      <li><b>Lỗi 5xx theo giờ:</b> cột 4 có dạng <code>[10/Nov/2025:14:03:21</code>, cột 9 là mã trạng thái. Lấy 14 ký tự từ vị trí 2 sẽ được ngày và giờ:
+<pre><code>awk '{h=substr($4,2,14); t[h]++; if ($9 ~ /^5/) e[h]++}
+  END {for (h in t) printf "%s %d %d %.2f%%\n", h, t[h], e[h]+0, 100*e[h]/t[h]}' access.log | sort</code></pre>
+        Cột kết quả: giờ, tổng request, số lỗi 5xx, tỷ lệ. <code>sort</code> theo chữ cái đúng nếu log nằm trong một tháng.</li>
+      <li><b>Ước thời gian:</b> đọc 2 GB từ đĩa SSD (hoặc page cache) mất vài giây. awk xử lý khoảng vài trăm nghìn đến vài triệu dòng mỗi giây tùy bản awk và độ phức tạp, nên 10 triệu dòng mất cỡ vài giây đến vài chục giây. Phiên bản <code>sort | uniq</code> trên 10 triệu dòng thường chậm hơn vì sort tốn bộ nhớ và đĩa tạm. Đây là ước lượng; hãy đo bằng <code>time</code>.</li>
+      <li><b>Khi log lớn hơn:</b> nén bằng <code>zcat access.log.*.gz | awk ...</code>, chia theo ngày, hoặc đưa vào hệ thống log tập trung (xem <a href="#t-6-2">6.2 Logging tập trung</a>).</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> hai dòng lệnh trả lời được câu hỏi trong vài chục giây. Ưu tiên gom bằng mảng kết hợp của awk thay vì sort toàn bộ, và luôn đo bằng <code>time</code> trước khi tin ước lượng.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker, bash (Ubuntu 24.04 hoặc WSL2). Khoảng 30 phút. Chạy trên máy lab, không tốn tiền cloud.</p>
+    <ol>
+      <li>Chạy PostgreSQL thử và chờ nó sẵn sàng:
+<pre><code>docker run -d --name pg -e POSTGRES_PASSWORD=demo postgres:16
+sleep 8; docker exec pg pg_isready -U postgres</code></pre></li>
+      <li>Lưu script <code>backup.sh</code> (<code>chmod +x backup.sh</code>):
+<pre><code>#!/usr/bin/env bash
+set -euo pipefail
+BACKUP_DIR="${BACKUP_DIR:-$HOME/backups}"
+KEEP=7
+OUT="$BACKUP_DIR/pg-$(date +%Y%m%d-%H%M%S).sql.gz"
+TMP="$OUT.partial"
+mkdir -p "$BACKUP_DIR"
+
+fail() {
+  rm -f "$TMP"; echo "backup thất bại" &gt;&amp;2
+  if [ -n "${ALERT_URL:-}" ]; then
+    curl -fsS -m 10 -d "backup thất bại trên $(hostname)" "$ALERT_URL" || true
+  fi
+}
+trap fail ERR
+
+docker exec pg pg_dump -U postgres postgres | gzip &gt; "$TMP"
+gzip -t "$TMP"                       # kiểm tra file nén còn nguyên
+mv "$TMP" "$OUT"
+trap - ERR
+
+ls -1t "$BACKUP_DIR"/pg-*.sql.gz | tail -n +$((KEEP + 1)) | xargs -r rm --
+echo "OK: $OUT"</code></pre></li>
+      <li>Chạy 9 lần để thấy việc xoay vòng: <code>for i in $(seq 9); do ./backup.sh; sleep 1; done; ls ~/backups | wc -l</code>.</li>
+      <li>Làm nó thất bại: <code>docker stop pg; ./backup.sh; echo "exit=$?"</code>, rồi <code>docker start pg</code>.</li>
+      <li><b>Kết quả mong đợi:</b> bước 3 in 9 dòng "OK" và lệnh đếm cho ra đúng <code>7</code>; bước 4 in "backup thất bại" ra stderr, <code>exit</code> khác 0 và không còn file <code>.partial</code>. Trong thực tế đặt <code>ALERT_URL</code> là webhook (ví dụ push monitor của Uptime Kuma hoặc kênh chat), và chạy script bằng cron hoặc systemd timer. Dọn dẹp: <code>docker rm -f pg</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Quên dấu nháy quanh biến: <code>rm -rf $DIR/*</code> với <code>$DIR</code> rỗng xóa <code>/*</code>. Luôn <code>"$DIR"</code> và <code>set -u</code>.</li>
+      <li>Không có <code>pipefail</code>: <code>pg_dump | gzip &gt; file</code> báo thành công dù <code>pg_dump</code> lỗi, bạn có một file backup rỗng mà không biết.</li>
+      <li>Ghi thẳng vào file đích rồi mới kiểm: backup dở dang trông như backup tốt. Ghi vào file tạm rồi <code>mv</code>.</li>
+      <li><code>rsync --delete</code> với đường dẫn sai xóa dữ liệu bên đích. Chạy <code>--dry-run</code> trước.</li>
+      <li>Để mật khẩu trong tham số dòng lệnh: nó hiện trong <code>ps</code> và lịch sử shell. Dùng biến môi trường, file có quyền 600 hoặc trình quản lý secret.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Logic nghiệp vụ, nhiều nhánh điều kiện, cần test: viết bằng ngôn ngữ thật.</li>
+      <li>Phân tích log lớn thường xuyên hoặc truy vấn lặp lại: dùng hệ thống log tập trung thay vì <code>grep</code> trên từng server.</li>
+      <li>Cấu hình nhiều máy cần lặp lại được: dùng công cụ cấu hình (xem <a href="#t-5-4">5.4 Quản lý cấu hình và hạ tầng bất biến</a>) thay vì vòng lặp ssh.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Mở đầu mọi script bằng <code>set -euo pipefail</code>, trích dẫn mọi biến và dùng <code>shellcheck</code>.</li>
+      <li>Pipe nối các công cụ nhỏ; gom bằng awk hiệu quả hơn sort toàn bộ khi dữ liệu lớn.</li>
+      <li>Dùng khóa ssh và <code>~/.ssh/config</code>; tunnel thay cho mở cổng database ra Internet.</li>
+      <li>Ghi vào file tạm rồi đổi tên, và luôn có đường báo lỗi khi tự động hóa.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao cần <code>sort</code> trước <code>uniq -c</code>?</p><details class="ans"><summary>Xem đáp án</summary><p><code>uniq</code> chỉ gộp các dòng giống nhau nằm liền nhau. Sort đưa các dòng giống nhau về cạnh nhau.</p></details></li>
+      <li><p><code>set -e</code> có đủ để bắt lỗi của <code>pg_dump | gzip &gt; f</code> không?</p><details class="ans"><summary>Xem đáp án</summary><p>Không. Mặc định pipeline trả mã của lệnh cuối (<code>gzip</code>) nên lỗi của <code>pg_dump</code> bị bỏ qua. Cần thêm <code>set -o pipefail</code>.</p></details></li>
+      <li><p>Một file log 5 GB, mỗi dòng trung bình 250 byte. Có khoảng bao nhiêu dòng?</p><details class="ans"><summary>Xem đáp án</summary><p>5 x 10^9 / 250 = 20 triệu dòng.</p></details></li>
+      <li><p>Phỏng vấn: bạn cần truy cập PostgreSQL trên server mà cổng 5432 không mở ra Internet. Làm thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Dùng ssh tunnel: <code>ssh -N -L 5433:localhost:5432 user@server</code>, rồi kết nối tới <code>localhost:5433</code> trên máy mình. Database không phải mở ra ngoài, mọi thứ đi qua kênh ssh đã mã hóa và xác thực bằng khóa.</p></details></li>
+    </ol>
+  </details>
+</section>

@@ -1,0 +1,254 @@
+<section class="topic" id="t-5-1">
+  <header class="t-head">
+    <p class="t-num">5.1</p>
+    <h3>Mạng cloud: region, AZ, VPC</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: thiết kế được VPC 2 AZ với 3 tầng subnet, chia CIDR, viết route table và security group, ước chi phí NAT gateway và biết cách giảm nó.</p>
+    <p class="t-meta"><span class="pill">65 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Mạng là thứ khó sửa nhất sau khi đã chạy production: đổi CIDR của VPC nghĩa là dựng lại gần như mọi thứ. Thiết kế đúng từ đầu cũng quyết định hai việc nhạy cảm: database có bị lộ ra Internet hay không, và hóa đơn NAT cuối tháng là bao nhiêu.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <p>Một <b>region</b> là một khu vực địa lý (ví dụ Singapore, <code>ap-southeast-1</code>) gồm nhiều <b>availability zone (AZ)</b>: các trung tâm dữ liệu tách biệt về điện, mạng và làm mát, nối nhau bằng đường truyền độ trễ thấp. Một AZ hỏng không kéo theo AZ khác. Vì vậy hệ thống cần chịu lỗi thì chạy trên ít nhất 2 AZ (xem <a href="../system-design/index.html#t-5-1">System Design 5.1 Tính sẵn sàng</a>). Nền tảng về IP và CIDR nằm ở <a href="#t-1-4">1.4 Mạng cho DevOps</a>.</p>
+  <p><b>VPC (Virtual Private Cloud)</b> là mạng riêng ảo của bạn trong một region. Bạn chọn dải CIDR, rồi chia thành các subnet; mỗi subnet nằm trong đúng một AZ.</p>
+  <dl class="terms">
+    <dt>Subnet public / private</dt><dd>Public là subnet có route <code>0.0.0.0/0</code> tới internet gateway. Private là subnet không có route đó. Chữ "public" chỉ là đường đi; máy trong đó còn cần địa chỉ IP public mới ra vào được Internet.</dd>
+    <dt>Route table</dt><dd>Bảng quy tắc "đích nào đi đường nào" gắn với subnet. Luôn có route <code>local</code> cho toàn dải VPC.</dd>
+    <dt>Internet gateway (IGW)</dt><dd>Cổng hai chiều giữa VPC và Internet. Không tính tiền theo giờ.</dd>
+    <dt>NAT gateway</dt><dd>Cho máy trong subnet private đi ra Internet (tải bản vá, gọi API ngoài) mà không cho kết nối từ ngoài đi vào. Đặt trong subnet public, tính tiền theo giờ cộng theo GB đi qua.</dd>
+    <dt>Security group (SG)</dt><dd>Tường lửa gắn vào network interface (instance, task, load balancer). Có trạng thái (stateful): cho phép chiều đi thì chiều về tự được phép. Chỉ có luật allow.</dd>
+    <dt>Network ACL (NACL)</dt><dd>Tường lửa gắn vào subnet, không trạng thái (stateless): phải mở cả chiều về (cổng tạm 1024-65535). Có luật allow và deny, xét theo số thứ tự tăng dần. Mặc định cho phép hết; thường để nguyên và dùng SG.</dd>
+  </dl>
+
+  <h4>Thiết kế 3 tầng trên 2 AZ</h4>
+  <p>Mẫu phổ biến: tầng <b>public</b> chỉ chứa load balancer và NAT gateway; tầng <b>app</b> private chứa ứng dụng; tầng <b>db</b> private chứa database và không có đường ra Internet. Mỗi tầng lặp lại ở mỗi AZ.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 400" role="img" aria-label="VPC 10.0.0.0/16 gồm 2 AZ, mỗi AZ có subnet public, app và db; Internet vào qua internet gateway, S3 qua gateway endpoint">
+      <rect class="zone" x="230" y="10" width="480" height="380" rx="14"/>
+      <text class="zl" x="246" y="32">VPC 10.0.0.0/16</text>
+
+      <g class="n" transform="translate(10,40)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-cdn" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Internet</text>
+      </g>
+      <g class="n alt" transform="translate(10,290)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-storage" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">S3</text>
+        <text class="sub" x="44" y="42">gateway endpoint</text>
+      </g>
+      <g class="n" transform="translate(280,46)">
+        <rect width="190" height="40" rx="10"/>
+        <use href="#i-gateway" x="12" y="8" width="24" height="24"/>
+        <text x="44" y="25">Internet gateway</text>
+      </g>
+
+      <g class="n hl" transform="translate(250,124)">
+        <rect width="210" height="52" rx="10"/>
+        <use href="#i-lb" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Public · AZ a</text>
+        <text class="sub" x="44" y="42">10.0.0.0/24 · ALB, NAT</text>
+      </g>
+      <g class="n hl" transform="translate(480,124)">
+        <rect width="210" height="52" rx="10"/>
+        <use href="#i-lb" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Public · AZ b</text>
+        <text class="sub" x="44" y="42">10.0.1.0/24 · ALB, NAT</text>
+      </g>
+      <g class="n" transform="translate(250,214)">
+        <rect width="210" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">App · AZ a</text>
+        <text class="sub" x="44" y="42">10.0.10.0/24 · ECS, EC2</text>
+      </g>
+      <g class="n" transform="translate(480,214)">
+        <rect width="210" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">App · AZ b</text>
+        <text class="sub" x="44" y="42">10.0.11.0/24 · ECS, EC2</text>
+      </g>
+      <g class="n" transform="translate(250,304)">
+        <rect width="210" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">DB · AZ a</text>
+        <text class="sub" x="44" y="42">10.0.20.0/24 · RDS</text>
+      </g>
+      <g class="n" transform="translate(480,304)">
+        <rect width="210" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">DB · AZ b</text>
+        <text class="sub" x="44" y="42">10.0.21.0/24 · RDS</text>
+      </g>
+
+      <path class="e hl" d="M160 66 H280" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M340 86 L320 124" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M410 86 L560 124" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M355 176 V214" marker-end="url(#ah)"/>
+      <path class="e" d="M585 176 V214" marker-end="url(#ah)"/>
+      <path class="e" d="M355 266 V304" marker-end="url(#ah)"/>
+      <path class="e" d="M585 266 V304" marker-end="url(#ah)"/>
+      <text class="el" x="365" y="199">8080</text>
+      <text class="el" x="595" y="199">8080</text>
+      <text class="el" x="365" y="289">5432</text>
+      <text class="el" x="595" y="289">5432</text>
+      <path class="e dash" d="M250 240 H205 V316 H160" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>VPC 2 AZ × 3 tầng: Internet chỉ chạm tầng public; app nhận từ load balancer; database chỉ nhận từ app; S3 đi qua gateway endpoint thay vì NAT.</figcaption>
+  </figure>
+
+  <h4>Route table và security group theo tầng</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Tầng</th><th>Route đi Internet</th><th>Inbound (security group)</th></tr></thead>
+    <tbody>
+      <tr><td>Public</td><td><code>0.0.0.0/0</code> → internet gateway</td><td><code>alb-sg</code>: TCP 443 từ <code>0.0.0.0/0</code></td></tr>
+      <tr><td>App (private)</td><td><code>0.0.0.0/0</code> → NAT gateway</td><td><code>app-sg</code>: TCP 8080 từ <code>alb-sg</code></td></tr>
+      <tr><td>DB (private)</td><td>Không có (chỉ <code>local</code>)</td><td><code>db-sg</code>: TCP 5432 từ <code>app-sg</code></td></tr>
+    </tbody>
+  </table></div>
+  <p>Điểm hay: luật SG có thể tham chiếu SG khác làm nguồn, nên không cần biết IP của từng task. Database có <code>db-sg</code> chỉ nhận từ <code>app-sg</code> thì dù ai đó vô tình gắn nhầm public IP, kết nối từ Internet vẫn không vào được.</p>
+
+  <h4>Kết nối ra ngoài và giữa các mạng</h4>
+  <ul>
+    <li><b>VPC endpoint:</b> đường riêng tới dịch vụ AWS mà không đi qua NAT hay Internet. <i>Gateway endpoint</i> (chỉ S3 và DynamoDB) là một route trong route table, không tính tiền theo giờ. <i>Interface endpoint</i> (các dịch vụ còn lại, dùng PrivateLink) là một network interface trong subnet, tính tiền theo giờ và theo GB.</li>
+    <li><b>VPC peering:</b> nối hai VPC bằng đường riêng. Hai dải CIDR không được chồng nhau, và peering không bắc cầu: A nối B, B nối C thì A vẫn không tới được C. Nhiều VPC thì xem Transit Gateway.</li>
+    <li><b>Bastion so với SSM Session Manager:</b> bastion là một máy public để SSH nhảy vào máy private; bạn phải vá, quản lý khóa và mở cổng 22. Session Manager cho mở shell qua dịch vụ SSM bằng IAM, không cần cổng vào, không cần khóa SSH, có log phiên. Máy đích cần SSM Agent, một IAM role (ví dụ policy <code>AmazonSSMManagedInstanceCore</code>) và đường tới dịch vụ SSM (qua NAT hoặc interface endpoint). Mặc định ưu tiên Session Manager; xem <a href="../security/index.html#t-4-1">Security 4.1 Hardening server và mạng</a>.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Thiết kế VPC cho một app web và PostgreSQL trải trên 2 AZ, có thể mở rộng thêm tầng sau này. Dịch vụ chạy 24/7. Ước tính 600 GB mỗi tháng đi qua NAT, trong đó khoảng 400 GB là tải ảnh và file từ S3.</p>
+    <ol class="steps">
+      <li><b>Chia CIDR:</b> VPC <code>10.0.0.0/16</code> có 2<sup>16</sup> = 65.536 địa chỉ. Chia 6 subnet /24, mỗi subnet 2<sup>8</sup> = 256 địa chỉ, trừ 5 địa chỉ AWS giữ lại nên dùng được 251. Public: <code>10.0.0.0/24</code>, <code>10.0.1.0/24</code>. App: <code>10.0.10.0/24</code>, <code>10.0.11.0/24</code>. DB: <code>10.0.20.0/24</code>, <code>10.0.21.0/24</code>. Còn dư rất nhiều dải để thêm tầng hoặc AZ thứ ba. Tránh trùng với mạng văn phòng hay VPC khác để sau này peering hoặc VPN được.</li>
+      <li><b>Route và SG:</b> đúng như bảng trên. Mỗi AZ có route table app riêng trỏ tới NAT gateway của chính AZ đó, để mất một AZ không làm AZ kia mất đường ra.</li>
+      <li><b>Ước chi phí NAT</b> (đơn giá giả định để minh họa, hãy tra bảng giá hiện hành của region bạn dùng): giả sử 0,05 USD mỗi giờ mỗi NAT và 0,05 USD mỗi GB xử lý. Phần theo giờ: 2 NAT × 0,05 × 730 giờ = 73 USD. Phần dữ liệu: 600 GB × 0,05 = 30 USD. Tổng khoảng 103 USD mỗi tháng.</li>
+      <li><b>Giảm bằng gateway endpoint cho S3:</b> 400 GB đi S3 không còn qua NAT, tiết kiệm 400 × 0,05 = 20 USD (gateway endpoint không tính tiền theo giờ). Phần còn lại 200 GB × 0,05 = 10 USD, cộng 73 USD tiền giờ, còn khoảng 83 USD. Với môi trường dev, dùng 1 NAT thay vì 2 giảm thêm 36,5 USD, đổi lại không chịu được mất AZ đó.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> chia /24 theo tầng và AZ, chặn bằng SG tham chiếu SG, mỗi AZ một NAT cho production, thêm gateway endpoint cho S3 từ ngày đầu vì gần như miễn phí. Chi phí NAT thường là khoản "bất ngờ" đầu tiên trên hóa đơn; con số trên chỉ là giả định để bạn thấy cách tính.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Terraform 1.6 trở lên, AWS CLI đã đăng nhập vào tài khoản của bạn (<code>aws sts get-caller-identity</code> chạy được). Khoảng 40 phút. Lab này KHÔNG tạo NAT gateway, nên VPC, subnet, route table, IGW và gateway endpoint đều không phát sinh phí; bạn vẫn nên dọn ở bước cuối.</p>
+    <ol>
+      <li>Vẽ thiết kế trên giấy: 6 subnet, route table, 3 security group như trên. Đây là phần quan trọng nhất.</li>
+      <li>Tạo thư mục <code>vpc-lab</code>, file <code>main.tf</code>:
+<pre><code>terraform {
+  required_version = "&gt;= 1.6"
+  required_providers {
+    aws = { source = "hashicorp/aws", version = "~&gt; 5.0" }
+  }
+}
+provider "aws" { region = "ap-southeast-1" }
+
+data "aws_availability_zones" "available" { state = "available" }
+locals { azs = slice(data.aws_availability_zones.available.names, 0, 2) }
+
+resource "aws_vpc" "main" {
+  cidr_block           = "10.0.0.0/16"
+  enable_dns_support   = true
+  enable_dns_hostnames = true
+  tags                 = { Name = "lab-vpc" }
+}
+resource "aws_internet_gateway" "igw" { vpc_id = aws_vpc.main.id }
+
+resource "aws_subnet" "public" {
+  count                   = 2
+  vpc_id                  = aws_vpc.main.id
+  cidr_block              = cidrsubnet(aws_vpc.main.cidr_block, 8, count.index)
+  availability_zone       = local.azs[count.index]
+  map_public_ip_on_launch = true
+  tags                    = { Name = "lab-public-${count.index}" }
+}
+resource "aws_subnet" "app" {
+  count             = 2
+  vpc_id            = aws_vpc.main.id
+  cidr_block        = cidrsubnet(aws_vpc.main.cidr_block, 8, 10 + count.index)
+  availability_zone = local.azs[count.index]
+  tags              = { Name = "lab-app-${count.index}" }
+}
+resource "aws_subnet" "db" {
+  count             = 2
+  vpc_id            = aws_vpc.main.id
+  cidr_block        = cidrsubnet(aws_vpc.main.cidr_block, 8, 20 + count.index)
+  availability_zone = local.azs[count.index]
+  tags              = { Name = "lab-db-${count.index}" }
+}</code></pre></li>
+      <li>Thêm route table và endpoint vào cuối file (route table "private" dùng chung cho app và db trong lab; khi thêm NAT thì tách riêng cho tầng app):
+<pre><code>resource "aws_route_table" "public" {
+  vpc_id = aws_vpc.main.id
+  route {
+    cidr_block = "0.0.0.0/0"
+    gateway_id = aws_internet_gateway.igw.id
+  }
+}
+resource "aws_route_table" "private" { vpc_id = aws_vpc.main.id }
+
+resource "aws_route_table_association" "public" {
+  count          = 2
+  subnet_id      = aws_subnet.public[count.index].id
+  route_table_id = aws_route_table.public.id
+}
+resource "aws_route_table_association" "private" {
+  count          = 4
+  subnet_id      = concat(aws_subnet.app[*].id, aws_subnet.db[*].id)[count.index]
+  route_table_id = aws_route_table.private.id
+}
+resource "aws_vpc_endpoint" "s3" {
+  vpc_id            = aws_vpc.main.id
+  service_name      = "com.amazonaws.ap-southeast-1.s3"
+  vpc_endpoint_type = "Gateway"
+  route_table_ids   = [aws_route_table.private.id]
+}
+output "vpc_id" { value = aws_vpc.main.id }</code></pre></li>
+      <li>Chạy <code>terraform init</code> rồi <code>terraform plan</code>. Bạn sẽ thấy <code>Plan: 17 to add</code> (1 VPC, 1 IGW, 6 subnet, 2 route table, 6 association, 1 endpoint). Chạy <code>terraform apply</code> và gõ <code>yes</code>.</li>
+      <li>Kiểm tra số địa chỉ:
+<pre><code>aws ec2 describe-subnets --filters Name=vpc-id,Values=$(terraform output -raw vpc_id) \
+  --query 'Subnets[].[CidrBlock,AvailableIpAddressCount]' --output text</code></pre></li>
+      <li><b>Kết quả mong đợi:</b> 6 dòng, mỗi subnet /24 có <code>AvailableIpAddressCount</code> bằng 251. Dọn dẹp: <code>terraform destroy</code>. Nếu sau này bạn thêm <code>aws_nat_gateway</code>, nhớ rằng nó tính tiền theo giờ ngay khi tạo và còn cần một Elastic IP; hãy <code>destroy</code> ngay sau khi thử.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Chọn VPC quá nhỏ (/24) hoặc trùng dải với mạng khác rồi không peering được. Đổi CIDR sau này gần như phải dựng lại.</li>
+      <li>Một NAT duy nhất cho cả hai AZ: AZ chứa NAT hỏng thì AZ còn lại cũng mất đường ra. Đồng thời lưu lượng cross-AZ bị tính tiền.</li>
+      <li>Ảnh Docker kéo từ ECR hoặc S3 qua NAT làm hóa đơn dữ liệu phình ra. Dùng endpoint.</li>
+      <li>Gắn SG kiểu <code>0.0.0.0/0</code> vào cổng 22 hoặc 5432 "cho tiện". Dùng SSM và tham chiếu SG.</li>
+      <li>Quên rằng NACL không có trạng thái: chặn nhầm cổng tạm làm kết nối chập chờn khó hiểu.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không cần NAT cho dịch vụ chỉ nói chuyện với dịch vụ AWS có endpoint; endpoint rẻ và an toàn hơn.</li>
+      <li>Không cần 3 tầng subnet với 2 AZ cho môi trường dev ngắn hạn hoặc một VPS đơn giản; xem <a href="#t-5-2">5.2 Dịch vụ cloud cốt lõi và cách chọn</a>.</li>
+      <li>Không dùng NACL để làm tường lửa chính; để mặc định và quản lý bằng SG, trừ khi cần luật deny rõ ràng (chặn một dải IP xấu).</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>VPC chia thành subnet theo AZ; "public" hay "private" chỉ do route table quyết định.</li>
+      <li>Database ở subnet không có route ra Internet, SG chỉ nhận từ SG của app.</li>
+      <li>NAT gateway tính tiền theo giờ và theo GB: mỗi AZ một cái cho production, thêm gateway endpoint cho S3.</li>
+      <li>SG có trạng thái, NACL không; peering không bắc cầu và cấm CIDR chồng nhau.</li>
+      <li>Ưu tiên SSM Session Manager thay vì bastion.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Một subnet /24 trên AWS dùng được bao nhiêu địa chỉ? Vì sao?</p><details class="ans"><summary>Xem đáp án</summary><p>256 - 5 = 251. AWS giữ 5 địa chỉ mỗi subnet (địa chỉ mạng, router VPC, DNS, dự phòng và broadcast).</p></details></li>
+      <li><p>Cắt 6 subnet /24 từ <code>10.0.0.0/16</code>: <code>cidrsubnet("10.0.0.0/16", 8, 21)</code> trả về gì?</p><details class="ans"><summary>Xem đáp án</summary><p><code>10.0.21.0/24</code>: thêm 8 bit vào /16 thành /24 và chọn subnet thứ 21.</p></details></li>
+      <li><p>Vì sao database ở subnet private vẫn có thể bị lộ nếu cấu hình sai?</p><details class="ans"><summary>Xem đáp án</summary><p>Subnet private chỉ là không có route tới IGW. Nếu security group cho phép <code>0.0.0.0/0</code> vào cổng 5432 và có đường vào khác (VPN, peering, máy trung gian bị chiếm), kẻ tấn công vẫn tới được. Cần SG chặt và quyền tối thiểu theo từng lớp.</p></details></li>
+      <li><p>Phỏng vấn: Hóa đơn NAT gateway tăng vọt. Bạn điều tra thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Bật VPC Flow Logs hoặc xem chỉ số của NAT trong CloudWatch (bytes xử lý) để biết đích nào chiếm nhiều nhất. Nếu là S3 hoặc DynamoDB, thêm gateway endpoint; nếu là ECR, CloudWatch Logs hay dịch vụ AWS khác, cân nhắc interface endpoint (có phí giờ, so với phí dữ liệu NAT). Nếu là Internet thật, kiểm tra tải bản vá, ảnh container không cache, hoặc job gọi API ngoài.</p></details></li>
+    </ol>
+  </details>
+</section>

@@ -1,0 +1,219 @@
+<section class="topic" id="t-4-1">
+  <header class="t-head">
+    <p class="t-num">4.1</p>
+    <h3>Kiến trúc Kubernetes</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: gọi tên và vai trò các thành phần của control plane và node, giải thích vòng lặp reconcile, dùng kubectl cơ bản và quyết định có nên dùng Kubernetes hay không.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Chạy một container thì Docker đủ. Chạy vài chục container trên nhiều máy, tự khởi động lại khi chết, cập nhật không gián đoạn và tìm thấy nhau bằng tên thì cần một orchestrator (hệ thống điều phối). Kubernetes là orchestrator phổ biến nhất, và hiểu kiến trúc của nó giúp bạn gỡ lỗi thay vì đoán mò.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <p>Kubernetes (viết tắt K8s) quản lý một cụm (cluster) gồm nhiều máy. Bạn không bảo nó "chạy container này trên máy kia". Bạn khai báo trạng thái mong muốn: "luôn có 3 bản sao của app này". Kubernetes tự lo phần còn lại. Đây là <b>mô hình khai báo</b> (declarative).</p>
+  <dl class="terms">
+    <dt>Pod</dt><dd>Đơn vị nhỏ nhất có thể chạy: một hoặc vài container dùng chung mạng và volume. Thường mỗi pod chứa một container ứng dụng.</dd>
+    <dt>Node</dt><dd>Một máy (VM hoặc máy vật lý) trong cluster, nơi pod chạy.</dd>
+    <dt>Namespace</dt><dd>Không gian tên để chia cluster theo môi trường hoặc team (<code>dev</code>, <code>staging</code>, <code>shop-production</code>). Tên tài nguyên chỉ cần duy nhất trong một namespace.</dd>
+    <dt>Label và selector</dt><dd>Nhãn dạng cặp khóa-giá trị gắn vào tài nguyên; các tài nguyên khác chọn chúng bằng selector. Cách Service tìm pod, Deployment tìm ReplicaSet.</dd>
+    <dt>Controller</dt><dd>Vòng lặp chạy nền so sánh trạng thái thực với trạng thái mong muốn và hành động để thu hẹp khoảng cách.</dd>
+  </dl>
+
+  <h4>Các thành phần</h4>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 260" role="img" aria-label="Control plane gồm API server, etcd, scheduler, controller manager; node gồm kubelet, kube-proxy, container runtime và các pod; kubelet nói chuyện với API server">
+      <rect class="zone" x="10" y="10" width="340" height="236" rx="14"/>
+      <text class="zl" x="26" y="32">Control plane</text>
+      <rect class="zone" x="380" y="10" width="330" height="236" rx="14"/>
+      <text class="zl" x="396" y="32">Worker node</text>
+
+      <g class="n alt" transform="translate(20,50)">
+        <rect width="100" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">etcd</text>
+      </g>
+      <g class="n hl" transform="translate(170,50)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-gateway" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">kube-apiserver</text>
+      </g>
+      <g class="n" transform="translate(20,170)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-layers" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">scheduler</text>
+      </g>
+      <g class="n" transform="translate(180,170)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-wrench" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Controllers</text>
+        <text class="sub" x="44" y="42">controller-manager</text>
+      </g>
+
+      <g class="n" transform="translate(400,50)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-service" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">kubelet</text>
+      </g>
+      <g class="n" transform="translate(550,50)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-network" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">kube-proxy</text>
+      </g>
+      <g class="n" transform="translate(400,170)">
+        <rect width="135" height="52" rx="10"/>
+        <use href="#i-container" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">containerd</text>
+      </g>
+      <g class="n hl" transform="translate(585,170)">
+        <rect width="105" height="52" rx="10"/>
+        <use href="#i-package" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Pod</text>
+      </g>
+
+      <path class="e" d="M120 76 H170" marker-start="url(#ah-s)" marker-end="url(#ah)"/>
+      <path class="e" d="M200 102 L100 170" marker-start="url(#ah-s)" marker-end="url(#ah)"/>
+      <path class="e" d="M290 102 V170" marker-start="url(#ah-s)" marker-end="url(#ah)"/>
+      <path class="e hl" d="M340 76 H400" marker-start="url(#ah-s)" marker-end="url(#ah-hl)"/>
+      <text class="el" x="353" y="68">HTTPS</text>
+      <path class="e" d="M460 102 V170" marker-end="url(#ah)"/>
+      <text class="el" x="470" y="140">CRI</text>
+      <path class="e" d="M535 196 H585" marker-end="url(#ah)"/>
+      <text class="el" x="545" y="188">chạy</text>
+    </svg>
+    </div>
+    <figcaption>Mọi thành phần chỉ nói chuyện với API server; chỉ API server mới đọc và ghi etcd.</figcaption>
+  </figure>
+
+  <h4>Control plane (mặt phẳng điều khiển)</h4>
+  <ul>
+    <li><b>kube-apiserver:</b> cửa duy nhất vào cluster. Xác thực, phân quyền, kiểm tra hợp lệ, rồi ghi vào etcd. <code>kubectl</code> cũng chỉ là một client của nó.</li>
+    <li><b>etcd:</b> kho khóa-giá trị nhất quán, lưu toàn bộ trạng thái cluster. Mất etcd mà không có backup là mất cluster; cần backup định kỳ nếu tự dựng.</li>
+    <li><b>scheduler:</b> với mỗi pod chưa có node, chọn node phù hợp dựa trên tài nguyên yêu cầu và các ràng buộc. Nó chỉ gán, không chạy.</li>
+    <li><b>controller-manager:</b> chạy nhiều controller (Deployment, ReplicaSet, Node, Job...). Mỗi cái theo dõi một loại tài nguyên.</li>
+  </ul>
+
+  <h4>Node (máy làm việc)</h4>
+  <ul>
+    <li><b>kubelet:</b> tác nhân trên mỗi node. Nhận danh sách pod được gán cho node từ API server, nhờ container runtime chạy chúng, chạy probe và báo trạng thái ngược lại.</li>
+    <li><b>Container runtime:</b> thường là containerd (hoặc CRI-O), nói chuyện với kubelet qua giao diện CRI và dùng runc bên dưới, xem <a href="#t-2-1">2.1 Container hoạt động thế nào</a>.</li>
+    <li><b>kube-proxy:</b> cài quy tắc mạng (iptables hoặc IPVS) để Service chuyển lưu lượng tới đúng pod. Một số CNI thay thế nó; xem <a href="#t-4-3">4.3 Mạng trong Kubernetes</a>.</li>
+  </ul>
+
+  <h4>Vòng lặp reconcile</h4>
+  <p>Đây là ý tưởng quan trọng nhất của Kubernetes. Mỗi controller làm đúng một việc lặp đi lặp lại: đọc trạng thái mong muốn (spec), quan sát trạng thái hiện tại, và nếu khác thì thực hiện hành động nhỏ nhất để thu hẹp khoảng cách. Không có kịch bản "nếu pod chết thì làm X"; chỉ có "phải có 3 pod, hiện có 2, tạo thêm 1".</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Vòng lặp reconcile: đọc trạng thái mong muốn, quan sát trạng thái hiện tại, so sánh, hành động rồi lặp lại">
+      <g class="n alt" transform="translate(240,20)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Desired state</text>
+        <text class="sub" x="44" y="42">replicas: 3 (spec)</text>
+      </g>
+      <g class="n" transform="translate(20,140)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-eye" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Quan sát</text>
+        <text class="sub" x="44" y="42">hiện có 2 pod</text>
+      </g>
+      <g class="n hl" transform="translate(270,140)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-target" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">So sánh</text>
+      </g>
+      <g class="n" transform="translate(490,140)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-wrench" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Hành động</text>
+        <text class="sub" x="44" y="42">tạo thêm 1 pod</text>
+      </g>
+
+      <path class="e hl" d="M335 72 V140" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M190 166 H270" marker-end="url(#ah)"/>
+      <path class="e hl" d="M410 166 H490" marker-end="url(#ah-hl)"/>
+      <path class="e dash" d="M585 192 V240 H105 V192" marker-end="url(#ah)"/>
+      <text class="el" x="300" y="232">lặp lại không ngừng</text>
+      <text class="el" x="345" y="112">spec</text>
+    </svg>
+    </div>
+    <figcaption>Controller không nhớ "việc đã làm", chỉ so sánh trạng thái thực với trạng thái mong muốn rồi hành động; vì vậy tự phục hồi khi có sự cố.</figcaption>
+  </figure>
+  <p>Ví dụ khi bạn tạo một Deployment: kubectl gửi yêu cầu tới API server, lưu vào etcd. Controller Deployment tạo ReplicaSet; controller ReplicaSet tạo các pod ở trạng thái chưa gán node; scheduler gán node cho từng pod; kubelet trên node đó thấy pod được gán cho mình và chạy container. Mỗi bước là một vòng reconcile độc lập.</p>
+
+  <h4>kubectl cơ bản</h4>
+<pre><code>kubectl get nodes                       # liệt kê node
+kubectl get pods -n kube-system         # pod của hệ thống
+kubectl get pods -A -o wide             # mọi namespace, kèm node
+kubectl describe pod NAME               # chi tiết và sự kiện (events)
+kubectl logs NAME -f                    # log theo thời gian thực
+kubectl exec -it NAME -- sh             # vào trong container
+kubectl apply -f file.yaml              # áp dụng cấu hình
+kubectl delete pod NAME                 # xóa pod</code></pre>
+  <p>Khi gỡ lỗi, <code>kubectl describe</code> và phần Events ở cuối thường cho biết lý do (không đủ tài nguyên, không kéo được image, probe thất bại).</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Công ty có 4 service chạy trên 6 VM bằng Compose và script deploy. Team 5 dev, chưa ai chuyên vận hành, lưu lượng ổn định, deploy hai lần mỗi tuần. Sếp hỏi có nên chuyển sang Kubernetes managed không. (Mọi con số công sức dưới đây là giả định để minh họa; chi phí cloud tra bảng giá hiện hành.)</p>
+    <ol class="steps">
+      <li><b>Làm rõ nhu cầu thật:</b> sự cố gần nhất là gì? Nếu vấn đề là "deploy thủ công dễ sai" thì CI/CD đã giải quyết được, không cần Kubernetes. Nếu là "một VM chết thì service ngừng" hoặc "cần co giãn theo giờ cao điểm" thì Kubernetes có lý do.</li>
+      <li><b>Công sức chuyển đổi (giả định):</b> viết manifest hoặc chart cho 4 service, Ingress, secret, giám sát, CI/CD mới, đào tạo. Khoảng 40 đến 60 ngày công cho team chưa có kinh nghiệm. Công sức vận hành thêm: nâng cấp phiên bản cluster vài lần mỗi năm, vá node, theo dõi.</li>
+      <li><b>Chi phí hạ tầng:</b> Kubernetes managed thường tính một khoản cố định cho control plane cộng chi phí node. Cần tối thiểu 2 đến 3 node để có tính sẵn sàng, cộng load balancer. 6 VM hiện tại có thể gộp thành 3 node mới nếu chỉnh cỡ tài nguyên hợp lý. Tra bảng giá hiện hành để điền số.</li>
+      <li><b>Lợi ích:</b> tự khởi động lại, rolling update chuẩn, bin-packing (xếp pod vào node để dùng ít máy hơn), HPA, hệ sinh thái công cụ. Với 4 service ổn định, phần lớn lợi ích này chưa cần thiết.</li>
+      <li><b>Phương án trung gian:</b> giữ Compose, thêm CI/CD, giám sát và 2 VM trước load balancer cho tính sẵn sàng; đặt điều kiện để xem lại (ví dụ trên 10 service, nhiều team cùng deploy, hoặc cần co giãn tự động).</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> với 4 service, lưu lượng ổn định và team chưa có người vận hành, chưa nên chuyển ngay: lợi ích chưa vượt công sức cộng rủi ro học. Ghi rõ các tín hiệu sẽ khiến quyết định đổi chiều, và thử Kubernetes trước bằng một service không quan trọng.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker, kind, kubectl. Khoảng 30 phút. Chạy trên laptop; không phát sinh chi phí cloud.</p>
+    <ol>
+      <li>Tạo cluster và xem node: <code>kind create cluster --name lab</code>, rồi <code>kubectl get nodes</code> (một node tên <code>lab-control-plane</code>).</li>
+      <li>Xem control plane chạy dưới dạng pod: <code>kubectl get pods -n kube-system</code>. Bạn sẽ thấy <code>etcd</code>, <code>kube-apiserver</code>, <code>kube-scheduler</code>, <code>kube-controller-manager</code> và <code>kube-proxy</code>.</li>
+      <li>Tạo Deployment 3 bản sao: <code>kubectl create deployment web --image=nginx:1.27 --replicas=3</code>, rồi <code>kubectl get pods -l app=web -o wide</code>.</li>
+      <li>Mở terminal thứ hai chạy <code>kubectl get pods -l app=web -w</code>. Ở terminal đầu xóa một pod: <code>kubectl delete pod $(kubectl get pods -l app=web -o name | head -n 1)</code>.</li>
+      <li>Đổi số bản sao: <code>kubectl scale deployment web --replicas=5</code>, và xem sự kiện bằng <code>kubectl describe deployment web</code>.</li>
+      <li><b>Kết quả mong đợi:</b> pod bị xóa biến mất nhưng gần như ngay lập tức có pod mới thay thế, số pod luôn trở về bằng số bản sao bạn khai báo; đó là vòng lặp reconcile. Dọn dẹp: <code>kind delete cluster --name lab</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Tạo pod trần (không qua Deployment): pod chết thì không ai tạo lại.</li>
+      <li>Chạy mọi thứ trong namespace <code>default</code>: khó phân quyền và dọn dẹp.</li>
+      <li>Sửa thẳng bằng <code>kubectl edit</code> hay <code>kubectl scale</code> trên production rồi quên cập nhật file gốc; xem <a href="#t-3-3">3.3 GitOps</a>.</li>
+      <li>Tự dựng cluster mà không backup etcd và không có kế hoạch nâng cấp phiên bản.</li>
+      <li>Nghĩ rằng Kubernetes tự làm ứng dụng của bạn có tính sẵn sàng cao: ứng dụng vẫn phải chịu được bị khởi động lại bất cứ lúc nào.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Ít service, lưu lượng ổn định, team nhỏ chưa có người vận hành: Compose trên một hoặc vài VPS (xem <a href="#t-2-3">2.3 Docker Compose cho môi trường dev và server nhỏ</a>) hoặc dịch vụ container managed đơn giản hơn nhiều.</li>
+      <li>Cần chạy nhanh một ứng dụng đơn giản: nền tảng PaaS hoặc serverless tiết kiệm thời gian hơn.</li>
+      <li>Đừng tự dựng control plane nếu không có lý do đặc biệt (tại chỗ, tuân thủ); dùng managed để nhà cung cấp lo etcd và nâng cấp. Bối cảnh cloud-native rộng hơn xem <a href="../system-design/index.html#t-4-5">System Design 4.5 Cloud-native: container, Kubernetes, serverless</a>.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Bạn khai báo trạng thái mong muốn; controller liên tục kéo thực tế về đúng như vậy.</li>
+      <li>API server là cửa duy nhất; etcd là nơi lưu trạng thái; scheduler gán node; kubelet chạy pod.</li>
+      <li>Pod là đơn vị nhỏ nhất, hiếm khi tạo trực tiếp mà qua Deployment.</li>
+      <li>Kubernetes giải bài toán quy mô và tự phục hồi; nếu bạn chưa có bài toán đó, nó là chi phí.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Thành phần nào duy nhất được đọc và ghi etcd?</p><details class="ans"><summary>Xem đáp án</summary><p>kube-apiserver. Các thành phần khác (scheduler, controller, kubelet) đều đi qua API server, giúp tập trung xác thực, phân quyền và kiểm tra hợp lệ.</p></details></li>
+      <li><p>Bạn xóa một pod thuộc Deployment có 3 bản sao. Điều gì xảy ra và ai làm?</p><details class="ans"><summary>Xem đáp án</summary><p>Controller của ReplicaSet thấy chỉ còn 2 pod trong khi spec nói 3, nên tạo pod mới; scheduler gán node; kubelet chạy container. Đó là reconcile.</p></details></li>
+      <li><p>Phỏng vấn: pod ở trạng thái Pending mãi. Bạn kiểm tra gì?</p><details class="ans"><summary>Xem đáp án</summary><p><code>kubectl describe pod</code> xem Events. Nguyên nhân thường gặp: không node nào đủ CPU hoặc bộ nhớ theo requests, ràng buộc (nodeSelector, taint) không thỏa, hoặc PVC chưa bind. Pending nghĩa là scheduler chưa gán được node, chưa liên quan tới kubelet.</p></details></li>
+      <li><p>Phỏng vấn: khi nào bạn khuyên một công ty không dùng Kubernetes?</p><details class="ans"><summary>Xem đáp án</summary><p>Ít service, lưu lượng ổn định, không có nhu cầu co giãn hay đa team, và chưa có người vận hành. Chi phí học và vận hành lớn hơn lợi ích; Compose hoặc dịch vụ container managed đơn giản đủ dùng.</p></details></li>
+    </ol>
+  </details>
+</section>

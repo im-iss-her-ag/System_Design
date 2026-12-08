@@ -1,0 +1,453 @@
+<section class="topic" id="t-7-3">
+  <header class="t-head">
+    <p class="t-num">7.3</p>
+    <h3>Dự án: Hạ tầng AWS bằng Terraform và ước chi phí</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: dựng được khung hạ tầng AWS cho một ứng dụng web (VPC 2 AZ, ALB, ECS Fargate, RDS Multi-AZ, S3 và CloudFront) bằng module Terraform, có pipeline plan và apply, lập bảng chi phí và biết cách cắt chi phí mà không hy sinh độ tin cậy.</p>
+    <p class="t-meta"><span class="pill">95 phút</span><span class="pill case">Thực chiến</span></p>
+  </header>
+
+  <p class="why">Đây là bài ghép của cả Tầng 5: mạng, compute, database, IAM và Terraform. Làm trọn một lần cho thấy các phần khớp với nhau thế nào, và quan trọng hơn, mỗi quyết định nằm ở đâu trên hóa đơn.</p>
+
+  <h4>Bối cảnh và yêu cầu</h4>
+  <p>Một công ty nhỏ ở Việt Nam có ứng dụng đặt hàng cho chuỗi cửa hàng: giao diện web tĩnh, một API, một PostgreSQL. Khoảng 20.000 người dùng mỗi ngày, đỉnh tập trung giờ trưa và tối. Yêu cầu:</p>
+  <ul>
+    <li>Chịu được mất một AZ (SLO 99,9%, xem <a href="../system-design/index.html#t-5-1">System Design 5.1</a>): chạy trên 2 AZ, database Multi-AZ.</li>
+    <li>Database không ra Internet; mật khẩu không nằm trong code hay trong biến môi trường lộ thiên.</li>
+    <li>Toàn bộ hạ tầng bằng Terraform, hai môi trường staging và production giống cấu trúc; thay đổi qua pull request.</li>
+    <li>Có ước tính chi phí hằng tháng và kế hoạch tối ưu. Mọi số tiền trong bài là <b>giả định để minh họa</b>; hãy tra bảng giá AWS hiện hành và dùng AWS Pricing Calculator (xem <a href="#t-5-2">5.2</a>).</li>
+  </ul>
+
+  <h4>Kiến trúc tổng thể</h4>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 340" role="img" aria-label="Kiến trúc AWS: CloudFront chuyển nội dung tĩnh sang S3 và đường dẫn api sang ALB, ALB tới ECS Fargate rồi RDS, ECS đọc Secrets Manager và ghi log CloudWatch">
+      <rect class="zone" x="230" y="10" width="250" height="310" rx="14"/>
+      <text class="zl" x="246" y="32">VPC, 2 AZ</text>
+
+      <g class="n" transform="translate(20,30)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-users" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Người dùng</text>
+      </g>
+      <g class="n" transform="translate(20,120)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-cdn" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">CloudFront</text>
+        <text class="sub" x="44" y="42">CDN + TLS</text>
+      </g>
+      <g class="n alt" transform="translate(20,210)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-storage" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">S3</text>
+        <text class="sub" x="44" y="42">build frontend</text>
+      </g>
+
+      <g class="n" transform="translate(250,50)">
+        <rect width="210" height="52" rx="10"/>
+        <use href="#i-lb" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">ALB</text>
+        <text class="sub" x="44" y="42">public subnet × 2 AZ</text>
+      </g>
+      <g class="n hl" transform="translate(250,150)">
+        <rect width="210" height="52" rx="10"/>
+        <use href="#i-container" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">ECS Fargate</text>
+        <text class="sub" x="44" y="42">private subnet, ≥ 2 task</text>
+      </g>
+      <g class="n" transform="translate(250,250)">
+        <rect width="210" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">RDS PostgreSQL</text>
+        <text class="sub" x="44" y="42">Multi-AZ, subnet DB</text>
+      </g>
+
+      <g class="n alt" transform="translate(520,110)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-key" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Secrets Manager</text>
+        <text class="sub" x="44" y="42">mật khẩu DB</text>
+      </g>
+      <g class="n alt" transform="translate(520,190)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-eye" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">CloudWatch</text>
+        <text class="sub" x="44" y="42">log + alarm</text>
+      </g>
+
+      <path class="e" d="M100 82 V120" marker-end="url(#ah)"/>
+      <path class="e" d="M100 172 V210" marker-end="url(#ah)"/>
+      <text class="el" x="110" y="196">/static</text>
+      <path class="e hl" d="M180 146 L250 76" marker-end="url(#ah-hl)"/>
+      <text class="el" x="178" y="100">/api</text>
+      <path class="e hl" d="M355 102 V150" marker-end="url(#ah-hl)"/>
+      <text class="el" x="365" y="132">8080</text>
+      <path class="e" d="M355 202 V250" marker-end="url(#ah)"/>
+      <text class="el" x="365" y="232">5432</text>
+      <path class="e dash" d="M460 164 L520 140" marker-end="url(#ah)"/>
+      <path class="e dash" d="M460 188 L520 210" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Nội dung tĩnh đi CloudFront tới S3; đường dẫn /api đi qua ALB tới các task Fargate ở subnet private, rồi tới RDS Multi-AZ. Mỗi AZ có NAT gateway riêng ở subnet public (không vẽ).</figcaption>
+  </figure>
+
+  <p>Bố cục mạng dùng đúng thiết kế ở <a href="#t-5-1">5.1</a> (VPC <code>10.0.0.0/16</code>, 6 subnet /24). Các ý chính:</p>
+  <ul>
+    <li><b>ALB</b> ở subnet public, cổng 443 (chứng chỉ từ ACM); security group chỉ mở 443 ra Internet.</li>
+    <li><b>ECS Fargate</b> ở subnet app, <code>app-sg</code> chỉ nhận 8080 từ <code>alb-sg</code>. Task không có IP public, ra ngoài qua NAT.</li>
+    <li><b>RDS</b> ở subnet DB, <code>db-sg</code> chỉ nhận 5432 từ <code>app-sg</code>. Mật khẩu do RDS tự tạo và giữ trong Secrets Manager; task đọc lúc khởi động qua <i>task execution role</i> (quyền tối thiểu, xem <a href="#t-5-5">5.5</a>).</li>
+    <li><b>S3 và CloudFront:</b> bucket riêng tư, chỉ CloudFront (qua origin access control) đọc được.</li>
+  </ul>
+
+  <h4>Cấu trúc module</h4>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 240" role="img" aria-label="Hai thư mục môi trường staging và prod cùng gọi bốn module dùng chung: network, database, ecs-service, static-site">
+      <rect class="zone" x="260" y="10" width="440" height="210" rx="14"/>
+      <text class="zl" x="276" y="32">modules/ (dùng chung)</text>
+      <g class="n" transform="translate(20,50)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-branch" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">envs/staging</text>
+        <text class="sub" x="44" y="42">state: staging/</text>
+      </g>
+      <g class="n hl" transform="translate(20,150)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-branch" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">envs/prod</text>
+        <text class="sub" x="44" y="42">state: prod/</text>
+      </g>
+      <g class="n" transform="translate(280,50)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-network" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">network</text>
+        <text class="sub" x="44" y="42">VPC, NAT, SG</text>
+      </g>
+      <g class="n" transform="translate(490,50)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">database</text>
+        <text class="sub" x="44" y="42">RDS, secret</text>
+      </g>
+      <g class="n" transform="translate(280,150)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-container" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">ecs-service</text>
+        <text class="sub" x="44" y="42">ALB, task, autoscaling</text>
+      </g>
+      <g class="n" transform="translate(490,150)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-cdn" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">static-site</text>
+        <text class="sub" x="44" y="42">S3, CloudFront</text>
+      </g>
+      <path class="e" d="M210 76 H260" marker-end="url(#ah)"/>
+      <path class="e hl" d="M210 176 H260" marker-end="url(#ah-hl)"/>
+    </svg>
+    </div>
+    <figcaption>Mỗi môi trường là một thư mục với state riêng, gọi cùng bốn module và chỉ khác tham số (kích cỡ, số task, số NAT).</figcaption>
+  </figure>
+<pre><code>infra/
+  modules/
+    network/       main.tf variables.tf outputs.tf
+    database/      main.tf variables.tf outputs.tf
+    ecs-service/   main.tf variables.tf outputs.tf
+    static-site/   main.tf variables.tf outputs.tf
+  envs/
+    staging/       main.tf terraform.tfvars
+    prod/          main.tf terraform.tfvars
+.github/workflows/terraform.yml</code></pre>
+
+  <h4>Dựng từng phần</h4>
+  <p><b>Môi trường production</b> gọi module. Chú ý <code>default_tags</code> gắn thẻ cho mọi tài nguyên để sau này báo chi phí theo thẻ (xem FinOps ở <a href="#t-7-4">7.4</a>).</p>
+<pre><code>provider "aws" {
+  region = "ap-southeast-1"
+  default_tags {
+    tags = { Project = "orders", Env = "prod", ManagedBy = "terraform" }
+  }
+}
+module "network" {
+  source     = "../../modules/network"
+  name       = "orders-prod"
+  vpc_cidr   = "10.0.0.0/16"
+  nat_per_az = true
+}
+module "database" {
+  source     = "../../modules/database"
+  name       = "orders-prod"
+  subnet_ids = module.network.db_subnet_ids
+  sg_id      = module.network.db_sg_id
+  multi_az   = true
+}
+module "app" {
+  source            = "../../modules/ecs-service"
+  name              = "orders-prod"
+  image             = var.image
+  vpc_id            = module.network.vpc_id
+  public_subnet_ids = module.network.public_subnet_ids
+  app_subnet_ids    = module.network.app_subnet_ids
+  alb_sg_id         = module.network.alb_sg_id
+  app_sg_id         = module.network.app_sg_id
+  db_secret_arn     = module.database.secret_arn
+  desired_count     = 2
+}
+module "site" {
+  source = "../../modules/static-site"
+  name   = "orders-prod"
+}
+output "alb_dns_name" { value = module.app.alb_dns_name }
+output "cdn_domain"   { value = module.site.domain_name }</code></pre>
+
+  <p><b>Module network:</b> mỗi AZ một NAT gateway khi <code>nat_per_az = true</code>, và security group tham chiếu nhau.</p>
+<pre><code>resource "aws_eip" "nat" {
+  count  = var.nat_per_az ? length(local.azs) : 1
+  domain = "vpc"
+}
+resource "aws_nat_gateway" "this" {
+  count         = var.nat_per_az ? length(local.azs) : 1
+  allocation_id = aws_eip.nat[count.index].id
+  subnet_id     = aws_subnet.public[count.index].id
+}
+resource "aws_route" "app_egress" {
+  count                  = length(local.azs)
+  route_table_id         = aws_route_table.app[count.index].id
+  destination_cidr_block = "0.0.0.0/0"
+  nat_gateway_id         = aws_nat_gateway.this[var.nat_per_az ? count.index : 0].id
+}
+resource "aws_vpc_security_group_ingress_rule" "db_from_app" {
+  security_group_id            = aws_security_group.db.id
+  referenced_security_group_id = aws_security_group.app.id
+  ip_protocol                  = "tcp"
+  from_port                    = 5432
+  to_port                      = 5432
+}</code></pre>
+
+  <p><b>Module database:</b> RDS tự quản mật khẩu trong Secrets Manager, nên mật khẩu không đi qua code và không nằm ở dạng rõ trong biến. Chọn <code>engine_version</code> còn được hỗ trợ bằng <code>aws rds describe-db-engine-versions --engine postgres</code>.</p>
+<pre><code>resource "aws_db_subnet_group" "this" {
+  name       = var.name
+  subnet_ids = var.subnet_ids
+}
+resource "aws_db_instance" "this" {
+  identifier                  = "${var.name}-pg"
+  engine                      = "postgres"
+  engine_version              = var.engine_version
+  instance_class              = var.instance_class
+  allocated_storage           = 50
+  storage_type                = "gp3"
+  storage_encrypted           = true
+  multi_az                    = var.multi_az
+  username                    = "app"
+  manage_master_user_password = true
+  db_subnet_group_name        = aws_db_subnet_group.this.name
+  vpc_security_group_ids      = [var.sg_id]
+  backup_retention_period     = 7
+  deletion_protection         = var.deletion_protection
+  skip_final_snapshot         = !var.deletion_protection
+}
+output "secret_arn" { value = aws_db_instance.this.master_user_secret[0].secret_arn }</code></pre>
+
+  <p><b>Module ecs-service:</b> task definition lấy mật khẩu từ Secrets Manager (khóa <code>password</code> trong JSON của secret), ghi log ra CloudWatch, và service đặt sau ALB. Task execution role cần <code>secretsmanager:GetSecretValue</code> trên đúng secret đó và quyền ghi log.</p>
+<pre><code>resource "aws_ecs_task_definition" "app" {
+  family                   = "${var.name}-app"
+  requires_compatibilities = ["FARGATE"]
+  network_mode             = "awsvpc"
+  cpu                      = 1024
+  memory                   = 2048
+  execution_role_arn       = aws_iam_role.execution.arn
+  task_role_arn            = aws_iam_role.task.arn
+  container_definitions = jsonencode([{
+    name         = "app"
+    image        = var.image
+    essential    = true
+    portMappings = [{ containerPort = 8080 }]
+    secrets      = [{ name = "DB_PASSWORD", valueFrom = "${var.db_secret_arn}:password::" }]
+    logConfiguration = {
+      logDriver = "awslogs"
+      options = {
+        "awslogs-group"         = aws_cloudwatch_log_group.app.name
+        "awslogs-region"        = var.region
+        "awslogs-stream-prefix" = "app"
+      }
+    }
+  }])
+}</code></pre>
+  <p>Service dùng <code>desired_count = 2</code>, <code>launch_type = "FARGATE"</code>, <code>network_configuration</code> với subnet app, <code>assign_public_ip = false</code>, khối <code>load_balancer</code> trỏ target group có <code>target_type = "ip"</code>, và <code>deployment_circuit_breaker { enable = true, rollback = true }</code> để deploy lỗi tự quay lại. Autoscaling dùng <code>aws_appautoscaling_target</code> và <code>aws_appautoscaling_policy</code> theo CPU, với <code>lifecycle { ignore_changes = [desired_count] }</code> trên service để Terraform không ghi đè số task do autoscaling đặt.</p>
+
+  <p><b>Module static-site:</b> bucket riêng tư, CloudFront với origin access control, và bucket policy chỉ cho phép <code>cloudfront.amazonaws.com</code> đọc khi <code>AWS:SourceArn</code> là distribution của bạn.</p>
+<pre><code>resource "aws_cloudfront_origin_access_control" "site" {
+  name                              = "${var.name}-oac"
+  origin_access_control_origin_type = "s3"
+  signing_behavior                  = "always"
+  signing_protocol                  = "sigv4"
+}
+data "aws_cloudfront_cache_policy" "optimized" { name = "Managed-CachingOptimized" }
+resource "aws_cloudfront_distribution" "site" {
+  enabled             = true
+  default_root_object = "index.html"
+  origin {
+    domain_name              = aws_s3_bucket.site.bucket_regional_domain_name
+    origin_id                = "s3-site"
+    origin_access_control_id = aws_cloudfront_origin_access_control.site.id
+  }
+  default_cache_behavior {
+    target_origin_id       = "s3-site"
+    viewer_protocol_policy = "redirect-to-https"
+    allowed_methods        = ["GET", "HEAD"]
+    cached_methods         = ["GET", "HEAD"]
+    cache_policy_id        = data.aws_cloudfront_cache_policy.optimized.id
+  }
+  restrictions { geo_restriction { restriction_type = "none" } }
+  viewer_certificate { cloudfront_default_certificate = true }
+}</code></pre>
+  <p>Đường dẫn <code>/api</code> đi tới ALB cần thêm một origin thứ hai và một <code>ordered_cache_behavior</code> cho <code>/api/*</code> (tắt cache, chuyển tiếp header cần thiết); bạn có thể làm ở phần mở rộng.</p>
+
+  <h4>Pipeline plan và apply</h4>
+  <p>Quy trình theo <a href="#t-5-3">5.3</a>: plan trong PR, apply sau khi merge, production cần người duyệt. CI nhận quyền AWS qua OIDC, không có khóa dài hạn (xem <a href="#t-3-4">3.4 Bảo mật pipeline</a>). Dưới đây là phần cốt lõi; trong thực tế hãy ghim các action theo commit SHA.</p>
+<pre><code>name: terraform
+on:
+  pull_request: { paths: ["infra/**"] }
+  push: { branches: [main], paths: ["infra/**"] }
+permissions: { id-token: write, contents: read }
+jobs:
+  plan:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::111122223333:role/gha-tf-plan
+          aws-region: ap-southeast-1
+      - run: terraform -chdir=infra fmt -check -recursive
+      - run: terraform -chdir=infra/envs/staging init -input=false
+      - run: terraform -chdir=infra/envs/staging validate
+      - run: terraform -chdir=infra/envs/staging plan -input=false
+  apply-prod:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    environment: production   # cần người duyệt, cấu hình trong repo settings
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::111122223333:role/gha-tf-apply-prod
+          aws-region: ap-southeast-1
+      - run: terraform -chdir=infra/envs/prod init -input=false
+      - run: terraform -chdir=infra/envs/prod apply -input=false -auto-approve</code></pre>
+  <p>Role plan chỉ có quyền đọc, role apply chỉ được nhận từ nhánh <code>main</code>. Bạn có thể thêm job apply staging trước prod, và lưu plan thành artifact để apply đúng thứ đã duyệt.</p>
+
+  <h4>Kiểm tra</h4>
+  <pre><code># số task đang chạy so với mong muốn
+aws ecs describe-services --cluster orders-staging --services app \
+  --query 'services[0].[runningCount,desiredCount]' --output text
+# ALB trả lời
+curl -s -o /dev/null -w "%{http_code}\n" http://$(terraform output -raw alb_dns_name)/healthz
+# database Multi-AZ
+aws rds describe-db-instances --db-instance-identifier orders-staging-pg \
+  --query 'DBInstances[0].[MultiAZ,DBInstanceStatus]' --output text</code></pre>
+  <p>Thử chịu lỗi trên <b>staging</b> (không bao giờ thử lần đầu trên production): dừng một task bằng <code>aws ecs stop-task</code> và xem ECS tạo lại; ép failover database bằng <code>aws rds reboot-db-instance --db-instance-identifier orders-staging-pg --force-failover</code> và đo thời gian ứng dụng mất kết nối.</p>
+
+  <h4>Vận hành</h4>
+  <ul>
+    <li><b>Deploy ứng dụng:</b> đổi tag image trong biến <code>image</code> rồi qua pipeline, hoặc để pipeline ứng dụng gọi <code>aws ecs update-service --force-new-deployment</code>. Chọn một cách và giữ nhất quán để Terraform và pipeline ứng dụng không đánh nhau.</li>
+    <li><b>Giám sát:</b> alarm trên số 5xx của ALB, CPU và memory của service, dung lượng trống và CPU của RDS; log của task ở CloudWatch Logs với thời gian lưu đặt rõ (ví dụ 14 ngày). Với đội đã có Prometheus thì xem <a href="#t-6-1">6.1</a>.</li>
+    <li><b>Backup và drift:</b> RDS giữ backup tự động 7 ngày; thử khôi phục định kỳ. Chạy <code>terraform plan</code> theo lịch để phát hiện sửa tay.</li>
+  </ul>
+
+  <h4>Chi phí</h4>
+  <p>Bảng dưới là ước tính cho môi trường production với <b>đơn giá giả định để minh họa</b> (730 giờ mỗi tháng): NAT 0,05 USD mỗi giờ và 0,05 USD mỗi GB; ALB 0,025 USD mỗi giờ; Fargate 0,04 USD mỗi vCPU-giờ và 0,004 USD mỗi GB-giờ; RDS 0,04 USD mỗi giờ mỗi nút; ổ RDS Multi-AZ 0,20 USD mỗi GB mỗi tháng; Secrets Manager 0,40 USD mỗi secret mỗi tháng; CloudWatch Logs 0,50 USD mỗi GB nạp và 0,03 USD mỗi GB lưu. Giá thật khác, hãy thay bằng số từ Pricing Calculator.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Hạng mục</th><th>Cách tính (giả định)</th><th>USD mỗi tháng</th></tr></thead>
+    <tbody>
+      <tr><td>NAT gateway × 2</td><td>2 × 0,05 × 730 + 300 GB × 0,05</td><td>88,00</td></tr>
+      <tr><td>ALB</td><td>0,025 × 730 + khoảng 6 cho LCU</td><td>24,25</td></tr>
+      <tr><td>Fargate, 2 task 1 vCPU, 2 GB</td><td>2 × (1 × 0,04 + 2 × 0,004) × 730</td><td>70,08</td></tr>
+      <tr><td>RDS Multi-AZ, 50 GB</td><td>2 × 0,04 × 730 + 50 × 0,20</td><td>68,40</td></tr>
+      <tr><td>S3 và CloudFront</td><td>ước tính cho 100 GB truyền ra</td><td>10,00</td></tr>
+      <tr><td>Secrets Manager</td><td>3 × 0,40</td><td>1,20</td></tr>
+      <tr><td>CloudWatch Logs</td><td>20 GB × 0,50 + 20 GB × 0,03</td><td>10,60</td></tr>
+      <tr><td><b>Tổng</b></td><td></td><td><b>272,53</b></td></tr>
+    </tbody>
+  </table></div>
+  <p>Hai dòng đầu (NAT và ALB) cộng 112,25, hơn 40% tổng, dù ứng dụng chưa làm gì. Đó là cái giá của "đúng cách": 2 AZ và đường ra riêng. Staging có thể rẻ hơn nhiều: 1 NAT, RDS không Multi-AZ, task nhỏ, tắt ngoài giờ.</p>
+
+  <h4>Các bước tối ưu</h4>
+  <ul>
+    <li><b>Đo trước khi cắt:</b> xem CPU, bộ nhớ ở p95 của task và RDS trong ít nhất hai tuần.</li>
+    <li><b>Right-size</b> (chỉnh cỡ) task và RDS xuống một bậc khi số đo cho phép.</li>
+    <li><b>Gateway endpoint cho S3</b> để lưu lượng S3 không qua NAT.</li>
+    <li><b>Giảm log</b> (bỏ log health check, hạ level) và đặt thời gian lưu.</li>
+    <li><b>Cam kết 1 năm</b> (Savings Plans, Reserved) chỉ cho phần tải nền đã ổn định.</li>
+    <li><b>Môi trường non-prod:</b> tắt ngoài giờ, một NAT.</li>
+    <li>Báo chi phí theo thẻ <code>Project</code> và <code>Env</code>, đặt ngân sách cảnh báo ở AWS Budgets.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán mở rộng</h4>
+    <p class="ask">Giảm chi phí production ở bảng trên ít nhất 30% mà không giảm độ tin cậy: vẫn 2 AZ, mỗi AZ một NAT, RDS vẫn Multi-AZ, tối thiểu 2 task. Mục tiêu: 272,53 × 0,70 = 190,77 USD trở xuống, tức giảm ít nhất 81,76 USD. Các phương án với số liệu giả định (hãy tự chọn tổ hợp và nêu điều kiện cần đo trước):</p>
+    <ol class="steps">
+      <li><b>A.</b> Task 1 vCPU, 2 GB xuống 0,5 vCPU, 1 GB nếu p95 CPU hiện dưới 25%: tiết kiệm 70,08 - 35,04 = 35,04.</li>
+      <li><b>B.</b> Gateway endpoint cho S3, giả sử 150 GB trong 300 GB đi NAT là S3: 150 × 0,05 = 7,50.</li>
+      <li><b>C.</b> Giảm một nửa log nạp vào (20 GB xuống 10 GB): 10 × 0,50 + 10 × 0,03 = 5,30.</li>
+      <li><b>D.</b> RDS xuống một bậc instance (giả sử giá một nửa) nếu CPU và bộ nhớ p95 thấp: 58,40 - 29,20 = 29,20.</li>
+      <li><b>E.</b> Savings Plan 1 năm cho Fargate (giả sử giảm 20%) trên phần còn lại sau A: 35,04 × 0,20 ≈ 7,01.</li>
+      <li><b>F.</b> RDS Reserved 1 năm (giả sử giảm 30% phần instance) sau D: 29,20 × 0,30 = 8,76.</li>
+    </ol>
+    <p class="result"><b>Gợi ý đáp án:</b> A + B + C + D + E + F = 35,04 + 7,50 + 5,30 + 29,20 + 7,01 + 8,76 = 92,81 USD, tức khoảng 34% và còn 179,72 USD. Nếu số đo không cho phép D (RDS đã sát giới hạn) thì chỉ còn A, B, C, E và Reserved trên cỡ cũ (58,40 × 0,30 = 17,52): tổng 72,37, khoảng 26,6%, chưa đủ; khi đó phải tìm thêm (log lưu S3 thay CloudWatch, giảm lưu lượng NAT qua endpoint ECR) hoặc điều chỉnh mục tiêu. Không phương án nào ở trên đụng tới 2 AZ hay Multi-AZ.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Terraform 1.6 trở lên, AWS CLI đã đăng nhập, repo Git trống. Khoảng 60 phút. <b>Chi phí:</b> bước 1 đến 4 chỉ chạy <code>plan</code>, không tốn tiền. Bước 5 tạo S3 và CloudFront, mức dùng nhỏ thường nằm trong free tier. Phần còn lại (NAT gateway, ALB, RDS Multi-AZ, Fargate) tính tiền theo giờ và không thuộc free tier: đừng <code>apply</code> nếu bạn chưa chấp nhận khoản này.</p>
+    <ol>
+      <li>Tạo cấu trúc thư mục như ở phần "Cấu trúc module" và chép các đoạn HCL ở trên vào đúng module (bổ sung các tệp <code>variables.tf</code>, <code>outputs.tf</code>, các tài nguyên còn thiếu như subnet, ALB, IAM role theo mô tả).</li>
+      <li>Trong <code>envs/staging</code> đặt <code>nat_per_az = false</code>, <code>multi_az = false</code>, <code>desired_count = 1</code> để rẻ hơn, rồi chạy <code>terraform init</code> (tạm dùng state cục bộ) và <code>terraform validate</code>. Sửa tới khi không còn lỗi.</li>
+      <li>Chạy <code>terraform plan -out=tfplan</code>. Đếm số tài nguyên mới: <code>terraform show -no-color tfplan | grep -c "will be created"</code>, và đọc plan theo từng module.</li>
+      <li>Chép bảng chi phí vào bảng tính, thay đơn giá bằng số từ AWS Pricing Calculator cho region của bạn, và so sánh tổng với bảng trong bài.</li>
+      <li>Chỉ tạo phần web tĩnh: <code>terraform apply -target=module.site</code>. Upload một trang thử: <code>aws s3 cp index.html s3://TEN_BUCKET/</code> (tên bucket từ output hoặc console), rồi mở <code>https://$(terraform output -raw cdn_domain)</code>. CloudFront cần vài phút để triển khai.</li>
+      <li><b>Kết quả mong đợi:</b> plan hợp lệ với vài chục tài nguyên, trang thử hiển thị qua CloudFront (và truy cập thẳng bucket bị từ chối). Dọn dẹp: <code>terraform destroy</code>. Nếu bạn đã apply phần có NAT, ALB hoặc RDS, kiểm tra console sau đó để chắc không còn NAT gateway, Elastic IP, load balancer, RDS (và snapshot) hay log group sót lại.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Quên dọn sau khi thử: NAT gateway, ALB và RDS chạy 24/7 và tính tiền. Đặt AWS Budgets cảnh báo ngay từ đầu.</li>
+      <li>Truyền mật khẩu database qua biến Terraform: nó nằm ở dạng rõ trong state. Dùng <code>manage_master_user_password</code>.</li>
+      <li><code>apply</code> trực tiếp từ laptop lên production, bỏ qua PR và người duyệt.</li>
+      <li>Để Terraform và pipeline ứng dụng cùng đổi task definition, gây ghi đè qua lại.</li>
+      <li>Thiếu <code>deletion_protection</code> trên RDS production: một lần <code>destroy</code> nhầm là mất dữ liệu.</li>
+      <li>Cắt chi phí bằng cách bỏ Multi-AZ hay mất AZ thứ hai: đó là giảm độ tin cậy, không phải tối ưu.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Công ty rất nhỏ, tải thấp, chấp nhận ngừng ngắn khi sự cố: một VPS hoặc ECS đơn giản rẻ hơn nhiều (xem <a href="#t-7-1">7.1</a> và <a href="#t-5-2">5.2</a>).</li>
+      <li>Đội đã chạy mọi thứ trên Kubernetes: dựng lại bằng ECS chỉ vì bài này là lãng phí; xem <a href="#t-7-2">7.2</a>.</li>
+      <li>Cần tuân thủ nghiêm về vị trí dữ liệu hoặc đã có hợp đồng với nhà cung cấp trong nước: các nguyên lý trong bài vẫn dùng được nhưng tên dịch vụ khác.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Module hóa theo tầng (network, database, ecs-service, static-site); môi trường chỉ khác tham số và state.</li>
+      <li>Mật khẩu để RDS và Secrets Manager quản; task đọc qua execution role.</li>
+      <li>Plan trong PR, apply sau duyệt, CI dùng OIDC không giữ khóa dài hạn.</li>
+      <li>NAT và ALB chiếm phần lớn hóa đơn nhỏ; mọi con số chi phí phải ghi giả định và tra lại bảng giá.</li>
+      <li>Tối ưu bằng đo đạc: right-size, endpoint, giảm log, cam kết; không đổi lấy độ tin cậy.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao <code>manage_master_user_password = true</code> an toàn hơn việc truyền <code>password</code> từ biến Terraform?</p><details class="ans"><summary>Xem đáp án</summary><p>Mật khẩu do RDS sinh và giữ trong Secrets Manager, không đi qua code, biến hay tệp tfvars; ứng dụng đọc qua IAM. Truyền biến thì mật khẩu nằm ở dạng rõ trong state.</p></details></li>
+      <li><p>Vì sao đặt <code>ignore_changes = [desired_count]</code> trên ECS service khi có autoscaling?</p><details class="ans"><summary>Xem đáp án</summary><p>Autoscaling thay đổi số task theo tải. Nếu Terraform vẫn so sánh <code>desired_count</code>, mỗi lần apply nó đặt về giá trị trong code, làm mất tác dụng autoscaling.</p></details></li>
+      <li><p>Tính lại: 2 task 0,5 vCPU, 1 GB, đơn giá giả định 0,04 mỗi vCPU-giờ và 0,004 mỗi GB-giờ, 730 giờ. Chi phí?</p><details class="ans"><summary>Xem đáp án</summary><p>Mỗi task (0,5 × 0,04 + 1 × 0,004) = 0,024 USD mỗi giờ; 2 task × 0,024 × 730 = 35,04 USD.</p></details></li>
+      <li><p>Phỏng vấn: Sếp muốn giảm hóa đơn AWS 30% trong tuần này. Bạn làm gì và không làm gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Phân tích hóa đơn theo dịch vụ và theo thẻ để thấy khoản lớn; đo mức dùng thực tế rồi right-size, thêm endpoint, giảm log, cân nhắc cam kết cho phần tải nền, tắt môi trường non-prod ngoài giờ. Không bỏ Multi-AZ, không cắt backup, không cắt quyền giám sát chỉ để đạt con số; nếu mục tiêu đòi hỏi, trình bày rủi ro để sếp quyết định.</p></details></li>
+    </ol>
+  </details>
+</section>

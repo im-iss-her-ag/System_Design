@@ -1,0 +1,201 @@
+<section class="topic" id="t-2-2">
+  <header class="t-head">
+    <p class="t-num">2.2</p>
+    <h3>Dockerfile tốt</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: viết Dockerfile build nhanh nhờ cache layer, image nhỏ nhờ multi-stage, chạy an toàn bằng user không phải root, nhận tín hiệu dừng đúng, và quét lỗ hổng bằng Trivy.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Dockerfile cẩu thả cho ra image nặng hàng gigabyte, build lại từ đầu mỗi lần sửa một dòng code, chạy bằng root và chứa cả công cụ build cho kẻ tấn công dùng. Vài quy tắc đơn giản sửa được cả bốn vấn đề. Hiểu layer ở <a href="#t-2-1">2.1 Container hoạt động thế nào</a> sẽ giúp mục này dễ hơn.</p>
+
+  <h4>Cache layer và thứ tự lệnh</h4>
+  <p>Mỗi lệnh <code>RUN</code>, <code>COPY</code> tạo một layer. Docker (BuildKit) dùng lại layer cũ nếu lệnh và dữ liệu đầu vào của nó không đổi, và <b>một khi một layer bị vô hiệu thì mọi layer phía sau phải build lại</b>. Do đó đặt thứ ít đổi lên trên, thứ hay đổi xuống dưới. Với app Node: sao chép file khai báo dependency (<code>package.json</code>, <code>package-lock.json</code>) và cài dependency trước, rồi mới sao chép mã nguồn. Sửa một dòng code chỉ làm mất cache từ bước <code>COPY src</code> trở đi, không phải cài lại hàng trăm gói.</p>
+
+  <h4>Multi-stage build</h4>
+  <p>Để build bạn cần compiler, devDependencies, mã nguồn; để chạy bạn chỉ cần kết quả build và dependency production. Multi-stage dùng nhiều <code>FROM</code> trong một Dockerfile; mỗi stage là một image tạm, và stage cuối chỉ lấy ra thứ cần bằng <code>COPY --from=</code>. Mọi thứ khác bị bỏ lại, không vào image cuối.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Multi-stage build: stage build biên dịch TypeScript ra dist, stage deps cài dependency production, stage cuối chỉ sao chép dist và node_modules vào image runtime">
+      <rect class="zone" x="20" y="14" width="270" height="100" rx="14"/>
+      <text class="zl" x="36" y="36">Stage build (bị bỏ)</text>
+      <g class="n" transform="translate(36,48)">
+        <rect width="238" height="52" rx="10"/>
+        <use href="#i-code" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">tsc → dist/</text>
+        <text class="sub" x="44" y="42">mã nguồn + devDependencies</text>
+      </g>
+      <rect class="zone" x="20" y="134" width="270" height="100" rx="14"/>
+      <text class="zl" x="36" y="156">Stage deps (bị bỏ)</text>
+      <g class="n" transform="translate(36,168)">
+        <rect width="238" height="52" rx="10"/>
+        <use href="#i-package" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">node_modules</text>
+        <text class="sub" x="44" y="42">npm ci --omit=dev</text>
+      </g>
+      <rect class="zone" x="430" y="64" width="270" height="140" rx="14"/>
+      <text class="zl" x="446" y="86">Stage cuối (image thật)</text>
+      <g class="n hl" transform="translate(446,110)">
+        <rect width="238" height="52" rx="10"/>
+        <use href="#i-container" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Image runtime</text>
+        <text class="sub" x="44" y="42">alpine, dist, node_modules</text>
+      </g>
+      <path class="e hl" d="M274 74 L446 124" marker-end="url(#ah-hl)"/>
+      <text class="el" x="300" y="64">COPY --from=build</text>
+      <path class="e hl" d="M274 194 L446 148" marker-end="url(#ah-hl)"/>
+      <text class="el" x="300" y="222">COPY --from=deps</text>
+      <text x="446" y="226">Bỏ lại: devDependencies,</text>
+      <text x="446" y="244">mã nguồn TS, cache npm</text>
+    </svg>
+    </div>
+    <figcaption>Hai stage đầu làm việc nặng rồi bị bỏ; image cuối chỉ nhận dist và dependency production, nên nhỏ và ít bề mặt tấn công.</figcaption>
+  </figure>
+
+  <h4>Chọn base image</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Loại</th><th>Ưu</th><th>Nhược</th><th>Dùng khi</th></tr></thead>
+    <tbody>
+      <tr><td>Đầy đủ (<code>node:22</code>)</td><td>Có sẵn nhiều công cụ build</td><td>Rất nặng, nhiều gói thừa</td><td>Stage build</td></tr>
+      <tr><td><code>-slim</code> (Debian rút gọn)</td><td>Nhỏ hơn nhiều, dùng glibc nên tương thích tốt</td><td>Vẫn lớn hơn alpine</td><td>Lựa chọn mặc định an toàn</td></tr>
+      <tr><td><code>-alpine</code></td><td>Rất nhỏ</td><td>Dùng musl libc: một số gói native (ví dụ addon biên dịch sẵn cho glibc) lỗi hoặc chậm; nhiều đội gặp khó khi debug</td><td>App thuần JS, đã kiểm tra chạy tốt</td></tr>
+      <tr><td>Distroless</td><td>Không có shell và trình quản lý gói, bề mặt tấn công nhỏ</td><td>Khó debug (không có shell)</td><td>Production đã trưởng thành</td></tr>
+    </tbody>
+  </table></div>
+  <p>Nên <b>pin base image theo digest</b> (<code>node:22-alpine@sha256:...</code>) để build lặp lại được, vì tag như <code>22-alpine</code> trỏ sang bản mới theo thời gian. Lấy digest bằng <code>docker buildx imagetools inspect node:22-alpine</code>. Dùng công cụ như Dependabot hoặc Renovate để cập nhật digest có kiểm soát.</p>
+
+  <h4>Những điều khác trong một Dockerfile tốt</h4>
+  <ul>
+    <li><b>.dockerignore:</b> loại <code>node_modules</code>, <code>.git</code>, <code>.env</code>, <code>dist</code>, log khỏi ngữ cảnh build. Nhỏ hơn, nhanh hơn, và không vô tình chép secret vào image.</li>
+    <li><b>User không phải root:</b> <code>USER node</code> (image Node có sẵn user <code>node</code>). Nếu app bị khai thác thì kẻ tấn công không có quyền root trong container.</li>
+    <li><b>ENTRYPOINT và CMD, exec form:</b> viết <code>CMD ["node", "dist/server.js"]</code> (mảng JSON) thay vì <code>CMD node dist/server.js</code> (shell form). Shell form bọc tiến trình trong <code>sh -c</code>, nên tín hiệu SIGTERM từ <code>docker stop</code> tới shell chứ không tới app và app không dừng êm.</li>
+    <li><b>PID 1:</b> tiến trình đầu tiên trong container làm nhiệm vụ init: nhận tín hiệu và thu dọn tiến trình con "mồ côi". App thường không làm việc đó. Chạy với <code>docker run --init</code> (hoặc <code>init: true</code> trong Compose) để dùng tini, và vẫn nên cho app xử lý SIGTERM.</li>
+    <li><b>HEALTHCHECK:</b> khai báo cách kiểm tra app còn khỏe để Docker và Compose biết (xem <a href="#t-2-3">2.3 Docker Compose</a>).</li>
+    <li><b>Quét lỗ hổng:</b> <code>trivy image --severity HIGH,CRITICAL ten-image:tag</code>; thêm <code>--exit-code 1</code> để làm hỏng pipeline khi có lỗ hổng. Chi tiết chuỗi cung ứng xem <a href="../security/index.html#t-3-3">Security 3.3 An ninh chuỗi cung ứng phần mềm</a>.</li>
+  </ul>
+
+<pre><code># syntax=docker/dockerfile:1
+FROM node:22-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY tsconfig.json ./
+COPY src ./src
+RUN npm run build
+
+FROM node:22-alpine AS deps
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
+
+FROM node:22-alpine
+ENV NODE_ENV=production
+WORKDIR /app
+COPY --from=deps --chown=node:node /app/node_modules ./node_modules
+COPY --from=build --chown=node:node /app/dist ./dist
+COPY package.json ./
+USER node
+EXPOSE 3000
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s \
+  CMD wget -qO- http://127.0.0.1:3000/healthz || exit 1
+CMD ["node", "dist/server.js"]</code></pre>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Image Node.js (TypeScript) hiện nặng 1,2 GB và build mất 6 phút mỗi lần, dù chỉ sửa một dòng. Tối ưu xuống khoảng 150 MB và build lại có cache dưới 1 phút. Các số dưới đây là giả định để minh họa; hãy đo thật bằng <code>docker images</code>.</p>
+    <ol class="steps">
+      <li><b>Hiện trạng:</b> <code>FROM node:22</code> (khoảng 1.000 MB) cộng ứng dụng 200 MB (devDependencies khoảng 160 MB, dependency production 15 MB, mã nguồn, dist khoảng 25 MB) = khoảng 1.200 MB. <code>COPY . .</code> đứng trước <code>npm install</code>, nên mọi thay đổi code làm cài lại toàn bộ.</li>
+      <li><b>Đổi sang bản slim:</b> base khoảng 250 MB, image còn 250 + 200 = 450 MB. Giảm khoảng 750 MB, là bước giảm lớn nhất.</li>
+      <li><b>Multi-stage, bỏ devDependencies và mã nguồn:</b> image cuối chỉ có base + dependency production + dist: 250 + 15 + 5 = 270 MB. Giảm thêm 180 MB.</li>
+      <li><b>Base alpine (giả định khoảng 130 MB):</b> 130 + 15 + 5 = 150 MB. Giảm thêm 120 MB; cần kiểm tra app chạy tốt với musl.</li>
+      <li><b>Build time:</b> sắp xếp lại để <code>COPY package*.json</code> rồi <code>npm ci</code> đứng trước <code>COPY src</code>. Trước: cài dependency 3 phút, biên dịch 1,5 phút, push toàn bộ layer lớn 1,5 phút, tổng khoảng 6 phút (360 giây). Sau khi chỉ đổi code: bước cài lấy từ cache (0 giây), biên dịch khoảng 40 giây, push chỉ layer thay đổi vài MB khoảng 5 giây, tổng khoảng 50 giây.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> 1.200 MB xuống khoảng 150 MB (nhỏ hơn 8 lần) và 360 giây xuống khoảng 50 giây (nhanh hơn 7 lần). Phần lớn lợi ích đến từ hai việc rẻ nhất: base slim và thứ tự layer.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker (không cần Node trên máy, ta dùng container để sinh lockfile). Khoảng 30 phút. Không tốn tiền cloud.</p>
+    <ol>
+      <li>Tạo dự án:
+<pre><code>mkdir ts-demo &amp;&amp; cd ts-demo &amp;&amp; mkdir src
+cat &gt; package.json &lt;&lt;'EOF'
+{
+  "name": "ts-demo", "version": "1.0.0", "private": true,
+  "scripts": { "build": "tsc" },
+  "devDependencies": { "typescript": "^5.6.0", "@types/node": "^22.0.0" }
+}
+EOF
+cat &gt; tsconfig.json &lt;&lt;'EOF'
+{ "compilerOptions": { "target": "ES2022", "module": "commonjs", "outDir": "dist",
+    "strict": true, "esModuleInterop": true }, "include": ["src"] }
+EOF
+cat &gt; src/server.ts &lt;&lt;'EOF'
+import http from "node:http";
+const server = http.createServer((req, res) =&gt; {
+  if (req.url === "/healthz") { res.end("ok"); return; }
+  res.end("hello\n");
+});
+server.listen(3000, () =&gt; console.log("listening on 3000"));
+process.on("SIGTERM", () =&gt; server.close(() =&gt; process.exit(0)));
+EOF
+docker run --rm -u "$(id -u):$(id -g)" -e npm_config_cache=/tmp/.npm \
+  -v "$PWD":/app -w /app node:22-alpine npm install
+printf 'node_modules\ndist\n.git\n.env\n' &gt; .dockerignore</code></pre></li>
+      <li>Viết bản "tồi" <code>Dockerfile.bad</code>:
+<pre><code>FROM node:22
+WORKDIR /app
+COPY . .
+RUN npm install
+RUN npm run build
+CMD ["node", "dist/server.js"]</code></pre></li>
+      <li>Lưu Dockerfile tốt ở phần trên thành <code>Dockerfile</code>, rồi build cả hai và so sánh:
+<pre><code>docker build -f Dockerfile.bad -t ts-demo:bad .
+docker build -t ts-demo:good .
+docker images ts-demo</code></pre></li>
+      <li>Đo build lại sau khi đổi code: <code>echo "// sửa" &gt;&gt; src/server.ts; time docker build -t ts-demo:good .</code>, và so với <code>docker build -f Dockerfile.bad -t ts-demo:bad .</code> sau cùng thay đổi đó.</li>
+      <li>Chạy và kiểm tra: <code>docker run -d --init --name demo -p 3000:3000 ts-demo:good</code>, <code>curl localhost:3000/healthz</code>, <code>docker exec demo id</code>, rồi <code>time docker stop demo</code> (và <code>docker rm demo</code>).</li>
+      <li>Tùy chọn: <code>trivy image --severity HIGH,CRITICAL ts-demo:good</code> nếu bạn đã cài Trivy.</li>
+      <li><b>Kết quả mong đợi:</b> <code>ts-demo:bad</code> cỡ trên 1 GB, <code>ts-demo:good</code> cỡ vài trăm MB trở xuống (khoảng 150 đến 200 MB tùy phiên bản base); build lại của bản tốt dùng <code>CACHED</code> cho bước <code>npm ci</code> và nhanh hơn rõ rệt; <code>curl</code> trả <code>ok</code>; <code>id</code> cho thấy <code>uid=1000(node)</code>; <code>docker stop</code> xong trong chưa đầy 1 giây vì app xử lý SIGTERM.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li><code>COPY . .</code> trước khi cài dependency: mất cache mỗi lần sửa code.</li>
+      <li>Để secret trong image (<code>COPY .env</code>, hoặc <code>ARG TOKEN</code> rồi dùng trong <code>RUN</code>): layer lưu lại nên lấy ra được từ lịch sử image. Dùng <code>RUN --mount=type=secret</code> của BuildKit hoặc truyền lúc chạy.</li>
+      <li>Dùng shell form cho CMD: app không nhận SIGTERM, <code>docker stop</code> chờ 10 giây rồi SIGKILL, làm deploy chậm và mất request đang xử lý.</li>
+      <li>Dùng tag <code>latest</code> hoặc không pin: cùng Dockerfile build hôm nay khác hôm qua.</li>
+      <li>Chạy bằng root vì "cho dễ": quyền ghi vào thư mục mount dễ lẫn lộn; hãy chown đúng thư mục thay vì chạy root.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không chuyển sang alpine hay distroless chỉ vì "nhỏ hơn" khi app dùng nhiều thư viện native: tiết kiệm vài chục MB không đáng với giờ debug lỗi musl.</li>
+      <li>Distroless khi đội chưa quen debug container (không có shell): bắt đầu với slim.</li>
+      <li>Đừng cố nén đến từng MB: sau khi nhỏ hơn 200 đến 300 MB, thời gian kéo image hiếm khi là nút thắt; ưu tiên cache và an toàn.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Thứ ít đổi đặt trên: copy file khai báo dependency, cài, rồi mới copy mã nguồn.</li>
+      <li>Multi-stage để image cuối chỉ chứa thứ cần chạy; base slim là mặc định hợp lý.</li>
+      <li>Chạy bằng user thường, CMD dạng exec, <code>--init</code> hoặc xử lý SIGTERM để dừng êm.</li>
+      <li>Pin base theo digest, dùng .dockerignore, quét Trivy trong pipeline.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao <code>COPY package*.json</code> và <code>npm ci</code> phải đứng trước <code>COPY src</code>?</p><details class="ans"><summary>Xem đáp án</summary><p>Layer chỉ build lại khi đầu vào đổi. File dependency hiếm đổi nên layer cài dependency được cache; mã nguồn đổi liên tục, đặt sau nó để chỉ các layer cuối bị build lại.</p></details></li>
+      <li><p>Khác nhau giữa <code>CMD node app.js</code> và <code>CMD ["node", "app.js"]</code>?</p><details class="ans"><summary>Xem đáp án</summary><p>Dạng đầu (shell) chạy qua <code>sh -c</code>, tiến trình PID 1 là shell nên SIGTERM không tới app. Dạng sau (exec) chạy trực tiếp, app nhận tín hiệu.</p></details></li>
+      <li><p>Image 450 MB, multi-stage bỏ 160 MB devDependencies và 20 MB mã nguồn. Kích thước còn lại?</p><details class="ans"><summary>Xem đáp án</summary><p>450 - 160 - 20 = 270 MB.</p></details></li>
+      <li><p>Phỏng vấn: bạn lỡ <code>COPY .env</code> vào image rồi xóa file ở layer sau bằng <code>RUN rm</code>. Secret còn không?</p><details class="ans"><summary>Xem đáp án</summary><p>Còn. Layer trước vẫn chứa file; ai kéo image cũng đọc được qua layer đó. Phải thu hồi secret, build lại image không chứa nó (dùng .dockerignore, secret mount của BuildKit) và xoay secret.</p></details></li>
+    </ol>
+  </details>
+</section>

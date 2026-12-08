@@ -1,0 +1,212 @@
+<section class="topic" id="t-2-1">
+  <header class="t-head">
+    <p class="t-num">2.1</p>
+    <h3>Container hoạt động thế nào</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: giải thích container thật ra là tiến trình Linux bị cô lập bằng namespace và giới hạn bằng cgroup, hiểu image gồm các layer, và đặt giới hạn bộ nhớ để một container lỗi không kéo cả máy xuống.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Docker làm container trông như ma thuật, nhưng khi gặp sự cố (container bị giết không rõ lý do, ổ đĩa đầy vì image, lỗ hổng "thoát khỏi container") bạn cần biết bên dưới là gì. Hiểu cơ chế giúp bạn đặt giới hạn đúng và đánh giá đúng mức an toàn.</p>
+
+  <h4>Container so với máy ảo</h4>
+  <p>Máy ảo (VM) mô phỏng cả phần cứng và chạy một hệ điều hành đầy đủ với kernel riêng trên hypervisor. Container thì không có kernel riêng: nó là một (nhóm) tiến trình bình thường trên kernel Linux của máy chủ, nhưng được kernel "che mắt" để tưởng mình là cả một hệ thống. Vì vậy container khởi động trong vài trăm mili giây thay vì cả phút, nhẹ hơn nhiều, và có thể chạy hàng chục cái trên một máy nhỏ. Cái giá là cô lập yếu hơn.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 320" role="img" aria-label="So sánh chồng lớp: máy ảo mỗi VM có guest OS riêng trên hypervisor; container chia sẻ một kernel Linux của máy chủ">
+      <rect class="zone" x="20" y="14" width="330" height="290" rx="14"/>
+      <text class="zl" x="36" y="36">Máy ảo: mỗi VM một kernel</text>
+      <g class="n" transform="translate(32,50)">
+        <rect width="145" height="52" rx="10"/>
+        <text x="72" y="27" text-anchor="middle">App A</text>
+        <text class="sub" x="72" y="42" text-anchor="middle">thư viện riêng</text>
+      </g>
+      <g class="n" transform="translate(193,50)">
+        <rect width="145" height="52" rx="10"/>
+        <text x="72" y="27" text-anchor="middle">App B</text>
+        <text class="sub" x="72" y="42" text-anchor="middle">thư viện riêng</text>
+      </g>
+      <g class="n" transform="translate(32,110)">
+        <rect width="145" height="52" rx="10"/>
+        <text x="72" y="27" text-anchor="middle">Guest OS</text>
+        <text class="sub" x="72" y="42" text-anchor="middle">kernel riêng</text>
+      </g>
+      <g class="n" transform="translate(193,110)">
+        <rect width="145" height="52" rx="10"/>
+        <text x="72" y="27" text-anchor="middle">Guest OS</text>
+        <text class="sub" x="72" y="42" text-anchor="middle">kernel riêng</text>
+      </g>
+      <g class="n alt" transform="translate(32,170)">
+        <rect width="306" height="52" rx="10"/>
+        <text x="153" y="31" text-anchor="middle">Hypervisor</text>
+      </g>
+      <g class="n alt" transform="translate(32,230)">
+        <rect width="306" height="52" rx="10"/>
+        <text x="153" y="31" text-anchor="middle">Phần cứng</text>
+      </g>
+
+      <rect class="zone" x="370" y="14" width="330" height="290" rx="14"/>
+      <text class="zl" x="386" y="36">Container: dùng chung kernel</text>
+      <g class="n" transform="translate(382,50)">
+        <rect width="145" height="52" rx="10"/>
+        <text x="72" y="27" text-anchor="middle">App A</text>
+        <text class="sub" x="72" y="42" text-anchor="middle">thư viện riêng</text>
+      </g>
+      <g class="n" transform="translate(543,50)">
+        <rect width="145" height="52" rx="10"/>
+        <text x="72" y="27" text-anchor="middle">App B</text>
+        <text class="sub" x="72" y="42" text-anchor="middle">thư viện riêng</text>
+      </g>
+      <g class="n" transform="translate(382,110)">
+        <rect width="145" height="52" rx="10"/>
+        <text x="72" y="27" text-anchor="middle">Container A</text>
+        <text class="sub" x="72" y="42" text-anchor="middle">namespace + cgroup</text>
+      </g>
+      <g class="n" transform="translate(543,110)">
+        <rect width="145" height="52" rx="10"/>
+        <text x="72" y="27" text-anchor="middle">Container B</text>
+        <text class="sub" x="72" y="42" text-anchor="middle">namespace + cgroup</text>
+      </g>
+      <g class="n hl" transform="translate(382,170)">
+        <rect width="306" height="52" rx="10"/>
+        <text x="153" y="27" text-anchor="middle">Kernel Linux dùng chung</text>
+        <text class="sub" x="153" y="42" text-anchor="middle">của máy chủ</text>
+      </g>
+      <g class="n alt" transform="translate(382,230)">
+        <rect width="306" height="52" rx="10"/>
+        <text x="153" y="31" text-anchor="middle">Phần cứng</text>
+      </g>
+    </svg>
+    </div>
+    <figcaption>Máy ảo gánh thêm một hệ điều hành mỗi VM; container chỉ thêm lớp cô lập trên cùng một kernel, nên nhẹ nhưng ranh giới an ninh là kernel dùng chung.</figcaption>
+  </figure>
+
+  <h4>Namespace: cô lập cái bạn nhìn thấy</h4>
+  <p>Namespace là tính năng kernel làm cho một nhóm tiến trình thấy một "góc nhìn" riêng của tài nguyên toàn cục:</p>
+  <dl class="terms">
+    <dt>pid</dt><dd>Tiến trình đầu tiên trong container có PID 1, không thấy tiến trình của máy chủ.</dd>
+    <dt>net</dt><dd>Card mạng, bảng định tuyến, cổng riêng.</dd>
+    <dt>mnt</dt><dd>Hệ thống file riêng (gốc <code>/</code> của container là image).</dd>
+    <dt>uts</dt><dd>Hostname riêng.</dd>
+    <dt>ipc</dt><dd>Hàng đợi và vùng nhớ chia sẻ giữa các tiến trình riêng.</dd>
+    <dt>user</dt><dd>Ánh xạ UID: root trong container có thể là một user thường ở máy chủ (khi bật tính năng này; mặc định Docker chưa bật).</dd>
+  </dl>
+
+  <h4>cgroup: giới hạn cái bạn dùng được</h4>
+  <p>Control group (cgroup) giới hạn và đo tài nguyên của một nhóm tiến trình: RAM, CPU, I/O đĩa, số tiến trình. Trên Ubuntu 24.04 kernel dùng cgroup v2. Khi bạn chạy <code>docker run --memory=128m</code>, Docker tạo một cgroup có <code>memory.max</code> bằng 128 MiB. Vượt giới hạn mà không thu hồi được thì kernel giết tiến trình trong nhóm đó (OOM kill), container thoát với mã 137 (128 + 9, tức SIGKILL). Giới hạn CPU hoạt động khác: tiến trình không bị giết mà bị làm chậm (throttle).</p>
+
+  <h4>Image, layer và overlayfs</h4>
+  <p>Image là một bộ file hệ thống cộng siêu dữ liệu (lệnh mặc định, biến môi trường). Nó gồm nhiều <b>layer</b> chỉ đọc xếp chồng; mỗi lệnh trong Dockerfile (<code>RUN</code>, <code>COPY</code>) thường tạo một layer. Kernel dùng <b>overlayfs</b> ghép các layer thành một cây thư mục duy nhất, và thêm một layer ghi được ở trên cùng cho container (copy-on-write: sửa file ở layer dưới thì file được chép lên layer trên rồi mới sửa). Container bị xóa thì layer ghi được mất theo; vì vậy dữ liệu bền phải nằm trong volume. Layer được dùng chung: một trăm container từ cùng một image chỉ lưu một bản các layer chỉ đọc.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Image gồm các layer chỉ đọc xếp chồng, container thêm một layer ghi được ở trên cùng">
+      <g class="n hl" transform="translate(40,20)">
+        <rect width="300" height="52" rx="10"/>
+        <text x="150" y="31" text-anchor="middle">Layer ghi được của container</text>
+      </g>
+      <g class="n" transform="translate(40,80)">
+        <rect width="300" height="52" rx="10"/>
+        <text x="150" y="27" text-anchor="middle">COPY . /app</text>
+        <text class="sub" x="150" y="42" text-anchor="middle">chỉ đọc</text>
+      </g>
+      <g class="n" transform="translate(40,140)">
+        <rect width="300" height="52" rx="10"/>
+        <text x="150" y="27" text-anchor="middle">RUN npm ci</text>
+        <text class="sub" x="150" y="42" text-anchor="middle">chỉ đọc</text>
+      </g>
+      <g class="n alt" transform="translate(40,200)">
+        <rect width="300" height="52" rx="10"/>
+        <text x="150" y="27" text-anchor="middle">Base: node:22-slim</text>
+        <text class="sub" x="150" y="42" text-anchor="middle">chỉ đọc</text>
+      </g>
+      <text x="370" y="50">Mất khi xóa container</text>
+      <text x="370" y="110">Layer chỉ đọc, dùng chung giữa các container</text>
+      <text x="370" y="170">Cache được nếu các layer bên dưới không đổi</text>
+      <text x="370" y="230">Kéo từ registry một lần cho mọi image dùng chung</text>
+    </svg>
+    </div>
+    <figcaption>Image là các layer chỉ đọc chồng lên nhau; mỗi container thêm một layer ghi mỏng ở trên, nên nhiều container chia sẻ phần lớn dung lượng.</figcaption>
+  </figure>
+
+  <h4>OCI, containerd và runc</h4>
+  <p><b>OCI</b> (Open Container Initiative) chuẩn hóa định dạng image và cách chạy container, nên image build bằng Docker chạy được trên Kubernetes hoặc Podman. Khi bạn gõ <code>docker run</code>: CLI gọi <code>dockerd</code>, nó giao việc cho <code>containerd</code> (quản lý vòng đời, kéo image), và containerd dùng <code>runc</code> (runtime tham chiếu của OCI) để thật sự tạo namespace, cgroup rồi chạy tiến trình. Kubernetes dùng thẳng containerd hoặc một runtime khác tương thích, không cần Docker.</p>
+
+  <h4>Vì sao cô lập yếu hơn VM</h4>
+  <p>Mọi container dùng chung một kernel, nên một lỗ hổng kernel hoặc cấu hình sai (chạy <code>--privileged</code>, mount <code>/var/run/docker.sock</code> vào container) có thể cho kẻ tấn công thoát ra máy chủ. Các lớp giảm thiểu: chạy bằng user không phải root, bỏ bớt capability (<code>--cap-drop=ALL</code>), profile seccomp mặc định, rootless mode, và với workload không tin cậy dùng runtime cô lập mạnh hơn như gVisor hoặc Kata Containers. Chủ đề an ninh container xem <a href="../system-design/index.html#t-4-5">System Design 4.5 Cloud-native</a> để thấy bức tranh rộng, và tầng Security của roadmap này cho chi tiết.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Một server 8 GB RAM chạy 6 container: nginx, API, worker, PostgreSQL, Redis, Prometheus. Hãy phân bổ giới hạn RAM và cho biết điều gì xảy ra khi một container vượt giới hạn hoặc khi không đặt giới hạn.</p>
+    <ol class="steps">
+      <li><b>Dành cho hệ thống:</b> hệ điều hành, Docker daemon, ssh và page cache cần khoảng 1 GB, nên có 8 - 1 = 7 GB để chia.</li>
+      <li><b>Phân bổ (số giả định, đo thực tế bằng <code>docker stats</code>):</b> nginx 0,25 GB; API 1,5 GB; worker 1,0 GB; PostgreSQL 2,5 GB; Redis 0,5 GB; Prometheus 1,0 GB. Tổng 0,25 + 1,5 + 1,0 + 2,5 + 0,5 + 1,0 = 6,75 GB, còn 0,25 GB dư trong 7 GB, và 1,25 GB chưa cấp trong tổng 8 GB.</li>
+      <li><b>Khi một container vượt giới hạn:</b> giả sử worker rò rỉ bộ nhớ vượt 1,0 GB. Kernel chỉ giết tiến trình trong cgroup của worker; <code>docker inspect</code> báo <code>OOMKilled=true</code>, mã thoát 137, và nếu có <code>restart: unless-stopped</code> thì nó khởi động lại. API và PostgreSQL không bị ảnh hưởng.</li>
+      <li><b>Khi không đặt giới hạn:</b> worker rò rỉ cho tới khi cả máy hết RAM. OOM killer ở cấp máy chọn nạn nhân theo điểm số, có thể là PostgreSQL (tiến trình lớn nhất), gây sự cố lan rộng dù lỗi nằm ở worker.</li>
+      <li><b>Lưu ý:</b> tổng giới hạn có thể vượt RAM thật (overcommit) vì giới hạn là trần chứ không phải chỗ đã đặt trước; nhưng nếu tổng trần quá lớn thì tất cả cùng đạt trần sẽ làm cạn máy. Với dịch vụ quan trọng đặt thêm <code>--memory-reservation</code> (mức mềm) nhỏ hơn trần.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> luôn đặt giới hạn RAM cho mọi container, nhất là loại dễ rò rỉ; mỗi container hỏng chỉ giết chính nó. Ghi lại cách đo (<code>docker stats</code>) để chỉnh số theo thực tế.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker Engine trên Linux (Ubuntu 24.04), quyền sudo. Khoảng 25 phút. Không tốn tiền cloud.</p>
+    <ol>
+      <li>Chạy chương trình ăn RAM trong container giới hạn 128 MB (tắt swap để giới hạn đúng 128 MB):
+<pre><code>docker run --name eat --memory=128m --memory-swap=128m python:3.12-slim \
+  python -c "
+b = []
+while True:
+    b.append(b'x' * (10 * 1024 * 1024))
+"
+echo "exit=$?"</code></pre></li>
+      <li>Xem trạng thái: <code>docker inspect -f '{{.State.OOMKilled}} {{.State.ExitCode}}' eat</code>, rồi dọn: <code>docker rm eat</code>.</li>
+      <li>Xem giới hạn thực trong cgroup: <code>docker run -d --name lim --memory=128m nginx:alpine</code>, rồi <code>docker exec lim cat /sys/fs/cgroup/memory.max</code>.</li>
+      <li>Xem namespace của container (tiến trình chính của nó là một tiến trình trên máy chủ):
+<pre><code>PID=$(docker inspect -f '{{.State.Pid}}' lim)
+sudo lsns -p "$PID"
+sudo ls -l /proc/$PID/ns</code></pre></li>
+      <li>Dọn dẹp: <code>docker rm -f lim</code>.</li>
+      <li><b>Kết quả mong đợi:</b> bước 1 in <code>exit=137</code>; bước 2 in <code>true 137</code>; bước 3 in <code>134217728</code> (128 x 1024 x 1024 byte); bước 4 liệt kê các namespace (mnt, uts, ipc, pid, net, cgroup) mà tiến trình nginx dùng riêng, khác với tiến trình init của máy chủ.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Không đặt giới hạn bộ nhớ: một container rò rỉ kéo cả máy xuống.</li>
+      <li>Đặt giới hạn RAM thấp hơn mức heap của runtime (ví dụ JVM, Node đặt heap lớn hơn trần): app bị OOMKilled dù không rò rỉ. Cấu hình heap theo giới hạn container.</li>
+      <li>Ghi dữ liệu quan trọng vào layer ghi được: xóa container là mất. Dùng volume.</li>
+      <li>Chạy <code>--privileged</code> hoặc mount <code>docker.sock</code> vào container để "cho tiện": tương đương cho root trên máy chủ.</li>
+      <li>Tin rằng "trong container thì an toàn": root trong container vẫn mạnh nếu cấu hình lỏng.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Workload cần kernel khác hoặc cô lập mạnh giữa nhiều khách hàng không tin nhau (hosting chia sẻ): dùng VM, hoặc runtime sandbox như gVisor, Kata.</li>
+      <li>Phần mềm cần truy cập phần cứng đặc biệt hoặc module kernel riêng: cân nhắc VM.</li>
+      <li>Cơ sở dữ liệu có yêu cầu hiệu năng I/O nghiêm ngặt: vẫn chạy được trong container nhưng cần volume phù hợp; nhiều đội chọn dịch vụ managed (xem <a href="#t-4-4">4.4 Cấu hình, secret và lưu trữ</a>).</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Container là tiến trình Linux được cô lập bằng namespace và giới hạn bằng cgroup, dùng chung kernel với máy chủ.</li>
+      <li>Image là các layer chỉ đọc cộng một layer ghi được cho mỗi container; dữ liệu bền phải ở volume.</li>
+      <li>Vượt giới hạn RAM thì container bị OOMKilled (mã 137); vượt giới hạn CPU thì bị làm chậm.</li>
+      <li>Cô lập yếu hơn VM: giảm rủi ro bằng non-root, bỏ capability, không dùng <code>--privileged</code>.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao <code>docker stop</code> hoặc OOM thường để lại mã thoát 137?</p><details class="ans"><summary>Xem đáp án</summary><p>137 = 128 + 9: tiến trình bị kết thúc bằng tín hiệu 9 (SIGKILL). OOM killer dùng SIGKILL; <code>docker stop</code> cũng gửi SIGKILL nếu tiến trình không thoát sau thời gian chờ.</p></details></li>
+      <li><p>Namespace và cgroup khác nhau thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Namespace cô lập cái tiến trình nhìn thấy (PID, mạng, hệ thống file...). Cgroup giới hạn và đo cái tiến trình dùng được (CPU, RAM, I/O).</p></details></li>
+      <li><p>Server 8 GB, dành 1 GB cho hệ thống, 5 container giới hạn lần lượt 0,5, 1, 1,5, 2 và x GB. Tối đa x để tổng không vượt phần còn lại?</p><details class="ans"><summary>Xem đáp án</summary><p>Còn 7 GB; 0,5 + 1 + 1,5 + 2 = 5 GB; x tối đa 2 GB.</p></details></li>
+      <li><p>Phỏng vấn: vì sao container kém an toàn hơn máy ảo, và bạn giảm rủi ro thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Container dùng chung kernel với máy chủ nên lỗ hổng kernel hoặc cấu hình sai có thể cho thoát ra ngoài. Giảm rủi ro: chạy non-root, <code>--cap-drop=ALL</code>, seccomp mặc định, không dùng <code>--privileged</code> hoặc mount docker.sock, rootless mode, cập nhật kernel và image, và dùng sandbox runtime cho workload không tin cậy.</p></details></li>
+    </ol>
+  </details>
+</section>

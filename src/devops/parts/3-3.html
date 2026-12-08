@@ -1,0 +1,205 @@
+<section class="topic" id="t-3-3">
+  <header class="t-head">
+    <p class="t-num">3.3</p>
+    <h3>GitOps</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: giải thích mô hình GitOps kiểu pull, tổ chức repo cấu hình cho nhiều môi trường và service, phát hiện drift, và xử lý secret mà không đưa nó vào Git dạng rõ.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Khi ai cũng có thể <code>kubectl edit</code> thẳng vào production, không ai biết cluster đang chạy gì và vì sao. GitOps biến Git thành nguồn sự thật duy nhất: muốn đổi gì thì tạo PR, và một bộ điều khiển trong cluster tự kéo trạng thái về đúng như Git.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <p>GitOps là cách vận hành trong đó trạng thái mong muốn (desired state) của hạ tầng và ứng dụng được khai báo trong Git, và một tác nhân tự động đảm bảo trạng thái thực khớp với Git. Bốn ý chính: khai báo, có phiên bản (Git lưu lịch sử), được kéo tự động, và liên tục đối chiếu.</p>
+  <dl class="terms">
+    <dt>Push và pull</dt><dd>Push: pipeline CI giữ quyền vào cluster và chạy <code>kubectl apply</code> hay <code>helm upgrade</code>. Pull: một tác nhân trong cluster (Argo CD, Flux) đọc Git và tự áp dụng. Pull giúp cluster không phải mở cửa cho CI bên ngoài và giữ thông tin truy cập cluster ở bên trong.</dd>
+    <dt>Sync</dt><dd>Hành động áp dụng trạng thái trong Git lên cluster. Có thể tự động hoặc thủ công.</dd>
+    <dt>Drift (lệch trạng thái)</dt><dd>Cluster khác Git, ví dụ do ai đó sửa tay. Tác nhân phát hiện và có thể tự sửa về đúng Git (self-heal).</dd>
+    <dt>Prune</dt><dd>Xóa tài nguyên có trong cluster nhưng đã bị xóa khỏi Git.</dd>
+  </dl>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 260" role="img" aria-label="CI build image và đẩy lên registry, cập nhật tag trong repo cấu hình; Argo CD trong cluster kéo repo cấu hình và áp dụng vào Kubernetes">
+      <g class="n" transform="translate(10,40)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-branch" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Repo code</text>
+        <text class="sub" x="44" y="42">app</text>
+      </g>
+      <g class="n" transform="translate(250,40)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-pipeline" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">CI</text>
+        <text class="sub" x="44" y="42">test, build, push</text>
+      </g>
+      <g class="n alt" transform="translate(490,40)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-package" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Registry</text>
+      </g>
+      <g class="n hl" transform="translate(10,180)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-config" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Repo cấu hình</text>
+        <text class="sub" x="44" y="42">nguồn sự thật</text>
+      </g>
+      <g class="n" transform="translate(250,180)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-service" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Argo CD</text>
+      </g>
+      <g class="n" transform="translate(450,180)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-cloud" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Kubernetes</text>
+      </g>
+
+      <path class="e" d="M150 66 H250" marker-end="url(#ah)"/>
+      <text class="el" x="172" y="58">merge</text>
+      <path class="e" d="M420 66 H490" marker-end="url(#ah)"/>
+      <text class="el" x="436" y="58">push</text>
+      <path class="e hl" d="M270 92 L150 180" marker-end="url(#ah-hl)"/>
+      <text class="el" x="214" y="156">đổi tag</text>
+      <path class="e hl" d="M180 206 H250" marker-end="url(#ah-hl)"/>
+      <text class="el" x="194" y="198">pull</text>
+      <path class="e hl" d="M380 206 H450" marker-end="url(#ah-hl)"/>
+      <text class="el" x="394" y="198">apply</text>
+      <path class="e dash" d="M555 92 V180" marker-end="url(#ah)"/>
+      <text class="el" x="565" y="140">kéo image</text>
+    </svg>
+    </div>
+    <figcaption>CI không chạm vào cluster: nó chỉ build image và sửa tag trong repo cấu hình; Argo CD trong cluster kéo thay đổi đó về và áp dụng.</figcaption>
+  </figure>
+
+  <h4>Argo CD và Flux</h4>
+  <p>Argo CD và Flux là hai công cụ GitOps phổ biến cho Kubernetes. Argo CD có giao diện web trực quan, mô hình <code>Application</code> rõ ràng, dễ làm quen. Flux chia thành các controller nhỏ (source, kustomize, helm), cấu hình hoàn toàn bằng YAML, thiên về "một phần của Kubernetes". Cả hai đều làm tốt việc chính; chọn theo thói quen của team. Mục này dùng Argo CD cho ví dụ.</p>
+  <p>Một <code>Application</code> của Argo CD khai báo: lấy cấu hình ở đâu, áp dụng vào cluster và namespace nào, và có tự sync hay không.</p>
+<pre><code>apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: shop-staging
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/acme/shop-config.git
+    targetRevision: main
+    path: apps/shop/overlays/staging
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: shop-staging
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true</code></pre>
+  <p><code>selfHeal: true</code> là thứ chặn <code>kubectl edit</code> thẳng: Argo CD sẽ ghi đè lại cấu hình về đúng Git. <code>prune: true</code> xóa tài nguyên khỏi cluster khi bạn xóa khỏi Git.</p>
+
+  <h4>Tách repo cấu hình khỏi repo code</h4>
+  <ul>
+    <li>Repo code chứa mã nguồn và Dockerfile. Nó thay đổi hàng chục lần mỗi ngày.</li>
+    <li>Repo cấu hình chứa manifest, chart và giá trị theo môi trường. Mỗi commit ở đây là một thay đổi triển khai, nên lịch sử của nó chính là nhật ký deploy.</li>
+    <li>Tách giúp phân quyền khác nhau (ai được sửa production), tránh vòng lặp (CI sửa repo code lại kích hoạt CI), và giữ lịch sử triển khai sạch.</li>
+    <li>Với team rất nhỏ, để chung một repo cũng được, miễn đường dẫn rõ ràng và CI bỏ qua các commit chỉ đổi cấu hình.</li>
+  </ul>
+  <p>Quy trình promote: CI build image với tag là git SHA (xem <a href="#t-2-4">2.4 Artifact, registry và version</a>), rồi tạo commit hoặc PR đổi tag ở thư mục staging. Sau khi staging ổn, một PR khác đổi tag ở thư mục production. Mọi thay đổi production đều có người duyệt và có lịch sử. Rollback là <code>git revert</code>.</p>
+
+  <h4>Secret trong GitOps</h4>
+  <p>Không đưa secret dạng rõ vào Git. Ba hướng thường dùng, chi tiết ở <a href="../security/index.html#t-4-4">Security 4.4 Quản lý secret và mã hóa dữ liệu</a>:</p>
+  <ul>
+    <li><b>Sealed Secrets:</b> mã hóa secret bằng khóa công khai của cluster, commit bản đã mã hóa; controller trong cluster giải mã.</li>
+    <li><b>SOPS:</b> mã hóa giá trị trong file YAML bằng khóa (KMS, age) rồi commit; công cụ GitOps giải mã khi áp dụng.</li>
+    <li><b>External Secrets Operator:</b> Git chỉ chứa tham chiếu tới secret nằm trong kho bên ngoài (AWS Secrets Manager, Vault); operator đồng bộ thành Secret Kubernetes. Secret thật không bao giờ vào Git.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">3 môi trường (dev, staging, production) × 8 service. Có người hay sửa thẳng production bằng <code>kubectl edit</code>, tuần trước một lần sửa tay làm lệch cấu hình mà không ai biết. Thiết kế cấu trúc repo và quy trình để việc đó không còn cần thiết và bị phát hiện.</p>
+    <ol class="steps">
+      <li><b>Đếm đối tượng:</b> 3 × 8 = 24 ứng dụng cần triển khai. Viết tay 24 file <code>Application</code> là dễ sai; dùng ApplicationSet (sinh Application từ một mẫu) hoặc mô hình app-of-apps.</li>
+      <li><b>Cấu trúc repo:</b> <code>apps/&lt;service&gt;/base</code> chứa manifest chung (hoặc chart); <code>apps/&lt;service&gt;/overlays/{dev,staging,production}</code> chỉ chứa phần khác biệt (số replica, tag, giới hạn tài nguyên). Một thư mục <code>clusters/</code> khai báo ApplicationSet.</li>
+      <li><b>Quy trình:</b> mọi thay đổi qua PR; production cần ít nhất một reviewer; CI của repo cấu hình chạy <code>kubectl kustomize</code> hoặc <code>helm template</code> và kiểm tra schema trước khi gộp.</li>
+      <li><b>Chặn và phát hiện sửa tay:</b> bật <code>selfHeal</code> ở dev và staging; ở production, bật <code>selfHeal</code> hoặc ít nhất giữ sync tự động và cảnh báo khi trạng thái là OutOfSync quá vài phút. Thu hẹp RBAC của người dùng thường về chỉ đọc trên production; quyền ghi dành cho Argo CD và một nhóm break-glass có ghi log.</li>
+      <li><b>Trường hợp khẩn cấp:</b> được phép sửa tay, nhưng drift sẽ hiện OutOfSync ngay; sau sự cố phải đưa thay đổi vào Git qua PR hoặc để Argo CD hoàn nguyên.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> 24 ứng dụng sinh từ một mẫu, một nguồn sự thật, sửa tay vừa bị chặn bằng RBAC vừa bị ghi đè bằng selfHeal, và mọi ngoại lệ đều thấy được trên giao diện.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker, kind, kubectl. Khoảng 40 phút. Chạy trên laptop; cần Internet để tải manifest Argo CD và repo ví dụ. Không phát sinh chi phí cloud.</p>
+    <ol>
+      <li>Tạo cluster và cài Argo CD:
+<pre><code>kind create cluster --name gitops
+kubectl create namespace argocd
+kubectl apply -n argocd --server-side --force-conflicts \
+  -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+kubectl -n argocd rollout status deployment/argocd-server</code></pre></li>
+      <li>Khai báo một Application trỏ vào repo ví dụ của dự án Argo CD (bạn có thể thay bằng repo của mình):
+<pre><code>kubectl apply -f - &lt;&lt;'EOF'
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: guestbook
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/argoproj/argocd-example-apps.git
+    targetRevision: HEAD
+    path: guestbook
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: default
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+EOF</code></pre></li>
+      <li>Theo dõi: <code>kubectl get applications -n argocd</code> cho tới khi <code>SYNC STATUS</code> là <code>Synced</code> và <code>HEALTH STATUS</code> là <code>Healthy</code>; sau đó <code>kubectl get deploy,svc -n default</code>.</li>
+      <li>Mô phỏng sửa tay: <code>kubectl scale deployment guestbook-ui --replicas=3</code>, rồi <code>kubectl get deploy guestbook-ui -w</code>.</li>
+      <li>Tùy chọn xem giao diện: <code>kubectl port-forward svc/argocd-server -n argocd 8080:443</code>, mở <code>https://localhost:8080</code>; tên đăng nhập <code>admin</code>, mật khẩu lấy bằng <code>kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath="{.data.password}" | base64 -d</code>.</li>
+      <li><b>Kết quả mong đợi:</b> ứng dụng tự động xuất hiện trong namespace <code>default</code>; sau khi bạn scale lên 3, Argo CD phát hiện lệch và đưa số replica về 1 trong ít phút (selfHeal). Dọn dẹp: <code>kind delete cluster --name gitops</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Để CI vừa build vừa <code>kubectl apply</code>: mất lợi ích của pull và để lộ thông tin truy cập cluster cho CI.</li>
+      <li>Commit secret dạng base64 vào Git: base64 không phải mã hóa.</li>
+      <li>Bật <code>prune</code> mà không kiểm tra đường dẫn: đổi tên thư mục có thể làm Argo CD xóa tài nguyên đang chạy.</li>
+      <li>Tag <code>latest</code> trong manifest: Git không đổi nên Argo CD không thấy thay đổi, và không biết đang chạy bản nào.</li>
+      <li>Dùng tính năng tự sync ở production ngay từ đầu khi chưa có quy trình review PR cấu hình.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Hệ thống chạy trên một VPS với Compose: một script deploy và CI đủ, xem <a href="#t-3-1">3.1 Continuous Integration</a>.</li>
+      <li>Team chưa có Kubernetes: học <a href="#t-4-5">4.5 Helm, Kustomize và tự co giãn</a> trước rồi mới thêm lớp GitOps.</li>
+      <li>Dữ liệu động (nội dung do người dùng tạo) không thuộc về Git; GitOps quản lý cấu hình, không quản lý dữ liệu.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Git là nguồn sự thật; tác nhân trong cluster kéo về và đối chiếu liên tục.</li>
+      <li>CI chỉ build và đổi tag trong repo cấu hình; không giữ quyền vào cluster.</li>
+      <li>Promote bằng PR, rollback bằng <code>git revert</code>.</li>
+      <li>Drift được phát hiện và có thể tự sửa; secret không vào Git dạng rõ.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao GitOps kiểu pull thường được coi là an toàn hơn push?</p><details class="ans"><summary>Xem đáp án</summary><p>Với pull, tác nhân nằm trong cluster tự đọc Git; CI không cần giữ thông tin truy cập cluster và cluster không phải mở API ra ngoài cho hệ thống CI. Giảm bề mặt tấn công và quyền bị lộ nếu CI bị xâm nhập.</p></details></li>
+      <li><p>Có 4 môi trường × 12 service. Cần bao nhiêu Application và bạn quản lý chúng thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>4 × 12 = 48. Dùng ApplicationSet với generator phù hợp (list hoặc matrix) để sinh từ một mẫu, thay vì viết tay 48 file.</p></details></li>
+      <li><p>Phỏng vấn: có người sửa production bằng <code>kubectl edit</code> giữa sự cố. GitOps xử lý ra sao?</p><details class="ans"><summary>Xem đáp án</summary><p>Argo CD thấy OutOfSync. Với selfHeal, nó sẽ ghi đè sửa tay trở lại theo Git, nên cách đúng là đưa bản sửa vào Git qua PR (hoặc tạm tắt sync cho ứng dụng đó theo quy trình khẩn cấp). Mọi ngoại lệ đều để lại dấu vết.</p></details></li>
+      <li><p>Vì sao không nên đặt tag <code>latest</code> trong manifest GitOps?</p><details class="ans"><summary>Xem đáp án</summary><p>Manifest không đổi khi image mới ra, nên không có commit, không có sync và không có lịch sử. Bạn cũng không biết production đang chạy chính xác bản nào. Dùng tag bất biến theo SHA hoặc semver.</p></details></li>
+    </ol>
+  </details>
+</section>

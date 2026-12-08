@@ -1,0 +1,160 @@
+<section class="topic" id="t-2-4">
+  <header class="t-head">
+    <p class="t-num">2.4</p>
+    <h3>Artifact, registry và version</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: áp dụng nguyên tắc "build một lần, deploy nhiều nơi", đặt quy ước tag image theo git SHA và semver, dùng registry đúng cách, và promote cùng một image qua các môi trường.</p>
+    <p class="t-meta"><span class="pill">50 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">"Chạy được trên staging nhưng lỗi trên production" thường không phải vì môi trường khác nhau mà vì thứ chạy ở hai nơi không phải cùng một thứ. Quản lý artifact cho bạn một câu trả lời chắc chắn cho câu hỏi "đang chạy chính xác phiên bản nào, và nó từ commit nào ra".</p>
+
+  <h4>Build một lần, deploy nhiều nơi</h4>
+  <p>Artifact là sản phẩm của bước build: ở đây chủ yếu là container image (ngoài ra có thể là file jar, gói npm, binary). Nguyên tắc: <b>build đúng một lần</b> ở CI, rồi chính artifact đó được kiểm thử và triển khai lần lượt lên dev, staging, production. Khác biệt giữa các môi trường chỉ nằm ở cấu hình (biến môi trường, secret) được truyền vào lúc chạy, không phải ở nội dung image. Nếu build lại cho mỗi môi trường, bạn kiểm thử một thứ và đưa lên production một thứ khác (dependency có thể đã đổi trong lúc đó).</p>
+
+  <h4>Registry</h4>
+  <p>Registry là nơi lưu và phân phối image. Lựa chọn phổ biến:</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Registry</th><th>Điểm mạnh</th><th>Lưu ý</th></tr></thead>
+    <tbody>
+      <tr><td>Docker Hub</td><td>Phổ biến nhất, image công khai</td><td>Có giới hạn kéo image cho tài khoản ẩn danh và miễn phí; kiểm tra chính sách hiện hành</td></tr>
+      <tr><td>GHCR (GitHub Container Registry)</td><td>Gắn với GitHub, đăng nhập bằng <code>GITHUB_TOKEN</code> trong Actions</td><td>Quyền theo repo và tổ chức; tên phải viết thường</td></tr>
+      <tr><td>ECR (Amazon)</td><td>Tích hợp IAM, lifecycle policy, cấu hình tag bất biến</td><td>Gắn với AWS; tính phí lưu trữ và truyền dữ liệu theo bảng giá hiện hành</td></tr>
+      <tr><td>Harbor</td><td>Tự host, quét lỗ hổng, quy tắc bất biến, sao chép giữa registry</td><td>Bạn phải tự vận hành</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Quy ước tag</h4>
+  <p>Một image được xác định bằng <b>tên + tag</b> (nhãn có thể gán lại) hoặc <b>digest</b> (<code>sha256:...</code>, mã băm nội dung, không đổi). Tag là con trỏ có thể đổi: <code>latest</code> hôm nay trỏ một image, ngày mai trỏ image khác, nên không dùng <code>latest</code> trên production. Quy ước nên có:</p>
+  <ul>
+    <li><b>Tag theo git SHA</b> (<code>shop:3f9a1c2</code> hoặc SHA đầy đủ): mỗi build có một tag duy nhất, truy ngược về commit. Đây là danh tính chính của image.</li>
+    <li><b>Tag semver cho bản phát hành</b> (<code>shop:1.8.3</code>): gắn thêm khi cắt release, cho con người đọc. Quy ước semver xem <a href="#t-1-5">1.5 Git nâng cao và chiến lược nhánh</a>.</li>
+    <li><b>Không có tag tên môi trường</b> kiểu <code>shop:production</code> làm danh tính: thông tin "môi trường nào chạy bản nào" nên nằm ở cấu hình triển khai (manifest, Compose, GitOps), không ở nhãn trên registry.</li>
+    <li><b>Tag bất biến (immutable):</b> nhiều registry (ví dụ ECR, Harbor) cho cấu hình cấm ghi đè tag đã có. Với registry không có, hãy dùng quy ước (CI không bao giờ push đè tag SHA) và triển khai bằng digest (<code>shop@sha256:...</code>).</li>
+  </ul>
+
+  <h4>Promote qua các môi trường</h4>
+  <p><b>Promote</b> nghĩa là đưa cùng một image (cùng digest) từ môi trường này sang môi trường kế tiếp sau khi qua kiểm tra, không build lại. Về mặt kỹ thuật chỉ là đổi tham chiếu image trong cấu hình của môi trường đích, có thể kèm thêm một tag semver trên registry.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 280" role="img" aria-label="CI build một lần và đẩy image lên registry; cùng một image digest được triển khai lên dev, staging và production">
+      <g class="n" transform="translate(20,120)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-pipeline" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">CI build</text>
+      </g>
+      <g class="n hl" transform="translate(230,120)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-package" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Registry</text>
+        <text class="sub" x="44" y="42">shop:3f9a1c2</text>
+      </g>
+      <g class="n" transform="translate(520,30)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">dev</text>
+      </g>
+      <g class="n" transform="translate(520,120)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-test" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">staging</text>
+      </g>
+      <g class="n" transform="translate(520,210)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-cloud" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">production</text>
+      </g>
+      <path class="e hl" d="M160 146 H230" marker-end="url(#ah-hl)"/>
+      <text class="el" x="180" y="138">push</text>
+      <path class="e" d="M400 134 L520 56" marker-end="url(#ah)"/>
+      <path class="e" d="M400 146 H520" marker-end="url(#ah)"/>
+      <path class="e" d="M400 158 L520 236" marker-end="url(#ah)"/>
+      <text class="el" x="432" y="140">cùng digest</text>
+    </svg>
+    </div>
+    <figcaption>Image được build đúng một lần và định danh bằng SHA; ba môi trường kéo cùng một digest, chỉ khác cấu hình lúc chạy.</figcaption>
+  </figure>
+
+  <h4>Dọn dẹp, SBOM và chữ ký</h4>
+  <p>Registry phình dần nếu không dọn. <b>Lifecycle policy</b> tự xóa image cũ theo quy tắc. Ví dụ ECR giữ 30 image gần nhất:</p>
+<pre><code>{ "rules": [ {
+  "rulePriority": 1,
+  "description": "giữ 30 image gần nhất",
+  "selection": { "tagStatus": "any", "countType": "imageCountMoreThan", "countNumber": 30 },
+  "action": { "type": "expire" } } ] }</code></pre>
+  <p>Lưu thành <code>policy.json</code> rồi <code>aws ecr put-lifecycle-policy --repository-name shop --lifecycle-policy-text file://policy.json</code>. Đảm bảo quy tắc không xóa image đang chạy production (xem Cạm bẫy). Hai khái niệm giới thiệu ngắn, chi tiết ở <a href="../security/index.html#t-3-3">Security 3.3 An ninh chuỗi cung ứng phần mềm</a>: <b>SBOM</b> (software bill of materials, danh sách thành phần có trong image, sinh bằng các công cụ như Trivy hoặc Syft) để biết khi có lỗ hổng mới thì image nào bị ảnh hưởng; và <b>ký image</b> (ví dụ cosign) để người triển khai kiểm tra image đúng do pipeline của bạn tạo ra.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Staging chạy đúng nhưng production lỗi. Điều tra thấy cả hai cùng triển khai <code>shop:latest</code>, nhưng <code>latest</code> đã bị push lại giữa hai lần deploy. Thiết kế quy ước tag và luồng promote để chuyện này không lặp lại.</p>
+    <ol class="steps">
+      <li><b>Nguyên nhân gốc:</b> <code>latest</code> là con trỏ có thể đổi; staging kéo lúc 10:00 (bản A), production kéo lúc 15:00 sau khi ai đó push bản B. Không ai biết production đang chạy commit nào.</li>
+      <li><b>Quy ước tag:</b> CI chỉ push tag là SHA đầy đủ của commit, ví dụ <code>ghcr.io/acme/shop:3f9a1c2d...</code>. Bản phát hành thêm tag semver <code>1.8.3</code>. Không dùng <code>latest</code> trong bất kỳ manifest nào.</li>
+      <li><b>Tag bất biến:</b> bật immutable tags nếu registry hỗ trợ; nếu không, CI từ chối push khi tag đã tồn tại.</li>
+      <li><b>Luồng promote:</b> merge vào main thì CI build, test, push image tag SHA, tự động triển khai lên dev. Staging chọn đúng SHA đó (qua cập nhật file cấu hình). Sau khi kiểm thử đạt thì chính SHA đó, cùng digest, được duyệt lên production. Mỗi môi trường ghi lại SHA đang chạy.</li>
+      <li><b>Truy vết:</b> khi có lỗi chỉ cần hỏi "production đang chạy SHA nào": <code>docker inspect</code> hoặc kiểm tra manifest cho câu trả lời, và <code>git log</code> cho biết thay đổi gồm những gì. Rollback là triển khai lại SHA trước đó, vẫn còn nguyên trong registry.</li>
+      <li><b>Dung lượng:</b> nếu mỗi image tính khoảng 150 MB nhưng các layer chung chiếm phần lớn nên mỗi build mới thêm khoảng 20 MB, giữ 30 image gần nhất (một bản đầy đủ cộng 29 bản tăng thêm) tốn khoảng 150 + 29 x 20 = 730 MB cho một repo; lifecycle policy giữ con số này không tăng mãi.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> danh tính của image là SHA, môi trường nào chạy SHA nào ghi trong cấu hình, và promote là đổi tham chiếu chứ không build lại. Đây là nền cho GitOps ở <a href="#t-3-3">3.3</a>.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker, tài khoản GitHub, một personal access token (classic) có quyền <code>write:packages</code>, và ứng dụng <code>ts-demo</code> ở <a href="#t-2-2">2.2</a> (hoặc bất kỳ thư mục có Dockerfile) nằm trong một repo Git. Khoảng 25 phút. GHCR miễn phí cho image công khai; với image riêng, kiểm tra giới hạn hiện hành của tài khoản.</p>
+    <ol>
+      <li>Đăng nhập (đặt token vào biến môi trường <code>CR_PAT</code>, tên GitHub viết thường vào <code>GH_USER</code>):
+<pre><code>export GH_USER=ten-github-viet-thuong
+echo "$CR_PAT" | docker login ghcr.io -u "$GH_USER" --password-stdin</code></pre></li>
+      <li>Tag và đẩy image theo SHA:
+<pre><code>cd ts-demo &amp;&amp; git init -q 2&gt;/dev/null; git add -A &amp;&amp; git commit -qm "demo" 2&gt;/dev/null
+SHA=$(git rev-parse --short=7 HEAD)
+IMG="ghcr.io/$GH_USER/ts-demo"
+docker build -t "$IMG:$SHA" .
+docker push "$IMG:$SHA"</code></pre></li>
+      <li>Thêm tag semver cho bản phát hành mà không build lại, rồi đẩy:
+<pre><code>docker tag "$IMG:$SHA" "$IMG:1.0.0"
+docker push "$IMG:1.0.0"</code></pre></li>
+      <li>Lấy digest để triển khai theo digest: <code>docker inspect --format '{{index .RepoDigests 0}}' "$IMG:$SHA"</code>, rồi thử <code>docker run --rm "$IMG@sha256:..." node -v</code> với digest vừa in.</li>
+      <li><b>Kết quả mong đợi:</b> trong trang Packages của tài khoản GitHub có image <code>ts-demo</code> với hai tag cùng trỏ một digest (SHA 7 ký tự và <code>1.0.0</code>); lệnh ở bước 4 in ra dạng <code>ghcr.io/ten/ts-demo@sha256:...</code>. Lưu ý: gói mới tạo mặc định là riêng tư; để máy khác kéo được cần đăng nhập hoặc đổi chế độ hiển thị. Để dọn dẹp, xóa phiên bản gói trong giao diện GitHub và <code>docker logout ghcr.io</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Dùng <code>latest</code> (hoặc bất kỳ tag có thể bị đè) trong manifest production: không truy vết, không rollback chắc chắn.</li>
+      <li>Lifecycle policy xóa theo "giữ N image gần nhất": nếu production chạy một image cũ (sau rollback) thì có thể bị xóa mất. Giữ riêng các tag release.</li>
+      <li>Build lại image cho mỗi môi trường: thứ bạn test không phải thứ bạn chạy.</li>
+      <li>Nhét secret hoặc cấu hình riêng môi trường vào image: image không còn dùng chung được và rò rỉ khi image bị kéo.</li>
+      <li>Tên image có chữ hoa (ví dụ tên GitHub có chữ hoa): registry từ chối. Chuyển về chữ thường.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không cần Harbor hay registry riêng cho đội nhỏ: GHCR hoặc registry của nhà cung cấp cloud là đủ và ít việc vận hành hơn.</li>
+      <li>Không cần ký image và SBOM đầy đủ ở ngày đầu: bắt đầu bằng tag SHA, quét lỗ hổng trong CI, rồi thêm dần.</li>
+      <li>Triển khai theo digest ở mọi nơi có thể gây khó đọc cho người; nếu đội chưa quen, tag SHA bất biến là đủ.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Build một lần ở CI, deploy cùng một image qua mọi môi trường; khác biệt nằm ở cấu hình lúc chạy.</li>
+      <li>Danh tính image là git SHA (và digest); thêm semver cho bản phát hành; không dùng <code>latest</code> trên production.</li>
+      <li>Ghi môi trường nào chạy SHA nào trong cấu hình triển khai; promote là đổi tham chiếu.</li>
+      <li>Dọn registry bằng lifecycle policy nhưng không để nó xóa image đang chạy.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao <code>latest</code> nguy hiểm trên production?</p><details class="ans"><summary>Xem đáp án</summary><p>Nó là con trỏ đổi được: cùng một tên có thể ứng với các image khác nhau theo thời gian, nên không biết đang chạy gì, hai máy kéo lúc khác nhau chạy hai phiên bản, và không rollback chắc chắn.</p></details></li>
+      <li><p>Khác nhau giữa tag và digest?</p><details class="ans"><summary>Xem đáp án</summary><p>Tag là nhãn do người đặt, có thể gán sang image khác. Digest là mã băm nội dung image, mỗi digest ứng với đúng một nội dung.</p></details></li>
+      <li><p>Giữ 30 image mỗi repo, mỗi build mới thêm 20 MB và image đầu tiên 150 MB. Dung lượng ước tính?</p><details class="ans"><summary>Xem đáp án</summary><p>Một bản đầy đủ 150 MB cộng 29 bản tăng thêm: 150 + 29 x 20 = 730 MB.</p></details></li>
+      <li><p>Phỏng vấn: thiết kế cách đưa một bản phát hành từ staging lên production an toàn.</p><details class="ans"><summary>Xem đáp án</summary><p>Dùng đúng image đã chạy và qua kiểm thử ở staging (cùng digest hoặc SHA), không build lại. Đổi tham chiếu image trong cấu hình production, có phê duyệt, triển khai dần (rolling hoặc canary), giám sát, và giữ SHA trước đó để rollback.</p></details></li>
+    </ol>
+  </details>
+</section>

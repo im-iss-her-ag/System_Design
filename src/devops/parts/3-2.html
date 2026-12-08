@@ -1,0 +1,190 @@
+<section class="topic" id="t-3-2">
+  <header class="t-head">
+    <p class="t-num">3.2</p>
+    <h3>Continuous Delivery và chiến lược release</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: phân biệt delivery và deployment, chọn rolling, blue-green hay canary theo rủi ro và chi phí, và xử lý migration database mà không làm sập bản đang chạy.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">CI cho bạn một bản build đã qua kiểm tra. Continuous Delivery trả lời câu hỏi tiếp theo: đưa bản đó tới người dùng thế nào để lỗi nếu có chỉ chạm một phần nhỏ và lùi lại được trong vài phút.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <dl class="terms">
+    <dt>Continuous Delivery (CD, chuyển giao liên tục)</dt><dd>Mọi commit qua CI đều có thể phát hành bất cứ lúc nào; việc bấm nút phát hành là quyết định của con người.</dd>
+    <dt>Continuous Deployment (triển khai liên tục)</dt><dd>Không có nút bấm: commit qua mọi kiểm tra tự động là tự lên production. Đòi hỏi test, giám sát và rollback tự động đủ tốt.</dd>
+    <dt>Release và deploy</dt><dd>Deploy là đưa code chạy lên hạ tầng. Release là cho người dùng thấy tính năng. Feature flag (cờ tính năng) tách hai việc này: code lên production nhưng tắt, bật dần sau.</dd>
+    <dt>Rollback và roll forward</dt><dd>Rollback là quay về phiên bản trước. Roll forward là sửa lỗi bằng một bản mới. Rollback nhanh khi lỗi nằm ở code; roll forward bắt buộc khi migration đã đổi dữ liệu theo hướng không quay lại được.</dd>
+  </dl>
+  <p>Một pipeline CD điển hình đi qua các môi trường: dev (tự động mỗi commit), staging (giống production, chạy test tích hợp và smoke test), production. Cùng một image được promote qua từng môi trường, xem <a href="#t-2-4">2.4 Artifact, registry và version</a>. Giữa staging và production có thể có cổng phê duyệt (approval gate): GitHub Actions hỗ trợ bằng environment có required reviewers. Cổng phê duyệt hợp lý khi thay đổi có rủi ro nghiệp vụ hoặc tuân thủ; nếu cổng chỉ là thủ tục bấm "OK" thì nó chỉ làm chậm.</p>
+
+  <h4>Bốn chiến lược release</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Chiến lược</th><th>Cách làm</th><th>Ưu</th><th>Nhược</th><th>Dùng khi</th></tr></thead>
+    <tbody>
+      <tr><td>Rolling</td><td>Thay dần từng instance cũ bằng instance mới</td><td>Không tốn thêm tài nguyên đáng kể; mặc định của Kubernetes</td><td>Hai phiên bản cùng chạy một lúc; lỗi lan dần; rollback chậm hơn</td><td>Mặc định cho phần lớn dịch vụ</td></tr>
+      <tr><td>Blue-green</td><td>Dựng bản mới (green) cạnh bản cũ (blue), kiểm tra xong chuyển toàn bộ lưu lượng một lần</td><td>Chuyển và rollback gần như tức thì</td><td>Cần gấp đôi tài nguyên lúc chuyển; chuyển là "tất cả hoặc không"</td><td>Cần rollback tức thì, tài nguyên rẻ hoặc chạy ngắn hạn</td></tr>
+      <tr><td>Canary</td><td>Cho một phần nhỏ lưu lượng (1% đến 10%) vào bản mới, theo dõi, tăng dần</td><td>Lỗi chỉ ảnh hưởng một phần nhỏ; có dữ liệu thật trước khi mở rộng</td><td>Cần chia lưu lượng và giám sát tốt; hai phiên bản chạy lâu hơn</td><td>Lưu lượng lớn, thay đổi rủi ro cao</td></tr>
+      <tr><td>Feature flag</td><td>Code lên production ở trạng thái tắt, bật theo người dùng hoặc tỷ lệ</td><td>Tắt tính năng không cần deploy lại</td><td>Nợ kỹ thuật: cờ cũ phải được dọn</td><td>Tính năng lớn, cần thử với nhóm nhỏ</td></tr>
+    </tbody>
+  </table></div>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 330" role="img" aria-label="Blue-green chuyển 100% lưu lượng từ blue sang green; canary chia 95% cho bản ổn định và 5% cho bản mới; cả hai dùng chung database">
+      <rect class="zone" x="10" y="10" width="340" height="310" rx="14"/>
+      <text class="zl" x="26" y="34">Blue-green</text>
+      <rect class="zone" x="370" y="10" width="340" height="310" rx="14"/>
+      <text class="zl" x="386" y="34">Canary</text>
+
+      <g class="n" transform="translate(100,50)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-lb" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Load balancer</text>
+      </g>
+      <g class="n alt" transform="translate(26,160)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Blue v1</text>
+      </g>
+      <g class="n hl" transform="translate(200,160)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Green v2</text>
+      </g>
+      <g class="n" transform="translate(90,250)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Database chung</text>
+      </g>
+      <path class="e dash" d="M130 102 L90 160" marker-end="url(#ah)"/>
+      <text class="el" x="58" y="128">trước</text>
+      <path class="e hl" d="M230 102 L262 160" marker-end="url(#ah-hl)"/>
+      <text class="el" x="256" y="128">sau chuyển</text>
+      <path class="e" d="M86 212 L130 250" marker-end="url(#ah)"/>
+      <path class="e" d="M265 212 L230 250" marker-end="url(#ah)"/>
+
+      <g class="n" transform="translate(450,50)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-lb" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Load balancer</text>
+      </g>
+      <g class="n" transform="translate(386,160)">
+        <rect width="135" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Stable v1</text>
+      </g>
+      <g class="n hl" transform="translate(555,160)">
+        <rect width="135" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Canary v2</text>
+      </g>
+      <g class="n" transform="translate(460,250)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Database chung</text>
+      </g>
+      <path class="e" d="M500 102 L460 160" marker-end="url(#ah)"/>
+      <text class="el" x="432" y="128">95%</text>
+      <path class="e hl" d="M560 102 L610 160" marker-end="url(#ah-hl)"/>
+      <text class="el" x="600" y="128">5%</text>
+      <path class="e" d="M453 212 L500 250" marker-end="url(#ah)"/>
+      <path class="e" d="M622 212 L590 250" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Blue-green chuyển cả lưu lượng một lần; canary chuyển từng nấc nhỏ. Cả hai đều dùng chung database nên migration phải tương thích với hai phiên bản.</figcaption>
+  </figure>
+
+  <h4>Migration database: expand rồi contract</h4>
+  <p>Trong mọi chiến lược trên đều có lúc bản cũ và bản mới cùng chạy, trong khi database chỉ có một. Vì vậy mỗi thay đổi schema phải tương thích với cả hai phiên bản code. Quy trình an toàn là <b>expand và contract</b> (mở rộng rồi thu hẹp), tách thành nhiều lần deploy:</p>
+  <ol>
+    <li><b>Expand:</b> thêm cột mới (cho phép null hoặc có giá trị mặc định). Bản code cũ vẫn chạy bình thường.</li>
+    <li>Deploy code ghi vào cả cột cũ và cột mới, đọc từ cột cũ. Chạy job điền dữ liệu cũ sang cột mới theo lô nhỏ.</li>
+    <li>Deploy code đọc từ cột mới.</li>
+    <li><b>Contract:</b> khi chắc chắn không còn bản nào dùng cột cũ, bỏ cột trong một lần phát hành sau.</li>
+  </ol>
+  <p>Đổi tên cột trong một bước là cách chắc chắn làm sập bản đang chạy. Thứ tự deploy cũng quan trọng: migration thêm (additive) chạy trước code; migration xóa chạy sau code. Xem thêm <a href="../system-design/index.html#t-5-4">System Design 5.4 Triển khai an toàn: CI/CD, canary, feature flag, migration</a>.</p>
+
+  <h4>"Không deploy chiều thứ Sáu"</h4>
+  <p>Quy tắc này phổ biến, nhưng nó là triệu chứng: nó nói rằng deploy đáng sợ vì khó lùi, khó phát hiện lỗi hoặc không ai trực. Hướng giải quyết là làm deploy nhàm chán: thay đổi nhỏ, canary hoặc flag, rollback một lệnh, cảnh báo đủ nhanh. Khi đó deploy chiều thứ Sáu không đáng sợ hơn buổi sáng thứ Ba.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">App có 10 instance, nhận 2.000 request/giây (RPS). Một bản lỗi làm mọi request tới nó trả 500. Hệ thống phát hiện và rollback sau 10 phút. So sánh blue-green và canary 5%.</p>
+    <ol class="steps">
+      <li><b>Canary 5%:</b> lưu lượng vào bản lỗi = 2.000 × 5% = 100 RPS. Trong 10 phút (600 giây): 100 × 600 = 60.000 request lỗi.</li>
+      <li><b>Blue-green (chuyển 100% rồi mới phát hiện):</b> 2.000 × 600 = 1.200.000 request lỗi, gấp 20 lần canary. Rollback nhanh nhưng lỗi đã chạm mọi người.</li>
+      <li><b>Chi phí tài nguyên:</b> blue-green cần 10 instance mới cạnh 10 instance cũ, tức tạm thời 20 instance (gấp đôi). Canary cần thêm khoảng 1 instance, tức 11 instance (tăng 10%).</li>
+      <li><b>Lưu ý chia 5%:</b> với 10 instance cân bằng đều, một instance canary nhận khoảng 10% chứ không phải 5%. Muốn đúng 5% cần chia theo trọng số ở load balancer, ingress hoặc service mesh.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> canary giới hạn thiệt hại ở khoảng 60.000 request (5% người dùng trong 10 phút) với chi phí thêm khoảng 10% tài nguyên; blue-green đổi tốc độ rollback lấy chi phí gấp đôi và mức thiệt hại không có đệm. Nếu hệ thống chỉ có vài request mỗi phút thì canary cho ít dữ liệu và blue-green đơn giản hơn.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker. Khoảng 25 phút. Chạy hoàn toàn trên laptop, không phát sinh chi phí.</p>
+    <ol>
+      <li>Tạo thư mục và nội dung hai phiên bản:
+<pre><code>mkdir -p lab/blue lab/green lab/conf &amp;&amp; cd lab
+echo "v1 - BLUE" &gt; blue/index.html
+echo "v2 - GREEN" &gt; green/index.html
+docker network create bg</code></pre></li>
+      <li>Khởi động hai bản và file cấu hình Nginx đang trỏ về blue:
+<pre><code>docker run -d --name blue  --network bg -v "$PWD/blue:/usr/share/nginx/html:ro"  nginx:alpine
+docker run -d --name green --network bg -v "$PWD/green:/usr/share/nginx/html:ro" nginx:alpine
+cat &gt; conf/default.conf &lt;&lt;'EOF'
+upstream app { server blue:80; }
+server {
+  listen 80;
+  location / { proxy_pass http://app; }
+}
+EOF
+docker run -d --name proxy --network bg -p 8080:80 \
+  -v "$PWD/conf:/etc/nginx/conf.d:ro" nginx:alpine</code></pre></li>
+      <li>Mở terminal thứ hai và liên tục gọi: <code>while true; do curl -s localhost:8080; sleep 0.2; done</code>. Bạn thấy <code>v1 - BLUE</code>.</li>
+      <li>Ở terminal đầu, chuyển sang green rồi kiểm tra cấu hình trước khi reload:
+<pre><code>sed -i 's/server blue:80/server green:80/' conf/default.conf
+docker exec proxy nginx -t &amp;&amp; docker exec proxy nginx -s reload</code></pre></li>
+      <li>Rollback: đổi ngược <code>green</code> thành <code>blue</code> và reload lại.</li>
+      <li><b>Kết quả mong đợi:</b> vòng lặp curl chuyển từ <code>v1 - BLUE</code> sang <code>v2 - GREEN</code> mà không có dòng lỗi nào; rollback đưa về <code>v1 - BLUE</code> trong vài giây. Dọn dẹp: <code>docker rm -f proxy blue green &amp;&amp; docker network rm bg</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Migration phá vỡ tương thích (đổi tên hoặc xóa cột) chạy cùng lúc với deploy: bản cũ lỗi ngay khi migration xong.</li>
+      <li>Canary mà không có chỉ số để so sánh (tỷ lệ lỗi, độ trễ theo phiên bản): chỉ là rolling update có vẻ an toàn.</li>
+      <li>Rollback code nhưng không rollback dữ liệu đã bị bản mới ghi theo định dạng mới.</li>
+      <li>Feature flag không bao giờ bị xóa, sau một năm không ai biết cờ nào còn tác dụng.</li>
+      <li>Phiên (session) hoặc cache giữ cấu trúc cũ, bản mới đọc ra lỗi khi hai phiên bản cùng chạy.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Canary khi lưu lượng quá thấp để có ý nghĩa thống kê: dùng rolling cộng smoke test sau deploy.</li>
+      <li>Blue-green khi database là điểm đau chính: nhân đôi app không giúp nếu schema không tương thích.</li>
+      <li>Continuous deployment không cổng khi chưa có test tự động tin cậy và cảnh báo nhanh; bắt đầu bằng continuous delivery có nút bấm.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Delivery có nút bấm của người; deployment tự động hoàn toàn. Cả hai cần pipeline đáng tin.</li>
+      <li>Rolling là mặc định; blue-green đổi chi phí lấy rollback nhanh; canary đổi độ phức tạp lấy phạm vi ảnh hưởng nhỏ.</li>
+      <li>Migration theo expand rồi contract, luôn tương thích với hai phiên bản liền kề.</li>
+      <li>Muốn deploy thường xuyên thì làm cho nó nhỏ, quan sát được và lùi được.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Khác nhau giữa continuous delivery và continuous deployment?</p><details class="ans"><summary>Xem đáp án</summary><p>Delivery: bản nào qua CI cũng sẵn sàng phát hành nhưng con người quyết định lúc lên production. Deployment: tự động lên production khi qua mọi kiểm tra, không cần người bấm.</p></details></li>
+      <li><p>Tính số request lỗi nếu canary 2% chạy 15 phút ở 3.000 RPS với bản lỗi hoàn toàn.</p><details class="ans"><summary>Xem đáp án</summary><p>3.000 × 2% = 60 RPS; 15 phút = 900 giây; 60 × 900 = 54.000 request lỗi.</p></details></li>
+      <li><p>Phỏng vấn: bạn cần đổi tên cột <code>phone</code> thành <code>mobile</code> mà không downtime. Làm thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Expand và contract: thêm cột <code>mobile</code>; deploy code ghi cả hai cột; điền dữ liệu cũ theo lô; deploy code đọc <code>mobile</code>; sau khi không còn bản nào dùng <code>phone</code>, xóa cột ở lần phát hành sau.</p></details></li>
+      <li><p>Vì sao "không deploy chiều thứ Sáu" là dấu hiệu quy trình yếu?</p><details class="ans"><summary>Xem đáp án</summary><p>Nó cho thấy deploy bị coi là rủi ro cao vì khó phát hiện lỗi, khó lùi hoặc thiếu người trực. Cách sửa gốc là làm deploy nhỏ, có giám sát, rollback nhanh; không phải né ngày.</p></details></li>
+    </ol>
+  </details>
+</section>

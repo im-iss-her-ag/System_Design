@@ -1,0 +1,178 @@
+<section class="topic" id="t-4-4">
+  <header class="t-head">
+    <p class="t-num">4.4</p>
+    <h3>Cấu hình, secret và lưu trữ</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: tách cấu hình khỏi image bằng ConfigMap và Secret, hiểu vì sao Secret mặc định chưa an toàn, dùng PV, PVC và StorageClass đúng cách, và cân nhắc có nên chạy database trong Kubernetes.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Một image nên chạy được ở dev, staging và production mà không phải build lại; chỗ khác nhau nằm ở cấu hình bên ngoài. Còn dữ liệu cần sống lâu hơn một pod. Hai việc này, cấu hình và lưu trữ, là nơi Kubernetes dễ bị dùng sai nhất.</p>
+
+  <h4>ConfigMap và Secret</h4>
+  <p><b>ConfigMap</b> chứa cấu hình không nhạy cảm (mức log, URL dịch vụ, file cấu hình). <b>Secret</b> chứa dữ liệu nhạy cảm (mật khẩu, token, chứng chỉ). Có hai cách đưa vào pod:</p>
+  <ul>
+    <li><b>Biến môi trường</b> (<code>env</code>, <code>envFrom</code>): đơn giản, nhưng giá trị chỉ đọc lúc container khởi động; đổi ConfigMap không cập nhật biến của container đang chạy.</li>
+    <li><b>Mount thành file</b> (volume): mỗi khóa là một file. Kubernetes cập nhật file khi ConfigMap hoặc Secret đổi, thường sau tối đa khoảng một phút. Riêng mount bằng <code>subPath</code> thì không tự cập nhật. Ứng dụng phải tự đọc lại file hoặc bạn khởi động lại pod.</li>
+  </ul>
+  <p>Mẹo gắn băm của ConfigMap vào annotation của pod template (Helm làm được việc này bằng hàm <code>sha256sum</code>) để mỗi lần cấu hình đổi, Deployment tự rolling update.</p>
+
+  <div class="callout note">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Base64 không phải mã hóa</p>
+    <p>Giá trị trong Secret được lưu dạng base64, chỉ là cách mã hóa ký tự, ai cũng giải ngược được bằng <code>echo VALUE | base64 -d</code>. Mặc định Secret nằm trong etcd dưới dạng không mã hóa, và bất kỳ ai có quyền đọc Secret trong namespace đều thấy giá trị. Mức an toàn thực tế đến từ ba thứ: phân quyền RBAC chặt, bật mã hóa etcd (cluster managed thường hỗ trợ mã hóa bằng KMS của nhà cung cấp; cluster tự dựng cấu hình bằng <code>EncryptionConfiguration</code>), và đưa secret từ kho chuyên dụng vào thay vì tạo tay.</p>
+  </div>
+
+  <p>Hai hướng quản lý secret ngoài Kubernetes: <b>External Secrets Operator</b> đồng bộ từ AWS Secrets Manager, Vault hoặc kho tương tự thành Secret trong cluster, còn Git chỉ chứa tham chiếu; hoặc dùng <b>Vault</b> với tác nhân đưa secret vào pod. Chi tiết nguyên tắc xem <a href="../security/index.html#t-4-4">Security 4.4 Quản lý secret và mã hóa dữ liệu</a>, và cách phối hợp với GitOps ở <a href="#t-3-3">3.3 GitOps</a>.</p>
+
+  <h4>Lưu trữ: PV, PVC, StorageClass</h4>
+  <p>Hệ thống file bên trong container mất khi container bị tạo lại. Dữ liệu cần giữ phải nằm trên volume ngoài vòng đời của pod.</p>
+  <dl class="terms">
+    <dt>PersistentVolume (PV)</dt><dd>Một khối lưu trữ thật trong cluster (ổ EBS, ổ mạng, thư mục trên node). Tài nguyên cấp cluster.</dd>
+    <dt>PersistentVolumeClaim (PVC)</dt><dd>Lời "xin" lưu trữ của ứng dụng: dung lượng và kiểu truy cập. Thuộc namespace. Pod chỉ nói chuyện với PVC, không biết ổ đĩa thật là gì.</dd>
+    <dt>StorageClass</dt><dd>Mô tả "loại" lưu trữ (SSD, HDD, có mã hóa) và bộ cấp phát (provisioner). Khi PVC xin, StorageClass tự tạo PV phù hợp: cấp phát động (dynamic provisioning).</dd>
+    <dt>Access mode</dt><dd><code>ReadWriteOnce</code> (RWO): một node đọc và ghi cùng lúc; phổ biến nhất với ổ khối. <code>ReadWriteMany</code> (RWX): nhiều node cùng ghi, cần hệ thống file mạng. <code>ReadOnlyMany</code> (ROX): nhiều node chỉ đọc. Có thêm <code>ReadWriteOncePod</code> giới hạn ở một pod.</dd>
+  </dl>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 190" role="img" aria-label="Pod dùng PVC, PVC gắn với PV, PV nằm trên ổ đĩa thật; StorageClass tự tạo PV khi có PVC mới">
+      <g class="n" transform="translate(10,100)">
+        <rect width="120" height="52" rx="10"/>
+        <use href="#i-package" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Pod</text>
+        <text class="sub" x="44" y="42">postgres-0</text>
+      </g>
+      <g class="n" transform="translate(180,100)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">PVC</text>
+        <text class="sub" x="44" y="42">xin 20Gi, RWO</text>
+      </g>
+      <g class="n hl" transform="translate(360,100)">
+        <rect width="130" height="52" rx="10"/>
+        <use href="#i-storage" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">PV</text>
+        <text class="sub" x="44" y="42">20Gi, RWO</text>
+      </g>
+      <g class="n alt" transform="translate(540,100)">
+        <rect width="160" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Ổ đĩa thật</text>
+        <text class="sub" x="44" y="42">EBS / local-path</text>
+      </g>
+      <g class="n" transform="translate(335,10)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-config" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">StorageClass</text>
+        <text class="sub" x="44" y="42">provisioner</text>
+      </g>
+
+      <path class="e" d="M130 126 H180" marker-end="url(#ah)"/>
+      <text class="el" x="141" y="118">dùng</text>
+      <path class="e" d="M310 126 H360" marker-end="url(#ah)"/>
+      <text class="el" x="321" y="118">bind</text>
+      <path class="e" d="M490 126 H540" marker-end="url(#ah)"/>
+      <path class="e dash" d="M425 62 V100" marker-end="url(#ah)"/>
+      <text class="el" x="437" y="86">tạo PV tự động</text>
+    </svg>
+    </div>
+    <figcaption>Ứng dụng chỉ biết PVC; StorageClass tạo PV khi có PVC mới, PV trỏ tới ổ đĩa thật.</figcaption>
+  </figure>
+
+  <h4>Database trong Kubernetes?</h4>
+  <p>StatefulSet cho pod tên ổn định và volume riêng nên chạy được database. Nhưng chạy được không có nghĩa là nên chạy. Database cần backup và khôi phục kiểm chứng (xem <a href="#t-6-5">6.5 Backup, khôi phục và diễn tập</a>), failover, nâng cấp phiên bản chính, tinh chỉnh hiệu năng và xử lý đĩa đầy. Operator (CloudNativePG, Zalando Postgres Operator...) tự động hóa nhiều việc, nhưng bạn vẫn là người chịu trách nhiệm khi nó hỏng. Sao lưu volume ở mức Kubernetes (Velero kèm snapshot) bảo vệ được dữ liệu nhưng chưa thay thế backup có tính nhất quán của database.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Team 3 người phân vân chạy PostgreSQL trong Kubernetes (operator) hay dùng RDS. Dữ liệu chính của sản phẩm, cần khôi phục về thời điểm. Các con số công sức dưới đây là giả định để minh họa; chi phí tra bảng giá hiện hành.</p>
+    <ol class="steps">
+      <li><b>Công vận hành mỗi tháng (giả định):</b> trong Kubernetes khoảng 12 giờ (theo dõi operator, nâng cấp, kiểm tra backup, xử lý sự cố); RDS khoảng 3 giờ. Chênh 9 giờ mỗi tháng, tức 9 × 12 = 108 giờ mỗi năm, khoảng 13,5 ngày công. Với team 3 người đó là gần hết một tháng của một người mỗi năm.</li>
+      <li><b>Rủi ro:</b> tự chạy thì team chịu trách nhiệm mọi lỗi: operator lỗi, volume đầy, bản sao lệch. RDS chuyển phần lớn (vá lỗi, failover, backup tự động, PITR) sang nhà cung cấp, nhưng bạn vẫn phải kiểm tra khôi phục.</li>
+      <li><b>Chi phí hạ tầng:</b> RDS tính phụ phí so với VM cùng cấu hình (giả định chênh vài chục phần trăm) và Multi-AZ gần như nhân đôi phần máy chủ. Trong Kubernetes bạn tự trả cho node, ổ đĩa và bản sao; HA thật cũng cần ít nhất 2 bản sao trên 2 node. Chênh lệch hạ tầng thường nhỏ hơn giá trị 13,5 ngày công. Tra bảng giá để điền số.</li>
+      <li><b>Quyết định:</b> dùng RDS (hoặc dịch vụ database managed của cloud trong nước). Chỉ cân nhắc operator trong cluster khi có yêu cầu đặc biệt (chạy tại chỗ, tuân thủ dữ liệu, tùy biến mà dịch vụ managed không có) và đã có người chuyên về database.</li>
+      <li><b>Điều kiện để xem lại:</b> chi phí RDS tăng mạnh theo quy mô, hoặc team có người vận hành database chuyên trách.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> với team 3 người, dùng database managed; Kubernetes cho ứng dụng không trạng thái, dữ liệu để dịch vụ chuyên biệt giữ.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker, kind hoặc k3d, kubectl. Khoảng 30 phút. Chạy trên laptop, không phát sinh chi phí cloud.</p>
+    <ol>
+      <li>Tạo cluster: <code>kind create cluster --name lab</code>. Tạo ConfigMap và Secret:
+<pre><code>kubectl create configmap app-config --from-literal=GREETING=xin-chao
+kubectl create secret generic app-secret --from-literal=DB_PASSWORD=s3cret</code></pre></li>
+      <li>Lưu pod sau thành <code>demo.yaml</code> và <code>kubectl apply -f demo.yaml</code>:
+<pre><code>apiVersion: v1
+kind: Pod
+metadata:
+  name: demo
+spec:
+  containers:
+    - name: demo
+      image: busybox:1.36
+      command: ["sh", "-c"]
+      args:
+        - |
+          while true; do
+            echo "env=$GREETING"
+            cat /etc/config/GREETING; echo
+            sleep 5
+          done
+      env:
+        - name: GREETING
+          valueFrom:
+            configMapKeyRef: { name: app-config, key: GREETING }
+      volumeMounts:
+        - { name: cfg, mountPath: /etc/config }
+        - { name: sec, mountPath: /etc/secret, readOnly: true }
+  volumes:
+    - name: cfg
+      configMap: { name: app-config }
+    - name: sec
+      secret: { secretName: app-secret }</code></pre></li>
+      <li>Xem log: <code>kubectl logs -f demo</code> (cả hai giá trị là <code>xin-chao</code>). Đọc secret trong pod: <code>kubectl exec demo -- cat /etc/secret/DB_PASSWORD</code>.</li>
+      <li>Đổi ConfigMap: <code>kubectl patch configmap app-config --type merge -p '{"data":{"GREETING":"hello"}}'</code>. Tiếp tục xem log.</li>
+      <li>Chứng minh base64 không phải mã hóa: <code>kubectl get secret app-secret -o jsonpath='{.data.DB_PASSWORD}' | base64 -d</code>.</li>
+      <li><b>Kết quả mong đợi:</b> sau khoảng một phút, dòng đọc từ file chuyển thành <code>hello</code> còn dòng <code>env=</code> vẫn là <code>xin-chao</code> cho tới khi pod được tạo lại; lệnh ở bước 5 in ra <code>s3cret</code>. Dọn dẹp: <code>kind delete cluster --name lab</code>.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Commit file Secret (kể cả base64) vào Git: coi như lộ mật khẩu.</li>
+      <li>Kỳ vọng ConfigMap đổi thì ứng dụng tự biết: biến môi trường không cập nhật, file thì cần ứng dụng đọc lại.</li>
+      <li>PVC loại RWO bị kẹt ở một node khi pod được xếp sang node khác (đặc biệt khác AZ); ổ khối của cloud thường gắn với một AZ.</li>
+      <li>Xóa PVC hoặc namespace mà chính sách thu hồi (<code>reclaimPolicy</code>) là <code>Delete</code>: dữ liệu mất theo. Với dữ liệu quan trọng cân nhắc <code>Retain</code> và luôn có backup.</li>
+      <li>Coi volume là backup: volume hỏng, bị xóa nhầm hoặc ransomware thì mất cả dữ liệu lẫn bản sao.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>StatefulSet database production khi team nhỏ và chưa tập khôi phục: dùng database managed.</li>
+      <li>ConfigMap cho dữ liệu lớn hoặc đổi liên tục: giới hạn kích thước khoảng 1 MiB mỗi đối tượng; dùng object storage hoặc database.</li>
+      <li>Secret làm kho lâu dài cho mọi khóa: dùng kho secret chuyên dụng cùng xoay vòng.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>ConfigMap cho cấu hình, Secret cho dữ liệu nhạy cảm; một image dùng cho mọi môi trường.</li>
+      <li>Base64 không phải mã hóa: dùng RBAC chặt, mã hóa etcd và kho secret bên ngoài.</li>
+      <li>Pod dùng PVC; StorageClass tạo PV tự động; dữ liệu sống lâu hơn pod.</li>
+      <li>Database thường nên là dịch vụ managed; nếu tự chạy thì phải tập khôi phục.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao Secret của Kubernetes mặc định chưa được coi là an toàn?</p><details class="ans"><summary>Xem đáp án</summary><p>Giá trị chỉ được mã hóa ký tự base64, không phải mã hóa bảo mật; lưu trong etcd không mã hóa nếu chưa bật; ai có quyền đọc Secret đều thấy. Cần RBAC, mã hóa etcd và kho secret bên ngoài.</p></details></li>
+      <li><p>Phân biệt PV, PVC và StorageClass.</p><details class="ans"><summary>Xem đáp án</summary><p>PV là khối lưu trữ thật; PVC là yêu cầu của ứng dụng; StorageClass mô tả loại lưu trữ và tự tạo PV khi có PVC (cấp phát động).</p></details></li>
+      <li><p>Bạn đổi ConfigMap mà ứng dụng vẫn dùng giá trị cũ. Nguyên nhân có thể là gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Giá trị được đưa vào bằng biến môi trường (chỉ đọc lúc khởi động), hoặc mount bằng <code>subPath</code> (không tự cập nhật), hoặc ứng dụng không đọc lại file. Khởi động lại pod hoặc gắn băm ConfigMap vào annotation để rolling update.</p></details></li>
+      <li><p>Phỏng vấn: nên chạy database production trong Kubernetes hay dùng dịch vụ managed? Lập luận.</p><details class="ans"><summary>Xem đáp án</summary><p>Mặc định dùng managed khi team nhỏ: nhà cung cấp lo backup, PITR, failover, vá lỗi; công vận hành thấp hơn. Chạy trong cluster khi có yêu cầu đặc biệt (tại chỗ, tuân thủ, tùy biến) và có người đủ kinh nghiệm; luôn tập khôi phục dù chọn cách nào.</p></details></li>
+    </ol>
+  </details>
+</section>

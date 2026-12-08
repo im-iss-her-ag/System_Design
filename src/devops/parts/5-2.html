@@ -1,0 +1,163 @@
+<section class="topic" id="t-5-2">
+  <header class="t-head">
+    <p class="t-num">5.2</p>
+    <h3>Dịch vụ cloud cốt lõi và cách chọn</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: nắm nhóm dịch vụ cloud cốt lõi, chọn giữa VPS, ECS Fargate và EKS có lý do, và tự lập bảng chi phí theo đơn vị thay vì tin con số của người khác.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Cloud có hàng trăm dịch vụ, nhưng 90% hệ thống thông thường chỉ dùng khoảng chục dịch vụ. Chọn sai mức "managed" dẫn tới hai kiểu thất bại: tự vận hành thứ không đáng, hoặc trả tiền cho sự phức tạp mà quy mô chưa cần.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <p>Mỗi dịch vụ nằm đâu đó trên một phổ: bạn tự quản lý nhiều thì linh hoạt nhưng tốn công; nhà cung cấp quản lý nhiều thì ít việc nhưng ít chỗ tùy biến và thường đắt hơn trên mỗi đơn vị tài nguyên. Câu hỏi thực dụng là: công của đội bạn đáng giá bao nhiêu so với phần chênh lệch hóa đơn.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 190" role="img" aria-label="Phổ compute từ tự quản lý đến managed: VPS hoặc EC2, EKS, ECS Fargate, Lambda">
+      <g class="n" transform="translate(20,24)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">VPS / EC2</text>
+        <text class="sub" x="44" y="42">bạn vá cả OS</text>
+      </g>
+      <g class="n" transform="translate(200,24)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-layers" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">EKS</text>
+        <text class="sub" x="44" y="42">bạn lo cluster</text>
+      </g>
+      <g class="n hl" transform="translate(380,24)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-container" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">ECS Fargate</text>
+        <text class="sub" x="44" y="42">bạn lo container</text>
+      </g>
+      <g class="n" transform="translate(560,24)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-code" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Lambda</text>
+        <text class="sub" x="44" y="42">bạn lo hàm</text>
+      </g>
+      <path class="e" d="M40 118 H680" marker-end="url(#ah)"/>
+      <text x="20" y="150">Bạn quản lý nhiều hơn</text>
+      <text x="700" y="150" text-anchor="end">AWS quản lý nhiều hơn</text>
+      <text class="sub" x="20" y="172">Linh hoạt, rẻ trên đơn vị, nhiều việc</text>
+      <text class="sub" x="700" y="172" text-anchor="end">Ít việc, đắt trên đơn vị, ít tùy biến</text>
+    </svg>
+    </div>
+    <figcaption>Phổ compute: càng sang phải càng ít việc vận hành nhưng càng ít quyền kiểm soát.</figcaption>
+  </figure>
+
+  <h4>Nhóm dịch vụ cốt lõi</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Nhóm</th><th>Dịch vụ AWS</th><th>Dùng để</th><th>Lưu ý</th></tr></thead>
+    <tbody>
+      <tr><td>Compute</td><td>EC2; ECS Fargate; EKS; Lambda</td><td>Chạy code</td><td>Xem phổ ở trên</td></tr>
+      <tr><td>Database</td><td>RDS (PostgreSQL, MySQL); Aurora; DynamoDB</td><td>Dữ liệu quan hệ và key-value</td><td>RDS lo backup, vá, failover; bạn lo schema và truy vấn</td></tr>
+      <tr><td>Object storage</td><td>S3</td><td>Ảnh, file, backup, static site</td><td>Tính tiền theo dung lượng, số request và dữ liệu ra ngoài</td></tr>
+      <tr><td>CDN và DNS</td><td>CloudFront; Route 53</td><td>Phân phối nội dung, domain</td><td>CDN giảm tải và giảm phí egress từ origin</td></tr>
+      <tr><td>Queue</td><td>SQS (và SNS, EventBridge)</td><td>Tách và đệm công việc</td><td>Xem <a href="../system-design/index.html#t-3-3">System Design 3.3 Message queue</a></td></tr>
+      <tr><td>Mạng</td><td>VPC, ALB, NAT</td><td>Kết nối, cân bằng tải</td><td>Xem <a href="#t-5-1">5.1 Mạng cloud</a></td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Chọn compute</h4>
+  <ul>
+    <li><b>VPS hoặc EC2:</b> bạn nhận một máy. Rẻ nhất trên mỗi đơn vị, quen thuộc, nhưng bạn tự lo vá lỗi, backup, thay máy hỏng. Hợp với hệ thống nhỏ, đội 1 đến 3 người, hoặc phần mềm cũ khó đóng gói.</li>
+    <li><b>ECS Fargate:</b> bạn đưa container và khai báo CPU, RAM; AWS lo máy chạy. Không có node để vá. Không có control plane để học. Với đa số ứng dụng web, đây là mức "managed" vừa phải.</li>
+    <li><b>EKS:</b> Kubernetes do AWS giữ control plane; bạn vẫn lo node (hoặc dùng Fargate), add-on, nâng phiên bản định kỳ. Đáng giá khi bạn cần hệ sinh thái Kubernetes, nhiều đội và nhiều service; xem <a href="#t-4-1">4.1 Kiến trúc Kubernetes</a>.</li>
+    <li><b>Lambda:</b> trả tiền theo lần gọi, scale về 0. Rất hợp tác vụ lẻ, webhook, xử lý sự kiện. Chú ý thời gian chạy tối đa, cold start (khởi động lạnh) và việc kết nối database cần quản lý số kết nối (ví dụ qua RDS Proxy).</li>
+  </ul>
+
+  <h4>Mô hình giá</h4>
+  <ul>
+    <li><b>On-demand:</b> trả theo giờ hoặc giây, không cam kết. Linh hoạt nhất, đắt nhất trên mỗi đơn vị.</li>
+    <li><b>Cam kết dài hạn</b> (Savings Plans, Reserved Instances): cam kết mức dùng 1 hoặc 3 năm để đổi lấy mức giảm. Chỉ cam kết phần tải nền đã ổn định.</li>
+    <li><b>Spot:</b> dùng dung lượng dư với giá thấp hơn nhiều, nhưng AWS có thể thu hồi máy (có cảnh báo ngắn). Hợp việc chịu gián đoạn: batch, CI, worker có thể chạy lại.</li>
+    <li><b>Phí ẩn:</b> dữ liệu đi ra Internet (egress), dữ liệu đi giữa các AZ, NAT, số request, lưu log. Thường là nguồn của hóa đơn "sao cao hơn tôi tính".</li>
+  </ul>
+  <p>Mọi số tiền trong bài này là <b>giả định để minh họa</b>. Giá thật khác nhau theo region, theo thời điểm, và AWS thay đổi thường xuyên. Luôn tra bảng giá hiện hành của dịch vụ trên trang giá của AWS hoặc bằng AWS Pricing Calculator trước khi quyết định.</p>
+
+  <h4>Cloud quốc tế và cloud trong nước</h4>
+  <p>Các nhà cung cấp trong nước (ví dụ FPT Cloud, Viettel IDC, VNG Cloud) thường có VM, Kubernetes managed, object storage và database managed tương đương ở mức cơ bản. Cân nhắc:</p>
+  <ul>
+    <li><b>Vị trí dữ liệu:</b> một số loại dữ liệu và ngành có yêu cầu lưu trong nước theo quy định. Hỏi bộ phận pháp chế trước khi chọn.</li>
+    <li><b>Độ trễ:</b> người dùng chủ yếu ở Việt Nam thì máy đặt trong nước hoặc ở Singapore, Hong Kong cho độ trễ khác nhau; hãy đo bằng <code>mtr</code> và <code>curl</code> thay vì đoán.</li>
+    <li><b>Hóa đơn:</b> thanh toán VND, xuất hóa đơn VAT dễ hơn; AWS tính bằng USD, cần thẻ quốc tế hoặc đối tác thanh toán.</li>
+    <li><b>Hệ sinh thái:</b> dịch vụ nâng cao (serverless, quản lý danh tính, AI) và tài liệu tiếng Anh thường nhiều hơn ở AWS. Hỗ trợ tiếng Việt, cùng múi giờ thì ngược lại.</li>
+  </ul>
+  <p>Kiến thức trong roadmap này (VPC, IAM, Terraform, container) chuyển sang nhà cung cấp khác khá tốt, chỉ khác tên gọi. Về chi phí tổng thể xem thêm <a href="../system-design/index.html#t-6-3">System Design 6.3 Chi phí và FinOps</a>.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Một app web có 5.000 người dùng mỗi ngày, mỗi người khoảng 30 request. Cần một API và một PostgreSQL. Đội có 2 developer, chưa ai quản trị Kubernetes. Chọn giữa VPS, ECS Fargate và EKS.</p>
+    <ol class="steps">
+      <li><b>Tải:</b> 5.000 × 30 = 150.000 request mỗi ngày, trung bình 150.000 / 86.400 ≈ 1,7 request mỗi giây. Giả sử đỉnh gấp 10 lần: khoảng 17 request mỗi giây. Rất nhỏ, một container 0,5 vCPU xử lý được (tùy ứng dụng).</li>
+      <li><b>Đơn giá giả định</b> (hãy tra lại): Fargate 0,04 USD mỗi vCPU-giờ và 0,004 USD mỗi GB-giờ; ALB 0,025 USD mỗi giờ (bỏ qua phần theo lưu lượng); RDS 1 instance nhỏ 0,02 USD mỗi giờ; phí control plane EKS 0,10 USD mỗi giờ; node EKS nhỏ 0,02 USD mỗi giờ; VPS 15 USD mỗi tháng. Một tháng tính 730 giờ.</li>
+      <li><b>Fargate:</b> 2 task (0,5 vCPU, 1 GB) cho 2 AZ: mỗi task 0,5 × 0,04 + 1 × 0,004 = 0,024 USD/giờ; 2 task × 0,024 × 730 = 35,04. ALB: 0,025 × 730 = 18,25. RDS: 0,02 × 730 = 14,6. Tổng khoảng 68 USD (chưa tính dung lượng ổ, NAT, log).</li>
+      <li><b>EKS:</b> control plane 0,10 × 730 = 73. 2 node 2 × 0,02 × 730 = 29,2. ALB 18,25. RDS 14,6. Tổng khoảng 135 USD, và chưa tính công học, nâng cấp, add-on.</li>
+      <li><b>VPS:</b> 15 USD, chạy app và PostgreSQL trên cùng máy (hoặc VPS thứ hai). Bạn tự backup, tự vá, không chịu được hỏng máy.</li>
+    </ol>
+    <div class="scroll"><table>
+      <thead><tr><th>Phương án</th><th>Chi phí giả định mỗi tháng</th><th>Công vận hành</th><th>Chịu lỗi</th></tr></thead>
+      <tbody>
+        <tr><td>VPS</td><td>khoảng 15 USD</td><td>Cao: vá, backup, thay máy</td><td>Một máy, một điểm hỏng</td></tr>
+        <tr><td>ECS Fargate</td><td>khoảng 68 USD</td><td>Thấp</td><td>2 AZ, tự thay task</td></tr>
+        <tr><td>EKS</td><td>khoảng 135 USD</td><td>Trung bình đến cao</td><td>2 AZ, tự thay pod</td></tr>
+      </tbody>
+    </table></div>
+    <p class="result"><b>Kết luận:</b> với đội 2 người và 17 request mỗi giây ở đỉnh, ECS Fargate là điểm cân bằng; VPS là lựa chọn hợp lý nếu chấp nhận thời gian ngừng khi máy hỏng. EKS chưa đáng ở quy mô này. Con số chỉ là giả định: thứ cần mang đi là cách lập bảng (đơn giá × số lượng × 730 giờ), còn đơn giá thì tra mới.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: trình duyệt, trang AWS Pricing Calculator (không phát sinh chi phí, không cần tạo tài nguyên). Khoảng 30 phút.</p>
+    <ol>
+      <li>Mở AWS Pricing Calculator, tạo một estimate mới và chọn region Singapore (hoặc region bạn định dùng).</li>
+      <li>Thêm các dịch vụ cho phương án Fargate: ECS Fargate (2 task, 0,5 vCPU, 1 GB, chạy 730 giờ), Application Load Balancer, RDS for PostgreSQL (1 instance nhỏ, ổ 20 GB, Single-AZ). Đặt tên estimate "fargate".</li>
+      <li>Tạo estimate thứ hai "eks" với EKS cộng 2 node EC2 nhỏ, ALB và RDS giống phương án trên.</li>
+      <li>Ghi hai tổng chi phí ra bảng, cùng với phần nào chiếm nhiều nhất. Đổi RDS sang Multi-AZ và xem hóa đơn thay đổi bao nhiêu.</li>
+      <li><b>Kết quả mong đợi:</b> bạn có hai bản ước tính với số của hôm nay, đối chiếu được với bảng giả định ở trên và thấy chênh lệch (bạn không cần khớp con số). Nhận ra ít nhất một khoản bạn chưa tính (ví dụ NAT, log, dữ liệu ra ngoài).</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>So sánh giá của một VM với giá của một dịch vụ managed mà quên cộng công vận hành, backup, giám sát và thời gian xử lý sự cố.</li>
+      <li>Quên tính NAT, egress, log và snapshot: những khoản nhỏ nhưng chạy 24/7.</li>
+      <li>Cam kết 3 năm cho một khối lượng chưa ổn định; hoặc chọn Spot cho thứ không chịu được gián đoạn.</li>
+      <li>Chọn EKS vì "ai cũng dùng", rồi đội 2 người dành một phần ba thời gian cho nâng cấp cluster.</li>
+      <li>Bỏ qua quota (giới hạn dịch vụ mặc định) và giới hạn của tài khoản mới.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Đừng dùng EKS khi chưa có nhu cầu Kubernetes thật (nhiều service, nhiều đội, cần operator hoặc hệ sinh thái).</li>
+      <li>Đừng dùng Lambda cho tác vụ chạy dài hoặc cần kết nối ổn định tới số lượng lớn kết nối database mà không có proxy.</li>
+      <li>Đừng chọn managed database nếu bạn thực sự cần một extension hoặc tham số mà dịch vụ không cho; nhưng đừng tự dựng database chỉ để tiết kiệm vài chục USD.</li>
+      <li>Đừng dùng cloud trong nước hay quốc tế chỉ vì giá: kiểm tra pháp lý, độ trễ đo thật và khả năng hỗ trợ.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Chọn mức managed theo công đội bạn có, không theo xu hướng.</li>
+      <li>Công thức chi phí: đơn giá × số lượng × giờ; luôn cộng NAT, egress, log, backup.</li>
+      <li>Với đội nhỏ và tải nhỏ, ECS Fargate hoặc một VPS thường đủ; EKS đến sau.</li>
+      <li>Mọi con số trong bài là giả định; luôn tra bảng giá và dùng Pricing Calculator.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Một task Fargate 1 vCPU, 2 GB chạy cả tháng (730 giờ) với đơn giá giả định 0,04 USD mỗi vCPU-giờ và 0,004 USD mỗi GB-giờ hết bao nhiêu?</p><details class="ans"><summary>Xem đáp án</summary><p>(1 × 0,04 + 2 × 0,004) × 730 = 0,048 × 730 = 35,04 USD. Con số giả định; giá thật phải tra.</p></details></li>
+      <li><p>Spot phù hợp với loại tải nào và vì sao?</p><details class="ans"><summary>Xem đáp án</summary><p>Tải chịu được gián đoạn và chạy lại được: worker xử lý queue, CI, batch. Spot rẻ vì AWS có thể thu hồi máy với cảnh báo ngắn.</p></details></li>
+      <li><p>Vì sao egress (dữ liệu ra Internet) thường là khoản gây bất ngờ?</p><details class="ans"><summary>Xem đáp án</summary><p>Dữ liệu vào thường miễn phí nhưng dữ liệu ra bị tính theo GB, và tải ảnh, video, file lớn cộng dồn nhanh. Dùng CDN giúp giảm cả độ trễ và lượng dữ liệu đi ra từ origin.</p></details></li>
+      <li><p>Phỏng vấn: Công ty 10 developer, 3 service, tải thấp. Họ hỏi bạn có nên dùng EKS. Bạn trả lời thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Hỏi lại các nhu cầu cần Kubernetes (số service, đội, công cụ), rồi so sánh với ECS Fargate về công vận hành và chi phí cố định của control plane. Với 3 service tải thấp, ECS Fargate hoặc Compose trên vài máy thường đủ; chuyển sang EKS khi số service và đội tăng. Đưa ra con số ước tính, kèm giả định.</p></details></li>
+    </ol>
+  </details>
+</section>

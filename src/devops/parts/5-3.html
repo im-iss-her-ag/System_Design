@@ -1,0 +1,209 @@
+<section class="topic" id="t-5-3">
+  <header class="t-head">
+    <p class="t-num">5.3</p>
+    <h3>Infrastructure as Code với Terraform</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: hiểu vòng plan và apply của Terraform, vai trò của state, tổ chức repo cho nhiều môi trường và dựng được remote state trên S3.</p>
+    <p class="t-meta"><span class="pill">70 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Tạo hạ tầng bằng cách bấm console thì nhanh lần đầu, nhưng không ai nhớ đã bấm gì, không dựng lại được, và hai môi trường dần lệch nhau. Infrastructure as Code (IaC) biến hạ tầng thành code: có review, có lịch sử Git, có thể dựng lại khi cần.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <p>Terraform là công cụ khai báo (declarative): bạn mô tả trạng thái mong muốn ("có một VPC, một bucket"), Terraform so với trạng thái hiện có và tính ra các thay đổi cần làm. Ngôn ngữ cấu hình là HCL.</p>
+  <dl class="terms">
+    <dt>Provider</dt><dd>Plugin nói chuyện với một nền tảng (AWS, Cloudflare, Kubernetes...). Khai báo trong khối <code>required_providers</code> kèm ràng buộc phiên bản.</dd>
+    <dt>Resource</dt><dd>Một đối tượng hạ tầng (<code>aws_s3_bucket</code>, <code>aws_vpc</code>). Data source (<code>data</code>) chỉ đọc thông tin có sẵn.</dd>
+    <dt>Variable / Output</dt><dd>Đầu vào và đầu ra của một cấu hình hoặc module.</dd>
+    <dt>State</dt><dd>File ghi lại "resource trong code ứng với đối tượng thật nào trên cloud". Terraform dựa vào đó để biết cần tạo, sửa hay xóa.</dd>
+    <dt>Module</dt><dd>Một nhóm resource đóng gói để dùng lại với tham số khác nhau.</dd>
+    <dt>Drift</dt><dd>Hạ tầng thật khác với code và state, thường do ai đó sửa tay trên console.</dd>
+  </dl>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 230" role="img" aria-label="Quy trình Terraform: code qua PR, plan đọc state và cloud, apply sau khi duyệt ghi state và tạo tài nguyên">
+      <g class="n" transform="translate(20,30)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-branch" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Code</text>
+        <text class="sub" x="44" y="42">PR + review</text>
+      </g>
+      <g class="n" transform="translate(200,30)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Plan</text>
+        <text class="sub" x="44" y="42">xem thay đổi</text>
+      </g>
+      <g class="n hl" transform="translate(380,30)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-pipeline" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Apply</text>
+        <text class="sub" x="44" y="42">sau khi duyệt</text>
+      </g>
+      <g class="n alt" transform="translate(560,30)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-cloud" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">AWS</text>
+        <text class="sub" x="44" y="42">tài nguyên thật</text>
+      </g>
+      <g class="n" transform="translate(240,150)">
+        <rect width="240" height="52" rx="10"/>
+        <use href="#i-storage" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">State trên S3</text>
+        <text class="sub" x="44" y="42">phiên bản + khóa (lock)</text>
+      </g>
+      <path class="e" d="M160 56 H200" marker-end="url(#ah)"/>
+      <path class="e" d="M340 56 H380" marker-end="url(#ah)"/>
+      <path class="e hl" d="M520 56 H560" marker-end="url(#ah-hl)"/>
+      <path class="e dash" d="M290 82 L310 150" marker-end="url(#ah)"/>
+      <path class="e" d="M430 82 L410 150" marker-end="url(#ah)"/>
+      <text class="el" x="256" y="122" text-anchor="end">đọc state</text>
+      <text class="el" x="436" y="122">ghi state</text>
+    </svg>
+    </div>
+    <figcaption>Plan đọc state và cloud để tính khác biệt; apply thực hiện thay đổi rồi ghi lại state. State trên S3 có khóa để hai người không apply cùng lúc.</figcaption>
+  </figure>
+
+  <h4>Vòng làm việc</h4>
+  <ol>
+    <li><code>terraform init</code>: tải provider và module, khởi tạo backend (nơi lưu state).</li>
+    <li><code>terraform plan</code>: tính và in ra các thay đổi (thêm, sửa, xóa) mà chưa làm gì. Đọc plan kỹ là kỹ năng quan trọng nhất; đặc biệt dòng <code>must be replaced</code> hoặc <code>destroy</code>.</li>
+    <li><code>terraform apply</code>: thực hiện. Chạy trong pipeline thường dùng plan đã lưu (<code>-out=tfplan</code>) để thứ được duyệt chính là thứ được chạy.</li>
+    <li><code>terraform destroy</code>: xóa mọi thứ trong state. Dùng cho lab hoặc môi trường tạm.</li>
+  </ol>
+
+  <h4>State: phần nhạy cảm nhất</h4>
+  <p>Mặc định state là file <code>terraform.tfstate</code> trên máy bạn. Với đội, phải dùng <b>remote state</b> trên S3 với khóa (lock) để hai người không ghi cùng lúc. Với backend S3, Terraform bản mới (thử nghiệm từ 1.10, chính thức từ 1.11) hỗ trợ khóa bằng file ngay trong bucket qua <code>use_lockfile = true</code>; các bản cũ dùng một bảng DynamoDB (<code>dynamodb_table</code>), cách này đang bị đánh dấu lỗi thời. Bật versioning cho bucket để cứu được khi state hỏng.</p>
+  <p>State có thể chứa <b>secret dạng rõ</b> (mật khẩu database, token) vì Terraform phải nhớ giá trị các thuộc tính. Hệ quả: bucket state không công khai, mã hóa, chỉ một vài role được đọc; không commit <code>*.tfstate</code> vào Git; ưu tiên để dịch vụ tự quản mật khẩu (ví dụ RDS với Secrets Manager) thay vì truyền chuỗi qua Terraform. Xem <a href="../security/index.html#t-4-4">Security 4.4 Quản lý secret</a>.</p>
+
+<pre><code>terraform {
+  required_version = "&gt;= 1.11"
+  required_providers {
+    aws = { source = "hashicorp/aws", version = "~&gt; 5.0" }
+  }
+  backend "s3" {
+    bucket       = "tf-state-lab-111122223333"
+    key          = "lab/terraform.tfstate"
+    region       = "ap-southeast-1"
+    encrypt      = true
+    use_lockfile = true
+  }
+}</code></pre>
+  <p>Khối <code>backend</code> không dùng được biến; giá trị phải ghi thẳng hoặc truyền bằng <code>-backend-config</code> khi <code>init</code>.</p>
+
+  <h4>Nhiều môi trường: thư mục hay workspace</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Cách</th><th>Ưu</th><th>Nhược</th></tr></thead>
+    <tbody>
+      <tr><td>Thư mục riêng mỗi môi trường (<code>envs/dev</code>, <code>envs/prod</code>) gọi chung module</td><td>Tách state rõ, khác biệt nhìn thấy trong code, có thể phân quyền riêng, blast radius nhỏ</td><td>Lặp vài dòng cấu hình giữa các môi trường</td></tr>
+      <tr><td>Workspace (<code>terraform workspace</code>)</td><td>Một bộ code, ít lặp</td><td>Dễ nhầm workspace, cùng backend và quyền; khó khi môi trường khác nhau về cấu trúc</td></tr>
+    </tbody>
+  </table></div>
+  <p>Thực tế đội thường chọn thư mục riêng, có thêm tài khoản AWS riêng cho production (xem <a href="#t-5-5">5.5 IAM và quyền tối thiểu</a>). Workspace hợp với bản sao ngắn hạn như môi trường preview.</p>
+
+  <h4>Những thứ nên biết thêm</h4>
+  <ul>
+    <li><b>Import:</b> đưa tài nguyên có sẵn vào quản lý. Từ Terraform 1.5 có khối <code>import</code> trong code, kèm <code>terraform plan -generate-config-out=generated.tf</code> để sinh code nháp; bản cũ dùng lệnh <code>terraform import</code>.</li>
+    <li><b>Phát hiện drift:</b> <code>terraform plan -refresh-only</code> cho biết thực tế khác state ở đâu; chạy định kỳ trong CI.</li>
+    <li><b>OpenTofu:</b> bản fork mã nguồn mở của Terraform (do Linux Foundation quản lý) ra đời sau khi HashiCorp đổi giấy phép. Cú pháp và quy trình giống nhau ở mức học tập; kiểm tra khác biệt khi dùng thật.</li>
+    <li><b>Lựa chọn khác:</b> Pulumi và AWS CDK cho phép viết hạ tầng bằng ngôn ngữ lập trình (TypeScript, Python...). Hợp nếu đội mạnh về lập trình và cần vòng lặp, hàm phức tạp; đánh đổi là dễ viết code "quá thông minh" và khó đọc plan.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Có 3 môi trường dev, staging, production giống nhau về cấu trúc (VPC, ECS service, RDS), khác nhau về kích cỡ. 4 người cùng sửa hạ tầng. Thiết kế repo, quy trình và bảo vệ state.</p>
+    <ol class="steps">
+      <li><b>Cấu trúc repo:</b>
+<pre><code>infra/
+  modules/
+    network/   ecs-service/   database/
+  envs/
+    dev/       main.tf  backend.tf  terraform.tfvars
+    staging/   main.tf  backend.tf  terraform.tfvars
+    prod/      main.tf  backend.tf  terraform.tfvars</code></pre>
+      Mỗi <code>envs/*</code> gọi chung module và truyền khác kích cỡ (số task, loại instance). Mỗi môi trường một <code>key</code> state riêng (<code>dev/terraform.tfstate</code>...), tốt nhất một bucket state ở tài khoản riêng của môi trường đó.</li>
+      <li><b>Quy trình:</b> mở PR sửa code; CI chạy <code>fmt -check</code>, <code>validate</code> và <code>plan</code> rồi đăng plan vào PR; người khác đọc plan và duyệt; merge xong CI mới <code>apply</code> (dev tự động, staging tự động sau dev, production chờ người duyệt). Không ai chạy <code>apply</code> từ laptop với production. Chi tiết pipeline xem <a href="#t-7-3">7.3 Dự án: Hạ tầng AWS bằng Terraform</a>.</li>
+      <li><b>Bảo vệ state:</b> bucket mã hóa, bật versioning, chặn public access, role CI có quyền ghi, con người chỉ đọc; lock bật. Với 4 người, nếu hai PR cùng chạm production thì khóa buộc họ apply tuần tự thay vì ghi đè.</li>
+      <li><b>Đánh đổi:</b> thư mục riêng lặp khoảng 20 đến 30 dòng cấu hình mỗi môi trường, nhưng đổi lại sửa dev không thể lỡ tay đụng production.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> thư mục riêng cho mỗi môi trường, module dùng chung, state tách theo môi trường, plan trong PR và apply tự động chỉ sau khi duyệt.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Terraform 1.11 trở lên (để dùng <code>use_lockfile</code>; nếu dùng bản cũ hơn, xem phần ghi chú về khóa ở trên), AWS CLI đã đăng nhập. Khoảng 45 phút. Chi phí: S3 vài KB, gần như không đáng kể trong free tier; vẫn dọn ở bước 6.</p>
+    <ol>
+      <li>Tạo thư mục <code>state-lab</code> với file <code>main.tf</code> (backend chưa khai báo, state còn ở máy):
+<pre><code>terraform {
+  required_version = "&gt;= 1.11"
+  required_providers {
+    aws = { source = "hashicorp/aws", version = "~&gt; 5.0" }
+  }
+}
+provider "aws" { region = "ap-southeast-1" }
+data "aws_caller_identity" "current" {}
+
+resource "aws_s3_bucket" "state" {
+  bucket        = "tf-state-lab-${data.aws_caller_identity.current.account_id}"
+  force_destroy = true
+}
+resource "aws_s3_bucket_versioning" "state" {
+  bucket = aws_s3_bucket.state.id
+  versioning_configuration { status = "Enabled" }
+}
+resource "aws_s3_bucket_public_access_block" "state" {
+  bucket                  = aws_s3_bucket.state.id
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}</code></pre></li>
+      <li>Chạy <code>terraform init</code>, <code>terraform plan</code> (đọc kỹ: 3 resource thêm mới), rồi <code>terraform apply</code>. Lấy tên bucket: <code>aws s3 ls | grep tf-state-lab</code>.</li>
+      <li>Thêm khối <code>backend "s3"</code> vào trong khối <code>terraform { ... }</code> như ví dụ ở phần State (thay tên bucket bằng tên thật, key <code>lab/terraform.tfstate</code>), rồi chạy <code>terraform init -migrate-state</code> và trả lời <code>yes</code> để chuyển state lên S3.</li>
+      <li>Kiểm tra: <code>aws s3 ls s3://TEN_BUCKET/lab/</code> sẽ thấy <code>terraform.tfstate</code>. Chạy <code>terraform plan</code>: kết quả <code>No changes</code>. Thử khóa: thêm <code>tags = { Env = "lab" }</code> vào <code>aws_s3_bucket.state</code>, chạy <code>terraform apply</code> ở terminal 1 và dừng ở câu hỏi xác nhận; ở terminal 2 chạy <code>terraform plan</code>, bạn sẽ thấy lỗi <code>Error acquiring the state lock</code>.</li>
+      <li><b>Kết quả mong đợi:</b> state nằm trên S3, có nhiều phiên bản khi bạn sửa đổi (<code>aws s3api list-object-versions --bucket TEN_BUCKET</code>), và khóa chặn apply đồng thời.</li>
+      <li>Dọn dẹp: xóa khối <code>backend</code>, chạy <code>terraform init -migrate-state</code> để đưa state về máy, rồi <code>terraform destroy</code> (bucket có <code>force_destroy = true</code> nên xóa được cả khi còn các phiên bản state).</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Commit state lên Git hoặc để bucket state công khai: lộ secret.</li>
+      <li>Sửa tay trên console rồi quên: lần <code>apply</code> sau Terraform ghi đè hoặc xóa thay đổi đó.</li>
+      <li>Không đọc plan, chấp nhận dòng <code>-/+ destroy and then create</code> trên database.</li>
+      <li>Gom mọi thứ vào một state khổng lồ: <code>plan</code> chậm, một lỗi ảnh hưởng tất cả. Tách theo môi trường và theo tầng.</li>
+      <li>Không khóa phiên bản provider và module: một lần <code>init</code> kéo bản mới làm plan đổi bất ngờ. Commit file <code>.terraform.lock.hcl</code>.</li>
+      <li>Quên <code>prevent_destroy</code> hoặc <code>deletion_protection</code> cho database và bucket quan trọng.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không dùng Terraform để cấu hình bên trong máy (cài gói, sửa file); việc đó hợp với Ansible hoặc image dựng sẵn (xem <a href="#t-5-4">5.4 Quản lý cấu hình và hạ tầng bất biến</a>).</li>
+      <li>Không dùng Terraform để triển khai phiên bản ứng dụng liên tục mỗi lần commit; để pipeline CD hoặc GitOps lo.</li>
+      <li>Một VPS và vài lệnh chạy một lần: viết Terraform có thể tốn công hơn lợi ích. Nhưng ngay khi có hơn một môi trường, nên dùng.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Terraform là khai báo: mô tả đích, để plan tính đường đi; đọc plan trước khi apply.</li>
+      <li>State là phần quan trọng và nhạy cảm nhất: remote, mã hóa, có khóa, có versioning.</li>
+      <li>Môi trường tách bằng thư mục và state riêng; dùng chung module.</li>
+      <li>Plan trong PR, apply sau duyệt, không apply tay lên production.</li>
+      <li>Drift là lý do phải chạy plan định kỳ và cấm sửa tay.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao không nên lưu state trên máy cá nhân khi làm việc nhóm?</p><details class="ans"><summary>Xem đáp án</summary><p>Người khác không thấy state nên có thể tạo trùng hoặc ghi đè; không có khóa chống apply đồng thời; máy hỏng là mất liên kết giữa code và tài nguyên thật.</p></details></li>
+      <li><p>Plan báo <code>aws_db_instance.main must be replaced</code>. Bạn làm gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Dừng lại, không apply. Tìm thuộc tính nào buộc thay thế (thường là thuộc tính không đổi tại chỗ được), cân nhắc sửa theo cách không phá hủy, hoặc có snapshot và kế hoạch di chuyển dữ liệu; thêm <code>deletion_protection</code> hoặc <code>prevent_destroy</code> để lần sau bị chặn.</p></details></li>
+      <li><p>Có một bucket S3 tạo tay từ trước. Đưa nó vào Terraform thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Viết khối <code>resource "aws_s3_bucket"</code> tương ứng rồi import (khối <code>import</code> trong code từ Terraform 1.5, hoặc <code>terraform import</code>). Sau đó chạy plan cho tới khi báo không còn thay đổi ngoài ý muốn.</p></details></li>
+      <li><p>Phỏng vấn: Có ai đó sửa tay security group trên production. Làm sao phát hiện và xử lý?</p><details class="ans"><summary>Xem đáp án</summary><p>Chạy <code>terraform plan -refresh-only</code> hoặc plan định kỳ để phát hiện drift. Xử lý bằng cách quyết định: nếu thay đổi đúng thì đưa vào code, nếu sai thì apply để ghi đè. Về lâu dài hạn chế quyền sửa tay trên console và bật CloudTrail để biết ai đã sửa.</p></details></li>
+    </ol>
+  </details>
+</section>

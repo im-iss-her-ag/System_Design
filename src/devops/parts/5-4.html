@@ -1,0 +1,208 @@
+<section class="topic" id="t-5-4">
+  <header class="t-head">
+    <p class="t-num">5.4</p>
+    <h3>Quản lý cấu hình và hạ tầng bất biến</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: phân biệt sửa tại chỗ với thay mới, viết playbook Ansible idempotent, dùng cloud-init và biết khi nào Ansible vẫn là lựa chọn đúng.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Máy chủ được SSH vào sửa tay lâu ngày sẽ thành "bông tuyết" (snowflake): mỗi máy một kiểu, không ai dám đụng và không ai dựng lại được khi nó chết. Quản lý cấu hình bằng code đưa máy về trạng thái biết trước, lặp lại được.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <p>Có hai triết lý. <b>Hạ tầng sửa tại chỗ (mutable)</b>: máy sống lâu, bạn vá và đổi cấu hình trên chính nó. <b>Hạ tầng bất biến (immutable)</b>: không sửa máy đang chạy; muốn đổi thì dựng image mới rồi thay máy cũ bằng máy mới. Container là dạng bất biến phổ biến nhất (xem <a href="#t-2-4">2.4 Artifact, registry và version</a>).</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 330" role="img" aria-label="So sánh sửa tại chỗ dẫn tới máy snowflake không tái tạo được, với thay mới từ image tạo ra máy thay thế có thể lặp lại">
+      <rect class="zone" x="10" y="10" width="340" height="310" rx="14"/>
+      <text class="zl" x="26" y="32">Sửa tại chỗ (pet)</text>
+      <rect class="zone" x="370" y="10" width="340" height="310" rx="14"/>
+      <text class="zl" x="386" y="32">Thay mới (cattle)</text>
+
+      <g class="n" transform="translate(40,54)">
+        <rect width="270" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Server</text>
+        <text class="sub" x="44" y="42">Ubuntu + app v1</text>
+      </g>
+      <g class="n" transform="translate(40,144)">
+        <rect width="270" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Server</text>
+        <text class="sub" x="44" y="42">app v2 + vài chỗ vá tay</text>
+      </g>
+      <g class="n bad" transform="translate(40,234)">
+        <rect width="270" height="52" rx="10"/>
+        <use href="#i-bug" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Snowflake</text>
+        <text class="sub" x="44" y="42">không ai tái tạo được</text>
+      </g>
+      <path class="e" d="M175 106 V144" marker-end="url(#ah)"/>
+      <path class="e bad" d="M175 196 V234" marker-end="url(#ah-bad)"/>
+      <text class="el" x="185" y="130">SSH, sửa tay</text>
+      <text class="el" x="185" y="220">vá thêm, lệch dần</text>
+
+      <g class="n" transform="translate(400,54)">
+        <rect width="270" height="52" rx="10"/>
+        <use href="#i-package" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Image v1</text>
+        <text class="sub" x="44" y="42">dựng từ code, đã kiểm thử</text>
+      </g>
+      <g class="n hl" transform="translate(400,144)">
+        <rect width="270" height="52" rx="10"/>
+        <use href="#i-package" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Image v2</text>
+        <text class="sub" x="44" y="42">build lại từ code</text>
+      </g>
+      <g class="n" transform="translate(400,234)">
+        <rect width="270" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Server mới</text>
+        <text class="sub" x="44" y="42">thay máy cũ, hủy máy cũ</text>
+      </g>
+      <path class="e" d="M535 106 V144" marker-end="url(#ah)"/>
+      <path class="e hl" d="M535 196 V234" marker-end="url(#ah-hl)"/>
+      <text class="el" x="545" y="130">sửa code, build lại</text>
+      <text class="el" x="545" y="220">tạo mới, hủy cũ</text>
+    </svg>
+    </div>
+    <figcaption>Sửa tại chỗ làm máy lệch dần khỏi mọi bản mô tả; thay mới luôn bắt đầu từ cùng một image dựng bằng code.</figcaption>
+  </figure>
+
+  <dl class="terms">
+    <dt>Pets và cattle (thú cưng và đàn gia súc)</dt><dd>Pet có tên riêng, hỏng thì cứu chữa. Cattle đánh số, hỏng thì thay con khác. Hạ tầng cloud hiện đại cố đối xử với máy như cattle.</dd>
+    <dt>Idempotent</dt><dd>Chạy một thao tác nhiều lần cho cùng kết quả như chạy một lần. Đây là tính chất cốt lõi của công cụ cấu hình: chạy lại playbook để "ép" máy về đúng trạng thái mà không phá gì.</dd>
+  </dl>
+
+  <h4>Ansible</h4>
+  <p>Ansible kết nối vào máy qua SSH (không cần cài agent), đọc <b>inventory</b> (danh sách máy, chia nhóm) và chạy <b>playbook</b> (file YAML mô tả các task). Mỗi task gọi một <b>module</b> (<code>apt</code>, <code>user</code>, <code>copy</code>, <code>service</code>...). Module được viết để idempotent: <code>apt</code> với <code>state: present</code> chỉ cài nếu chưa có. Gom task thành <b>role</b> (thư mục có cấu trúc chuẩn) để dùng lại.</p>
+  <p>Điều quan trọng: ưu tiên module chuyên dụng hơn module <code>shell</code> hoặc <code>command</code>. Lệnh <code>shell: echo "x" &gt;&gt; file</code> sẽ thêm dòng mỗi lần chạy; <code>lineinfile</code> thì kiểm tra trước.</p>
+
+<pre><code>---
+- name: Cấu hình web server
+  hosts: web
+  become: true
+  vars:
+    deploy_user: deploy
+    deploy_pubkey: "{{ lookup('file', '~/.ssh/id_ed25519.pub') }}"
+  tasks:
+    - name: Cài nginx
+      ansible.builtin.apt:
+        name: nginx
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+    - name: Tạo user deploy
+      ansible.builtin.user:
+        name: "{{ deploy_user }}"
+        shell: /bin/bash
+    - name: Cho phép khóa SSH của deploy
+      ansible.posix.authorized_key:
+        user: "{{ deploy_user }}"
+        key: "{{ deploy_pubkey }}"
+    - name: Nginx chạy và tự khởi động cùng máy
+      ansible.builtin.service:
+        name: nginx
+        state: started
+        enabled: true</code></pre>
+
+  <h4>cloud-init, Packer và khi nào dùng gì</h4>
+  <ul>
+    <li><b>cloud-init:</b> cấu hình chạy một lần khi máy ảo cloud khởi động lần đầu (tạo user, cài gói, chạy lệnh). Hợp để "kích hoạt" máy mới, không để quản lý lâu dài.
+<pre><code>#cloud-config
+package_update: true
+packages:
+  - nginx
+users:
+  - default
+  - name: deploy
+    ssh_authorized_keys:
+      - ssh-ed25519 AAAA...khoa-cong-khai-cua-ban
+runcmd:
+  - systemctl enable --now nginx</code></pre></li>
+    <li><b>Packer:</b> dựng sẵn image máy (AMI) hoặc image khác từ một mẫu: khởi một máy tạm, chạy provisioner (có thể là Ansible hoặc shell), rồi chụp thành image. Máy mới tạo từ image khởi động nhanh và giống hệt nhau.</li>
+    <li><b>Ansible:</b> vẫn đáng dùng khi có máy sống lâu: VPS, máy chủ tại chỗ, thiết bị mạng, hoặc để dựng image bằng Packer. Nó không thay Terraform: Terraform tạo máy và mạng, Ansible cấu hình bên trong máy.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Công ty có 12 VPS (5 web, 3 worker, 2 database, 2 máy tiện ích) cấu hình bằng tay trong 2 năm. Mỗi máy một phiên bản Nginx, một kiểu user, có máy chưa bật tường lửa. Đưa về Ansible mà không làm gián đoạn dịch vụ.</p>
+    <ol class="steps">
+      <li><b>Kiểm kê (tuần 1):</b> lập inventory chia nhóm <code>web</code>, <code>worker</code>, <code>db</code>, <code>misc</code>. Chạy <code>ansible all -m setup</code> hoặc script nhỏ để thu phiên bản OS, gói, cổng đang mở. Ghi lại các khác biệt: đó chính là bản đồ của nợ cấu hình.</li>
+      <li><b>Viết role nền (tuần 2):</b> một role <code>base</code> chung cho cả 12 máy: user, SSH hardening, ufw, đồng bộ thời gian, cập nhật bảo mật tự động. Chạy ở chế độ thử <code>ansible-playbook site.yml --check --diff</code> để xem sẽ đổi gì mà chưa đổi.</li>
+      <li><b>Áp dụng từng đợt:</b> bắt đầu với 1 máy ít quan trọng, rồi mở rộng bằng <code>--limit</code>. Với nhóm web, dùng <code>serial: 1</code> hoặc <code>serial: 2</code> để không đổi hết cùng lúc. Với 12 máy, 5 kết nối song song (mặc định <code>forks = 5</code>) và mỗi lần chạy khoảng 3 phút mỗi máy: 12 máy chia 3 lượt, khoảng 9 phút thay vì 36 phút tuần tự.</li>
+      <li><b>Role theo vai trò (tuần 3 đến 4):</b> <code>nginx</code>, <code>app</code>, <code>postgres</code>, mỗi role có biến cho từng môi trường. Secret để trong Ansible Vault, không để thẳng trong repo.</li>
+      <li><b>Khóa quy trình:</b> chạy playbook định kỳ ở chế độ <code>--check</code> để phát hiện máy bị sửa tay; cấm SSH sửa tay trừ khi khẩn cấp và ghi lại. Về dài hạn, máy mới dựng từ image Packer thay vì cứu chữa.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> mục tiêu không phải "dùng Ansible" mà là mọi thay đổi đi qua Git và chạy lại được. Sau 4 tuần cả 12 máy chung một role nền và khác nhau chỉ ở biến được khai báo.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: một máy Ubuntu 24.04 làm đích (VM bằng Multipass hoặc VirtualBox trên laptop, hoặc một VPS của bạn) có SSH bằng khóa; trên máy điều khiển cài Ansible (<code>sudo apt install ansible</code>, gói này kèm sẵn các collection <code>ansible.posix</code> và <code>community.general</code>; nếu thiếu thì <code>ansible-galaxy collection install ansible.posix community.general</code>). Khoảng 40 phút. Chỉ chạy trên máy của bạn: playbook bật tường lửa, nếu quên cho phép SSH bạn sẽ tự khóa mình.</p>
+    <ol>
+      <li>Tạo <code>inventory.ini</code> (thay địa chỉ và user cho đúng):
+<pre><code>[web]
+192.168.64.5 ansible_user=ubuntu</code></pre>
+        Thử kết nối: <code>ansible all -i inventory.ini -m ping</code> phải trả <code>pong</code>.</li>
+      <li>Lưu playbook ở phần "Ansible" phía trên thành <code>site.yml</code>, rồi thêm 3 task vào cuối danh sách <code>tasks</code> để cấu hình tường lửa:
+<pre><code>    - name: Cho phép SSH trước khi bật ufw
+      community.general.ufw:
+        rule: allow
+        name: OpenSSH
+    - name: Cho phép HTTP
+      community.general.ufw:
+        rule: allow
+        port: "80"
+        proto: tcp
+    - name: Bật ufw, chặn mọi thứ khác
+      community.general.ufw:
+        state: enabled
+        policy: deny</code></pre></li>
+      <li>Chạy thử không thay đổi gì: <code>ansible-playbook -i inventory.ini site.yml --check --diff</code>. Máy cần có sudo không mật khẩu hoặc thêm <code>--ask-become-pass</code>.</li>
+      <li>Chạy thật: <code>ansible-playbook -i inventory.ini site.yml</code>. Cuối output có dòng <code>PLAY RECAP</code> với số <code>changed</code> lớn hơn 0.</li>
+      <li>Chạy lần hai đúng lệnh trên. <b>Kết quả mong đợi:</b> <code>changed=0</code> cho máy đó, nghĩa là playbook idempotent. Mở <code>http://IP-MAY</code> thấy trang chào của Nginx; <code>sudo ufw status</code> trên máy đích cho thấy chỉ OpenSSH và 80/tcp được phép.</li>
+      <li>Thử phá: đăng nhập máy đích, <code>sudo systemctl stop nginx</code>, rồi chạy lại playbook. Chỉ task Nginx báo <code>changed</code> và dịch vụ chạy lại.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Dùng <code>shell</code> hoặc <code>command</code> khắp nơi: playbook không còn idempotent và luôn báo <code>changed</code>.</li>
+      <li>Bật ufw mà chưa cho phép SSH: tự khóa mình ra ngoài.</li>
+      <li>Để mật khẩu hoặc khóa riêng trong repo ở dạng rõ. Dùng Ansible Vault hoặc nguồn secret bên ngoài (xem <a href="../security/index.html#t-4-4">Security 4.4</a>).</li>
+      <li>Sửa tay trên máy sau khi đã dùng Ansible: lần chạy sau ghi đè hoặc để lệch ngầm.</li>
+      <li>Chạy playbook thay đổi lớn lên toàn bộ nhóm cùng lúc, không dùng <code>serial</code> hoặc <code>--limit</code>.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Hạ tầng đã chạy hoàn toàn bằng container trên Kubernetes hoặc ECS: cấu hình nằm ở manifest và image, không cần Ansible vào máy.</li>
+      <li>Cần tạo tài nguyên cloud (VPC, load balancer): dùng Terraform (<a href="#t-5-3">5.3</a>), Ansible không có state nên không so sánh được với thực tế.</li>
+      <li>Fleet lớn, thay đổi liên tục: ưu tiên image dựng sẵn và thay mới hơn là cấu hình tại chỗ.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Bất biến: không sửa máy đang chạy, đổi image rồi thay máy.</li>
+      <li>Ansible dùng SSH, không cần agent; module được viết để idempotent.</li>
+      <li>cloud-init để khởi tạo lần đầu, Packer để dựng image, Ansible để cấu hình máy sống lâu.</li>
+      <li>Chạy <code>--check --diff</code> trước; áp dụng từng đợt.</li>
+      <li>Mục tiêu là mọi thay đổi đi qua Git.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Idempotent nghĩa là gì? Cho ví dụ task không idempotent.</p><details class="ans"><summary>Xem đáp án</summary><p>Chạy nhiều lần cho cùng kết quả như một lần. Ví dụ không idempotent: <code>shell: echo "export X=1" &gt;&gt; ~/.bashrc</code> thêm một dòng mỗi lần chạy; dùng <code>lineinfile</code> thì không.</p></details></li>
+      <li><p>Khác biệt giữa Terraform và Ansible về phạm vi?</p><details class="ans"><summary>Xem đáp án</summary><p>Terraform tạo và quản lý tài nguyên hạ tầng (mạng, máy, database) và có state. Ansible cấu hình bên trong máy (gói, file, dịch vụ) qua SSH, không giữ state. Hai công cụ thường dùng cùng nhau.</p></details></li>
+      <li><p>Hạ tầng bất biến mang lại lợi ích gì và có chi phí gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Lợi ích: máy giống hệt nhau, rollback bằng cách quay về image cũ, không có drift. Chi phí: cần pipeline dựng image, thay đổi nhỏ cũng phải build và thay máy, dữ liệu phải nằm ngoài máy (volume, database managed).</p></details></li>
+      <li><p>Phỏng vấn: Bạn thừa hưởng 12 server cấu hình tay và phải quản lý bằng code mà không gián đoạn. Bắt đầu từ đâu?</p><details class="ans"><summary>Xem đáp án</summary><p>Kiểm kê trạng thái hiện tại, viết role nền cho phần giống nhau, chạy ở chế độ check và xem diff, áp dụng cho máy ít quan trọng trước, mở rộng theo đợt với <code>serial</code> và <code>--limit</code>, rồi chuyển dần sang role theo vai trò. Chặn sửa tay để tránh drift quay lại.</p></details></li>
+    </ol>
+  </details>
+</section>

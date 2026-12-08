@@ -1,0 +1,227 @@
+<section class="topic" id="t-1-4">
+  <header class="t-head">
+    <p class="t-num">1.4</p>
+    <h3>Mạng cho DevOps</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: tính CIDR và chia subnet, đọc bản ghi DNS, hiểu TCP và TLS đủ để gỡ lỗi, và khoanh vùng lỗi "không kết nối được" theo từng tầng bằng đúng lệnh cho mỗi bước.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Một nửa số sự cố "app chết" thật ra là sự cố mạng: DNS trỏ sai, firewall chặn, chứng chỉ hết hạn. Người biết đi từng tầng và dùng đúng công cụ tìm ra lỗi trong vài phút, người không biết thì đoán mò trong vài giờ. Lý thuyết nền xem <a href="../system-design/index.html#t-1-2">System Design 1.2 Mạng máy tính cho người làm kiến trúc</a>; ở đây tập trung vào thao tác.</p>
+
+  <h4>IP, subnet, CIDR, port, NAT</h4>
+  <p>Địa chỉ IPv4 có 32 bit. Ký hiệu CIDR <code>10.0.0.0/16</code> nghĩa là 16 bit đầu cố định (phần mạng), 16 bit còn lại tùy ý (phần máy). Số địa chỉ trong một khối là <b>2 mũ (32 trừ số bit mạng)</b>:</p>
+  <div class="scroll"><table>
+    <thead><tr><th>CIDR</th><th>Số địa chỉ</th><th>Ghi chú</th></tr></thead>
+    <tbody>
+      <tr><td>/32</td><td>1</td><td>một máy</td></tr>
+      <tr><td>/24</td><td>256</td><td>quen thuộc: 10.0.1.0 đến 10.0.1.255</td></tr>
+      <tr><td>/22</td><td>1.024</td><td>bằng 4 khối /24</td></tr>
+      <tr><td>/20</td><td>4.096</td><td>bằng 16 khối /24</td></tr>
+      <tr><td>/16</td><td>65.536</td><td>thường dùng cho cả một VPC</td></tr>
+    </tbody>
+  </table></div>
+  <p>Dải riêng (không định tuyến trên Internet): <code>10.0.0.0/8</code>, <code>172.16.0.0/12</code>, <code>192.168.0.0/16</code>. Nhiều nhà cung cấp cloud giữ lại vài địa chỉ mỗi subnet (AWS giữ 5), nên số địa chỉ dùng được ít hơn một chút. <b>Port</b> (0 đến 65535) chọn dịch vụ trên một máy: 22 ssh, 80 HTTP, 443 HTTPS, 5432 PostgreSQL. <b>NAT</b> (dịch địa chỉ) cho nhiều máy ở mạng riêng ra Internet qua một địa chỉ công khai; chiều từ ngoài vào cần quy tắc chuyển tiếp cổng hoặc load balancer.</p>
+
+  <h4>DNS</h4>
+  <p>DNS đổi tên miền thành địa chỉ. Các loại bản ghi cần biết: <b>A</b> (tên sang IPv4), <b>AAAA</b> (IPv6), <b>CNAME</b> (tên là bí danh của tên khác; không đặt tại gốc tên miền), <b>TXT</b> (chuỗi tự do, dùng xác thực tên miền, SPF), <b>MX</b> (mail). <b>TTL</b> là số giây resolver được phép nhớ kết quả; đổi IP mà TTL đang là 86400 (một ngày) thì có người còn dùng IP cũ cả ngày, nên hạ TTL xuống thấp (ví dụ 300) từ trước khi chuyển. Công cụ: <code>dig +short A shop.example.vn</code>, <code>dig +noall +answer shop.example.vn</code>, <code>dig @1.1.1.1 shop.example.vn</code> để hỏi thẳng một resolver khác và so sánh.</p>
+
+  <h4>TCP, TLS và firewall</h4>
+  <p>TCP mở kết nối bằng bắt tay ba bước (SYN, SYN-ACK, ACK). Kết nối đóng xong, bên chủ động đóng giữ trạng thái <b>TIME_WAIT</b> khoảng 60 giây trên Linux để gói muộn không lẫn vào kết nối mới. Client tạo rất nhiều kết nối ngắn tới cùng một đích có thể cạn cổng tạm (ephemeral port, mặc định khoảng 28.000 cổng từ 32768 đến 60999, xem <code>cat /proc/sys/net/ipv4/ip_local_port_range</code>); khắc phục chính là dùng lại kết nối (keep-alive, connection pool). Phân biệt hai thất bại quan trọng: <b>connection refused</b> (máy nhận được SYN nhưng không có ai lắng nghe cổng đó, phản hồi ngay) và <b>timeout</b> (không có phản hồi: gói bị chặn hoặc không tới được).</p>
+  <p><b>Firewall</b> chặn gói theo địa chỉ, cổng, chiều. Trên Ubuntu có <code>ufw</code> (giao diện đơn giản trên nftables): <code>sudo ufw status verbose</code>. Trên cloud còn có security group (theo instance) và network ACL (theo subnet), xem <a href="#t-5-1">5.1 Mạng cloud</a>. Nhớ rằng gói có thể bị chặn ở bất kỳ lớp nào trong số này.</p>
+  <p><b>TLS</b> mã hóa kết nối HTTPS bằng chứng chỉ do CA ký, chứng minh máy chủ đúng là chủ tên miền. <b>Let's Encrypt</b> cấp chứng chỉ miễn phí qua giao thức ACME, thời hạn 90 ngày, nên phải tự động gia hạn (certbot cài sẵn timer). Hai cách xác minh: HTTP-01 (đặt file trên cổng 80, cần tên miền trỏ đúng về máy) và DNS-01 (tạo bản ghi TXT, dùng được cho tên miền wildcard). Chứng chỉ hết hạn là một trong những sự cố phổ biến nhất, nên cần cảnh báo hết hạn sớm.</p>
+
+  <h4>Công cụ gỡ lỗi</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Lệnh</th><th>Trả lời câu hỏi</th></tr></thead>
+    <tbody>
+      <tr><td><code>ping host</code>, <code>mtr -rw host</code></td><td>Có tới được máy không, mất gói ở đoạn nào (ping có thể bị chặn ICMP)</td></tr>
+      <tr><td><code>dig +short host</code></td><td>Tên phân giải ra IP nào</td></tr>
+      <tr><td><code>nc -zv host 5432</code></td><td>Cổng TCP có mở được không (thấy "succeeded" hoặc "refused")</td></tr>
+      <tr><td><code>ss -ltnp</code></td><td>Trên máy này, process nào đang lắng nghe cổng nào</td></tr>
+      <tr><td><code>curl -v https://host</code></td><td>Quá trình DNS, kết nối, TLS và phản hồi HTTP</td></tr>
+      <tr><td><code>openssl s_client -connect host:443 -servername host</code></td><td>Chuỗi chứng chỉ và ngày hết hạn</td></tr>
+      <tr><td><code>sudo tcpdump -ni any port 5432</code></td><td>Gói có thật sự đi và về không (dùng khi các cách trên chưa rõ)</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Gỡ lỗi từng tầng</h4>
+  <p>Quy tắc: đi từ dưới lên và dừng ở tầng đầu tiên thất bại, không nhảy cóc. Mỗi bước loại trừ một nhóm nguyên nhân.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 472" role="img" aria-label="Cây quyết định gỡ lỗi không kết nối được: kiểm tra DNS, đường đi, cổng, firewall, TLS, rồi ứng dụng; mỗi bước nếu thất bại chỉ ra nguyên nhân tương ứng">
+      <g class="n" transform="translate(20,20)">
+        <rect width="230" height="52" rx="10"/>
+        <use href="#i-search" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">1. Phân giải DNS</text>
+        <text class="sub" x="44" y="42">dig +short tên-miền</text>
+      </g>
+      <g class="n" transform="translate(20,96)">
+        <rect width="230" height="52" rx="10"/>
+        <use href="#i-network" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">2. Đường đi</text>
+        <text class="sub" x="44" y="42">ping, mtr</text>
+      </g>
+      <g class="n" transform="translate(20,172)">
+        <rect width="230" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">3. Cổng có mở không</text>
+        <text class="sub" x="44" y="42">nc -zv host port; ss -ltn</text>
+      </g>
+      <g class="n" transform="translate(20,248)">
+        <rect width="230" height="52" rx="10"/>
+        <use href="#i-shield" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">4. Firewall</text>
+        <text class="sub" x="44" y="42">ufw status; security group</text>
+      </g>
+      <g class="n" transform="translate(20,324)">
+        <rect width="230" height="52" rx="10"/>
+        <use href="#i-lock" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">5. TLS, chứng chỉ</text>
+        <text class="sub" x="44" y="42">curl -v; openssl s_client</text>
+      </g>
+      <g class="n hl" transform="translate(20,400)">
+        <rect width="230" height="52" rx="10"/>
+        <use href="#i-code" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">6. Ứng dụng</text>
+        <text class="sub" x="44" y="42">journalctl, log app</text>
+      </g>
+
+      <g class="n alt" transform="translate(330,20)">
+        <rect width="370" height="52" rx="10"/>
+        <text x="185" y="27" text-anchor="middle">Trả về rỗng hoặc IP cũ</text>
+        <text class="sub" x="185" y="42" text-anchor="middle">sửa record A, chờ hết TTL, xóa cache DNS</text>
+      </g>
+      <g class="n alt" transform="translate(330,96)">
+        <rect width="370" height="52" rx="10"/>
+        <text x="185" y="27" text-anchor="middle">Mất gói hoặc dừng giữa đường</text>
+        <text class="sub" x="185" y="42" text-anchor="middle">kiểm tra route, VPC, VPN, bảng định tuyến</text>
+      </g>
+      <g class="n alt" transform="translate(330,172)">
+        <rect width="370" height="52" rx="10"/>
+        <text x="185" y="27" text-anchor="middle">Refused hoặc timeout</text>
+        <text class="sub" x="185" y="42" text-anchor="middle">refused: chưa ai lắng nghe; timeout: bị chặn</text>
+      </g>
+      <g class="n alt" transform="translate(330,248)">
+        <rect width="370" height="52" rx="10"/>
+        <text x="185" y="27" text-anchor="middle">Gói bị DROP âm thầm</text>
+        <text class="sub" x="185" y="42" text-anchor="middle">mở đúng cổng, đúng nguồn (CIDR) ở mọi lớp</text>
+      </g>
+      <g class="n alt" transform="translate(330,324)">
+        <rect width="370" height="52" rx="10"/>
+        <text x="185" y="27" text-anchor="middle">Lỗi handshake, hết hạn, sai tên</text>
+        <text class="sub" x="185" y="42" text-anchor="middle">xem ngày hết hạn, chuỗi chứng chỉ, SNI</text>
+      </g>
+      <g class="n alt" transform="translate(330,400)">
+        <rect width="370" height="52" rx="10"/>
+        <text x="185" y="27" text-anchor="middle">Mạng ổn, ứng dụng lỗi</text>
+        <text class="sub" x="185" y="42" text-anchor="middle">đọc log, kiểm tra cấu hình, biến môi trường</text>
+      </g>
+
+      <path class="e" d="M135 72 V96" marker-end="url(#ah)"/>
+      <text class="el" x="147" y="88">ổn</text>
+      <path class="e" d="M135 148 V172" marker-end="url(#ah)"/>
+      <text class="el" x="147" y="164">ổn</text>
+      <path class="e" d="M135 224 V248" marker-end="url(#ah)"/>
+      <text class="el" x="147" y="240">ổn</text>
+      <path class="e" d="M135 300 V324" marker-end="url(#ah)"/>
+      <text class="el" x="147" y="316">ổn</text>
+      <path class="e" d="M135 376 V400" marker-end="url(#ah)"/>
+      <text class="el" x="147" y="392">ổn</text>
+
+      <path class="e bad" d="M250 46 H330" marker-end="url(#ah-bad)"/>
+      <text class="el" x="276" y="40">lỗi</text>
+      <path class="e bad" d="M250 122 H330" marker-end="url(#ah-bad)"/>
+      <text class="el" x="276" y="116">lỗi</text>
+      <path class="e bad" d="M250 198 H330" marker-end="url(#ah-bad)"/>
+      <text class="el" x="276" y="192">lỗi</text>
+      <path class="e bad" d="M250 274 H330" marker-end="url(#ah-bad)"/>
+      <text class="el" x="276" y="268">lỗi</text>
+      <path class="e bad" d="M250 350 H330" marker-end="url(#ah-bad)"/>
+      <text class="el" x="276" y="344">lỗi</text>
+      <path class="e bad" d="M250 426 H330" marker-end="url(#ah-bad)"/>
+      <text class="el" x="276" y="420">lỗi</text>
+    </svg>
+    </div>
+    <figcaption>Đi từ DNS lên ứng dụng và dừng ở tầng đầu tiên thất bại; nhánh bên phải là nguyên nhân thường gặp của tầng đó.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Sau khi chuyển database sang server mới, app báo "timeout" khi gọi database tại <code>db.shop.internal</code> cổng 5432. Khoanh vùng theo thứ tự.</p>
+    <ol class="steps">
+      <li><b>DNS:</b> từ máy app chạy <code>dig +short db.shop.internal</code>. Ra IP cũ nghĩa là bản ghi chưa đổi hoặc cache còn giữ (kiểm tra TTL bằng <code>dig db.shop.internal</code> cột thứ hai). Đây là nguyên nhân hay gặp nhất sau khi chuyển server.</li>
+      <li><b>Định tuyến:</b> <code>mtr -rw -c 10 IP-moi</code>. Mất gói hoàn toàn từ một chặng thì xem route table hoặc VPN giữa hai mạng. (Một số mạng chặn ICMP nên ping thất bại không chứng minh được gì; chuyển sang bước sau.)</li>
+      <li><b>Cổng:</b> <code>nc -zv IP-moi 5432</code>. "Connection refused" tức máy tới được nhưng PostgreSQL không lắng nghe ở đó: trên server DB chạy <code>ss -ltnp | grep 5432</code> và xem <code>listen_addresses</code> trong cấu hình, có thể nó chỉ nghe <code>localhost</code>. "Timeout" thì chuyển sang firewall.</li>
+      <li><b>Firewall:</b> trên server DB <code>sudo ufw status</code>; trên cloud xem security group có cho phép cổng 5432 từ dải IP của app không. Kiểm tra cả <code>pg_hba.conf</code> (PostgreSQL có danh sách địa chỉ được phép riêng).</li>
+      <li><b>TLS:</b> nếu server yêu cầu <code>sslmode=require</code>, kiểm tra chứng chỉ có đúng tên máy hoặc đã hết hạn.</li>
+      <li><b>Ứng dụng:</b> chuỗi kết nối còn trỏ IP cũ trong biến môi trường, hoặc pool giữ kết nối cũ; xem log app.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> thực tế đa số lỗi nằm ở bước 1 hoặc 4 (DNS cũ, thiếu quy tắc firewall cho IP mới). Đi tuần tự mất khoảng 5 phút và mỗi bước cho một bằng chứng cụ thể thay vì đoán.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Python 3 (có sẵn trên Ubuntu 24.04), <code>dig</code> (<code>sudo apt install dnsutils</code>), giấy bút. Khoảng 25 phút. Không tốn tiền cloud.</p>
+    <ol>
+      <li>Thiết kế trên giấy: chia <code>10.0.0.0/16</code> cho 3 tầng (public, app, data) x 2 vùng sẵn sàng (A, B). Gợi ý: public /24, app /20, data /22.</li>
+      <li>Kiểm tra bằng script (<code>subnets.py</code>):
+<pre><code>import ipaddress, itertools
+vpc = ipaddress.ip_network("10.0.0.0/16")
+nets = {
+  "public-a": "10.0.0.0/24",  "public-b": "10.0.1.0/24",
+  "app-a":    "10.0.16.0/20", "app-b":    "10.0.32.0/20",
+  "data-a":   "10.0.48.0/22", "data-b":   "10.0.52.0/22",
+}
+parsed = {k: ipaddress.ip_network(v) for k, v in nets.items()}
+for k, n in parsed.items():
+    assert n.subnet_of(vpc)
+    print(f"{k:9} {str(n):14} {n.num_addresses:5} địa chỉ")
+for a, b in itertools.combinations(parsed.values(), 2):
+    assert not a.overlaps(b), (a, b)
+print("tổng:", sum(n.num_addresses for n in parsed.values()))</code></pre>
+        Chạy <code>python3 subnets.py</code>.</li>
+      <li>Thử đổi một dòng thành dải chồng lấn (ví dụ <code>app-b</code> thành <code>10.0.24.0/20</code>) để thấy <code>assert</code> bắt lỗi.</li>
+      <li>Thử công cụ trên một tên miền thật: <code>dig +noall +answer example.com</code>, <code>curl -sv https://example.com -o /dev/null 2&gt;&amp;1 | grep -E "Connected|SSL|HTTP/"</code>, <code>ss -tan state time-wait | wc -l</code>.</li>
+      <li><b>Kết quả mong đợi:</b> bảng sáu subnet với số địa chỉ 256, 256, 4096, 4096, 1024, 1024 và dòng "tổng: 10752" (khoảng 16% của 65.536; trên AWS mỗi subnet trừ thêm 5 địa chỉ giữ chỗ). Phần còn lại của /16 để dành mở rộng.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Chọn dải VPC trùng với mạng văn phòng hoặc VPC khác: sau này không nối VPN hay peering được. Lên kế hoạch dải địa chỉ ngay từ đầu.</li>
+      <li>Chuyển server mà quên hạ TTL trước: một phần người dùng vẫn vào máy cũ nhiều giờ.</li>
+      <li>Kết luận "mạng hỏng" chỉ vì <code>ping</code> không thông: nhiều nơi chặn ICMP. Dùng <code>nc</code> hoặc <code>curl</code> thử đúng cổng.</li>
+      <li>Mở cổng database ra <code>0.0.0.0/0</code> để "thử cho nhanh" rồi quên đóng.</li>
+      <li>Quên gia hạn chứng chỉ vì certbot timer không chạy: cảnh báo hết hạn trước 14 ngày.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không dùng <code>tcpdump</code> làm bước đầu tiên: nó cho rất nhiều dữ liệu; hãy khoanh vùng bằng <code>dig</code>, <code>nc</code>, <code>curl</code> trước.</li>
+      <li>Không tự dựng subnet quá nhỏ (ví dụ /28) cho tầng sẽ lớn lên, và không dùng subnet quá lớn cho mọi thứ: khó siết firewall theo tầng.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Số địa chỉ của /n là 2 mũ (32 trừ n): /24 có 256, /20 có 4.096, /16 có 65.536.</li>
+      <li>Refused nghĩa là không ai lắng nghe; timeout nghĩa là gói bị chặn hoặc không tới.</li>
+      <li>Gỡ lỗi theo thứ tự DNS, đường đi, cổng, firewall, TLS, ứng dụng; dừng ở tầng đầu tiên lỗi.</li>
+      <li>Đặt TTL thấp trước khi đổi IP; tự động gia hạn và cảnh báo hết hạn chứng chỉ.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Một subnet /26 có bao nhiêu địa chỉ?</p><details class="ans"><summary>Xem đáp án</summary><p>2 mũ (32 - 26) = 2 mũ 6 = 64 địa chỉ.</p></details></li>
+      <li><p>"Connection refused" và "connection timed out" khác nhau thế nào về nguyên nhân?</p><details class="ans"><summary>Xem đáp án</summary><p>Refused: máy đích nhận được và từ chối vì không có tiến trình lắng nghe cổng đó. Timeout: không có phản hồi, thường do firewall DROP gói hoặc định tuyến không tới.</p></details></li>
+      <li><p>Tên miền có TTL 86400. Bạn đổi IP lúc 9 giờ. Tệ nhất đến bao giờ vẫn còn người vào IP cũ?</p><details class="ans"><summary>Xem đáp án</summary><p>Khoảng 24 giờ sau, tức 9 giờ ngày hôm sau, với resolver vừa lưu bản ghi cũ ngay trước khi đổi. Cách tốt hơn là hạ TTL xuống 300 từ trước đó ít nhất một chu kỳ TTL cũ.</p></details></li>
+      <li><p>Phỏng vấn: người dùng báo trang web không vào được nhưng bạn vào được. Bạn kiểm tra gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Khác biệt giữa bạn và họ: DNS (họ có thể nhận IP khác do cache hoặc geo-DNS, so sánh bằng <code>dig @resolver</code>), mạng nhà cung cấp, chứng chỉ (thiếu chuỗi trung gian làm một số client lỗi), IPv6, hoặc firewall chặn dải IP của họ. Xin họ chạy <code>curl -v</code> và gửi kết quả.</p></details></li>
+    </ol>
+  </details>
+</section>

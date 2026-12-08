@@ -1,0 +1,212 @@
+<section class="topic" id="t-7-4">
+  <header class="t-head">
+    <p class="t-num">7.4</p>
+    <h3>Platform engineering, FinOps và nghề DevOps/SRE</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: hiểu internal developer platform và golden path, biết cách kiểm soát chi phí cloud bằng FinOps, vạch được lộ trình nghề từ sysadmin hoặc developer sang DevOps, SRE hoặc platform, và trả lời được các câu hỏi phỏng vấn hay gặp.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Khi công ty có vài chục developer, câu hỏi chuyển từ "làm sao deploy được" sang "làm sao mọi team deploy được mà không ai phải tự học cả Kubernetes". Đồng thời hóa đơn cloud thường tăng nhanh hơn doanh thu. Hai chủ đề này, cộng với việc bạn đi tiếp thế nào trong nghề, là phần kết của roadmap.</p>
+
+  <h4>Internal developer platform và golden path</h4>
+  <p>Khi nhiều team tự dựng pipeline, tự chọn công cụ, mỗi nơi một kiểu, tổng công sức lặp lại rất lớn và chất lượng không đều. <b>Platform engineering</b> giải quyết bằng cách xây một <b>internal developer platform</b> (IDP, nền tảng nội bộ) và coi developer là khách hàng của nó. Nền tảng đóng gói những việc lặp lại thành dịch vụ tự phục vụ.</p>
+  <dl class="terms">
+    <dt>Golden path (con đường vàng)</dt><dd>Cách làm được khuyến nghị và được hỗ trợ đầy đủ cho một loại việc thường gặp (ví dụ "tạo một dịch vụ HTTP mới"). Đi theo nó thì có sẵn repo mẫu, pipeline, giám sát, cảnh báo. Không bắt buộc: ai có lý do chính đáng vẫn đi đường khác, nhưng tự gánh phần hỗ trợ.</dd>
+    <dt>Self-service (tự phục vụ)</dt><dd>Developer tự tạo dịch vụ, database, domain bằng template hoặc một cú click, không phải mở ticket chờ người khác.</dd>
+    <dt>Platform as a product</dt><dd>Đội nền tảng có "người dùng" là developer nội bộ: khảo sát nhu cầu, đo mức độ chấp nhận, nhận phản hồi, không áp đặt từ trên xuống.</dd>
+    <dt>Software catalog (danh mục phần mềm)</dt><dd>Nơi liệt kê mọi dịch vụ, chủ sở hữu, tài liệu, trạng thái. <b>Backstage</b> là một khung mã nguồn mở phổ biến cho việc này (có phần catalog, phần software templates để tạo dịch vụ mới, và hệ thống plugin). Dùng nó là lựa chọn, không phải điều kiện của platform engineering.</dd>
+  </dl>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 370" role="img" aria-label="Nền tảng nội bộ nằm giữa developer và hạ tầng: developer dùng template, CI/CD, catalog, secrets tự phục vụ, nền tảng tự động cấp hạ tầng trên Kubernetes, cloud và registry">
+      <g class="n" transform="translate(285,10)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-users" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Developer</text>
+        <text class="sub" x="44" y="42">10 người</text>
+      </g>
+      <rect class="zone" x="20" y="110" width="680" height="130" rx="14"/>
+      <text class="zl" x="36" y="132">Nền tảng nội bộ (IDP): golden path, tự phục vụ</text>
+      <g class="n hl" transform="translate(40,156)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-doc" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Template</text>
+      </g>
+      <g class="n" transform="translate(200,156)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-pipeline" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">CI/CD</text>
+      </g>
+      <g class="n" transform="translate(360,156)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-layers" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Catalog</text>
+      </g>
+      <g class="n" transform="translate(520,156)">
+        <rect width="140" height="52" rx="10"/>
+        <use href="#i-key" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Secrets</text>
+      </g>
+      <g class="n alt" transform="translate(95,290)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-container" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Kubernetes</text>
+      </g>
+      <g class="n alt" transform="translate(285,290)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-cloud" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Cloud AWS</text>
+      </g>
+      <g class="n alt" transform="translate(475,290)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-package" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Registry</text>
+      </g>
+      <path class="e hl" d="M360 62 V110" marker-end="url(#ah-hl)"/>
+      <text class="el" x="372" y="92">self-service</text>
+      <path class="e" d="M170 240 V290" marker-end="url(#ah)"/>
+      <path class="e" d="M360 240 V290" marker-end="url(#ah)"/>
+      <path class="e" d="M550 240 V290" marker-end="url(#ah)"/>
+      <text class="el" x="372" y="270">cấp tự động</text>
+    </svg>
+    </div>
+    <figcaption>Developer chỉ làm việc với lớp nền tảng; nó che đi sự phức tạp của hạ tầng và giữ chuẩn chung về bảo mật, giám sát.</figcaption>
+  </figure>
+
+  <p>Thước đo của một platform tốt không phải số tính năng mà là: thời gian từ ý tưởng đến dịch vụ chạy đầu tiên, tỷ lệ team chọn dùng golden path, và các chỉ số DORA của những team dùng nó (xem <a href="#t-1-1">1.1 DevOps là gì và đo bằng gì</a>). Với đội nhỏ, một platform có thể chỉ là một repo mẫu, một workflow dùng lại được và một trang tài liệu; đừng dựng cả hệ thống lớn khi vấn đề chưa đủ lớn.</p>
+
+  <h4>FinOps: kiểm soát chi phí cloud</h4>
+  <p>FinOps là thực hành để kỹ thuật, tài chính và quản lý cùng chịu trách nhiệm về chi phí cloud. Vòng lặp thường mô tả là: <b>thấy</b> (biết ai tiêu bao nhiêu vào việc gì), <b>tối ưu</b>, rồi <b>vận hành</b> thành thói quen. Những việc có hiệu quả sớm:</p>
+  <ul>
+    <li><b>Gắn tag chi phí:</b> mọi tài nguyên có tag thống nhất như <code>team</code>, <code>env</code>, <code>service</code>. Trên AWS, tag phải được kích hoạt làm cost allocation tag trong phần Billing thì mới xuất hiện trong báo cáo chi phí, và có độ trễ tới khi thấy dữ liệu. Ép tag bằng Terraform (xem <a href="#t-5-3">5.3 Infrastructure as Code với Terraform</a>) hoặc chính sách tổ chức, vì tài nguyên không tag là chi phí "vô chủ".</li>
+    <li><b>Báo chi phí cho từng team (showback):</b> gửi báo cáo hằng tháng cho từng team; chargeback (tính tiền thật vào ngân sách team) là bước sau, khi đã tin vào số liệu.</li>
+    <li><b>Chỉnh cỡ tài nguyên (rightsizing):</b> nhìn CPU và RAM thực tế trong vài tuần; instance chỉ dùng một phần nhỏ thì hạ cỡ.</li>
+    <li><b>Tắt thứ không cần:</b> môi trường dev và staging ngoài giờ làm việc; volume, snapshot, IP, load balancer mồ côi.</li>
+    <li><b>Mô hình giá:</b> tải nền ổn định thì cân nhắc cam kết dài hạn; tải chịu được gián đoạn thì dùng spot. Đơn giá luôn tra trên bảng giá hiện hành của nhà cung cấp.</li>
+    <li><b>Ngân sách và cảnh báo:</b> đặt budget và cảnh báo bất thường để phát hiện tăng vọt sớm (một NAT gateway hay lưu lượng ra ngoài tăng nhanh có thể tốn đáng kể; xem <a href="#t-5-1">5.1 Mạng cloud</a>).</li>
+  </ul>
+
+  <h4>Lộ trình nghề</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Xuất phát từ</th><th>Đã có</th><th>Cần bổ sung</th><th>Bước đầu</th></tr></thead>
+    <tbody>
+      <tr><td>Sysadmin</td><td>Linux, mạng, vận hành, xử lý sự cố</td><td>Git, CI/CD, container, Terraform, tư duy viết code thay vì làm tay</td><td>Tự động hóa việc lặp lại bạn đang làm tay; đưa hạ tầng vào Git</td></tr>
+      <tr><td>Developer</td><td>Code, test, Git, review</td><td>Linux, mạng, giám sát, vận hành, cloud, xử lý sự cố</td><td>Tự deploy và tự trực dịch vụ của mình; học đọc log, metric</td></tr>
+    </tbody>
+  </table></div>
+  <p>Ba hướng chuyên sâu gần nhau: <b>DevOps</b> (pipeline, hạ tầng bằng code, hỗ trợ đội dev), <b>SRE</b> (độ tin cậy, SLO, on-call, xử lý sự cố, giảm toil; cần nền tảng hệ thống phân tán và lập trình tốt), <b>platform engineer</b> (xây nền tảng nội bộ như một sản phẩm; cần kỹ năng thiết kế API, tư duy sản phẩm và giao tiếp với developer). Tên chức danh thay đổi theo công ty, hãy đọc kỹ mô tả công việc.</p>
+  <p><b>Chứng chỉ:</b> AWS Solutions Architect Associate cho bạn hệ thống kiến thức về dịch vụ cloud và thiết kế cơ bản; CKA (Certified Kubernetes Administrator) là kỳ thi thực hành trực tiếp trên cluster, kiểm tra kỹ năng quản trị Kubernetes thật. Chứng chỉ giúp có lộ trình học có hệ thống và dễ qua vòng sàng lọc hồ sơ, nhưng không thay thế kinh nghiệm làm thật. Hãy chọn theo công nghệ bạn thật sự dùng, và xem điều kiện, thời hạn, chi phí thi trên trang chính thức của đơn vị cấp. Ngoài chứng chỉ, thứ thuyết phục nhất là các dự án bạn tự dựng được và giải thích được (ví dụ <a href="#t-7-1">7.1</a>).</p>
+
+  <h4>Câu hỏi phỏng vấn hay gặp</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Câu hỏi</th><th>Người hỏi muốn nghe</th></tr></thead>
+    <tbody>
+      <tr><td>Kể một sự cố bạn xử lý</td><td>Giảm thiệt hại trước, tìm nguyên nhân sau; phối hợp; bài học và hành động khắc phục (<a href="#t-6-4">6.4</a>)</td></tr>
+      <tr><td>Từ commit đến production, hệ thống bạn làm đi qua những bước nào?</td><td>CI, test, build một lần, registry, deploy, healthcheck, rollback (<a href="#t-3-1">3.1</a>, <a href="#t-3-2">3.2</a>)</td></tr>
+      <tr><td>Server đột nhiên chậm, bạn làm gì?</td><td>Quy trình có thứ tự: CPU, RAM, đĩa, mạng, tiến trình; đọc log và metric trước khi đoán (<a href="#t-1-2">1.2</a>)</td></tr>
+      <tr><td>Pod bị CrashLoopBackOff</td><td><code>kubectl describe</code>, <code>logs --previous</code>, probe, giới hạn tài nguyên (<a href="#t-4-2">4.2</a>)</td></tr>
+      <tr><td>Terraform state là gì và nguy cơ gì?</td><td>State lưu ánh xạ tài nguyên, có thể chứa secret, cần remote state có khóa và mã hóa (<a href="#t-5-3">5.3</a>)</td></tr>
+      <tr><td>Bạn thiết kế cảnh báo thế nào để không bị nhiễu?</td><td>Cảnh báo theo triệu chứng người dùng thấy, SLO và burn rate, runbook (<a href="#t-6-3">6.3</a>)</td></tr>
+      <tr><td>Làm sao giảm hóa đơn cloud?</td><td>Tag, rightsizing, tắt thứ không dùng, mô hình giá phù hợp, đo trước khi cắt</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Công ty có 10 developer, mỗi team tự dựng pipeline và hạ tầng theo cách riêng. Hãy lập kế hoạch 3 tháng xây golden path và ước hiệu quả. Các con số là giả định để minh họa; hãy thay bằng số đo của bạn.</p>
+    <ol class="steps">
+      <li><b>Đo hiện trạng (tuần 1 đến 2):</b> phỏng vấn cả 10 developer và ghi lại: tạo một dịch vụ mới mất khoảng 2 ngày công (16 giờ), mỗi tháng có 2 dịch vụ mới; xin database, secret, domain trung bình 6 lần mỗi tháng, mỗi lần 2 giờ chờ và làm.</li>
+      <li><b>Chọn một golden path duy nhất (tuần 3):</b> "dịch vụ HTTP Node/TypeScript chạy container" vì chiếm phần lớn nhu cầu. Chưa làm gì khác.</li>
+      <li><b>Xây phiên bản tối thiểu (tháng 2):</b> repo mẫu có Dockerfile theo <a href="#t-2-2">2.2</a>, workflow GitHub Actions dùng lại được (build, test, quét, đẩy image, deploy), cấu hình giám sát và cảnh báo chuẩn, một script hoặc template để tạo dịch vụ mới. Thử với 2 developer tự nguyện trước.</li>
+      <li><b>Mở cho cả đội (tháng 3):</b> viết tài liệu một trang, hướng dẫn trực tiếp, thu phản hồi hằng tuần; đo lại thời gian tạo dịch vụ mới và số team dùng golden path.</li>
+      <li><b>Mục tiêu:</b> tạo dịch vụ mới từ 16 giờ xuống khoảng 1 giờ; xin tài nguyên thông thường từ 2 giờ xuống khoảng 20 phút bằng tự phục vụ.</li>
+      <li><b>Tính hoàn vốn:</b> tiết kiệm mỗi tháng khoảng 2 x (16 - 1) = 30 giờ cho dịch vụ mới, cộng 6 x (2 - 0,33) = khoảng 10 giờ cho yêu cầu tài nguyên, tổng khoảng 40 giờ. Đầu tư: một người dành nửa thời gian trong 12 tuần, tức 0,5 x 12 x 40 = 240 giờ. Hoàn vốn sau 240 / 40 = 6 tháng, chưa tính lợi ích khó đo (dịch vụ mới có giám sát và bảo mật chuẩn từ đầu, dev mới vào làm việc nhanh hơn).</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> với 10 developer, lợi ích có thật nhưng khiêm tốn trong năm đầu. Vì vậy giữ golden path nhỏ (template, workflow dùng lại, tài liệu) thay vì dựng cả Backstage; chỉ mở rộng khi số team và dịch vụ tăng.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: bash, Git, Dockerfile của <code>ts-demo</code> ở <a href="#t-2-2">2.2</a> (hoặc bất kỳ Dockerfile nào). Khoảng 30 phút. Không tốn tiền cloud.</p>
+    <ol>
+      <li>Tạo thư mục <code>platform</code> với hai template:
+<pre><code>mkdir -p platform/templates &amp;&amp; cd platform
+cp ../ts-demo/Dockerfile templates/Dockerfile
+cat &gt; templates/ci.yml &lt;&lt;'EOF'
+name: ci
+on: [push]
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t __NAME__:${{ github.sha }} .
+EOF</code></pre></li>
+      <li>Viết script tự phục vụ <code>new-service.sh</code> (<code>chmod +x</code>):
+<pre><code>#!/usr/bin/env bash
+set -euo pipefail
+name="${1:?cách dùng: ./new-service.sh ten-service}"
+[[ "$name" =~ ^[a-z][a-z0-9-]{2,30}$ ]] || { echo "tên không hợp lệ" &gt;&amp;2; exit 2; }
+[ ! -e "$name" ] || { echo "$name đã tồn tại" &gt;&amp;2; exit 1; }
+mkdir -p "$name/.github/workflows" "$name/src"
+cp templates/Dockerfile "$name/Dockerfile"
+sed "s/__NAME__/$name/g" templates/ci.yml &gt; "$name/.github/workflows/ci.yml"
+cat &gt; "$name/catalog-info.yaml" &lt;&lt;EOF
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: $name
+spec:
+  type: service
+  lifecycle: experimental
+  owner: team-$name
+EOF
+git -C "$name" init -q -b main
+echo "đã tạo $name"</code></pre></li>
+      <li>Chạy và đo: <code>time ./new-service.sh orders</code>, rồi <code>find orders -type f -not -path '*/.git/*'</code>.</li>
+      <li>Thử tên sai (<code>./new-service.sh Orders</code>) và tên trùng (chạy lại <code>orders</code>) để thấy script từ chối.</li>
+      <li>Viết một trang <code>GOLDEN-PATH.md</code>: dịch vụ nào dùng đường này, bạn nhận được gì, ai hỗ trợ, khi nào được đi đường khác.</li>
+      <li><b>Kết quả mong đợi:</b> thư mục <code>orders</code> có Dockerfile, workflow CI với tên dịch vụ đã thay vào, <code>catalog-info.yaml</code> theo định dạng mô tả thành phần của Backstage và một repo Git trống; toàn bộ mất dưới một giây so với nhiều giờ làm tay. Hai lần chạy sai bị từ chối với mã thoát khác 0.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Xây nền tảng khi chưa hỏi developer cần gì: kết quả là một thứ đẹp mà không ai dùng.</li>
+      <li>Bắt buộc mọi team dùng một cách: golden path nên là đường dễ nhất, không phải đường duy nhất.</li>
+      <li>Dựng Backstage đầy đủ cho đội 10 người: tốn nhiều công vận hành so với lợi ích.</li>
+      <li>FinOps chỉ cắt giảm không đo: tắt nhầm thứ cần thiết rồi gây sự cố. Cắt dần, theo dữ liệu, có người chịu trách nhiệm.</li>
+      <li>Dùng chỉ số chi phí hoặc DORA như công cụ xếp hạng cá nhân.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Đội dưới khoảng 5 đến 10 người, chỉ vài dịch vụ: một repo mẫu và vài trang tài liệu đủ; chưa cần đội nền tảng riêng.</li>
+      <li>Khi pipeline và vận hành cơ bản còn chưa ổn định: sửa nền trước, đóng gói sau.</li>
+      <li>Khi chưa có người nhận trách nhiệm duy trì nền tảng: nền tảng không ai chăm sẽ thành gánh nặng.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Platform engineering coi developer là khách hàng; golden path là con đường dễ nhất chứ không phải duy nhất.</li>
+      <li>Bắt đầu nhỏ: template, workflow dùng lại và tài liệu; đo thời gian từ ý tưởng tới dịch vụ chạy.</li>
+      <li>FinOps: gắn tag, báo chi phí theo team, chỉnh cỡ, tắt thứ không dùng; đơn giá luôn tra bảng giá hiện hành.</li>
+      <li>Nghề: nền tảng vững (Linux, mạng, Git) và dự án thật thuyết phục hơn chứng chỉ đơn lẻ.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Golden path khác gì quy định bắt buộc?</p><details class="ans"><summary>Xem đáp án</summary><p>Golden path là cách được hỗ trợ đầy đủ và dễ nhất cho việc thường gặp; team vẫn được chọn cách khác nếu có lý do, nhưng tự gánh phần hỗ trợ. Quy định bắt buộc loại bỏ lựa chọn và dễ tạo kháng cự.</p></details></li>
+      <li><p>Vì sao tài nguyên cloud nên có tag <code>team</code> và <code>env</code>?</p><details class="ans"><summary>Xem đáp án</summary><p>Để biết ai chịu trách nhiệm và chi phí thuộc môi trường nào; không có tag thì hóa đơn là một con số chung, không ai biết cắt ở đâu. Trên AWS còn cần kích hoạt tag làm cost allocation tag trong Billing.</p></details></li>
+      <li><p>Tính: tạo dịch vụ mới giảm từ 12 giờ xuống 1 giờ, mỗi tháng 3 dịch vụ, đầu tư 220 giờ. Hoàn vốn sau bao lâu?</p><details class="ans"><summary>Xem đáp án</summary><p>Tiết kiệm 3 x (12 - 1) = 33 giờ mỗi tháng. 220 / 33 = khoảng 6,7 tháng.</p></details></li>
+      <li><p>Phỏng vấn: bạn là developer muốn chuyển sang DevOps. Bạn bắt đầu thế nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Nhận trách nhiệm triển khai và vận hành chính dịch vụ mình viết: viết Dockerfile và pipeline, deploy lên một VPS hay cluster thử, thêm giám sát và cảnh báo, tập xử lý sự cố. Học Linux và mạng nền tảng, dựng một dự án hoàn chỉnh (như <a href="#t-7-1">7.1</a>) để có thứ cụ thể trình bày.</p></details></li>
+    </ol>
+  </details>
+</section>

@@ -1,0 +1,152 @@
+<section class="topic" id="t-6-5">
+  <header class="t-head">
+    <p class="t-num">6.5</p>
+    <h3>Backup, khôi phục và diễn tập</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: đặt RPO và RTO từ yêu cầu kinh doanh, chọn chiến lược backup PostgreSQL (logic, vật lý, WAL và PITR), tính dung lượng lưu trữ và thời gian khôi phục, và biết vì sao backup chưa từng khôi phục thử thì chưa phải là backup.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Mọi hệ thống rồi sẽ mất dữ liệu: xóa nhầm, deploy lỗi, ổ đĩa hỏng, ransomware. Lúc đó câu hỏi duy nhất là mất bao nhiêu và mất bao lâu để quay lại. Câu trả lời được quyết định từ trước, không phải lúc đang sự cố.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <dl class="terms">
+    <dt>RPO (Recovery Point Objective)</dt><dd>Mất tối đa bao nhiêu dữ liệu, tính theo thời gian. RPO 15 phút nghĩa là chấp nhận mất tối đa dữ liệu của 15 phút cuối.</dd>
+    <dt>RTO (Recovery Time Objective)</dt><dd>Hệ thống được phép ngừng tối đa bao lâu. RTO 2 giờ nghĩa là trong 2 giờ kể từ lúc sự cố phải chạy lại được.</dd>
+    <dt>Quy tắc 3-2-1</dt><dd>Giữ 3 bản dữ liệu (bản đang chạy và 2 bản backup), trên 2 loại phương tiện khác nhau, và 1 bản ở nơi khác (khác vùng hoặc khác tài khoản). Biến thể 3-2-1-1-0 thêm: 1 bản bất biến hoặc ngoại tuyến, và 0 lỗi khi kiểm tra khôi phục.</dd>
+    <dt>Backup bất biến</dt><dd>Bản backup không thể sửa hoặc xóa trong một khoảng thời gian, kể cả bởi quản trị viên (object lock của object storage). Chống ransomware và thao tác nhầm.</dd>
+  </dl>
+  <p>RPO và RTO là yêu cầu kinh doanh, không phải lựa chọn kỹ thuật: hỏi bên nghiệp vụ "mất 1 giờ đơn hàng thì thiệt hại thế nào?". RPO và RTO càng nhỏ, chi phí và độ phức tạp càng cao, nên không đặt 0 cho mọi thứ.</p>
+
+  <h4>Các kiểu backup PostgreSQL</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Kiểu</th><th>Công cụ</th><th>Ưu</th><th>Nhược</th><th>RPO</th></tr></thead>
+    <tbody>
+      <tr><td>Logic</td><td><code>pg_dump</code>, <code>pg_restore</code></td><td>Dễ, khôi phục từng bảng hoặc sang phiên bản khác</td><td>Chậm với DB lớn; khôi phục phải dựng lại index</td><td>Bằng chu kỳ dump (thường ngày)</td></tr>
+      <tr><td>Vật lý (base backup)</td><td><code>pg_basebackup</code>, pgBackRest, WAL-G, Barman</td><td>Nhanh với DB lớn, là nền cho PITR</td><td>Chỉ khôi phục nguyên cụm, cùng phiên bản chính</td><td>Bằng chu kỳ base backup nếu thiếu WAL</td></tr>
+      <tr><td>Base backup + WAL archive</td><td>Như trên, cộng <code>archive_command</code></td><td>Khôi phục về thời điểm bất kỳ (PITR)</td><td>Phức tạp hơn, cần giám sát việc lưu WAL</td><td>Vài phút (tùy khoảng gửi WAL)</td></tr>
+      <tr><td>Snapshot volume</td><td>Snapshot của cloud, LVM, Velero</td><td>Rất nhanh, rẻ khi tạo</td><td>Chỉ nhất quán nếu database được xử lý đúng cách; gắn với nhà cung cấp</td><td>Bằng chu kỳ snapshot</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>WAL archiving và khôi phục về thời điểm (PITR)</h4>
+  <p>PostgreSQL ghi mọi thay đổi vào WAL (write-ahead log, nhật ký ghi trước) trước khi sửa dữ liệu. Nếu bạn lưu liên tục các file WAL ra nơi an toàn (<code>archive_mode</code> và <code>archive_command</code>, hoặc công cụ như pgBackRest và WAL-G làm giúp), thì khi cần khôi phục: lấy một base backup, rồi phát lại (replay) WAL đến đúng một thời điểm trong quá khứ. Nhờ vậy bạn khôi phục được đến "14:31, ngay trước khi ai đó chạy lệnh <code>DROP TABLE</code> lúc 14:32", thay vì chỉ về đêm qua.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 250" role="img" aria-label="Dòng thời gian: base backup lúc 02:00, WAL được lưu liên tục, sự cố lúc 14:32; khôi phục bằng base backup rồi phát lại WAL tới 14:31">
+      <g class="n hl" transform="translate(20,20)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-db" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Base backup</text>
+        <text class="sub" x="44" y="42">02:00</text>
+      </g>
+      <g class="n bad" transform="translate(520,20)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-bug" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Sự cố</text>
+        <text class="sub" x="44" y="42">DROP TABLE 14:32</text>
+      </g>
+      <path class="e" d="M40 72 V170" marker-end="url(#ah)"/>
+      <path class="e bad" d="M622 72 V170" marker-end="url(#ah-bad)"/>
+
+      <text class="el" x="60" y="112">WAL được lưu liên tục lên object storage</text>
+      <rect class="bar" x="40" y="122" width="580" height="18"/>
+
+      <line class="axis" x1="40" y1="170" x2="690" y2="170"/>
+      <text class="tick" x="40" y="188" text-anchor="middle">02:00</text>
+      <text class="tick" x="226" y="188" text-anchor="middle">06:00</text>
+      <text class="tick" x="411" y="188" text-anchor="middle">10:00</text>
+      <text class="tick" x="597" y="188" text-anchor="middle">14:00</text>
+      <text class="tick" x="690" y="188" text-anchor="middle">16:00</text>
+
+      <path class="e dash hl" d="M40 206 H620" marker-end="url(#ah-hl)"/>
+      <text class="el" x="170" y="228">khôi phục base backup, rồi phát lại WAL tới 14:31</text>
+    </svg>
+    </div>
+    <figcaption>Khôi phục về thời điểm: base backup là điểm xuất phát, WAL liên tục là phần "tua" tới đúng thời điểm trước sự cố.</figcaption>
+  </figure>
+  <p>Điểm cấu hình quan trọng: <code>archive_timeout</code> ép PostgreSQL chuyển sang file WAL mới sau một khoảng thời gian dù chưa đầy 16 MB, để lúc ít giao dịch dữ liệu vẫn được lưu đều; RPO thực tế không thể tốt hơn khoảng gửi này. Với RPO rất nhỏ cần thêm bản sao streaming (replica) hoặc dịch vụ managed.</p>
+
+  <h4>Khôi phục là một kỹ năng phải tập</h4>
+  <ul>
+    <li>Backup không từng được khôi phục thử thì chưa biết có dùng được hay không: file hỏng, thiếu quyền, thiếu WAL, mật khẩu mã hóa bị mất.</li>
+    <li>Đo thời gian khôi phục thật để so với RTO; số ước tính trên giấy thường lạc quan.</li>
+    <li>Lên lịch diễn tập định kỳ (ví dụ hàng tháng hoặc hàng quý), tự động hóa nếu có thể: một job dựng bản khôi phục lên máy tạm, chạy kiểm tra (đếm bản ghi, truy vấn mẫu) rồi báo kết quả.</li>
+    <li>Mã hóa backup và giữ khóa ở nơi khác với backup; mất khóa là mất backup. Phân quyền sao cho tài khoản bị chiếm trên hệ thống chính không xóa được backup (tài khoản riêng, object lock).</li>
+  </ul>
+  <p>Nguyên tắc DR (disaster recovery) ở mức hệ thống xem <a href="../system-design/index.html#t-5-5">System Design 5.5 Backup, Disaster Recovery và multi-region</a>.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Database PostgreSQL 200 GB, RPO 15 phút, RTO 2 giờ, giữ khả năng khôi phục về thời điểm trong 30 ngày. Chọn phương án, tính dung lượng lưu và thời gian khôi phục ước tính. (Các số nén, tốc độ và lượng WAL là giả định; hãy đo trên hệ thống của bạn.)</p>
+    <ol class="steps">
+      <li><b>Loại phương án:</b> <code>pg_dump</code> hằng ngày cho RPO tới 24 giờ nên không đạt 15 phút. Cần base backup cộng WAL archiving, với <code>archive_timeout</code> khoảng 5 phút (RPO thực tế vài phút).</li>
+      <li><b>Dung lượng base backup:</b> giả định nén còn khoảng 50%: 200 GB → 100 GB mỗi bản. Giữ 30 ngày với base backup đầy đủ hằng tuần: cần khoảng 5 bản (4 tuần cộng bản đang dở) = 5 × 100 = 500 GB.</li>
+      <li><b>Dung lượng WAL:</b> giả định hệ thống sinh 20 GB WAL mỗi ngày (khoảng 10% kích thước DB), nén còn khoảng 50%, tức 10 GB mỗi ngày. 30 ngày = 30 × 10 = 300 GB.</li>
+      <li><b>Tổng:</b> 500 + 300 = khoảng 800 GB. So sánh: dump đầy đủ hằng ngày giữ 30 ngày là 30 × 100 = 3.000 GB (khoảng 3 TB) mà RPO lại tệ hơn.</li>
+      <li><b>Thời gian khôi phục (giả định tốc độ):</b> giải nén và chép base backup 200 GB với khoảng 100 MB/s: 200.000 MB / 100 = 2.000 giây, khoảng 33 phút. Phát lại WAL: trường hợp xấu nhất là sự cố ngay trước bản base backup kế tiếp, cần phát lại 7 ngày × 20 GB = 140 GB; với tốc độ replay khoảng 40 MB/s: 140.000 / 40 = 3.500 giây, khoảng 58 phút. Cộng khoảng 15 phút dựng máy, kiểm tra, chuyển ứng dụng: 33 + 58 + 15 = 106 phút, khoảng 1 giờ 46 phút. Sát giới hạn 2 giờ.</li>
+      <li><b>Cải thiện:</b> thêm bản differential hoặc incremental hằng ngày (pgBackRest hỗ trợ) để phát lại tối đa 1 ngày WAL: 20 GB / 40 MB/s = 500 giây, khoảng 8 phút; tổng 33 + 8 + 15 = 56 phút, dư rộng so với RTO. Hoặc đặt replica sẵn sàng để failover cho sự cố phần cứng, dành PITR cho lỗi logic.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> base backup hằng tuần cộng incremental hằng ngày cộng WAL archiving, khoảng 0,8 đến 1 TB lưu trữ cho 30 ngày, khôi phục ước tính khoảng 1 giờ, đạt RPO 15 phút và RTO 2 giờ có dư địa. Diễn tập để thay số ước tính bằng số đo.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Thực hành</p>
+    <p>Cần: Docker. Khoảng 30 phút. Chạy trên laptop; không phát sinh chi phí cloud. Dùng container <code>postgres:16</code> chỉ để thử.</p>
+    <ol>
+      <li>Chạy PostgreSQL và nạp dữ liệu thử khoảng 2 triệu dòng (scale 20 của pgbench, khoảng vài trăm MB):
+<pre><code>docker run -d --name pg -e POSTGRES_PASSWORD=lab postgres:16
+sleep 8
+docker exec pg pgbench -U postgres -i -s 20 postgres</code></pre></li>
+      <li>Backup logic ở định dạng custom (nén, hỗ trợ khôi phục song song) và đo thời gian:
+<pre><code>docker exec pg bash -c 'time pg_dump -U postgres -Fc -f /tmp/db.dump postgres; ls -lh /tmp/db.dump'</code></pre></li>
+      <li>Tạo database mới và khôi phục với 4 job song song, đo thời gian:
+<pre><code>docker exec pg createdb -U postgres restored
+docker exec pg bash -c 'time pg_restore -U postgres -d restored -j 4 /tmp/db.dump'</code></pre></li>
+      <li>Kiểm tra dữ liệu giống nhau:
+<pre><code>docker exec pg psql -U postgres -d restored -c "select count(*) from pgbench_accounts"</code></pre></li>
+      <li>Mô phỏng mất mát: <code>docker exec pg psql -U postgres -d restored -c "drop table pgbench_accounts cascade"</code>, rồi tạo database <code>restored2</code> và khôi phục lại từ <code>/tmp/db.dump</code> để thấy dữ liệu trở lại. (Chỉ làm trên container thử này.)</li>
+      <li><b>Kết quả mong đợi:</b> <code>count(*)</code> trả về 2000000; bạn có hai số đo thời gian dump và restore. Hãy ngoại suy: nếu DB gấp 100 lần, restore mất bao lâu và có nằm trong RTO của bạn không? Dọn dẹp: <code>docker rm -f pg</code>. Phần PITR đầy đủ cần cấu hình WAL archiving; xem tài liệu chính thức của PostgreSQL (chương Backup and Restore) và của pgBackRest.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Backup nằm cùng máy, cùng tài khoản cloud với hệ thống chính: một sự cố hoặc một tài khoản bị chiếm là mất cả hai.</li>
+      <li>Chỉ giám sát việc "job backup chạy xong" mà không kiểm tra khôi phục được.</li>
+      <li><code>archive_command</code> lỗi âm thầm: WAL chất đống trên đĩa làm đầy ổ, database ngừng hoạt động. Giám sát độ trễ và dung lượng WAL.</li>
+      <li>Sao chép thư mục dữ liệu bằng <code>cp</code> khi database đang chạy: bản sao không nhất quán.</li>
+      <li>Mất khóa mã hóa backup, hoặc khóa chỉ nằm trên máy đã hỏng.</li>
+      <li>Không ghi lại quy trình khôi phục: lúc sự cố, người trực không biết bắt đầu từ đâu.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không cần PITR cho dữ liệu dựng lại được từ nơi khác (cache, dữ liệu dẫn xuất): chỉ cần khả năng dựng lại.</li>
+      <li>Không tự dựng WAL archiving khi dịch vụ database managed đã có sẵn PITR; vẫn phải kiểm tra khôi phục và cân nhắc bản sao sang tài khoản hoặc vùng khác.</li>
+      <li>Replica không thay thế backup: lệnh <code>DROP TABLE</code> nhân bản sang replica ngay lập tức.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>RPO là mất bao nhiêu dữ liệu, RTO là mất bao lâu; chúng đến từ yêu cầu kinh doanh.</li>
+      <li>Base backup cộng WAL archiving cho phép PITR; pg_dump hợp cho DB nhỏ và di chuyển giữa phiên bản.</li>
+      <li>3-2-1: ba bản, hai loại phương tiện, một bản ở nơi khác; thêm bản bất biến chống ransomware.</li>
+      <li>Chưa khôi phục thử là chưa có backup; đo thời gian khôi phục và diễn tập định kỳ.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Phân biệt RPO và RTO bằng một ví dụ.</p><details class="ans"><summary>Xem đáp án</summary><p>Sự cố lúc 14:00, backup tốt nhất là 13:50 và hệ thống chạy lại lúc 15:30. Dữ liệu mất 10 phút (đạt RPO nếu RPO ≥ 10 phút), thời gian ngừng 1 giờ 30 phút (đạt RTO nếu RTO ≥ 1,5 giờ).</p></details></li>
+      <li><p>Vì sao replica không thay thế được backup?</p><details class="ans"><summary>Xem đáp án</summary><p>Replica sao chép mọi thay đổi gần như tức thì, kể cả thay đổi sai (xóa bảng, ghi đè dữ liệu) và dữ liệu hỏng. Backup giữ trạng thái ở các thời điểm trong quá khứ.</p></details></li>
+      <li><p>DB 500 GB, base backup nén còn 250 GB, tạo hằng tuần, giữ 4 tuần (xấp xỉ 5 bản), WAL nén 15 GB mỗi ngày giữ 28 ngày. Tổng dung lượng?</p><details class="ans"><summary>Xem đáp án</summary><p>Base: 5 × 250 = 1.250 GB. WAL: 28 × 15 = 420 GB. Tổng khoảng 1.670 GB, tức khoảng 1,7 TB.</p></details></li>
+      <li><p>Phỏng vấn: bạn có backup hằng đêm nhưng chưa bao giờ khôi phục thử. Sếp hỏi có an toàn không?</p><details class="ans"><summary>Xem đáp án</summary><p>Chưa biết. Backup chưa được kiểm chứng có thể hỏng, thiếu hoặc quá chậm so với RTO. Cần diễn tập khôi phục định kỳ trên môi trường riêng, đo thời gian, kiểm tra dữ liệu, tự động hóa việc đó và cảnh báo khi thất bại.</p></details></li>
+    </ol>
+  </details>
+</section>
