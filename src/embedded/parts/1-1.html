@@ -1,0 +1,253 @@
+<section class="topic" id="t-1-1">
+  <header class="t-head">
+    <p class="t-num">1.1</p>
+    <h3>Bản đồ embedded</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: phân biệt MCU, MPU, SoC, bare-metal, RTOS và embedded Linux; chọn nền tảng cho một sản phẩm; cài công cụ và chạy chương trình blink đầu tiên trên Nucleo-F446RE.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Hệ nhúng nằm trong gần mọi thiết bị có điện: máy giặt, router, xe máy phun xăng điện tử, máy đo đường huyết. Là developer web, bạn đã biết lập trình; điều cần học thêm là làm việc trực tiếp với phần cứng, với vài chục KB RAM và với hạn chót tính bằng micro giây.</p>
+
+  <h4>Hệ nhúng là gì</h4>
+  <p>Hệ nhúng (embedded system) là hệ thống máy tính được đặt bên trong một thiết bị để làm một việc cụ thể, thường không có bàn phím hay màn hình như máy tính thông thường. Phần mềm của nó gọi là firmware (phần mềm nằm trong bộ nhớ flash của thiết bị). Người dùng không "cài app": họ bật nguồn và thiết bị chạy.</p>
+  <dl class="terms">
+    <dt>MCU (microcontroller, vi điều khiển)</dt><dd>Một con chip chứa CPU, flash, RAM và các ngoại vi (GPIO, UART, ADC, timer...). Chạy được ngay khi cấp nguồn, không cần chip nhớ ngoài. Ví dụ: STM32F446 trên board Nucleo của roadmap này.</dd>
+    <dt>MPU (microprocessor, vi xử lý)</dt><dd>Chip chỉ có CPU mạnh (thường lõi Cortex-A), RAM và flash nằm ngoài chip, có MMU (đơn vị quản lý bộ nhớ ảo) nên chạy được Linux. Ví dụ: chip trên Raspberry Pi. Đừng nhầm với "MPU" trong Cortex-M, nghĩa là Memory Protection Unit (bộ bảo vệ bộ nhớ), một khối khác hẳn.</dd>
+    <dt>SoC (system on chip)</dt><dd>Chip gom nhiều khối vào một: CPU, GPU, bộ nhớ, radio... Cả MCU không dây như ESP32 lẫn chip điện thoại đều có thể gọi là SoC; từ này chỉ mức tích hợp, không nói chip mạnh hay yếu.</dd>
+    <dt>Bare-metal</dt><dd>Chương trình chạy trực tiếp trên chip, không có hệ điều hành. Bạn tự viết vòng lặp chính và xử lý ngắt.</dd>
+    <dt>RTOS (real-time operating system)</dt><dd>Hệ điều hành nhỏ (vài KB) có scheduler (bộ lập lịch) chia CPU cho nhiều task theo mức ưu tiên, bảo đảm phản ứng đúng hạn. Ví dụ: FreeRTOS, Zephyr.</dd>
+    <dt>Real-time (thời gian thực)</dt><dd>Không có nghĩa là "nhanh" mà là "đúng hạn và dự đoán được". Phanh ABS trễ 50 ms là lỗi dù CPU rất nhanh.</dd>
+  </dl>
+
+  <h4>Phổ nền tảng từ MCU tới MPU</h4>
+  <p>Chọn nền tảng là chọn một điểm trên phổ này. Càng sang phải thì càng nhiều tài nguyên và tính năng, đổi lại tốn điện hơn, phức tạp hơn, khởi động chậm hơn và khó bảo đảm thời gian thực chặt.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 230" role="img" aria-label="Phổ nền tảng nhúng từ MCU Cortex-M qua MCU tích hợp không dây đến MPU Cortex-A, kèm hệ điều hành thường dùng ở mỗi mức">
+      <g class="n hl" transform="translate(20,20)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-chip" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">MCU Cortex-M</text>
+        <text class="sub" x="44" y="42">STM32F446: 128 KB RAM</text>
+      </g>
+      <g class="n" transform="translate(260,20)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-antenna" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">MCU + không dây</text>
+        <text class="sub" x="44" y="42">ESP32: Wi-Fi, BLE</text>
+      </g>
+      <g class="n" transform="translate(500,20)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-server" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">MPU Cortex-A</text>
+        <text class="sub" x="44" y="42">Raspberry Pi: GB RAM</text>
+      </g>
+
+      <path class="e" d="M220 46 H260" marker-end="url(#ah)"/>
+      <path class="e" d="M460 46 H500" marker-end="url(#ah)"/>
+
+      <path class="e" d="M120 72 V104" marker-end="url(#ah)"/>
+      <path class="e" d="M360 72 V104" marker-end="url(#ah)"/>
+      <path class="e" d="M600 72 V104" marker-end="url(#ah)"/>
+
+      <g class="n alt" transform="translate(20,104)">
+        <rect width="200" height="44" rx="10"/>
+        <text x="100" y="27" text-anchor="middle">Bare-metal hoặc RTOS</text>
+      </g>
+      <g class="n alt" transform="translate(260,104)">
+        <rect width="200" height="44" rx="10"/>
+        <text x="100" y="27" text-anchor="middle">RTOS (FreeRTOS)</text>
+      </g>
+      <g class="n alt" transform="translate(500,104)">
+        <rect width="200" height="44" rx="10"/>
+        <text x="100" y="27" text-anchor="middle">Embedded Linux</text>
+      </g>
+
+      <line class="axis" x1="20" y1="180" x2="700" y2="180"/>
+      <text class="tick" x="20" y="202">Đơn giản, tiết kiệm điện, đúng hạn chặt</text>
+      <text class="tick" x="700" y="202" text-anchor="end">Mạnh, nhiều tính năng, phức tạp hơn</text>
+    </svg>
+    </div>
+    <figcaption>Ba điểm điển hình trên phổ nền tảng nhúng: càng sang phải càng nhiều tài nguyên và càng cần hệ điều hành lớn.</figcaption>
+  </figure>
+
+  <p>Số liệu cụ thể của từng chip (RAM, tốc độ, dòng tiêu thụ) luôn phải lấy từ datasheet; bài <a href="#t-1-3">1.3 Đọc datasheet, reference manual và schematic</a> hướng dẫn cách đọc. Với board của roadmap này, Nucleo-F446RE có lõi Cortex-M4 có FPU, tối đa 180 MHz, 512 KB flash và 128 KB SRAM.</p>
+
+  <h4>Các lớp phần mềm trong thiết bị</h4>
+  <p>Cùng một sản phẩm, ba kiến trúc phần mềm khác nhau tùy nền tảng. Điểm khác biệt chính là có lớp hệ điều hành ở giữa hay không.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 320" role="img" aria-label="Các lớp phần mềm của ba kiểu hệ nhúng: bare-metal không có hệ điều hành, RTOS với task, và Linux với kernel và process">
+      <rect class="zone" x="10" y="10" width="220" height="300" rx="14"/>
+      <text class="zl" x="26" y="34">Bare-metal</text>
+      <rect class="zone" x="250" y="10" width="220" height="300" rx="14"/>
+      <text class="zl" x="266" y="34">RTOS</text>
+      <rect class="zone" x="490" y="10" width="220" height="300" rx="14"/>
+      <text class="zl" x="506" y="34">Embedded Linux</text>
+
+      <g class="n" transform="translate(20,48)">
+        <rect width="200" height="52" rx="10"/>
+        <text x="100" y="31" text-anchor="middle">Ứng dụng + vòng lặp</text>
+      </g>
+      <g class="n alt" transform="translate(20,112)">
+        <rect width="200" height="52" rx="10"/>
+        <text x="100" y="31" text-anchor="middle">không có OS</text>
+      </g>
+      <g class="n" transform="translate(20,176)">
+        <rect width="200" height="52" rx="10"/>
+        <text x="100" y="31" text-anchor="middle">Driver / HAL</text>
+      </g>
+      <g class="n hl" transform="translate(20,240)">
+        <rect width="200" height="52" rx="10"/>
+        <text x="100" y="31" text-anchor="middle">MCU: thanh ghi</text>
+      </g>
+
+      <g class="n" transform="translate(260,48)">
+        <rect width="200" height="52" rx="10"/>
+        <text x="100" y="31" text-anchor="middle">Nhiều task</text>
+      </g>
+      <g class="n" transform="translate(260,112)">
+        <rect width="200" height="52" rx="10"/>
+        <text x="100" y="31" text-anchor="middle">Kernel RTOS</text>
+      </g>
+      <g class="n" transform="translate(260,176)">
+        <rect width="200" height="52" rx="10"/>
+        <text x="100" y="31" text-anchor="middle">Driver / HAL</text>
+      </g>
+      <g class="n hl" transform="translate(260,240)">
+        <rect width="200" height="52" rx="10"/>
+        <text x="100" y="31" text-anchor="middle">MCU: thanh ghi</text>
+      </g>
+
+      <g class="n" transform="translate(500,48)">
+        <rect width="200" height="52" rx="10"/>
+        <text x="100" y="31" text-anchor="middle">Process (Linux)</text>
+      </g>
+      <g class="n" transform="translate(500,112)">
+        <rect width="200" height="52" rx="10"/>
+        <text x="100" y="31" text-anchor="middle">Kernel Linux</text>
+      </g>
+      <g class="n" transform="translate(500,176)">
+        <rect width="200" height="52" rx="10"/>
+        <text x="100" y="31" text-anchor="middle">Driver trong kernel</text>
+      </g>
+      <g class="n hl" transform="translate(500,240)">
+        <rect width="200" height="52" rx="10"/>
+        <text x="100" y="31" text-anchor="middle">MPU, DRAM, eMMC</text>
+      </g>
+    </svg>
+    </div>
+    <figcaption>Bare-metal bỏ hẳn lớp hệ điều hành; RTOS thêm một kernel nhỏ; Linux thêm kernel đầy đủ cùng cơ chế process và bộ nhớ ảo.</figcaption>
+  </figure>
+
+  <h4>Khi nào chọn cái nào</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Cách tiếp cận</th><th>Hợp khi</th><th>Đánh đổi</th></tr></thead>
+    <tbody>
+      <tr><td>Bare-metal</td><td>Một vài việc đơn giản, cần tiết kiệm điện tối đa, kiểm soát từng chu kỳ</td><td>Tự quản lý mọi thứ; code khó mở rộng khi số việc tăng</td></tr>
+      <tr><td>RTOS</td><td>Nhiều việc chạy song song với ưu tiên khác nhau, có giao tiếp mạng</td><td>Tốn thêm RAM (mỗi task có stack riêng); phải học đồng bộ (<a href="#t-5-3">5.3 Đồng bộ trong RTOS</a>)</td></tr>
+      <tr><td>Embedded Linux</td><td>Cần màn hình, camera, hệ thống file, mạng phức tạp, thư viện lớn</td><td>Khởi động chậm (nhiều giây), tốn điện, khó đúng hạn chặt; xem <a href="#t-6-1">6.1 Embedded Linux</a></td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Các mảng ứng dụng</h4>
+  <ul>
+    <li><b>IoT:</b> cảm biến, công tắc thông minh; chạy pin, kết nối không dây.</li>
+    <li><b>Ô tô:</b> hàng chục đến hàng trăm ECU (electronic control unit, hộp điều khiển điện tử) nối bằng CAN; yêu cầu an toàn rất cao (<a href="#t-6-2">6.2 Embedded trong ô tô</a>).</li>
+    <li><b>Điện tử tiêu dùng:</b> điều khiển từ xa, tai nghe, đồ gia dụng; bị ép giá thành và điện năng.</li>
+    <li><b>Công nghiệp:</b> PLC, biến tần, đo đếm; chạy lâu năm, giao tiếp RS-485/Modbus.</li>
+    <li><b>Y tế:</b> máy đo, bơm tiêm điện; quy định an toàn chặt, tài liệu và kiểm thử rất nhiều.</li>
+  </ul>
+
+  <h4>Khác biệt so với lập trình web</h4>
+  <div class="scroll"><table>
+    <thead><tr><th></th><th>Backend / web</th><th>Embedded</th></tr></thead>
+    <tbody>
+      <tr><td>Tài nguyên</td><td>GB RAM, nhiều core</td><td>Vài KB đến vài trăm KB RAM, thường một core</td></tr>
+      <tr><td>Hệ điều hành</td><td>Luôn có</td><td>Thường không có hoặc rất nhỏ</td></tr>
+      <tr><td>Thời gian</td><td>Chậm vài chục ms thường chấp nhận được</td><td>Có hạn chót cứng; trễ có thể gây hỏng thiết bị</td></tr>
+      <tr><td>Lỗi</td><td>Exception, log, restart pod</td><td>HardFault, treo, hỏng phần cứng; không có stack trace sẵn</td></tr>
+      <tr><td>Debug</td><td>Log, debugger, tracing</td><td>Cần SWD, logic analyzer, đồng hồ đo; lỗi có thể do dây cắm</td></tr>
+      <tr><td>Triển khai</td><td>Deploy lại trong vài phút</td><td>Thiết bị đã bán nằm ngoài hiện trường; cập nhật phải qua OTA và có thể thất bại</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Bản đồ roadmap và bộ kit khởi đầu</h4>
+  <p>Roadmap này đi từ dưới lên: tầng 1 (điện và nền tảng), tầng 2 (C cho embedded), tầng 3 (ngoại vi vi điều khiển: <a href="#t-3-1">3.1 Bên trong vi điều khiển ARM Cortex-M</a>), tầng 4 (giao tiếp, trong đó có <a href="#t-4-1">4.1 UART</a>), tầng 5 (RTOS và kiến trúc firmware), tầng 6 (Linux, ô tô, bảo mật) và tầng 7 (dự án thực chiến). Bộ kit khởi đầu:</p>
+  <ul>
+    <li><b>STM32 Nucleo-F446RE:</b> board chính. Có ST-LINK tích hợp để nạp và debug qua cáp USB, LED người dùng LD2 ở PA5, nút B1 ở PC13.</li>
+    <li><b>ESP32 DevKit:</b> cho Wi-Fi, BLE và IoT.</li>
+    <li><b>Raspberry Pi:</b> cho embedded Linux.</li>
+    <li><b>Đồ đo:</b> đồng hồ vạn năng, logic analyzer 8 kênh dùng với PulseView; chi tiết ở <a href="#t-1-4">1.4 Đồ nghề và đo lường</a>.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Chọn nền tảng cho ba sản phẩm: (1) nhiệt kế đặt trong kho lạnh, chạy một cặp pin AA suốt 1 năm; (2) camera nhận diện biển số xe ở cổng bãi đỗ; (3) bộ điều khiển cửa cuốn có Wi-Fi và app điện thoại.</p>
+    <ol class="steps">
+      <li><b>Nhiệt kế pin 1 năm:</b> 1 năm là 365 x 24 = 8.760 giờ. Với pin khoảng 2.500 mAh, dòng trung bình tối đa về lý thuyết là 2.500 / 8.760 = khoảng 0,285 mA, tức 285 µA. Thực tế phải để dư rất nhiều (pin tự xả, nhiệt độ thấp làm giảm dung lượng), nên mục tiêu thiết kế là vài chục µA. Chọn MCU dòng tiết kiệm điện (ví dụ họ STM32L), bare-metal, ngủ gần như cả ngày, thức dậy đo rồi ngủ lại. Cách tính chi tiết ở <a href="#t-3-6">3.6 Watchdog, chế độ ngủ và năng lượng</a>.</li>
+      <li><b>Camera biển số:</b> một khung hình 1280 x 720 điểm ảnh, 2 byte mỗi điểm (YUV 4:2:2) là 1.843.200 byte, khoảng 1,76 MiB. Lớn gấp khoảng 14 lần toàn bộ 128 KB SRAM của F446 (1.843.200 / 131.072 = 14,06). Chưa kể mô hình nhận dạng. Chọn MPU chạy Linux, có RAM hàng trăm MB trở lên, thường kèm khối tăng tốc xử lý ảnh hoặc AI.</li>
+      <li><b>Cửa cuốn Wi-Fi:</b> cần kết nối mạng, TLS, cập nhật OTA, đồng thời điều khiển motor và đọc công tắc hành trình. Chọn MCU có Wi-Fi như ESP32 chạy FreeRTOS: một task lo mạng, một task lo motor. Phần đóng cắt motor dùng mạch công suất cách ly; không nối thẳng chân MCU vào điện lưới. Giới hạn hành trình và dừng khẩn phải hoạt động độc lập với Wi-Fi.</li>
+      <li><b>Đánh đổi:</b> chọn quá yếu thì hết RAM giữa dự án; chọn quá mạnh thì tốn pin, tốn tiền sản xuất hàng loạt và mất khả năng đảm bảo thời gian thực.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> nhiệt kế dùng MCU tiết kiệm điện chạy bare-metal; camera dùng MPU chạy Linux; cửa cuốn dùng MCU không dây chạy RTOS. Lý do luôn bắt đầu từ ràng buộc (điện năng, RAM, kết nối), không bắt đầu từ chip quen tay.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-chip"/></svg>Thực hành</p>
+    <p>Cần: board Nucleo-F446RE, cáp USB-A sang Mini-B (board dùng cổng ST-LINK ở phía trên), máy tính Windows, Linux hoặc macOS, STM32CubeIDE (tải từ trang của ST). Khoảng 45 phút, phần lớn là thời gian cài đặt.</p>
+    <ol>
+      <li>Cài STM32CubeIDE, mở lần đầu và chọn thư mục workspace.</li>
+      <li>Cắm board vào máy tính. LED LD1 (ST-LINK) sẽ sáng; nếu driver ST-LINK chưa nhận, cập nhật theo hướng dẫn trong UM1724.</li>
+      <li>Chọn File, New, STM32 Project, tab Board Selector, tìm <code>NUCLEO-F446RE</code>, chọn Next. Đặt tên project <code>blink</code>, giữ ngôn ngữ C; khi hỏi khởi tạo toàn bộ ngoại vi theo mặc định của board thì chọn Yes.</li>
+      <li>Trong <code>main.c</code>, tìm vòng <code>while (1)</code> và sửa phần giữa các dòng <code>USER CODE BEGIN 3</code> và <code>USER CODE END 3</code>:
+<pre><code>/* USER CODE BEGIN 3 */
+HAL_GPIO_TogglePin(LD2_GPIO_Port, LD2_Pin);
+HAL_Delay(500);
+/* USER CODE END 3 */</code></pre></li>
+      <li>Bấm Build (biểu tượng cái búa), rồi Run (biểu tượng play). Lần đầu IDE hỏi cấu hình debug: chấp nhận mặc định với ST-LINK (OpenOCD hoặc ST-LINK GDB server).</li>
+      <li>Đổi 500 thành 100, build và nạp lại, quan sát tốc độ nháy đổi.</li>
+      <li><b>Kết quả mong đợi:</b> LED xanh LD2 trên board đảo trạng thái mỗi 500 ms, tức một chu kỳ sáng-tắt 1 giây (1 Hz); sau khi sửa thành 100 ms thì chu kỳ là 200 ms (5 Hz).</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Nhầm "Arduino là một chip". Arduino là hệ sinh thái gồm board, thư viện và công cụ; chip bên dưới có thể là AVR, ARM hay ESP32.</li>
+      <li>Chọn nền tảng theo thứ mình đã quen mà không tính ràng buộc điện năng, RAM và giá thành khi sản xuất hàng loạt.</li>
+      <li>Nghĩ "real-time" nghĩa là chạy nhanh. Một hệ chậm nhưng luôn đúng hạn vẫn là real-time; một hệ nhanh nhưng đôi khi trễ thì không.</li>
+      <li>Coi Linux nhúng là "firmware dễ hơn". Bạn phải học thêm bootloader, device tree, hệ thống file; độ phức tạp cao hơn bare-metal chứ không thấp hơn.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không dùng RTOS cho chương trình chỉ có hai ba việc đơn giản: vòng lặp và ngắt là đủ, RTOS chỉ thêm RAM và độ phức tạp.</li>
+      <li>Không dùng Linux nhúng khi thiết bị phải khởi động trong vài chục ms, chạy pin lâu hoặc có yêu cầu an toàn chức năng chặt.</li>
+      <li>Không dùng MCU nhỏ cho bài toán xử lý ảnh, âm thanh phức tạp hay giao diện đồ họa lớn nếu không có khối phần cứng hỗ trợ.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>MCU gom CPU, flash, RAM và ngoại vi trong một chip; MPU cần RAM ngoài và chạy được Linux.</li>
+      <li>Bare-metal, RTOS và Linux khác nhau ở lớp hệ điều hành nằm giữa ứng dụng và phần cứng.</li>
+      <li>Real-time là đúng hạn và dự đoán được, không phải nhanh.</li>
+      <li>Chọn nền tảng bằng ràng buộc (điện, RAM, kết nối, thời gian), kèm phép tính cụ thể.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>MCU và MPU khác nhau ở những điểm chính nào?</p><details class="ans"><summary>Xem đáp án</summary><p>MCU tích hợp CPU, flash, RAM và ngoại vi trong một chip, chạy được ngay, thường dùng bare-metal hoặc RTOS. MPU chỉ chứa CPU mạnh (có MMU) và cần RAM, bộ nhớ lưu trữ ngoài, chạy được Linux.</p></details></li>
+      <li><p>Một thiết bị chạy pin 2.000 mAh cần sống 6 tháng (khoảng 4.380 giờ). Dòng trung bình tối đa về lý thuyết là bao nhiêu?</p><details class="ans"><summary>Xem đáp án</summary><p>2.000 mAh / 4.380 h = khoảng 0,457 mA, tức khoảng 457 µA. Thực tế phải thấp hơn nhiều để chừa biên cho tự xả và nhiệt độ.</p></details></li>
+      <li><p>Vì sao một khung hình camera 1280 x 720 không nhét vừa RAM của STM32F446?</p><details class="ans"><summary>Xem đáp án</summary><p>Ở 2 byte mỗi điểm ảnh, khung hình là 1280 x 720 x 2 = 1.843.200 byte, lớn hơn 128 KB SRAM khoảng 14 lần.</p></details></li>
+      <li><p>Phỏng vấn: "Real-time" nghĩa là gì? Cho ví dụ hệ thống chậm nhưng vẫn là real-time.</p><details class="ans"><summary>Xem đáp án</summary><p>Real-time là hệ thống bảo đảm phản hồi trong một hạn chót xác định, không phải chạy nhanh. Một bộ điều khiển nhiệt độ lò đọc cảm biến mỗi 100 ms và luôn phản hồi trong 5 ms là real-time dù CPU chỉ vài chục MHz; một chương trình nhanh nhưng thỉnh thoảng bị garbage collector hay tác vụ khác chặn vài trăm ms thì không.</p></details></li>
+    </ol>
+  </details>
+</section>

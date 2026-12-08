@@ -1,0 +1,203 @@
+<section class="topic" id="t-1-2">
+  <header class="t-head">
+    <p class="t-num">1.2</p>
+    <h3>Điện cơ bản cho lập trình viên</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: dùng định luật Ohm để tính điện trở cho LED, nối nút nhấn với pull-up, đưa tín hiệu 5 V vào chân 3,3 V bằng cầu chia áp và tránh các lỗi nguồn hay gặp.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Phần lớn "lỗi firmware" của người mới thật ra là lỗi mạch: chân thả nổi, quên nối GND chung, LED không có điện trở, tín hiệu 5 V làm hỏng chân 3,3 V. Biết vài phép tính điện giúp bạn loại trừ những lỗi đó trước khi nghi ngờ code.</p>
+
+  <h4>Điện áp, dòng điện, điện trở</h4>
+  <p>Hãy hình dung nước chảy trong ống. Điện áp (voltage, đơn vị V) là chênh lệch áp lực giữa hai điểm. Dòng điện (current, đơn vị A) là lượng điện tích chạy qua mỗi giây. Điện trở (resistance, đơn vị Ω) là mức cản dòng. Ba đại lượng nối với nhau bằng định luật Ohm, và công suất tính từ điện áp và dòng.</p>
+  <dl class="terms">
+    <dt>Định luật Ohm</dt><dd>U = I × R. Đặt 3,3 V lên điện trở 10 kΩ thì I = 3,3 / 10.000 = 0,33 mA.</dd>
+    <dt>Công suất</dt><dd>P = U × I = I² × R (đơn vị W). Điện trở dán thông dụng chịu được khoảng 1/10 đến 1/4 W; xem thông số của linh kiện bạn mua.</dd>
+    <dt>GND (đất, 0 V)</dt><dd>Điểm tham chiếu. "Điện áp ở chân X" luôn nghĩa là chênh lệch giữa chân X và GND. Hai thiết bị muốn hiểu tín hiệu của nhau phải nối GND chung.</dd>
+    <dt>Điện trở nối tiếp</dt><dd>R = R1 + R2. Cùng một dòng chảy qua cả hai.</dd>
+    <dt>Điện trở song song</dt><dd>1/R = 1/R1 + 1/R2. Hai điện trở 1 kΩ song song cho 500 Ω; điện trở tổng luôn nhỏ hơn điện trở nhỏ nhất.</dd>
+  </dl>
+  <p>Ghi nhớ đơn vị: 1 kΩ = 1.000 Ω; 1 mA = 0,001 A; 1 µA = 0,000001 A. Hầu hết lỗi tính toán của người mới là nhầm bậc của đơn vị.</p>
+
+  <h4>LED và điện trở hạn dòng</h4>
+  <p>LED không phải điện trở: khi đã dẫn, điện áp trên nó gần như cố định (gọi là Vf, forward voltage, thường khoảng 2 V với LED đỏ; xem datasheet của LED bạn có). Nếu không có gì hạn chế thì dòng tăng rất nhanh và làm hỏng LED hoặc chân MCU. Điện trở nối tiếp sẽ nhận phần điện áp còn lại.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 150" role="img" aria-label="Mạch LED: nguồn 3,3 V qua điện trở 150 ohm, qua LED có điện áp thuận khoảng 2 V rồi về GND; dòng khoảng 8,7 mA">
+      <g class="n" transform="translate(20,20)">
+        <rect width="150" height="52" rx="10"/>
+        <text x="75" y="31" text-anchor="middle">Chân 3,3 V</text>
+      </g>
+      <g class="n hl" transform="translate(210,20)">
+        <rect width="150" height="52" rx="10"/>
+        <text x="75" y="31" text-anchor="middle">R = 150 Ω</text>
+      </g>
+      <g class="n" transform="translate(400,20)">
+        <rect width="150" height="52" rx="10"/>
+        <text x="75" y="31" text-anchor="middle">LED, Vf ≈ 2 V</text>
+      </g>
+      <g class="n alt" transform="translate(590,20)">
+        <rect width="110" height="52" rx="10"/>
+        <text x="55" y="31" text-anchor="middle">GND</text>
+      </g>
+
+      <path class="e hl" d="M170 46 H210" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M360 46 H400" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M550 46 H590" marker-end="url(#ah-hl)"/>
+
+      <text class="el" x="285" y="96" text-anchor="middle">U_R = 3,3 − 2 = 1,3 V</text>
+      <text class="el" x="475" y="96" text-anchor="middle">U_LED ≈ 2 V</text>
+      <text x="285" y="126" text-anchor="middle">I = 1,3 V / 150 Ω ≈ 8,7 mA (cùng một dòng qua cả ba)</text>
+    </svg>
+    </div>
+    <figcaption>Điện trở nhận phần điện áp còn lại sau khi trừ Vf của LED; dòng cùng một giá trị ở mọi điểm của mạch nối tiếp.</figcaption>
+  </figure>
+
+  <p>Cách tính: R = (Vnguồn − Vf) / I. Để ý rằng dòng là thứ bạn chọn (LED chỉ thị thường sáng đủ rõ ở vài mA đến 10 mA), điện trở là kết quả. Chân GPIO có giới hạn dòng; xem bảng Absolute maximum ratings và bảng đặc tính I/O trong datasheet STM32F446xx, và thiết kế dòng thấp hơn nhiều so với giới hạn đó.</p>
+
+  <h4>Mức logic và chuyển mức</h4>
+  <p>MCU hiểu "1" khi điện áp ở chân cao hơn một ngưỡng và "0" khi thấp hơn một ngưỡng khác; các ngưỡng này (VIH, VIL) nằm trong bảng đặc tính I/O của datasheet. STM32F446 chạy 3,3 V. Nhiều module cảm biến và board Arduino cũ chạy 5 V. Nối hai thế giới cần cẩn thận:</p>
+  <ul>
+    <li><b>5 V vào chân 3,3 V:</b> có thể làm hỏng chân. Chỉ nối trực tiếp khi chân được đánh dấu FT (5 V tolerant) trong bảng pin definitions của datasheet và không đặt ở chế độ analog. Nếu không chắc, dùng cầu chia áp (một chiều, tín hiệu chậm) hoặc IC chuyển mức.</li>
+    <li><b>3,3 V vào thiết bị 5 V:</b> nhiều thiết bị 5 V vẫn nhận 3,3 V là mức cao, nhiều thiết bị khác thì không (ngưỡng VIH của họ CMOS 5 V thường cao hơn 3,3 V). Xem VIH trong datasheet của thiết bị đó.</li>
+    <li><b>Bus hai chiều như I2C:</b> cầu chia áp không dùng được. Dùng module chuyển mức hai chiều.</li>
+  </ul>
+
+  <h4>Nút nhấn, pull-up, pull-down và chân thả nổi</h4>
+  <p>Chân đầu vào không nối vào đâu cả (floating, thả nổi) sẽ đọc ra giá trị ngẫu nhiên do nhiễu. Nút nhấn chỉ nối chân tới GND khi bấm, nên khi nhả nút chân không có mức nào. Giải pháp: điện trở kéo lên (pull-up) nối chân tới 3,3 V. Nhả nút: chân bị kéo lên 1. Nhấn nút: chân nối GND nên về 0, và dòng đi qua điện trở pull-up xuống GND. Pull-down thì ngược lại: kéo về 0 và nút nối tới 3,3 V.</p>
+  <p>STM32 có sẵn pull-up và pull-down nội trong mỗi chân (bật qua thanh ghi PUPDR, xem <a href="#t-2-4">2.4 Thanh ghi, CMSIS và HAL</a>), cỡ vài chục kΩ; xem giá trị trong bảng I/O static characteristics của datasheet. Nhờ vậy nối nút trực tiếp giữa chân và GND là đủ. Chống rung của nút nằm ở <a href="#t-3-2">3.2 GPIO và ngắt</a>.</p>
+
+  <h4>Cầu chia áp</h4>
+  <p>Hai điện trở nối tiếp giữa tín hiệu và GND. Điện áp tại điểm giữa là Vout = Vin × R2 / (R1 + R2), trong đó R2 là điện trở nằm phía GND. Điều kiện để công thức đúng: dòng lấy ra tại điểm giữa phải rất nhỏ so với dòng qua cầu (chân MCU đầu vào có trở kháng cao nên thường đạt).</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 300" role="img" aria-label="Hai mạch: nút nhấn nối chân vào GND với pull-up nội kéo lên 3,3 V; cầu chia áp 1,8 kilo ohm và 3,3 kilo ohm hạ 5 V xuống khoảng 3,2 V">
+      <rect class="zone" x="10" y="10" width="340" height="280" rx="14"/>
+      <text class="zl" x="26" y="32">Nút nhấn với pull-up</text>
+      <rect class="zone" x="370" y="10" width="340" height="280" rx="14"/>
+      <text class="zl" x="386" y="32">Cầu chia áp 5 V xuống 3,3 V</text>
+
+      <g class="n" transform="translate(30,48)">
+        <rect width="190" height="40" rx="10"/>
+        <text x="95" y="25" text-anchor="middle">3,3 V</text>
+      </g>
+      <g class="n" transform="translate(30,112)">
+        <rect width="190" height="40" rx="10"/>
+        <text x="95" y="25" text-anchor="middle">Pull-up nội ~40 kΩ</text>
+      </g>
+      <g class="n hl" transform="translate(30,176)">
+        <rect width="190" height="40" rx="10"/>
+        <text x="95" y="25" text-anchor="middle">Chân vào (PC13)</text>
+      </g>
+      <g class="n" transform="translate(250,176)">
+        <rect width="90" height="40" rx="10"/>
+        <text x="45" y="25" text-anchor="middle">Nút B1</text>
+      </g>
+      <g class="n alt" transform="translate(250,240)">
+        <rect width="90" height="40" rx="10"/>
+        <text x="45" y="25" text-anchor="middle">GND</text>
+      </g>
+      <path class="e" d="M125 88 V112" marker-end="url(#ah)"/>
+      <path class="e" d="M125 152 V176" marker-end="url(#ah)"/>
+      <path class="e" d="M220 196 H250" marker-end="url(#ah)"/>
+      <path class="e" d="M295 216 V240" marker-end="url(#ah)"/>
+      <text class="el" x="30" y="248">Nhả: chân đọc 1</text>
+      <text class="el" x="30" y="270">Nhấn: chân đọc 0</text>
+
+      <g class="n" transform="translate(390,48)">
+        <rect width="190" height="40" rx="10"/>
+        <text x="95" y="25" text-anchor="middle">Cảm biến 5 V</text>
+      </g>
+      <g class="n" transform="translate(390,112)">
+        <rect width="190" height="40" rx="10"/>
+        <text x="95" y="25" text-anchor="middle">R1 = 1,8 kΩ</text>
+      </g>
+      <g class="n hl" transform="translate(390,176)">
+        <rect width="190" height="40" rx="10"/>
+        <text x="95" y="25" text-anchor="middle">Chân MCU ≈ 3,24 V</text>
+      </g>
+      <g class="n" transform="translate(390,240)">
+        <rect width="190" height="40" rx="10"/>
+        <text x="95" y="25" text-anchor="middle">R2 = 3,3 kΩ, GND</text>
+      </g>
+      <path class="e" d="M485 88 V112" marker-end="url(#ah)"/>
+      <path class="e" d="M485 152 V176" marker-end="url(#ah)"/>
+      <path class="e" d="M485 216 V240" marker-end="url(#ah)"/>
+      <text class="el" x="594" y="136">I = 0,98 mA</text>
+    </svg>
+    </div>
+    <figcaption>Pull-up cho chân mức 1 khi nút nhả; cầu chia áp đưa tín hiệu 5 V về mức chân 3,3 V chấp nhận được.</figcaption>
+  </figure>
+
+  <h4>Nguồn sạch: tụ lọc và GND chung</h4>
+  <p>MCU tiêu thụ dòng theo xung mỗi khi các cổng logic chuyển trạng thái. Nguồn ở xa không kịp đáp ứng nên điện áp gợn. Tụ lọc 100 nF đặt sát mỗi chân VDD của MCU cấp dòng tức thời cho các xung này; tụ lớn hơn (ví dụ 10 µF) ở đầu vào nguồn giữ điện áp cho các thay đổi chậm hơn. Board Nucleo đã có sẵn; khi tự thiết kế PCB, các giá trị tụ cần theo datasheet và hướng dẫn thiết kế phần cứng của ST. Còn với breadboard: mọi thiết bị trong cùng một hệ phải nối GND chung, nếu không "mức 1" của thiết bị này không có nghĩa gì với thiết bị kia.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Ba việc trên một board 3,3 V: (1) nối LED đỏ (Vf khoảng 2 V) sáng ở khoảng 10 mA; (2) nối một nút nhấn vào chân MCU bằng pull-up nội; (3) đưa tín hiệu ra 5 V của một cảm biến vào chân MCU 3,3 V bằng cầu chia áp.</p>
+    <ol class="steps">
+      <li><b>LED:</b> R = (3,3 − 2,0) / 0,010 = 130 Ω. Giá trị chuẩn E12 gần nhất là 120 Ω và 150 Ω. Chọn 150 Ω (dòng thấp hơn một chút, an toàn hơn): I = 1,3 / 150 = 8,67 mA. Công suất trên điện trở: P = I² × R = (0,00867)² × 150 = khoảng 11,3 mW, thoải mái với điện trở 1/4 W. Nếu Vf thực tế nằm trong 1,8 đến 2,2 V thì dòng từ 10 mA xuống 7,3 mA, đều ổn.</li>
+      <li><b>Nút nhấn:</b> nối một đầu nút vào chân, đầu kia vào GND, bật pull-up nội cho chân. Giả sử pull-up nội là 40 kΩ (ví dụ minh họa, giá trị thật xem datasheet), khi nhấn dòng chỉ là 3,3 / 40.000 = 82,5 µA, không đáng kể. Không cần điện trở ngoài.</li>
+      <li><b>Cầu chia áp:</b> cần Vout dưới 3,3 V và hơi thấp hơn một chút để có biên. Chọn R1 = 1,8 kΩ (phía tín hiệu) và R2 = 3,3 kΩ (phía GND): Vout = 5 × 3,3 / (1,8 + 3,3) = 16,5 / 5,1 = 3,235 V. Dòng qua cầu = 5 / 5.100 = 0,98 mA; công suất = 5 × 0,00098 = 4,9 mW. Điện trở tương đương nhìn từ chân MCU = 1,8 × 3,3 / 5,1 = khoảng 1,16 kΩ, đủ thấp để tín hiệu không bị chậm khi gặp điện dung chân cỡ vài pF.</li>
+      <li><b>Kiểm tra biên:</b> nếu nguồn 5 V của cảm biến dao động ±5% (4,75 đến 5,25 V) thì Vout = 3,07 đến 3,40 V. Mức 3,40 V vượt VDD; chỉ chấp nhận khi chân là FT hoặc khi bạn chọn bộ chia thấp hơn (ví dụ R2 = 3 kΩ cho tỷ lệ 0,625 thì Vout tối đa 3,28 V). Luôn đối chiếu với giới hạn trong datasheet.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> LED dùng 150 Ω (8,7 mA); nút nhấn dùng pull-up nội; cầu chia áp 1,8 kΩ / 3,3 kΩ cho khoảng 3,24 V.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-chip"/></svg>Thực hành</p>
+    <p>Cần: board Nucleo-F446RE cấp nguồn qua USB, breadboard, dây cắm, 1 LED đỏ, điện trở 150 Ω, 1,8 kΩ và 3,3 kΩ, đồng hồ vạn năng. Khoảng 40 phút. Không dùng điện lưới 220 V trong bài này.</p>
+    <ol>
+      <li>Đo từng điện trở khi chưa cắm vào mạch (thang Ω). Kết quả nên nằm trong khoảng sai số của vạch màu (thường ±5%).</li>
+      <li>Dựng mạch LED: chân 3V3 (header Arduino CN6, xem UM1724), điện trở 150 Ω, anode (chân dài) của LED, cathode về chân GND của board.</li>
+      <li>Đo điện áp (thang V DC) trên hai đầu điện trở và hai đầu LED. Tính I = U_R / 150 Ω.</li>
+      <li>Đo dòng trực tiếp: tháo một dây, cắm đồng hồ vào thế chỗ mối nối (đầu đỏ ở jack mA, thang mA), nối tiếp trong mạch. Xong thì chuyển que đỏ về jack đo áp; không bao giờ đo điện áp nguồn khi đồng hồ đang ở thang dòng.</li>
+      <li>Dựng cầu chia áp: chân 5V (CN6), R1 = 1,8 kΩ, điểm giữa, R2 = 3,3 kΩ về GND. Đo điện áp chân 5V trước rồi đo điểm giữa; so với công thức Vout = Vin × 3,3 / 5,1.</li>
+      <li>Đo chân PC13 so với GND khi nhả và khi nhấn nút B1 (nếu board đúng như mô tả trong UM1724 thì khi nhả đọc gần 3,3 V và khi nhấn gần 0 V).</li>
+      <li><b>Kết quả mong đợi:</b> U_R khoảng 1,2 đến 1,4 V, U_LED khoảng 1,9 đến 2,1 V, dòng khoảng 8 đến 9 mA (lệch vài chục phần trăm do Vf và sai số điện trở); điểm giữa cầu chia áp khoảng 0,647 lần điện áp chân 5V đã đo (ví dụ 5,0 V cho 3,24 V).</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Nối LED trực tiếp vào chân GPIO không có điện trở: dòng không bị hạn chế, hỏng LED hoặc chân.</li>
+      <li>Để chân đầu vào thả nổi rồi thấy chương trình "tự đổi trạng thái". Luôn bật pull-up hoặc pull-down.</li>
+      <li>Đưa 5 V vào chân không phải FT, hoặc vào chân analog.</li>
+      <li>Quên nối GND chung giữa board và module ngoài: tín hiệu đọc ra lung tung.</li>
+      <li>Nhầm đơn vị: 1,8 k thành 1,8 Ω hay mA thành A khiến công suất và dòng sai hàng nghìn lần.</li>
+      <li>Đo dòng bằng cách mắc đồng hồ song song: ngắn mạch nguồn qua đồng hồ.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không dùng cầu chia áp để hạ mức cho tín hiệu nhanh hoặc bus hai chiều (I2C); dùng IC chuyển mức.</li>
+      <li>Không dùng chân GPIO để cấp nguồn trực tiếp cho tải lớn (motor, dải LED, relay): dùng transistor, MOSFET hoặc driver.</li>
+      <li>Không dựa vào pull-up nội cho đường tín hiệu dài hoặc nhiễu nhiều: pull-up ngoài giá trị nhỏ hơn (ví dụ 4,7 kΩ đến 10 kΩ) chống nhiễu tốt hơn.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>U = I × R và P = U × I; luôn kiểm tra đơn vị trước khi tính.</li>
+      <li>LED cần điện trở hạn dòng: R = (Vnguồn − Vf) / I.</li>
+      <li>Chân vào phải có mức xác định: dùng pull-up hoặc pull-down, không để thả nổi.</li>
+      <li>Cầu chia áp: Vout = Vin × R2 / (R1 + R2), chỉ cho tín hiệu một chiều và không quá nhanh.</li>
+      <li>Mọi thiết bị trong hệ phải nối GND chung.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>LED xanh có Vf khoảng 3 V, cấp từ 5 V, dòng mong muốn 15 mA. Tính điện trở và công suất trên nó.</p><details class="ans"><summary>Xem đáp án</summary><p>R = (5 − 3) / 0,015 = 133 Ω; chọn 150 Ω thì I = 2 / 150 = 13,3 mA. P = I² × R = (0,0133)² × 150 = khoảng 26,7 mW.</p></details></li>
+      <li><p>Tính điện áp ra của cầu chia áp R1 = 10 kΩ (phía tín hiệu), R2 = 20 kΩ (phía GND) với tín hiệu 5 V.</p><details class="ans"><summary>Xem đáp án</summary><p>Vout = 5 × 20 / (10 + 20) = 3,33 V, hơi cao hơn 3,3 V. Với chân không chịu được 5 V nên chọn tỷ lệ thấp hơn, ví dụ 1,8 kΩ và 3,3 kΩ cho 3,235 V.</p></details></li>
+      <li><p>Vì sao chân đầu vào để thả nổi cho kết quả đọc thất thường?</p><details class="ans"><summary>Xem đáp án</summary><p>Chân có trở kháng rất cao và không nối tới mức điện áp nào; điện dung chân và nhiễu từ môi trường quyết định mức điện áp, nên giá trị đọc ngẫu nhiên. Pull-up hoặc pull-down định mức mặc định.</p></details></li>
+      <li><p>Phỏng vấn: bạn cần đọc tín hiệu 5 V từ một cảm biến vào STM32 3,3 V. Có những cách nào và chọn theo tiêu chí gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Nếu chân là FT và không ở chế độ analog thì có thể nối trực tiếp (theo datasheet). Nếu tín hiệu chậm, một chiều: cầu chia áp. Nếu tín hiệu nhanh hoặc hai chiều (I2C): IC hoặc module chuyển mức. Tiêu chí: hướng tín hiệu, tốc độ, và giới hạn trong datasheet của cả hai phía.</p></details></li>
+    </ol>
+  </details>
+</section>

@@ -1,0 +1,227 @@
+<section class="topic" id="t-5-3">
+  <header class="t-head">
+    <p class="t-num">5.3</p>
+    <h3>Đồng bộ trong RTOS</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: nhận ra race condition giữa task và ISR, chọn đúng queue, semaphore, mutex hay task notification, và giải thích được đảo ưu tiên cùng cách phòng.</p>
+    <p class="t-meta"><span class="pill">65 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Khi có nhiều task và ngắt cùng chạm vào dữ liệu hoặc phần cứng chung, lỗi xuất hiện ngẫu nhiên, hiếm, và biến mất khi bạn gắn debugger. Đồng bộ đúng là kỹ năng phân biệt firmware chạy demo với firmware chạy năm này qua năm khác.</p>
+
+  <h4>Race condition</h4>
+  <p><b>Race condition</b> xảy ra khi kết quả phụ thuộc vào thứ tự xen kẽ của hai luồng thực thi. Ví dụ kinh điển: <code>counter++</code> trên Cortex-M biên dịch thành ba lệnh: nạp (LDR), cộng (ADD), ghi (STR). Nếu ISR xen vào sau LDR và cũng tăng <code>counter</code>, khi quay lại task ghi đè giá trị cũ cộng một, làm mất một lần đếm. Cùng lỗi đó xảy ra giữa hai task khi scheduler chiếm quyền giữa ba lệnh. <code>volatile</code> không chữa được vì nó không làm phép đọc, sửa, ghi trở thành nguyên tử (xem <a href="#t-2-1">2.1</a>).</p>
+  <p>Có ba mức bảo vệ, từ nhẹ đến nặng:</p>
+  <ul>
+    <li><b>Critical section</b>: <code>taskENTER_CRITICAL()</code> và <code>taskEXIT_CRITICAL()</code> chặn ngắt có ưu tiên tới ngưỡng <code>configMAX_SYSCALL_INTERRUPT_PRIORITY</code> và chặn chuyển task. Chỉ dùng cho vài lệnh; trong đó không được gọi API chặn.</li>
+    <li><b>Queue</b> hoặc <b>task notification</b>: không chia sẻ dữ liệu mà chuyển quyền sở hữu.</li>
+    <li><b>Mutex</b>: cho tài nguyên dùng chung phải giữ lâu (bus I2C, bộ đệm in).</li>
+  </ul>
+
+  <h4>Queue: cách truyền dữ liệu chính</h4>
+  <p><b>Queue</b> của FreeRTOS là hàng đợi FIFO sao chép dữ liệu <i>theo giá trị</i>: <code>xQueueCreate(độ_dài, kích_thước_phần_tử)</code>, <code>xQueueSend(q, &amp;item, ticks_chờ)</code>, <code>xQueueReceive(q, &amp;item, ticks_chờ)</code>. Task nhận khi queue rỗng chuyển sang Blocked và không tốn CPU; có dữ liệu thì tự Ready. Vì dữ liệu được chép nên người gửi và người nhận không dùng chung biến nào, loại bỏ race tận gốc. Với dữ liệu lớn, đưa con trỏ vào queue và thống nhất ai giải phóng.</p>
+  <figure class="dg">
+<div class="scroll">
+<svg viewBox="0 0 720 170" role="img" aria-label="Truyền dữ liệu từ ISR sang task qua queue: ISR gọi xQueueSendFromISR, task parser gọi xQueueReceive và bị chặn tới khi có dữ liệu">
+<g class="n" transform="translate(20,40)">
+  <rect width="130" height="52" rx="10"/>
+  <use href="#i-event" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">UART ISR</text>
+</g>
+<g class="n hl" transform="translate(290,40)">
+  <rect width="110" height="52" rx="10"/>
+  <use href="#i-queue" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">Queue</text>
+</g>
+<g class="n" transform="translate(540,40)">
+  <rect width="150" height="52" rx="10"/>
+  <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">Task parser</text>
+</g>
+<path class="e hl" d="M150 66 H290" marker-end="url(#ah-hl)"/>
+<text class="el" x="220" y="58" text-anchor="middle">xQueueSendFromISR</text>
+<path class="e hl" d="M400 66 H540" marker-end="url(#ah-hl)"/>
+<text class="el" x="470" y="58" text-anchor="middle">xQueueReceive</text>
+<text x="20" y="130">ISR đặt xHigherPriorityTaskWoken khi task đang chờ có ưu tiên cao hơn task bị ngắt;</text>
+<text x="20" y="150">portYIELD_FROM_ISR(xHigherPriorityTaskWoken) làm scheduler chuyển ngay sang task đó khi thoát ISR.</text>
+</svg>
+</div>
+<figcaption>Mẫu chuẩn: ISR chỉ chép byte vào queue, mọi xử lý nằm trong task.</figcaption>
+</figure>
+  <h4>Semaphore và mutex</h4>
+  <dl class="terms">
+    <dt>Binary semaphore</dt><dd>Cờ hiệu 0 hoặc 1. Mẫu dùng: ISR gọi <code>xSemaphoreGiveFromISR</code> để đánh thức task xử lý (<code>xSemaphoreTake</code>). Dùng để báo sự kiện, không để bảo vệ dữ liệu. Không có kế thừa ưu tiên.</dd>
+    <dt>Counting semaphore</dt><dd><code>xSemaphoreCreateCounting(max, initial)</code>. Đếm sự kiện chưa xử lý hoặc số tài nguyên giống nhau còn rảnh (ví dụ 3 bộ đệm).</dd>
+    <dt>Mutex</dt><dd><code>xSemaphoreCreateMutex()</code>. Loại trừ lẫn nhau cho tài nguyên chung. Task nào <code>Take</code> thì task đó phải <code>Give</code>. Có <b>kế thừa ưu tiên</b>. Không được dùng trong ISR.</dd>
+    <dt>Event group</dt><dd>Tập bit cờ (<code>xEventGroupSetBits</code>, <code>xEventGroupWaitBits</code>): một task chờ nhiều điều kiện cùng lúc, ví dụ "Wi-Fi sẵn sàng VÀ có cảm biến".</dd>
+    <dt>Task notification</dt><dd>Mỗi task có sẵn một giá trị thông báo: <code>xTaskNotifyGive</code> và <code>ulTaskNotifyTake</code> (hoặc <code>vTaskNotifyGiveFromISR</code>). Nhanh và tốn ít RAM hơn semaphore nhị phân, nhưng chỉ một task nhận.</dd>
+  </dl>
+  <div class="scroll"><table>
+    <thead><tr><th>Nhu cầu</th><th>Công cụ</th><th>Từ ISR</th></tr></thead>
+    <tbody>
+      <tr><td>Chuyển dữ liệu</td><td>Queue</td><td><code>xQueueSendFromISR</code></td></tr>
+      <tr><td>Báo sự kiện cho một task</td><td>Task notification</td><td><code>vTaskNotifyGiveFromISR</code></td></tr>
+      <tr><td>Báo sự kiện, nhiều bên chờ</td><td>Binary hoặc counting semaphore</td><td><code>xSemaphoreGiveFromISR</code></td></tr>
+      <tr><td>Bảo vệ tài nguyên chung</td><td>Mutex</td><td>Không dùng được</td></tr>
+      <tr><td>Chờ nhiều điều kiện</td><td>Event group</td><td><code>xEventGroupSetBitsFromISR</code></td></tr>
+    </tbody>
+  </table></div>
+  <p>Quy tắc cho ISR: chỉ gọi hàm có hậu tố <code>FromISR</code>, và mức ưu tiên NVIC của ngắt đó phải <i>không cao hơn</i> <code>configMAX_SYSCALL_INTERRUPT_PRIORITY</code> (về số là lớn hơn hoặc bằng; trong cấu hình CubeMX thường là 5, xem <code>FreeRTOSConfig.h</code>). Ngắt ưu tiên cao hơn mức này không được gọi API của FreeRTOS. Cũng cần nhóm ưu tiên NVIC không dành bit cho ưu tiên phụ (<code>NVIC_PRIORITYGROUP_4</code>).</p>
+
+  <h4>Đảo ưu tiên</h4>
+  <p><b>Đảo ưu tiên</b> (priority inversion): task H ưu tiên cao chờ mutex đang do task L ưu tiên thấp giữ; trong lúc đó task M ưu tiên trung bình, không cần mutex, chiếm CPU của L. L không chạy được để nhả mutex, nên H bị chặn lâu bằng cả thời gian chạy của M, tức là H bị M chặn gián tiếp dù H có ưu tiên cao hơn.</p>
+  <p>Sự cố nổi tiếng: tàu thăm dò Mars Pathfinder (NASA, tháng 7/1997) liên tục tự khởi động lại sau khi hạ cánh. Nguyên nhân là đảo ưu tiên quanh một mutex của bus dữ liệu trong VxWorks; watchdog thấy task bus không chạy kịp nên reset hệ thống. Bản sửa là bật kế thừa ưu tiên cho mutex đó, gửi từ Trái Đất lên.</p>
+  <p>Cách phòng chính: <b>kế thừa ưu tiên</b> (priority inheritance). Khi H chờ mutex do L giữ, L tạm thời được nâng lên ưu tiên của H, nên M không chiếm được L; L xong vùng găng, nhả mutex, tụt về ưu tiên cũ và H chạy ngay. Mutex của FreeRTOS có kế thừa ưu tiên, binary semaphore thì không: đây là lý do không dùng binary semaphore để khóa tài nguyên. Kế thừa ưu tiên của FreeRTOS là dạng đơn giản, xem mô tả trong tài liệu FreeRTOS về mutex.</p>
+  <figure class="dg">
+<div class="scroll">
+<svg viewBox="0 0 720 324" role="img" aria-label="Đảo ưu tiên: task H chờ mutex do L giữ, task M chiếm L nên H bị chặn lâu; với kế thừa ưu tiên L chạy tiếp tới khi nhả mutex và H chỉ chờ phần còn lại của vùng găng">
+<rect class="zone" x="10" y="10" width="700" height="130" rx="14"/>
+<text class="zl" x="26" y="34">Mutex thường (không kế thừa): H bị chặn từ 1 đến 7 ms</text>
+<text x="24" y="59">H</text>
+<text x="24" y="87">M</text>
+<text x="24" y="115">L</text>
+<rect class="zone" x="140" y="44" width="480" height="20" rx="3"/>
+<rect class="bar hl" x="620" y="44" width="80" height="20" rx="2"/>
+<rect class="bar" x="220" y="72" width="320" height="20" rx="2"/>
+<rect class="bar" x="60" y="100" width="160" height="20" rx="2"/>
+<rect class="bar" x="540" y="100" width="80" height="20" rx="2"/>
+<rect class="zone" x="10" y="150" width="700" height="130" rx="14"/>
+<text class="zl" x="26" y="174">Có kế thừa ưu tiên: H bị chặn từ 1 đến 3 ms</text>
+<text x="24" y="199">H</text>
+<text x="24" y="227">M</text>
+<text x="24" y="255">L</text>
+<rect class="zone" x="140" y="184" width="160" height="20" rx="3"/>
+<rect class="bar hl" x="300" y="184" width="80" height="20" rx="2"/>
+<rect class="bar" x="380" y="212" width="320" height="20" rx="2"/>
+<rect class="bar" x="60" y="240" width="240" height="20" rx="2"/>
+<line class="axis" x1="60" y1="292" x2="700" y2="292"/>
+<line class="axis" x1="60" y1="292" x2="60" y2="298"/>
+<text class="tick" x="60" y="312" text-anchor="middle">0</text>
+<line class="axis" x1="140" y1="292" x2="140" y2="298"/>
+<text class="tick" x="140" y="312" text-anchor="middle">1</text>
+<line class="axis" x1="220" y1="292" x2="220" y2="298"/>
+<text class="tick" x="220" y="312" text-anchor="middle">2</text>
+<line class="axis" x1="300" y1="292" x2="300" y2="298"/>
+<text class="tick" x="300" y="312" text-anchor="middle">3</text>
+<line class="axis" x1="380" y1="292" x2="380" y2="298"/>
+<text class="tick" x="380" y="312" text-anchor="middle">4</text>
+<line class="axis" x1="460" y1="292" x2="460" y2="298"/>
+<text class="tick" x="460" y="312" text-anchor="middle">5</text>
+<line class="axis" x1="540" y1="292" x2="540" y2="298"/>
+<text class="tick" x="540" y="312" text-anchor="middle">6</text>
+<line class="axis" x1="620" y1="292" x2="620" y2="298"/>
+<text class="tick" x="620" y="312" text-anchor="middle">7</text>
+<line class="axis" x1="700" y1="292" x2="700" y2="298"/>
+<text class="tick" x="700" y="312" text-anchor="middle">8</text>
+<text class="tick" x="30" y="312">ms</text>
+</svg>
+</div>
+<figcaption>H (ưu tiên cao), M (trung bình), L (thấp). Thanh đặc là đang chạy, vùng nét đứt là H bị chặn chờ mutex. Kế thừa ưu tiên rút thời gian chặn của H từ 6 ms còn 2 ms.</figcaption>
+</figure>
+
+  <h4>Deadlock</h4>
+  <p><b>Deadlock</b> (bế tắc): task A giữ mutex X chờ Y, task B giữ Y chờ X; cả hai đứng im. Phòng bằng: (1) mọi task lấy nhiều mutex theo cùng một thứ tự; (2) không giữ mutex khi gọi hàm có thể chờ lâu; (3) luôn dùng thời gian chờ có hạn thay cho <code>portMAX_DELAY</code> và xử lý lỗi hết hạn; (4) tốt nhất, thiết kế để mỗi tài nguyên có một task sở hữu, các task khác gửi yêu cầu qua queue (mẫu "gatekeeper").</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Task <code>sensor</code> (ưu tiên 3) đọc cảm biến I2C mỗi 10 ms. Task <code>display</code> (ưu tiên 1) cập nhật màn hình OLED cũng qua cùng bus I2C1, mỗi lần chuyển vài trăm byte. Task <code>comm</code> (ưu tiên 2) xử lý giao thức, không dùng I2C. Thiết kế truy cập bus và phân tích đảo ưu tiên.</p>
+    <ol class="steps">
+      <li><b>Mutex duy nhất cho bus:</b> tạo <code>i2c_mutex</code> bằng <code>xSemaphoreCreateMutex()</code>; mọi truy cập I2C đi qua hai hàm <code>i2c_lock</code> và <code>i2c_unlock</code>.</li>
+      <li><b>Tính thời gian giữ:</b> một lần cập nhật OLED 1.024 byte ở 400 kHz cần khoảng 1.024 × 9 bit / 400.000 ≈ 23 ms (mỗi byte 8 bit cộng bit ACK, chưa tính địa chỉ). Trong 23 ms này display giữ mutex.</li>
+      <li><b>Phân tích đảo ưu tiên:</b> sensor (ưu tiên 3) cần bus lúc display đang giữ; sensor Blocked. Nếu comm (ưu tiên 2) Ready lúc đó, mutex không có kế thừa sẽ cho comm chạy hết CPU trước display. Thời gian sensor bị chặn khi đó là phần còn lại của 23 ms cộng toàn bộ thời gian chạy của comm. Với kế thừa, display chạy ở ưu tiên 3 cho tới khi nhả, nên sensor chỉ chờ tối đa khoảng 23 ms.</li>
+      <li><b>Kiểm tra hạn chót:</b> chu kỳ sensor là 10 ms mà bị chặn tới 23 ms thì vẫn trượt hạn chót. Kế thừa ưu tiên không thay được thiết kế: chia nhỏ cập nhật OLED thành các đoạn 128 byte (khoảng 128 × 9 / 400.000 ≈ 2,9 ms), nhả mutex giữa các đoạn để thời gian chặn sensor tối đa khoảng 2,9 ms.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> dùng mutex (có kế thừa ưu tiên) cho bus, đặt timeout khi lấy (ví dụ <code>pdMS_TO_TICKS(20)</code>), và giữ vùng găng ngắn bằng cách chia nhỏ giao dịch. Kế thừa ưu tiên chỉ giới hạn việc bị M chen ngang, còn độ dài vùng găng là trách nhiệm của bạn.</p>
+  </div>
+<pre><code>static SemaphoreHandle_t i2c_mutex;   /* xSemaphoreCreateMutex() luc khoi dong */
+
+HAL_StatusTypeDef i2c_read(uint16_t addr, uint8_t reg, uint8_t *buf, uint16_t n)
+{
+    if (xSemaphoreTake(i2c_mutex, pdMS_TO_TICKS(20)) != pdTRUE) {
+        return HAL_TIMEOUT;                         /* khong lay duoc bus: bao loi, khong treo */
+    }
+    HAL_StatusTypeDef st = HAL_I2C_Mem_Read(&amp;hi2c1, (uint16_t)(addr &lt;&lt; 1), reg,
+                                            I2C_MEMADD_SIZE_8BIT, buf, n, 10);
+    xSemaphoreGive(i2c_mutex);                      /* nha tren moi duong thoat */
+    return st;
+}</code></pre>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-chip"/></svg>Thực hành</p>
+    <p>Cần: Nucleo-F446RE, STM32CubeIDE với FreeRTOS, một terminal nối cổng COM ảo của ST-LINK (USART2, 115.200 baud). Khoảng 45 phút.</p>
+    <ol>
+      <li>Trong CubeMX bật USART2 ở chế độ Asynchronous 115.200 8N1, bật ngắt toàn cục của USART2 và đặt mức ưu tiên NVIC là 5 hoặc lớn hơn (không được nhỏ hơn <code>configMAX_SYSCALL_INTERRUPT_PRIORITY</code>).</li>
+      <li>Tạo queue 64 byte và task parser trước khi khởi động scheduler: <code>rx_q = xQueueCreate(64, sizeof(uint8_t));</code> rồi <code>xTaskCreate(parser_task, "parser", 256, NULL, 2, NULL);</code>.</li>
+      <li>Gọi <code>HAL_UART_Receive_IT(&amp;huart2, &amp;rx_byte, 1)</code> một lần để bắt đầu nhận. Viết callback và task:
+<pre><code>static uint8_t rx_byte;
+extern QueueHandle_t rx_q;
+
+void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
+{
+    BaseType_t woken = pdFALSE;
+    if (huart-&gt;Instance == USART2) {
+        xQueueSendFromISR(rx_q, &amp;rx_byte, &amp;woken);
+        HAL_UART_Receive_IT(huart, &amp;rx_byte, 1);   /* nhan byte ke tiep */
+    }
+    portYIELD_FROM_ISR(woken);
+}
+
+static void parser_task(void *arg)
+{
+    (void)arg;
+    uint8_t b;
+    for (;;) {
+        xQueueReceive(rx_q, &amp;b, portMAX_DELAY);
+        HAL_UART_Transmit(&amp;huart2, &amp;b, 1, 10);
+        if (b == '\r') { HAL_GPIO_TogglePin(GPIOA, GPIO_PIN_5); }
+    }
+}</code></pre>
+      </li>
+      <li>Mở terminal, gõ chữ. Mỗi ký tự được echo lại và gõ Enter (hầu hết terminal gửi ký tự CR, <code>'\r'</code>) thì LD2 đảo trạng thái.</li>
+      <li>Thử phá: đặt ưu tiên NVIC của USART2 là 1 (cao hơn ngưỡng). Với <code>configASSERT</code> được bật, kernel sẽ dừng ở assert khi ISR gọi <code>xQueueSendFromISR</code>.</li>
+      <li><b>Kết quả mong đợi:</b> gõ nhanh (dán một đoạn 100 ký tự) vẫn không mất ký tự khi queue đủ lớn và task parser kịp tiêu thụ; nếu queue đầy, <code>xQueueSendFromISR</code> trả <code>errQUEUE_FULL</code>, hãy đếm số lần đó.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Gọi <code>xQueueSend</code> hoặc <code>xSemaphoreTake</code> trong ISR. Phải dùng bản <code>FromISR</code>, không bao giờ truyền thời gian chờ.</li>
+      <li>Dùng binary semaphore làm khóa: không có kế thừa ưu tiên, dễ bị đảo ưu tiên.</li>
+      <li>Task Take mutex nhưng không Give trên mọi đường thoát (return sớm khi lỗi), khiến mutex bị khóa vĩnh viễn.</li>
+      <li>Giữ mutex trong khi chờ thứ khác (chờ queue, delay), dẫn tới bế tắc hoặc chặn dài.</li>
+      <li>Dùng <code>taskENTER_CRITICAL</code> bao quanh đoạn dài: làm trễ cả ngắt, phá hỏng thời gian thực.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Mutex để bảo vệ một biến 32 bit được ghi bởi một bên và chỉ đọc bởi bên kia: thường không cần khóa (nhưng hãy chắc về phép đọc, sửa, ghi).</li>
+      <li>Mutex giữa task và ISR: ISR không thể chờ. Dùng queue hoặc vùng găng ngắn.</li>
+      <li>Semaphore khi dữ liệu cần đi kèm: dùng queue, đừng bắt hai task cùng đọc một biến chung chỉ vì có semaphore báo.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Truyền dữ liệu bằng queue thay vì chia sẻ biến; ISR chỉ gọi các hàm <code>FromISR</code> và phải ở ưu tiên NVIC hợp lệ.</li>
+      <li>Mutex khóa tài nguyên (có kế thừa ưu tiên), semaphore báo sự kiện.</li>
+      <li>Đảo ưu tiên: H chờ L, M chen vào L; kế thừa ưu tiên là cách phòng, nhưng vùng găng vẫn phải ngắn.</li>
+      <li>Tránh bế tắc bằng thứ tự khóa cố định, timeout, và mẫu một task sở hữu một tài nguyên.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao <code>volatile int counter; counter++;</code> vẫn có race giữa ISR và task?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p><code>counter++</code> là chuỗi đọc, cộng, ghi gồm nhiều lệnh. ISR xen vào giữa chuỗi sẽ làm một lần tăng bị ghi đè. <code>volatile</code> chỉ buộc trình biên dịch thực hiện từng truy cập, không làm cả chuỗi nguyên tử.</p></details></li>
+      <li><p>Một ISR ưu tiên NVIC 1 gọi <code>xQueueSendFromISR</code> trên hệ có <code>configMAX_SYSCALL_INTERRUPT_PRIORITY</code> = 5. Điều gì sai?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Ưu tiên 1 cao hơn (số nhỏ hơn) ngưỡng 5, tức ngắt này không bị kernel che khi kernel đang trong vùng găng, và không được phép gọi API FreeRTOS. Phải đặt ưu tiên NVIC từ 5 trở lên (số lớn hơn).</p></details></li>
+      <li><p>Mô tả đảo ưu tiên của Mars Pathfinder và cách sửa.</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Task bus ưu tiên cao chờ mutex do task thu thập dữ liệu ưu tiên thấp giữ; task trung bình chiếm CPU khiến task thấp không nhả mutex; watchdog thấy task bus quá hạn và reset hệ thống. Sửa bằng cách bật kế thừa ưu tiên cho mutex.</p></details></li>
+      <li><p>Phỏng vấn: "Khác biệt giữa mutex và binary semaphore?"</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Mutex có chủ sở hữu (task Take phải là task Give) và kế thừa ưu tiên, dùng để loại trừ lẫn nhau. Binary semaphore không có chủ sở hữu, dùng để báo sự kiện giữa ISR và task, hoặc giữa task với nhau, và không kế thừa ưu tiên.</p></details></li>
+    </ol>
+  </details>
+</section>

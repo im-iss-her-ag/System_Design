@@ -1,0 +1,214 @@
+<section class="topic" id="t-1-5">
+  <header class="t-head">
+    <p class="t-num">1.5</p>
+    <h3>Số học máy: nhị phân, hex, phép bit, endianness</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: đọc nhị phân và hex trôi chảy, dùng thành thạo mask và shift để đặt, xóa, đọc bit và trường bit, hiểu bù hai, tràn số, endianness và fixed-point.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Thanh ghi ngoại vi là các số 32 bit mà từng bit có một ý nghĩa riêng; giao thức truyền byte theo một thứ tự quy ước. Gần như mọi dòng code firmware đều chạm vào phép bit hoặc thứ tự byte.</p>
+
+  <h4>Nhị phân, hex, bù hai</h4>
+  <p>Một bit là 0 hoặc 1. Tám bit là một byte (0 đến 255 nếu không dấu). Hex (hệ 16) rút gọn nhị phân: mỗi chữ số hex bằng đúng 4 bit, nên 0xA3 = 1010 0011. Đây là lý do thanh ghi luôn viết bằng hex.</p>
+  <dl class="terms">
+    <dt>Không dấu (unsigned)</dt><dd>n bit biểu diễn 0 đến 2<sup>n</sup> − 1. Ví dụ 8 bit: 0 đến 255; 16 bit: 0 đến 65.535; 32 bit: 0 đến 4.294.967.295.</dd>
+    <dt>Bù hai (two's complement)</dt><dd>Cách biểu diễn số có dấu. Đảo mọi bit rồi cộng 1 để đổi dấu: −5 ở 8 bit là ~0x05 + 1 = 0xFA + 1 = 0xFB. Phạm vi n bit: −2<sup>n−1</sup> đến 2<sup>n−1</sup> − 1 (8 bit: −128 đến 127; 16 bit: −32.768 đến 32.767). Bit cao nhất là bit dấu.</dd>
+    <dt>Tràn số (overflow)</dt><dd>Kết quả vượt phạm vi. Với kiểu không dấu, C định nghĩa rõ: quay vòng theo modulo 2<sup>n</sup> (255 + 1 = 0 ở 8 bit). Với kiểu có dấu, tràn là hành vi không xác định (undefined behavior), xem <a href="#t-2-5">2.5 Viết C an toàn và đáng tin cậy</a>.</dd>
+  </dl>
+  <p>Tràn không dấu hữu ích: bộ đếm mili giây 32 bit tràn sau 2<sup>32</sup> ms, khoảng 49,7 ngày. Phép trừ <code>(uint32_t)(now - start)</code> vẫn cho khoảng thời gian đúng dù <code>now</code> đã quay vòng sau <code>start</code>, nên luôn so sánh thời gian bằng phép trừ, không bằng <code>now &gt; start + timeout</code>.</p>
+
+  <h4>Phép bit và bốn mẫu cơ bản</h4>
+  <p>Toán tử: <code>&amp;</code> (AND), <code>|</code> (OR), <code>^</code> (XOR), <code>~</code> (đảo), <code>&lt;&lt;</code> và <code>&gt;&gt;</code> (dịch). Khác với <code>&amp;&amp;</code> và <code>||</code> là toán tử logic cho điều kiện. Bốn mẫu bạn dùng cả đời:</p>
+  <ul>
+    <li><b>Đặt bit n lên 1:</b> <code>reg |= (1u &lt;&lt; n);</code></li>
+    <li><b>Xóa bit n về 0:</b> <code>reg &amp;= ~(1u &lt;&lt; n);</code></li>
+    <li><b>Đảo bit n:</b> <code>reg ^= (1u &lt;&lt; n);</code></li>
+    <li><b>Đọc bit n:</b> <code>(reg &gt;&gt; n) &amp; 1u</code></li>
+  </ul>
+  <p>Viết <code>1u</code> (không dấu), không phải <code>1</code>: dịch 1 kiểu <code>int</code> vào bit dấu là hành vi không xác định. Bit nằm đúng một chỗ và các bit khác không đổi nhờ thứ tự đọc, sửa, ghi (read-modify-write); điều này có hệ quả với ngắt, xem <a href="#t-2-4">2.4 Thanh ghi, CMSIS và HAL</a> để biết vì sao thanh ghi BSRR của GPIO ra đời.</p>
+
+  <h4>Mask và shift để đọc một trường bit</h4>
+  <p>Nhiều thanh ghi chia thành các trường nhiều bit. Ví dụ MODER của GPIO chia thành 16 trường 2 bit, trường y điều khiển chân y: 00 là input, 01 là output, 10 là alternate function, 11 là analog. PA5 ứng với MODER5 ở bit 11:10.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 190" role="img" aria-label="Thanh ghi MODER 32 bit chia thành 16 trường 2 bit; trường số 5 ở bit 11 đến 10 được tô nổi, mask là 0x00000C00">
+      <text x="40" y="34">GPIOx_MODER: mỗi ô là một trường MODERy 2 bit, y từ 15 đến 0</text>
+
+      <g class="n" transform="translate(40,50)"><rect width="36" height="40" rx="6"/><text x="18" y="25" text-anchor="middle">15</text></g>
+      <g class="n" transform="translate(80,50)"><rect width="36" height="40" rx="6"/><text x="18" y="25" text-anchor="middle">14</text></g>
+      <g class="n" transform="translate(120,50)"><rect width="36" height="40" rx="6"/><text x="18" y="25" text-anchor="middle">13</text></g>
+      <g class="n" transform="translate(160,50)"><rect width="36" height="40" rx="6"/><text x="18" y="25" text-anchor="middle">12</text></g>
+      <g class="n" transform="translate(200,50)"><rect width="36" height="40" rx="6"/><text x="18" y="25" text-anchor="middle">11</text></g>
+      <g class="n" transform="translate(240,50)"><rect width="36" height="40" rx="6"/><text x="18" y="25" text-anchor="middle">10</text></g>
+      <g class="n" transform="translate(280,50)"><rect width="36" height="40" rx="6"/><text x="18" y="25" text-anchor="middle">9</text></g>
+      <g class="n" transform="translate(320,50)"><rect width="36" height="40" rx="6"/><text x="18" y="25" text-anchor="middle">8</text></g>
+      <g class="n" transform="translate(360,50)"><rect width="36" height="40" rx="6"/><text x="18" y="25" text-anchor="middle">7</text></g>
+      <g class="n" transform="translate(400,50)"><rect width="36" height="40" rx="6"/><text x="18" y="25" text-anchor="middle">6</text></g>
+      <g class="n hl" transform="translate(440,50)"><rect width="36" height="40" rx="6"/><text x="18" y="25" text-anchor="middle">5</text></g>
+      <g class="n" transform="translate(480,50)"><rect width="36" height="40" rx="6"/><text x="18" y="25" text-anchor="middle">4</text></g>
+      <g class="n" transform="translate(520,50)"><rect width="36" height="40" rx="6"/><text x="18" y="25" text-anchor="middle">3</text></g>
+      <g class="n" transform="translate(560,50)"><rect width="36" height="40" rx="6"/><text x="18" y="25" text-anchor="middle">2</text></g>
+      <g class="n" transform="translate(600,50)"><rect width="36" height="40" rx="6"/><text x="18" y="25" text-anchor="middle">1</text></g>
+      <g class="n" transform="translate(640,50)"><rect width="36" height="40" rx="6"/><text x="18" y="25" text-anchor="middle">0</text></g>
+
+      <text class="tick" x="40" y="112">bit 31</text>
+      <text class="tick" x="676" y="112" text-anchor="end">bit 0</text>
+      <text class="tick" x="458" y="112" text-anchor="middle">bit 11:10</text>
+      <text x="40" y="146">MODER5 = 01 (output): (MODER &amp; ~0x00000C00) | (1u &lt;&lt; 10)</text>
+      <text x="40" y="170">mask = 0x3 &lt;&lt; 10 = 0x00000C00; đọc trường: (MODER &gt;&gt; 10) &amp; 0x3</text>
+    </svg>
+    </div>
+    <figcaption>Muốn sửa một trường trong thanh ghi, xóa trường bằng mask rồi đặt giá trị mới đã dịch về đúng vị trí; các trường khác không đổi.</figcaption>
+  </figure>
+
+  <p>Công thức chung với trường có mask <code>M</code> (đã ở đúng vị trí) và vị trí bit thấp nhất <code>S</code>: đọc = <code>(reg &amp; M) &gt;&gt; S</code>; ghi = <code>reg = (reg &amp; ~M) | ((val &lt;&lt; S) &amp; M)</code>. Phép <code>&amp; M</code> ở cuối bảo vệ khi <code>val</code> quá lớn.</p>
+
+  <h4>Endianness</h4>
+  <p>Một giá trị nhiều byte có thể được lưu hoặc truyền theo hai thứ tự. Little-endian: byte thấp nhất ở địa chỉ thấp nhất. Big-endian: byte cao nhất ở địa chỉ thấp nhất. Cortex-M (kể cả STM32F446) chạy little-endian, trong khi nhiều giao thức và cảm biến dùng big-endian (thứ tự "mạng", network byte order).</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 210" role="img" aria-label="Giá trị 0x12345678 trong bộ nhớ: little-endian lưu 78 56 34 12 từ địa chỉ thấp lên cao, big-endian lưu 12 34 56 78">
+      <text class="tick" x="345" y="36" text-anchor="middle">+0</text>
+      <text class="tick" x="445" y="36" text-anchor="middle">+1</text>
+      <text class="tick" x="545" y="36" text-anchor="middle">+2</text>
+      <text class="tick" x="645" y="36" text-anchor="middle">+3</text>
+      <text x="20" y="72">Little-endian</text>
+      <text class="tick" x="20" y="90">Cortex-M, x86</text>
+      <text x="20" y="162">Big-endian</text>
+      <text class="tick" x="20" y="180">nhiều giao thức, cảm biến</text>
+
+      <g class="n hl" transform="translate(300,50)"><rect width="90" height="44" rx="10"/><text x="45" y="27" text-anchor="middle">0x78</text></g>
+      <g class="n" transform="translate(400,50)"><rect width="90" height="44" rx="10"/><text x="45" y="27" text-anchor="middle">0x56</text></g>
+      <g class="n" transform="translate(500,50)"><rect width="90" height="44" rx="10"/><text x="45" y="27" text-anchor="middle">0x34</text></g>
+      <g class="n" transform="translate(600,50)"><rect width="90" height="44" rx="10"/><text x="45" y="27" text-anchor="middle">0x12</text></g>
+
+      <g class="n" transform="translate(300,140)"><rect width="90" height="44" rx="10"/><text x="45" y="27" text-anchor="middle">0x12</text></g>
+      <g class="n" transform="translate(400,140)"><rect width="90" height="44" rx="10"/><text x="45" y="27" text-anchor="middle">0x34</text></g>
+      <g class="n" transform="translate(500,140)"><rect width="90" height="44" rx="10"/><text x="45" y="27" text-anchor="middle">0x56</text></g>
+      <g class="n hl" transform="translate(600,140)"><rect width="90" height="44" rx="10"/><text x="45" y="27" text-anchor="middle">0x78</text></g>
+    </svg>
+    </div>
+    <figcaption>Cùng giá trị 0x12345678, hai thứ tự byte khác nhau; byte tô nổi (0x78) là byte thấp nhất.</figcaption>
+  </figure>
+
+  <p>Quy tắc an toàn: không ép kiểu con trỏ byte thành con trỏ <code>uint32_t</code> để đọc dữ liệu nhận được từ giao thức (sai thứ tự và có thể sai căn chỉnh). Hãy ghép byte bằng dịch bit: <code>(uint16_t)((uint16_t)b[0] &lt;&lt; 8 | b[1])</code> cho big-endian.</p>
+
+  <h4>Fixed-point và số thực</h4>
+  <p>Khi chip không có FPU (đơn vị tính số thực), tính toán bằng số nguyên với dấu phẩy cố định (fixed-point) nhanh hơn nhiều so với thư viện số thực mô phỏng. Định dạng Q15 lưu số trong khoảng [−1, 1) bằng một <code>int16_t</code>: giá trị thật = số nguyên / 32768. Nhân hai số Q15: <code>(int16_t)(((int32_t)a * b) &gt;&gt; 15)</code>. Ví dụ 0,5 là 16384, 0,25 là 8192; tích 16384 × 8192 = 134.217.728, dịch phải 15 bit được 4096, tức 0,125. Cortex-M4 trên F446 có FPU số thực đơn (single precision, kiểu <code>float</code>): dùng <code>float</code> và hậu tố <code>f</code> (<code>0.5f</code>) là nhanh. Kiểu <code>double</code> không được FPU này tăng tốc nên chạy bằng thư viện phần mềm, chậm hơn nhiều.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Một cảm biến nhiệt độ trả 2 byte 0x0A và 0x3C theo big-endian, giá trị nhiệt độ 12 bit căn trái trong 16 bit (4 bit thấp không thuộc giá trị), mỗi bước 0,0625 °C, dạng bù hai. Tính nhiệt độ. Sau đó đặt bit 5 của một thanh ghi mà không ảnh hưởng bit khác.</p>
+    <ol class="steps">
+      <li><b>Ghép byte (big-endian):</b> byte đầu là byte cao. raw = (0x0A &lt;&lt; 8) | 0x3C = 0x0A3C = 2620.</li>
+      <li><b>Lấy 12 bit:</b> xóa 4 bit thấp bằng <code>raw &amp; 0xFFF0</code> được 0x0A30 = 2608, rồi chia 16 (dịch phải 4 bit) được 0x0A3 = 163 bước. Xóa trước rồi mới dịch để 4 bit thấp (ở đây là 0xC) không lọt vào kết quả.</li>
+      <li><b>Đổi đơn vị:</b> 163 × 0,0625 = 10,1875 °C.</li>
+      <li><b>Thử số âm:</b> nếu cảm biến trả 0xE7 0x0C thì sau khi xóa 4 bit thấp được 0xE700, ép sang <code>int16_t</code> là −6400, chia 16 được −400 bước, tức −25,0 °C. Dùng phép chia cho <code>int16_t</code> đã xóa 4 bit thấp (bội của 16) để tránh phụ thuộc cách dịch phải số âm của trình biên dịch.</li>
+      <li><b>Đặt bit 5:</b> <code>REG |= (1u &lt;&lt; 5);</code>. 1u &lt;&lt; 5 = 0x20. Phép OR giữ nguyên mọi bit khác vì OR với 0 không đổi bit.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> 10,1875 °C cho 0x0A 0x3C; −25,0 °C cho 0xE7 0x0C. Hai việc đều dựa trên mask và shift.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-chip"/></svg>Thực hành</p>
+    <p>Cần: máy tính có gcc (Linux, hoặc MinGW/WSL trên Windows; macOS dùng clang tương đương). Không cần board. Khoảng 25 phút.</p>
+    <ol>
+      <li>Tạo file <code>bits.h</code>:
+<pre><code>#ifndef BITS_H
+#define BITS_H
+#include &lt;stdint.h&gt;
+
+#define BIT(n)             (1u &lt;&lt; (n))
+#define BIT_SET(reg, n)    ((reg) |= BIT(n))
+#define BIT_CLR(reg, n)    ((reg) &amp;= ~BIT(n))
+#define BIT_TOGGLE(reg, n) ((reg) ^= BIT(n))
+#define BIT_READ(reg, n)   (((reg) &gt;&gt; (n)) &amp; 1u)
+
+#define FIELD_GET(reg, mask, shift) \
+    (((uint32_t)(reg) &amp; (uint32_t)(mask)) &gt;&gt; (shift))
+#define FIELD_SET(reg, mask, shift, val) \
+    ((reg) = ((reg) &amp; ~(uint32_t)(mask)) | \
+             (((uint32_t)(val) &lt;&lt; (shift)) &amp; (uint32_t)(mask)))
+#endif</code></pre></li>
+      <li>Tạo file <code>bits_test.c</code> với các kiểm tra:
+<pre><code>#include &lt;assert.h&gt;
+#include &lt;stdio.h&gt;
+#include "bits.h"
+
+#define MODER5_MASK (0x3u &lt;&lt; 10)
+
+static int16_t temp_steps(uint8_t msb, uint8_t lsb)
+{
+    uint16_t raw = (uint16_t)(((uint16_t)msb &lt;&lt; 8) | lsb);
+    return (int16_t)((int16_t)(raw &amp; 0xFFF0u) / 16);
+}
+
+int main(void)
+{
+    uint32_t r = 0xFFFF0000u;
+    BIT_SET(r, 5);    assert(r == 0xFFFF0020u);
+    BIT_CLR(r, 5);    assert(r == 0xFFFF0000u);
+    BIT_TOGGLE(r, 0); assert(r == 0xFFFF0001u);
+    assert(BIT_READ(r, 0) == 1u &amp;&amp; BIT_READ(r, 1) == 0u);
+
+    uint32_t moder = 0xA8000000u;
+    FIELD_SET(moder, MODER5_MASK, 10, 1u);
+    assert(FIELD_GET(moder, MODER5_MASK, 10) == 1u);
+    assert((moder &amp; ~(uint32_t)MODER5_MASK) == 0xA8000000u);
+
+    assert(temp_steps(0x0A, 0x3C) == 163);
+    assert(temp_steps(0xE7, 0x0C) == -400);
+    puts("all tests passed");
+    return 0;
+}</code></pre></li>
+      <li>Biên dịch và chạy:
+<pre><code>gcc -std=c11 -Wall -Wextra -Wconversion -fsanitize=undefined bits_test.c -o bits_test
+./bits_test</code></pre></li>
+      <li>Thử phá: đổi <code>1u</code> trong <code>BIT</code> thành <code>1</code> rồi gọi <code>BIT_SET(r, 31)</code> với <code>r</code> là <code>uint32_t</code>, và biên dịch lại: thử xem cảnh báo hoặc lỗi runtime của UBSan; sau đó đổi lại.</li>
+      <li><b>Kết quả mong đợi:</b> không có cảnh báo, chương trình in <code>all tests passed</code>. Thêm một <code>printf</code> cho <code>temp_steps(0x0A, 0x3C) * 0.0625</code> sẽ in 10,1875.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Dùng <code>&amp;</code> thay <code>&amp;&amp;</code> hoặc ngược lại: kết quả khác nhau (<code>1 &amp; 2</code> là 0, <code>1 &amp;&amp; 2</code> là 1).</li>
+      <li>Quên ngoặc: toán tử <code>==</code> có độ ưu tiên cao hơn <code>&amp;</code>, nên <code>if (reg &amp; MASK == 0)</code> sai; phải viết <code>(reg &amp; MASK) == 0</code>.</li>
+      <li>Dịch bit bằng hoặc quá độ rộng kiểu (<code>1u &lt;&lt; 32</code> với 32 bit) là hành vi không xác định.</li>
+      <li><code>~</code> trên kiểu nhỏ: <code>uint8_t x = 0x80; ~x</code> được nâng lên <code>int</code> thành 0xFFFFFF7F, không phải 0x7F; ép về <code>uint8_t</code> khi so sánh.</li>
+      <li>Ép con trỏ byte sang con trỏ rộng hơn để đọc dữ liệu giao thức: sai thứ tự byte và có thể lỗi căn chỉnh.</li>
+      <li>Dịch phải số có dấu âm là implementation-defined (thường là dịch số học, nhưng không bảo đảm).</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không dùng fixed-point khi chip có FPU và độ chính xác của float đủ: code float dễ đọc và ít lỗi hơn.</li>
+      <li>Không dùng bit-field của C để ánh xạ thanh ghi phần cứng: thứ tự bit và cách truy cập do trình biên dịch quyết định, xem <a href="#t-2-1">2.1 C cho embedded</a>.</li>
+      <li>Không ghép dữ liệu giao thức bằng cách ép kiểu con trỏ; dùng dịch bit hoặc <code>memcpy</code> kèm hoán đổi byte khi cần.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Một chữ số hex là 4 bit; thanh ghi luôn viết bằng hex.</li>
+      <li>Đặt: <code>|=</code>; xóa: <code>&amp;= ~</code>; đảo: <code>^=</code>; đọc: dịch rồi <code>&amp; 1</code>. Luôn dùng <code>1u</code>.</li>
+      <li>Trường bit: đọc bằng <code>(reg &amp; M) &gt;&gt; S</code>, ghi bằng xóa mask rồi OR giá trị đã dịch.</li>
+      <li>Cortex-M là little-endian; giao thức thường là big-endian; ghép byte bằng dịch bit.</li>
+      <li>Tràn không dấu quay vòng (hợp lệ); tràn có dấu là hành vi không xác định.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Viết lệnh xóa bit 3 và đặt bit 7 của <code>uint8_t reg</code> trong một câu lệnh, không ảnh hưởng bit khác.</p><details class="ans"><summary>Xem đáp án</summary><p><code>reg = (uint8_t)((reg &amp; ~(1u &lt;&lt; 3)) | (1u &lt;&lt; 7));</code>. Ép <code>uint8_t</code> vì biểu thức được nâng lên <code>int</code>.</p></details></li>
+      <li><p>Cảm biến little-endian trả 2 byte 0x34 0x12. Giá trị 16 bit là gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Byte đầu là byte thấp: 0x1234 = 4660.</p></details></li>
+      <li><p>Nhân hai số Q15 0,5 và 0,25: các bước và kết quả?</p><details class="ans"><summary>Xem đáp án</summary><p>16384 × 8192 = 134.217.728 (dùng <code>int32_t</code> để chứa), dịch phải 15 bit được 4096, ứng với 4096 / 32768 = 0,125.</p></details></li>
+      <li><p>Phỏng vấn: vì sao nên viết <code>1u &lt;&lt; n</code> thay vì <code>1 &lt;&lt; n</code>, và so sánh thời gian trong firmware nên dùng phép trừ thay vì phép so sánh trực tiếp ra sao?</p><details class="ans"><summary>Xem đáp án</summary><p>Dịch <code>1</code> kiểu <code>int</code> vào bit dấu (n = 31) là hành vi không xác định; <code>1u</code> là không dấu nên an toàn. Với bộ đếm thời gian 32 bit tràn sau khoảng 49,7 ngày, <code>(uint32_t)(now - start) &gt;= timeout</code> vẫn đúng khi bộ đếm quay vòng, còn <code>now &gt;= start + timeout</code> thì sai.</p></details></li>
+    </ol>
+  </details>
+</section>

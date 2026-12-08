@@ -1,0 +1,236 @@
+<section class="topic" id="t-6-2">
+  <header class="t-head">
+    <p class="t-num">6.2</p>
+    <h3>Embedded trong ô tô</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: mô tả kiến trúc điện tử ô tô (ECU, các mạng, AUTOSAR), giải mã một phản hồi OBD-II, và dùng SocketCAN với vcan0 để tự thử giao thức chẩn đoán trên máy tính.</p>
+    <p class="t-meta"><span class="pill">65 phút</span><span class="pill adv">Nâng cao</span></p>
+  </header>
+
+  <p class="why">Ô tô là thị trường embedded lớn và đòi hỏi khắt khe nhất: vòng đời hàng chục năm, môi trường nóng lạnh, yêu cầu an toàn có thể cứu hoặc hại người. Nhiều vị trí firmware ở Việt Nam thuộc mảng này, và nền tảng của nó chính là CAN mà bạn đã học ở <a href="#t-4-3">4.3</a>.</p>
+
+  <h4>ECU và mạng trong xe</h4>
+  <p><b>ECU</b> (Electronic Control Unit, bộ điều khiển điện tử) là một hộp có MCU hoặc SoC chạy một chức năng: điều khiển động cơ, ABS, túi khí, điều hòa, đồng hồ. Một chiếc xe hiện đại có từ hàng chục đến hơn một trăm ECU. Chúng không nối trực tiếp từng đôi mà qua các mạng, mỗi loại hợp một nhu cầu:</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Mạng</th><th>Đặc điểm</th><th>Dùng cho</th></tr></thead>
+    <tbody>
+      <tr><td>CAN, CAN FD</td><td>Đa chủ, phân xử theo ID, bền nhiễu; CAN FD tăng tốc và tải tới 64 byte</td><td>Động cơ, hộp số, phanh, thân xe</td></tr>
+      <tr><td>LIN</td><td>Một chủ nhiều tớ, một dây, tốc độ thấp, rất rẻ</td><td>Cửa kính, gương, ghế, cảm biến mưa</td></tr>
+      <tr><td>FlexRay</td><td>Lập lịch theo thời gian, tất định, hai kênh</td><td>Hệ khung gầm thế hệ trước, nay ít mới thiết kế</td></tr>
+      <tr><td>Automotive Ethernet</td><td>Một cặp dây xoắn, Mbit/s đến Gbit/s</td><td>Camera, radar, lidar, infotainment, xương sống</td></tr>
+    </tbody>
+  </table></div>
+  <figure class="dg">
+<div class="scroll">
+<svg viewBox="0 0 720 320" role="img" aria-label="Mạng trong xe: gateway nối các miền CAN động cơ và thân xe, miền Ethernet cho camera và radar, miền LIN cho cửa và gương, và cổng chẩn đoán OBD-II">
+<g class="n hl" transform="translate(295,118)">
+  <rect width="130" height="52" rx="10"/>
+  <use href="#i-gateway" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">Gateway</text>
+</g>
+<g class="n" transform="translate(20,30)">
+  <rect width="185" height="52" rx="10"/>
+  <use href="#i-car" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="27">Động cơ, hộp số</text>
+  <text class="sub" x="44" y="42">CAN 500 kbit/s</text>
+</g>
+<g class="n" transform="translate(20,200)">
+  <rect width="185" height="52" rx="10"/>
+  <use href="#i-car" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="27">Thân xe</text>
+  <text class="sub" x="44" y="42">CAN tốc độ thấp</text>
+</g>
+<g class="n" transform="translate(515,30)">
+  <rect width="185" height="52" rx="10"/>
+  <use href="#i-sensor" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="27">Camera, radar</text>
+  <text class="sub" x="44" y="42">Ethernet ô tô</text>
+</g>
+<g class="n" transform="translate(515,200)">
+  <rect width="185" height="52" rx="10"/>
+  <use href="#i-car" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="27">Cửa, gương, ghế</text>
+  <text class="sub" x="44" y="42">LIN</text>
+</g>
+<g class="n alt" transform="translate(285,250)">
+  <rect width="150" height="52" rx="10"/>
+  <use href="#i-bus" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">Cổng OBD-II</text>
+</g>
+<path class="e" d="M205 56 L295 130" marker-start="url(#ah-s)" marker-end="url(#ah)"/>
+<path class="e" d="M205 226 L295 158" marker-start="url(#ah-s)" marker-end="url(#ah)"/>
+<path class="e" d="M425 130 L515 56" marker-start="url(#ah-s)" marker-end="url(#ah)"/>
+<path class="e" d="M425 158 L515 226" marker-start="url(#ah-s)" marker-end="url(#ah)"/>
+<path class="e" d="M360 170 V250" marker-start="url(#ah-s)" marker-end="url(#ah)"/>
+<text class="el" x="372" y="216">CAN, chẩn đoán</text>
+</svg>
+</div>
+<figcaption>Gateway định tuyến giữa các miền và lọc những gì được phép ra cổng OBD-II. Tốc độ từng miền do nhà sản xuất chọn.</figcaption>
+</figure>
+  <p>Các ECU được gom thành <b>miền</b> (động cơ, thân xe, tiện nghi, ADAS). <b>Gateway</b> định tuyến giữa các miền và cũng là hàng rào bảo mật: không nên cho một chiếc dongle cắm vào cổng OBD-II nói chuyện thẳng tới mạng phanh. Bảo mật thiết bị nhúng nói chung xem <a href="#t-6-4">6.4</a>.</p>
+
+  <h4>AUTOSAR</h4>
+  <p><b>AUTOSAR</b> (AUTomotive Open System ARchitecture) là chuẩn phần mềm để nhiều nhà cung cấp cùng làm phần mềm cho một ECU mà ghép được. Có hai nền tảng:</p>
+  <ul>
+    <li><b>Classic</b>: cho ECU dùng MCU, thời gian thực chặt, C. Phần mềm chia thành các <b>SWC</b> (software component, ứng dụng), <b>RTE</b> (lớp trung gian sinh code, nối SWC với nhau và với BSW) và <b>BSW</b> (basic software: Services như hệ điều hành, truyền thông, chẩn đoán; ECU Abstraction; MCAL, lớp driver sát vi điều khiển). Bạn cấu hình bằng công cụ chuyên dụng và sinh code, ít viết driver từ đầu.</li>
+    <li><b>Adaptive</b>: cho bộ xử lý mạnh chạy POSIX, C++, giao tiếp hướng dịch vụ qua Ethernet, cập nhật phần mềm linh hoạt; dùng cho tự lái, hộp điều khiển trung tâm.</li>
+  </ul>
+  <figure class="dg">
+<div class="scroll">
+<svg viewBox="0 0 720 390" role="img" aria-label="Các lớp của AUTOSAR Classic: phần mềm ứng dụng SWC, RTE, ba lớp Basic Software gồm Services, ECU Abstraction và MCAL, trên phần cứng ECU">
+<g class="n" transform="translate(40,20)">
+  <rect width="200" height="52" rx="10"/>
+  <text x="100" y="31" text-anchor="middle">SWC cảm biến</text>
+</g>
+<path class="e" d="M140 72 V100" marker-end="url(#ah)"/>
+<g class="n" transform="translate(260,20)">
+  <rect width="200" height="52" rx="10"/>
+  <text x="100" y="31" text-anchor="middle">SWC điều khiển</text>
+</g>
+<path class="e" d="M360 72 V100" marker-end="url(#ah)"/>
+<g class="n" transform="translate(480,20)">
+  <rect width="200" height="52" rx="10"/>
+  <text x="100" y="31" text-anchor="middle">SWC chẩn đoán</text>
+</g>
+<path class="e" d="M580 72 V100" marker-end="url(#ah)"/>
+<g class="n hl" transform="translate(40,100)">
+  <rect width="640" height="40" rx="10"/>
+  <text x="320" y="25" text-anchor="middle">RTE: Runtime Environment</text>
+</g>
+<rect class="zone" x="20" y="160" width="680" height="150" rx="14"/>
+<text class="zl" x="36" y="184">Basic Software (BSW)</text>
+<g class="n" transform="translate(40,190)">
+  <rect width="200" height="52" rx="10"/>
+  <text x="100" y="24" text-anchor="middle">Services</text>
+  <text class="sub" x="100" y="40" text-anchor="middle">OS, COM, Dcm, NvM</text>
+</g>
+<g class="n" transform="translate(260,190)">
+  <rect width="200" height="52" rx="10"/>
+  <text x="100" y="24" text-anchor="middle">ECU Abstraction</text>
+  <text class="sub" x="100" y="40" text-anchor="middle">IoHwAb, CanIf, MemIf</text>
+</g>
+<g class="n" transform="translate(480,190)">
+  <rect width="200" height="52" rx="10"/>
+  <text x="100" y="24" text-anchor="middle">MCAL</text>
+  <text class="sub" x="100" y="40" text-anchor="middle">driver Can, Spi, Adc</text>
+</g>
+<path class="e" d="M360 140 V190" marker-end="url(#ah)"/>
+<text class="sub" x="40" y="276">Complex Drivers: mã riêng cho thiết bị đặc biệt, bỏ qua các lớp trên</text>
+<g class="n alt" transform="translate(40,330)">
+  <rect width="640" height="40" rx="10"/>
+  <text x="320" y="25" text-anchor="middle">Vi điều khiển và phần cứng ECU</text>
+</g>
+<path class="e" d="M580 242 V330" marker-end="url(#ah)"/>
+</svg>
+</div>
+<figcaption>AUTOSAR Classic tách ứng dụng khỏi phần cứng bằng RTE và BSW: SWC không gọi thẳng driver.</figcaption>
+</figure>
+
+  <h4>Chẩn đoán: OBD-II và UDS</h4>
+  <p><b>OBD-II</b> là chuẩn chẩn đoán khí thải bắt buộc trên xe chạy xăng, dầu ở nhiều thị trường (đặc tả SAE J1979). Qua cổng 16 chân, công cụ gửi yêu cầu theo <b>mode</b> (service) và <b>PID</b> (mã thông số): mode 01 đọc dữ liệu hiện tại, 03 đọc mã lỗi (DTC) đã lưu, 04 xóa lỗi. Trên CAN, yêu cầu gửi tới ID <code>0x7DF</code> (broadcast chức năng); ECU trả lời bằng ID <code>0x7E8</code> đến <code>0x7EF</code> (ví dụ 0x7E8 thường là ECU động cơ). Dữ liệu được đóng khung theo ISO-TP (ISO 15765-2) nên byte đầu là độ dài (với khung đơn ≤ 7 byte).</p>
+  <p>Một số PID mode 01: <code>0x05</code> nhiệt độ nước làm mát, = A − 40 (°C); <code>0x0C</code> tốc độ động cơ, = (256 × A + B) / 4 (vòng/phút); <code>0x0D</code> tốc độ xe, = A (km/h).</p>
+  <p><b>UDS</b> (Unified Diagnostic Services, ISO 14229) rộng hơn nhiều, dùng trong nhà máy và gara. Mỗi dịch vụ có mã byte đầu; phản hồi dương có mã bằng mã yêu cầu cộng <code>0x40</code>; phản hồi âm là <code>0x7F</code>, mã dịch vụ, mã lý do (NRC).</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Mã</th><th>Dịch vụ</th><th>Dùng để</th></tr></thead>
+    <tbody>
+      <tr><td><code>0x10</code></td><td>DiagnosticSessionControl</td><td>Chuyển phiên (mặc định, lập trình, mở rộng)</td></tr>
+      <tr><td><code>0x22</code></td><td>ReadDataByIdentifier</td><td>Đọc dữ liệu theo định danh (DID)</td></tr>
+      <tr><td><code>0x27</code></td><td>SecurityAccess</td><td>Mở khóa chức năng nhạy cảm bằng thử thách và đáp</td></tr>
+      <tr><td><code>0x19</code></td><td>ReadDTCInformation</td><td>Đọc mã lỗi</td></tr>
+      <tr><td><code>0x3E</code></td><td>TesterPresent</td><td>Giữ phiên đang mở</td></tr>
+      <tr><td><code>0x34</code> và các dịch vụ liên quan</td><td>Tải xuống, truyền dữ liệu</td><td>Nạp lại phần mềm ECU</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>An toàn chức năng và quy trình</h4>
+  <p><b>ISO 26262</b> là tiêu chuẩn an toàn chức năng cho điện, điện tử trong xe. Nó đánh giá rủi ro theo mức nghiêm trọng, tần suất xảy ra và khả năng người lái kiểm soát, rồi gán mức <b>ASIL</b> từ A (thấp) đến D (cao nhất); dưới A là QM (quản lý chất lượng thường). ASIL càng cao, yêu cầu về quy trình, kiểm thử, phủ code, cơ chế phát hiện lỗi càng nặng. Phần mềm thường tuân <b>MISRA C</b> (xem <a href="#t-2-5">2.5</a>), và nhà cung cấp được đánh giá theo <b>Automotive SPICE</b> (ASPICE), tiêu chuẩn đánh giá trưởng thành của quy trình phát triển. Công cụ thường gặp trong ngành: phần mềm mô phỏng và phân tích mạng CAN (ví dụ CANoe, CANalyzer), debugger phần cứng chuyên dụng (ví dụ TRACE32), công cụ cấu hình AUTOSAR, mô hình hóa (MATLAB/Simulink). Mục này chỉ giới thiệu; học sâu cần đào tạo và tài liệu chuẩn chính thức.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Đọc vòng tua động cơ qua OBD-II: gửi request mode 01 PID 0x0C, nhận phản hồi 2 byte A, B với công thức (256 × A + B) / 4. Tính tốc độ động cơ khi A = 0x1A và B = 0xF8.</p>
+    <ol class="steps">
+      <li><b>Khung yêu cầu:</b> ID <code>0x7DF</code>, dữ liệu <code>02 01 0C</code> (độ dài 2, mode 01, PID 0C), phần còn lại bỏ trống.</li>
+      <li><b>Khung phản hồi:</b> ID <code>0x7E8</code>, dữ liệu <code>04 41 0C 1A F8</code>: độ dài 4, <code>0x41</code> là mode 01 cộng 0x40, PID <code>0x0C</code>, rồi A = 0x1A, B = 0xF8.</li>
+      <li><b>Đổi sang thập phân:</b> A = 0x1A = 26, B = 0xF8 = 248.</li>
+      <li><b>Áp công thức:</b> 256 × 26 = 6.656; 6.656 + 248 = 6.904; 6.904 / 4 = 1.726.</li>
+      <li><b>Kiểm tra cận:</b> giá trị lớn nhất A = B = 0xFF cho (256 × 255 + 255) / 4 = 65.535 / 4 = 16.383,75 vòng/phút. Độ phân giải là 1/4 vòng/phút, nên chia 4 mà không làm tròn xuống số nguyên là cách đọc đúng.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> động cơ quay 1.726 vòng/phút (một giá trị hợp lý khi xe đang chạy). Hàm giải mã C dưới đây dùng số nguyên: <code>(256u * A + B) / 4u</code> cho 1.726; phép chia nguyên bỏ phần lẻ 0,25 vòng/phút, nếu cần giữ phần lẻ thì lưu giá trị thô <code>256u * A + B</code> và hiểu đơn vị là 0,25 vòng/phút.</p>
+  </div>
+<pre><code>static int obd_rpm(const uint8_t *d, uint8_t len, uint32_t *rpm_x1)
+{
+    if (len &lt; 5u || d[0] != 0x04u || d[1] != 0x41u || d[2] != 0x0Cu) { return -1; }
+    *rpm_x1 = ((256u * d[3]) + d[4]) / 4u;
+    return 0;
+}</code></pre>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-chip"/></svg>Thực hành</p>
+    <p>Cần: máy Linux (kernel có module <code>vcan</code>), gói <code>can-utils</code> (<code>sudo apt install can-utils</code>), Python 3. Không cần phần cứng CAN. Khoảng 30 phút. Cần quyền sudo để tạo giao diện mạng.</p>
+    <ol>
+      <li>Tạo giao diện CAN ảo:
+<pre><code>sudo modprobe vcan
+sudo ip link add dev vcan0 type vcan
+sudo ip link set up vcan0</code></pre></li>
+      <li>Mở terminal 1: <code>candump vcan0</code> để theo dõi mọi khung trên bus ảo.</li>
+      <li>Mở terminal 2, chạy "ECU giả" trả lời PID 0x0C bằng SocketCAN của Python:
+<pre><code>import socket, struct
+
+FMT = "=IB3x8s"                     # struct can_frame: id, dlc, pad, data[8]
+s = socket.socket(socket.AF_CAN, socket.SOCK_RAW, socket.CAN_RAW)
+s.bind(("vcan0",))
+rpm = 1726
+while True:
+    can_id, dlc, data = struct.unpack(FMT, s.recv(16))
+    can_id &amp;= socket.CAN_EFF_MASK
+    if can_id == 0x7DF and dlc &gt;= 3 and data[1] == 0x01 and data[2] == 0x0C:
+        a, b = divmod(rpm * 4, 256)          # (256*a + b) / 4 = rpm
+        resp = bytes([4, 0x41, 0x0C, a, b, 0, 0, 0])
+        s.send(struct.pack(FMT, 0x7E8, 8, resp))</code></pre>
+      </li>
+      <li>Mở terminal 3, gửi yêu cầu OBD: <code>cansend vcan0 7DF#02010C</code> (ID, dấu <code>#</code>, rồi các byte hex).</li>
+      <li><b>Kết quả mong đợi:</b> terminal 1 hiện hai khung: <code>vcan0  7DF  [3]  02 01 0C</code> rồi <code>vcan0  7E8  [8]  04 41 0C 1A F8 00 00 00</code>. Giải mã khung thứ hai bằng tay ra 1.726 vòng/phút. Đổi giá trị trong ECU giả (ví dụ 3.000 vòng/phút, A và B tính lại) rồi kiểm tra bằng công thức.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Ghi dữ liệu lên bus xe thật (nhất là UDS ghi, SecurityAccess, nạp lại) có thể làm hỏng ECU hoặc ảnh hưởng an toàn. Chỉ thử trên bàn thử hoặc vcan.</li>
+      <li>Quên cộng 0x40 khi đối chiếu phản hồi (0x41, không phải 0x01).</li>
+      <li>Nhầm byte A với B hoặc quên chia 4 khi giải mã PID 0x0C.</li>
+      <li>Dùng bit rate không đúng khi nối bus xe thật: nhiều xe dùng 500 kbit/s trên cổng OBD-II, nhưng phải kiểm tra tài liệu của xe.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>AUTOSAR cho thiết bị đơn giản hoặc dự án học: công cụ, giấy phép và cấu hình nặng nề so với lợi ích.</li>
+      <li>Cắm thiết bị bên thứ ba lên cổng OBD-II của xe đang chạy mà không có hàng rào bảo mật: cổng này có thể nói chuyện với nhiều hệ thống.</li>
+      <li>Áp quy trình ASIL đầy đủ cho sản phẩm không an toàn tính mạng: chi phí lớn không đem lại gì.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Xe có nhiều ECU nối qua CAN, LIN, FlexRay, Ethernet ô tô, ngăn cách bằng gateway.</li>
+      <li>AUTOSAR Classic: SWC, RTE, BSW (Services, ECU Abstraction, MCAL); Adaptive cho bộ xử lý mạnh.</li>
+      <li>OBD-II: yêu cầu tới 0x7DF, trả lời từ 0x7E8; PID 0x0C = (256A + B) / 4 vòng/phút; phản hồi dương = mã yêu cầu + 0x40.</li>
+      <li>ISO 26262 gán ASIL A đến D theo rủi ro; mức càng cao yêu cầu càng nặng.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Phản hồi <code>04 41 0C 0F A0</code> ứng với bao nhiêu vòng/phút?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>A = 0x0F = 15, B = 0xA0 = 160. (256 × 15 + 160) / 4 = (3.840 + 160) / 4 = 1.000 vòng/phút.</p></details></li>
+      <li><p>Phản hồi dương cho yêu cầu UDS <code>0x22</code> có byte đầu là gì?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>0x22 + 0x40 = 0x62.</p></details></li>
+      <li><p>Vì sao cần gateway thay vì nối mọi ECU vào một bus?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Tách tải và tốc độ theo miền, cô lập lỗi (một bus hỏng không kéo cả xe), lọc lưu lượng từ cổng chẩn đoán, và dùng loại mạng rẻ hợp từng chức năng.</p></details></li>
+      <li><p>Phỏng vấn: "ASIL là gì và ai quyết định mức ASIL cho một chức năng?"</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Automotive Safety Integrity Level, từ A đến D theo ISO 26262, xác định bằng phân tích nguy cơ và đánh giá rủi ro (HARA) dựa trên mức nghiêm trọng, tần suất xảy ra và khả năng người lái kiểm soát; do nhóm an toàn hệ thống quyết định ở giai đoạn khái niệm, không phải do lập trình viên chọn.</p></details></li>
+    </ol>
+  </details>
+</section>

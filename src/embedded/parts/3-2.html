@@ -1,0 +1,271 @@
+<section class="topic" id="t-3-2">
+  <header class="t-head">
+    <p class="t-num">3.2</p>
+    <h3>GPIO và ngắt</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: cấu hình chân GPIO đúng chế độ, viết ISR ngắn đúng cách và chống rung nút bấm không chặn CPU.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">GPIO là cách vi điều khiển nói chuyện với thế giới ngoài: bật LED, đọc nút, chọn chip. Ngắt (interrupt) là cách phản ứng với sự kiện ngay lập tức mà không phải hỏi liên tục. Hầu hết lỗi "thỉnh thoảng mới xảy ra" trong firmware bắt nguồn từ ngắt viết sai.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <p>Mỗi chân GPIO của STM32 có nhiều chế độ, chọn bằng thanh ghi MODER (và OTYPER, PUPDR, OSPEEDR, AFR):</p>
+  <dl class="terms">
+    <dt>Input</dt><dd>Đọc mức logic qua IDR. Có ba kiểu: thả nổi (floating), kéo lên (pull-up), kéo xuống (pull-down). Chân thả nổi không nối gì sẽ đọc giá trị ngẫu nhiên (xem <a href="#t-1-2">1.2 Điện cơ bản cho lập trình viên</a>).</dd>
+    <dt>Output push-pull</dt><dd>Chân chủ động kéo lên 3,3 V hoặc xuống 0 V. Dùng cho LED, tín hiệu chọn chip.</dd>
+    <dt>Output open-drain</dt><dd>Chân chỉ kéo xuống 0 V hoặc thả nổi; mức cao do điện trở kéo lên bên ngoài tạo ra. Dùng cho bus nhiều thiết bị (I2C, xem <a href="#t-4-2">4.2 I2C và SPI</a>).</dd>
+    <dt>Alternate function (AF)</dt><dd>Chân giao cho một ngoại vi (USART, SPI, timer...). Chọn AF0–AF15 qua thanh ghi AFR; bảng chân nào có AF nào nằm trong datasheet.</dd>
+    <dt>Analog</dt><dd>Ngắt bộ đệm số, dành cho ADC, DAC; cũng là chế độ tiết kiệm điện cho chân không dùng.</dd>
+  </dl>
+  <p>Tốc độ chân (OSPEEDR: low, medium, fast, high) quyết định độ dốc cạnh xung (slew rate). Cạnh dốc hơn thì nhiễu điện từ nhiều hơn. Chọn mức thấp nhất đủ dùng. Dòng tối đa mỗi chân và tổng toàn chip có trong mục absolute maximum ratings của datasheet; đừng nối động cơ hay relay trực tiếp vào GPIO.</p>
+
+  <h4>Polling và ngắt</h4>
+  <p>Polling (thăm dò) là vòng lặp tự đọc chân liên tục: đơn giản, nhưng tốn CPU và dễ bỏ lỡ xung ngắn. Ngắt thì phần cứng gọi hàm của bạn (ISR, interrupt service routine) khi có sự kiện, kể cả khi CPU đang ngủ. Trên Cortex-M, bộ điều khiển ngắt NVIC làm việc này:</p>
+  <ul>
+    <li>Mỗi nguồn ngắt có một vector trong bảng vector và một mức ưu tiên. STM32F4 triển khai 4 bit ưu tiên (16 mức); <b>số nhỏ nghĩa là ưu tiên cao</b>.</li>
+    <li>Ngắt ưu tiên cao có thể chen vào ISR ưu tiên thấp (preemption, ngắt lồng nhau). Nhóm ưu tiên (priority grouping) chia 4 bit thành phần preempt và phần phụ.</li>
+    <li>Khi có ngắt, CPU tự lưu 8 thanh ghi (R0–R3, R12, LR, PC, xPSR) vào stack rồi nhảy vào ISR. Độ trễ vào ISR là 12 chu kỳ khi bộ nhớ không có wait state: 12 / 180 MHz = 66,7 ns. Có thêm nếu ISR khác đang chạy hoặc có đoạn code tắt ngắt.</li>
+  </ul>
+  <p>Với chân GPIO, đường ngắt đi qua EXTI (bộ ngắt ngoài). Có 16 đường EXTI0–EXTI15; đường n nối với chân số n của <em>một</em> cổng được chọn qua SYSCFG_EXTICR (nên PA13 và PC13 không dùng EXTI13 cùng lúc). Bạn chọn cạnh lên, cạnh xuống hoặc cả hai (RTSR, FTSR), bật mặt nạ (IMR), và trong ISR phải xóa cờ chờ bằng cách ghi 1 vào bit tương ứng của PR. EXTI0–EXTI4 có vector riêng; EXTI5–9 dùng chung <code>EXTI9_5_IRQHandler</code>; EXTI10–15 dùng chung <code>EXTI15_10_IRQHandler</code>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 230" role="img" aria-label="Luồng xử lý ngắt: nút B1 tạo cạnh xuống, EXTI và NVIC gọi ISR, ISR đặt cờ volatile, vòng lặp main xử lý sau 20 ms yên lặng">
+      <g class="n" transform="translate(20,30)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-sensor" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Nút B1</text>
+        <text class="sub" x="44" y="42">PC13, mức thấp = nhấn</text>
+      </g>
+      <g class="n" transform="translate(270,30)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-event" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">EXTI line 13</text>
+        <text class="sub" x="44" y="42">FTSR, IMR, PR</text>
+      </g>
+      <g class="n" transform="translate(500,30)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-layers" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">NVIC</text>
+        <text class="sub" x="44" y="42">ưu tiên, cho phép</text>
+      </g>
+      <g class="n hl" transform="translate(500,150)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-code" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">ISR (ngắn)</text>
+        <text class="sub" x="44" y="42">xóa PR, đặt cờ</text>
+      </g>
+      <g class="n" transform="translate(270,150)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-flag" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Cờ volatile</text>
+        <text class="sub" x="44" y="42">edge, thời điểm</text>
+      </g>
+      <g class="n" transform="translate(20,150)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Vòng lặp main</text>
+        <text class="sub" x="44" y="42">chống rung, xử lý</text>
+      </g>
+      <path class="e" d="M210 56 H270" marker-end="url(#ah)"/>
+      <path class="e" d="M440 56 H500" marker-end="url(#ah)"/>
+      <path class="e hl" d="M595 82 V150" marker-end="url(#ah-hl)"/>
+      <text class="el" x="605" y="120">~12 chu kỳ</text>
+      <path class="e" d="M500 176 H440" marker-end="url(#ah)"/>
+      <path class="e" d="M270 176 H210" marker-end="url(#ah)"/>
+      <text class="el" x="240" y="168" text-anchor="middle">đọc</text>
+      <text class="el" x="470" y="168" text-anchor="middle">ghi</text>
+    </svg>
+    </div>
+    <figcaption>Luồng ngắt: ISR chỉ ghi nhận sự kiện vào biến volatile; việc chống rung và xử lý thật nằm ở vòng lặp main.</figcaption>
+  </figure>
+
+  <h4>Quy tắc viết ISR</h4>
+  <ul>
+    <li><b>Ngắn:</b> vài chục chu kỳ. Không <code>printf</code>, không <code>HAL_Delay</code> (nó chờ SysTick, mà SysTick thường ưu tiên thấp hơn nên chờ mãi), không vòng lặp chờ.</li>
+    <li><b>Chỉ ghi nhận sự kiện:</b> xóa cờ ngắt, đặt cờ hoặc đẩy dữ liệu vào ring buffer, rồi thoát. Xử lý nặng làm ở main (hoặc task, xem <a href="#t-5-3">5.3 Đồng bộ trong RTOS</a>).</li>
+    <li><b>Biến chia sẻ phải <code>volatile</code></b>; biến rộng hơn 32 bit hoặc cấu trúc nhiều trường cần tắt ngắt hoặc thao tác nguyên tử (xem <a href="#t-2-1">2.1 C cho embedded</a>).</li>
+    <li><b>Xóa cờ ngắt trước khi thoát</b>; quên thì ISR bị gọi lại liên tục.</li>
+  </ul>
+
+  <h4>Chống rung nút bấm</h4>
+  <p>Tiếp điểm cơ khí nảy lên xuống vài lần trong 5–10 ms mỗi khi nhấn hoặc nhả. Chân GPIO đủ nhanh để thấy từng lần nảy.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 290" role="img" aria-label="Dạng sóng nút bấm rung 10 ms tạo 6 cạnh xuống và 6 ngắt, trong khi bộ chống rung chỉ cho ra một sự kiện sau 20 ms yên lặng">
+      <rect class="zone" x="196" y="30" width="78" height="76" rx="6"/>
+      <text class="zl" x="235" y="24" text-anchor="middle">rung 5–10 ms</text>
+      <text x="20" y="78">PC13 (B1)</text>
+      <polyline class="line hl" points="130,60 200,60 200,88 207,88 207,60 214,60 214,88 221,88 221,60 228,60 228,88 235,88 235,60 242,60 242,88 249,88 249,60 256,60 256,88 263,88 263,60 270,60 270,88 690,88"/>
+      <text class="tick" x="124" y="64" text-anchor="end">3,3 V</text>
+      <text class="tick" x="124" y="92" text-anchor="end">0 V</text>
+      <text x="20" y="148">Ngắt EXTI</text>
+      <polyline class="line" points="130,158 200,158 200,130 203,130 203,158 214,158 214,130 217,130 217,158 228,158 228,130 231,130 231,158 242,158 242,130 245,130 245,158 256,158 256,130 259,130 259,158 270,158 270,130 273,130 273,158 690,158"/>
+      <text class="tick" x="291" y="128">6 ISR cho một lần nhấn</text>
+      <text x="20" y="218">Sự kiện nhấn</text>
+      <polyline class="line hl" points="130,228 410,228 410,200 424,200 424,228 690,228"/>
+      <text class="tick" x="418" y="194">1 sự kiện sau 20 ms yên lặng</text>
+      <path class="e dash" d="M270 96 L270 228"/>
+      <line class="axis" x1="130" y1="252" x2="690" y2="252"/>
+      <line class="axis" x1="130" y1="252" x2="130" y2="257"/>
+      <text class="tick" x="130" y="271" text-anchor="middle">0</text>
+      <line class="axis" x1="200" y1="252" x2="200" y2="257"/>
+      <text class="tick" x="200" y="271" text-anchor="middle">10</text>
+      <line class="axis" x1="270" y1="252" x2="270" y2="257"/>
+      <text class="tick" x="270" y="271" text-anchor="middle">20</text>
+      <line class="axis" x1="340" y1="252" x2="340" y2="257"/>
+      <text class="tick" x="340" y="271" text-anchor="middle">30</text>
+      <line class="axis" x1="410" y1="252" x2="410" y2="257"/>
+      <text class="tick" x="410" y="271" text-anchor="middle">40</text>
+      <line class="axis" x1="480" y1="252" x2="480" y2="257"/>
+      <text class="tick" x="480" y="271" text-anchor="middle">50</text>
+      <line class="axis" x1="550" y1="252" x2="550" y2="257"/>
+      <text class="tick" x="550" y="271" text-anchor="middle">60</text>
+      <line class="axis" x1="620" y1="252" x2="620" y2="257"/>
+      <text class="tick" x="620" y="271" text-anchor="middle">70</text>
+      <line class="axis" x1="690" y1="252" x2="690" y2="257"/>
+      <text class="tick" x="690" y="271" text-anchor="middle">80</text>
+      <text class="tick" x="696" y="256">ms</text>
+    </svg>
+    </div>
+    <figcaption>Một lần nhấn tạo 6 cạnh xuống trong 10 ms; chờ 20 ms yên lặng sau cạnh cuối rồi mới coi là một lần nhấn.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Nút bấm rung 5–10 ms, mỗi lần nhấn sinh 6 ngắt cạnh xuống. Đảo LED mỗi lần ngắt thì LED có đổi trạng thái không? Thiết kế chống rung bằng SysTick 1 ms và chọn thời gian chờ.</p>
+    <ol class="steps">
+      <li><b>Vấn đề:</b> 6 lần đảo là số chẵn, LED về đúng trạng thái cũ, trông như nút hỏng. Với số cạnh lẻ thì nó lại "chạy". Nên lỗi xuất hiện ngẫu nhiên, rất khó nghi ngờ.</li>
+      <li><b>Chọn thời gian chờ:</b> rung dài nhất khoảng 10 ms, khoảng cách giữa hai lần nảy liền nhau cũng không quá vài ms. Chờ T = 20 ms yên lặng (không có cạnh mới) là gấp đôi mức rung dài nhất, đủ an toàn.</li>
+      <li><b>Thiết kế:</b> ISR ghi thời điểm <code>ms_ticks</code> của cạnh cuối và đặt cờ. Main thấy cờ và đã qua 20 ms kể từ cạnh cuối thì đọc lại chân: còn thấp mới tính là nhấn. Mỗi cạnh mới làm mới thời điểm, nên cả chuỗi rung chỉ cho ra một sự kiện.</li>
+      <li><b>Độ trễ:</b> tối đa 10 ms (rung) + 20 ms (chờ) = 30 ms sau lần chạm đầu tiên. Người dùng không cảm nhận được (ngưỡng cảm nhận cỡ 100 ms).</li>
+      <li><b>Cạnh nhả:</b> khi nhả nút cũng rung, và có thể sinh cạnh xuống ngắn. Sau 20 ms main đọc chân thấy mức cao nên bỏ qua; đó là lý do phải đọc lại chân thay vì chỉ tin vào cờ.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> ngắt chỉ làm một việc (ghi nhận), thời gian chờ 20 ms đặt ở main, không có <code>HAL_Delay</code> nào chặn CPU.</p>
+  </div>
+
+  <p>Logic chống rung tách thành hàm thuần (không đụng thanh ghi) thì kiểm thử được trên máy tính; bản dưới đây đã được biên dịch và chạy thử với chuỗi cạnh giả lập (nhấn rung đến 108 ms, nhả rung đến 506 ms), kết quả đúng một lần nhấn, ghi nhận lúc 128 ms.</p>
+<pre><code>#include &lt;stdint.h&gt;
+#include &lt;stdbool.h&gt;
+#include &lt;stdio.h&gt;
+
+#define DEBOUNCE_MS 20u
+
+typedef struct {
+    volatile bool     edge;     /* ISR đặt, main xóa */
+    volatile uint32_t t_edge;   /* thời điểm cạnh cuối (ms) */
+} btn_t;
+
+/* Gọi từ ISR EXTI mỗi khi có cạnh xuống */
+static inline void btn_on_edge(btn_t *b, uint32_t now_ms)
+{
+    b-&gt;t_edge = now_ms;
+    b-&gt;edge = true;
+}
+
+/* Gọi trong vòng lặp main. Trả true đúng một lần cho mỗi lần nhấn thật. */
+static bool btn_pressed(btn_t *b, uint32_t now_ms, bool pin_is_low)
+{
+    if (!b-&gt;edge) return false;
+    if ((uint32_t)(now_ms - b-&gt;t_edge) &lt; DEBOUNCE_MS) return false;
+    b-&gt;edge = false;
+    return pin_is_low;
+}</code></pre>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-chip"/></svg>Thực hành</p>
+    <p>Cần: Nucleo-F446RE, cáp USB, arm-none-eabi-gcc cùng OpenOCD hoặc STM32CubeIDE, các file header CMSIS của STM32F4. Tùy chọn: logic analyzer. Khoảng 40 phút.</p>
+    <ol>
+      <li>Tạo project trống cho STM32F446RE (CubeIDE hoặc Makefile); không cần HAL cho bài này. Chip chạy HSI 16 MHz, <code>SystemCoreClock</code> = 16000000.</li>
+      <li>Thêm phần khởi tạo và ISR:
+<pre><code>#include "stm32f4xx.h"
+
+static volatile uint32_t ms_ticks;      /* tăng mỗi 1 ms */
+static volatile uint8_t  btn_edge;      /* ISR đặt, main xóa */
+static volatile uint32_t btn_t;         /* thời điểm cạnh cuối */
+
+void SysTick_Handler(void) { ms_ticks++; }
+
+void EXTI15_10_IRQHandler(void)
+{
+    if (EXTI-&gt;PR &amp; (1U &lt;&lt; 13)) {
+        EXTI-&gt;PR = (1U &lt;&lt; 13);         /* ghi 1 để xóa cờ chờ */
+        btn_t = ms_ticks;
+        btn_edge = 1;
+    }
+}
+
+static void gpio_exti_init(void)
+{
+    RCC-&gt;AHB1ENR |= RCC_AHB1ENR_GPIOAEN | RCC_AHB1ENR_GPIOCEN;
+    RCC-&gt;APB2ENR |= RCC_APB2ENR_SYSCFGEN;
+    GPIOA-&gt;MODER  = (GPIOA-&gt;MODER &amp; ~(3U &lt;&lt; 10)) | (1U &lt;&lt; 10); /* PA5 output */
+    /* đường EXTI13 lấy từ cổng C (mã 0b0010 trong EXTICR4, bit 7:4) */
+    SYSCFG-&gt;EXTICR[3] = (SYSCFG-&gt;EXTICR[3] &amp; ~(0xFU &lt;&lt; 4)) | (0x2U &lt;&lt; 4);
+    EXTI-&gt;FTSR |= (1U &lt;&lt; 13);          /* ngắt ở cạnh xuống (nhấn) */
+    EXTI-&gt;IMR  |= (1U &lt;&lt; 13);
+    NVIC_SetPriority(EXTI15_10_IRQn, 5);
+    NVIC_EnableIRQ(EXTI15_10_IRQn);
+}</code></pre></li>
+      <li>Thêm vòng lặp main:
+<pre><code>int main(void)
+{
+    SysTick_Config(SystemCoreClock / 1000U);   /* ngắt 1 ms */
+    gpio_exti_init();
+    for (;;) {
+        if (btn_edge &amp;&amp; (uint32_t)(ms_ticks - btn_t) &gt;= 20U) {
+            btn_edge = 0;
+            if (!(GPIOC-&gt;IDR &amp; (1U &lt;&lt; 13)))   /* vẫn đang thấp: nhấn thật */
+                GPIOA-&gt;ODR ^= (1U &lt;&lt; 5);      /* đảo LD2 */
+        }
+    }
+}</code></pre></li>
+      <li>Build, nạp, nhấn B1 nhiều lần. Chú ý: B1 trên Nucleo có thể đã có mạch lọc RC nên rung ít hơn nút bạn tự gắn; xem sơ đồ trong UM1724. Muốn thấy hiện tượng rung, nối thêm một nút nhấn rời giữa PC13 và GND, hoặc nhấn thật nhẹ.</li>
+      <li>Thử bỏ điều kiện 20 ms (đổi thành <code>&gt;= 0U</code>) và đảo LED ngay trong ISR để so sánh: thỉnh thoảng nhấn mà LED không đổi.</li>
+      <li><b>Kết quả mong đợi:</b> với đoạn code trên, mỗi lần nhấn LD2 đổi trạng thái đúng một lần, kể cả khi nhấn mạnh hoặc nhả chậm. Nếu có logic analyzer nối vào PC13, bạn thấy các cạnh nảy trong vài ms đầu.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Quên bật clock cho GPIO hoặc SYSCFG trong RCC: cấu hình ghi vào nhưng không có tác dụng.</li>
+      <li>Quên xóa cờ PR: ISR chạy lặp vô tận, main không bao giờ được chạy.</li>
+      <li>Thiếu <code>volatile</code> ở cờ chia sẻ: với -O2, main không thấy cờ thay đổi.</li>
+      <li>Gọi hàm HAL chặn (như <code>HAL_Delay</code>) trong ISR có ưu tiên cao hơn hoặc bằng SysTick: treo cứng.</li>
+      <li>Hai chân cùng số của hai cổng khác nhau cùng dùng một đường EXTI: chỉ một cái hoạt động.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng ngắt</p>
+    <ul>
+      <li>Tín hiệu rất nhanh hoặc liên tục (xung encoder, UART tốc độ cao): ngắt từng cạnh ăn hết CPU. Dùng timer ở chế độ encoder hoặc input capture (<a href="#t-3-3">3.3 Timer, PWM và input capture</a>) hay DMA (<a href="#t-3-5">3.5 DMA</a>).</li>
+      <li>Nút bấm trong chương trình đã có vòng lặp chạy đều mỗi vài ms: quét nút bằng polling mỗi 1–5 ms đơn giản hơn và cũng chống rung được.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Chọn chế độ chân đúng việc: push-pull cho LED, open-drain cho bus chung, AF cho ngoại vi, analog cho ADC.</li>
+      <li>ISR chỉ ghi nhận sự kiện: xóa cờ, đặt biến volatile, thoát. Việc nặng làm ở main.</li>
+      <li>Số ưu tiên nhỏ là ưu tiên cao; độ trễ vào ISR khoảng 12 chu kỳ khi không có wait state (66,7 ns ở 180 MHz).</li>
+      <li>Nút cơ khí rung 5–10 ms; chờ khoảng 20 ms yên lặng rồi đọc lại chân.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao ghi 1 vào bit của <code>EXTI->PR</code> lại xóa cờ, và điều gì xảy ra nếu quên?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>PR là thanh ghi "ghi 1 để xóa" (write-1-to-clear). Nếu quên, cờ chờ vẫn còn nên NVIC gọi lại ISR ngay khi ISR thoát, main bị bỏ đói.</p></details></li>
+      <li><p>PA5 và PC5 có thể cùng dùng ngắt EXTI không?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Không. Cả hai đều dùng đường EXTI5, mà đường này chỉ nối với một cổng tại một thời điểm (chọn qua SYSCFG_EXTICR2).</p></details></li>
+      <li><p>Vì sao <code>HAL_Delay</code> trong ISR có thể treo chip?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p><code>HAL_Delay</code> chờ <code>uwTick</code> tăng, mà <code>uwTick</code> được tăng bởi ngắt SysTick. Nếu ISR đang chạy có ưu tiên cao hơn hoặc bằng SysTick thì SysTick không chen vào được, <code>uwTick</code> đứng yên và vòng chờ không bao giờ thoát.</p></details></li>
+      <li><p>Phỏng vấn: ISR nên làm gì và không nên làm gì? Vì sao?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Nên: xóa cờ ngắt, đọc dữ liệu từ thanh ghi, đặt cờ hoặc đẩy vào hàng đợi, thoát nhanh. Không nên: tính toán nặng, gọi hàm chặn, <code>printf</code>, cấp phát động. Lý do: ISR chặn mọi ngắt ưu tiên thấp hơn và làm tăng độ trễ cho toàn hệ thống; ISR dài còn làm mất dữ liệu ở các ngoại vi không có bộ đệm sâu.</p></details></li>
+    </ol>
+  </details>
+</section>

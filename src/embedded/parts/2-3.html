@@ -1,0 +1,233 @@
+<section class="topic" id="t-2-3">
+  <header class="t-head">
+    <p class="t-num">2.3</p>
+    <h3>Toolchain, build và debug</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: hiểu chuỗi biên dịch chéo từ .c đến .elf và .bin, build bằng Makefile, nạp bằng OpenOCD, debug bằng GDB qua SWD và dùng các thanh ghi lỗi để tìm nguyên nhân HardFault.</p>
+    <p class="t-meta"><span class="pill">65 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Bạn không thể chạy trình biên dịch ngay trên MCU, cũng không có terminal trên đó. Toàn bộ vòng lặp viết, build, nạp, debug chạy từ máy tính qua một sợi cáp. Nắm vững vòng lặp này, và biết đọc thanh ghi lỗi khi chương trình chết, là phần lớn kỹ năng debug firmware.</p>
+
+  <h4>Cross-compiler và chuỗi build</h4>
+  <p>Cross-compiler (trình biên dịch chéo) chạy trên máy này nhưng sinh mã cho kiến trúc khác. Với STM32F446 là <code>arm-none-eabi-gcc</code>: ARM, "none" nghĩa là không có hệ điều hành (bare-metal), "eabi" là chuẩn giao diện nhị phân. Các cờ chọn lõi của F446:</p>
+<pre><code>-mcpu=cortex-m4 -mthumb -mfloat-abi=hard -mfpu=fpv4-sp-d16</code></pre>
+  <p>Đó là lõi Cortex-M4, tập lệnh Thumb, dùng FPU phần cứng số thực đơn (single precision). Các cờ này phải giống nhau ở mọi file và lúc link; lệch nhau là nguồn lỗi link khó hiểu.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 200" role="img" aria-label="Chuỗi build: main.c được gcc biên dịch thành main.o; linker ghép main.o với startup, thư viện và linker script thành app.elf; objcopy tạo app.bin hoặc app.hex">
+      <g class="n" transform="translate(20,30)">
+        <rect width="120" height="52" rx="10"/>
+        <text x="60" y="31" text-anchor="middle">main.c</text>
+      </g>
+      <g class="n" transform="translate(200,30)">
+        <rect width="120" height="52" rx="10"/>
+        <text x="60" y="31" text-anchor="middle">main.o</text>
+      </g>
+      <g class="n hl" transform="translate(380,30)">
+        <rect width="160" height="52" rx="10"/>
+        <text x="80" y="31" text-anchor="middle">app.elf</text>
+      </g>
+      <g class="n" transform="translate(600,30)">
+        <rect width="100" height="52" rx="10"/>
+        <text x="50" y="27" text-anchor="middle">app.bin</text>
+        <text class="sub" x="50" y="42" text-anchor="middle">hoặc .hex</text>
+      </g>
+      <g class="n alt" transform="translate(330,130)">
+        <rect width="130" height="52" rx="10"/>
+        <text x="65" y="31" text-anchor="middle">startup + libc</text>
+      </g>
+      <g class="n alt" transform="translate(475,130)">
+        <rect width="125" height="52" rx="10"/>
+        <text x="62" y="31" text-anchor="middle">linker script</text>
+      </g>
+
+      <path class="e" d="M140 56 H200" marker-end="url(#ah)"/>
+      <text class="el" x="170" y="46" text-anchor="middle">gcc -c</text>
+      <path class="e hl" d="M320 56 H380" marker-end="url(#ah-hl)"/>
+      <text class="el" x="350" y="46" text-anchor="middle">ld</text>
+      <path class="e" d="M540 56 H600" marker-end="url(#ah)"/>
+      <text class="el" x="570" y="46" text-anchor="middle">objcopy</text>
+      <path class="e" d="M395 130 V82" marker-end="url(#ah)"/>
+      <path class="e" d="M520 130 V82" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Linker ghép các file object với startup code, thư viện và linker script thành file ELF; objcopy bóc ELF thành ảnh nhị phân để nạp.</figcaption>
+  </figure>
+
+  <p>Bên trong <code>gcc -c</code> có ba bước: tiền xử lý (<code>#include</code>, <code>#define</code>; xem bằng <code>-E</code>), biên dịch ra assembly (<code>-S</code>) và hợp dịch ra file object .o. Linker gộp các file .o thành <b>ELF</b>, định dạng chứa mã, dữ liệu, tên hàm và thông tin debug; debugger cần file này. Ảnh .bin hoặc .hex chỉ chứa byte để nạp vào flash, không có ký hiệu. Cờ <code>-ffunction-sections -fdata-sections</code> khi compile cùng <code>-Wl,--gc-sections</code> khi link giúp loại bỏ hàm và biến không dùng.</p>
+
+  <h4>Makefile và CMake</h4>
+  <p>STM32CubeIDE tự lo build. Để hiểu và dùng trong CI (<a href="#t-6-3">6.3 Test và debug firmware</a>), nên biết build bằng dòng lệnh. STM32CubeMX có thể sinh project với Toolchain là <code>Makefile</code>; phần đầu Makefile đó có dạng:</p>
+<pre><code>TARGET = blink
+CPU = -mcpu=cortex-m4
+FPU = -mfpu=fpv4-sp-d16
+FLOAT-ABI = -mfloat-abi=hard
+LDSCRIPT = STM32F446RETx_FLASH.ld</code></pre>
+  <p>Chạy <code>make -j</code> sẽ sinh <code>build/blink.elf</code>, <code>.hex</code> và <code>.bin</code>. Make chỉ build lại file nào đã đổi, nhờ so ngày giờ file. CMake là lựa chọn thay thế khi dự án lớn: bạn viết một toolchain file đặt <code>CMAKE_SYSTEM_NAME Generic</code>, chỉ trình biên dịch là <code>arm-none-eabi-gcc</code> và <code>CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY</code>, để bước thử trình biên dịch không cố link chương trình chạy trên máy.</p>
+
+  <h4>Nạp và debug qua SWD</h4>
+  <p>SWD (serial wire debug) là giao tiếp debug hai dây: SWDIO (PA13) và SWCLK (PA14), kèm GND và có thể thêm NRST (reset). So với JTAG cần ít nhất bốn dây. Trên Nucleo, mạch ST-LINK ở nửa trên của board nối vào các chân đó của MCU đích và nối với máy tính qua USB. Cùng ST-LINK còn có cổng COM ảo USART2.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 190" role="img" aria-label="Máy tính nối với ST-LINK qua USB; ST-LINK nối với MCU STM32F446 qua SWD để nạp và debug và qua UART cho cổng COM ảo">
+      <rect class="zone" x="250" y="20" width="450" height="150" rx="14"/>
+      <text class="zl" x="266" y="42">Board Nucleo-F446RE</text>
+      <g class="n" transform="translate(20,64)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-terminal" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Máy tính</text>
+      </g>
+      <g class="n" transform="translate(270,64)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-bus" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">ST-LINK</text>
+      </g>
+      <g class="n hl" transform="translate(510,64)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-chip" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">STM32F446</text>
+      </g>
+      <path class="e" d="M190 90 H270" marker-start="url(#ah-s)" marker-end="url(#ah)"/>
+      <text class="el" x="230" y="80" text-anchor="middle">USB</text>
+      <path class="e hl" d="M440 78 H510" marker-start="url(#ah-s)" marker-end="url(#ah-hl)"/>
+      <text class="el" x="475" y="68" text-anchor="middle">SWD</text>
+      <path class="e" d="M440 102 H510" marker-start="url(#ah-s)" marker-end="url(#ah)"/>
+      <text class="el" x="475" y="124" text-anchor="middle">UART</text>
+      <text class="tick" x="475" y="150" text-anchor="middle">SWDIO = PA13, SWCLK = PA14</text>
+    </svg>
+    </div>
+    <figcaption>ST-LINK làm cầu nối: một cáp USB vừa nạp chương trình, vừa debug, vừa cho cổng COM ảo.</figcaption>
+  </figure>
+
+  <p>Để nạp, có hai công cụ phổ biến:</p>
+<pre><code>openocd -f interface/stlink.cfg -f target/stm32f4x.cfg \
+        -c "program build/blink.elf verify reset exit"
+
+STM32_Programmer_CLI -c port=SWD -w build/blink.elf -v -rst</code></pre>
+  <p>Để debug, chạy OpenOCD làm GDB server (cổng 3333 mặc định) rồi nối GDB vào:</p>
+<pre><code>openocd -f interface/stlink.cfg -f target/stm32f4x.cfg        # terminal 1
+arm-none-eabi-gdb build/blink.elf                             # terminal 2
+(gdb) target extended-remote :3333
+(gdb) monitor reset halt
+(gdb) load
+(gdb) break main
+(gdb) continue
+(gdb) watch counter          # dừng khi biến đổi giá trị
+(gdb) info registers
+(gdb) x/16wx $sp             # xem 16 từ trên đỉnh stack
+(gdb) bt                     # backtrace</code></pre>
+  <p>Cẩn thận khi cấu hình PA13 và PA14 thành GPIO hay chức năng khác: bạn sẽ mất kết nối debug; khôi phục bằng cách giữ nút reset khi nối (connect under reset).</p>
+
+  <h4>Log khi chạy: UART, SWO, semihosting</h4>
+  <ul>
+    <li><b>UART:</b> đơn giản nhất, dùng được trên mọi chip; cần cài lại <code>_write</code> để <code>printf</code> ghi ra USART2 (xem <a href="#t-4-1">4.1 UART và debug qua cổng nối tiếp</a>). Chậm và chiếm CPU.</li>
+    <li><b>SWO và ITM:</b> luồng log một chiều qua một chân của SWD, nhanh và ít tốn CPU, nhưng cần ST-LINK và board nối đúng chân SWO (xem UM1724).</li>
+    <li><b>Semihosting:</b> printf được chuyển cho debugger qua lệnh BKPT. Rất chậm và treo chương trình khi không có debugger nối, nên không dùng cho bản chạy thật.</li>
+  </ul>
+
+  <h4>Thanh ghi lỗi của Cortex-M</h4>
+  <p>Khi CPU gặp lỗi (truy cập bộ nhớ không hợp lệ, lệnh sai, chia cho 0 nếu bật bẫy), nó vào exception. Nếu chưa bật handler riêng cho lỗi đó thì lỗi leo thang thành HardFault. Các thanh ghi chẩn đoán nằm trong SCB:</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Thanh ghi</th><th>Cho biết</th><th>Bit đáng chú ý</th></tr></thead>
+    <tbody>
+      <tr><td>CFSR (0xE000ED28)</td><td>Loại lỗi chi tiết</td><td>Bit 9 PRECISERR, 10 IMPRECISERR, 15 BFARVALID; 7 MMARVALID, 1 DACCVIOL; 16 UNDEFINSTR, 17 INVSTATE, 24 UNALIGNED, 25 DIVBYZERO</td></tr>
+      <tr><td>HFSR (0xE000ED2C)</td><td>Nguyên nhân HardFault</td><td>Bit 30 FORCED: lỗi khác bị leo thang</td></tr>
+      <tr><td>MMFAR (0xE000ED34)</td><td>Địa chỉ vi phạm vùng MPU</td><td>Hợp lệ khi MMARVALID</td></tr>
+      <tr><td>BFAR (0xE000ED38)</td><td>Địa chỉ gây bus fault</td><td>Hợp lệ khi BFARVALID</td></tr>
+    </tbody>
+  </table></div>
+  <p>Khi vào exception, phần cứng tự đẩy 8 từ lên stack (stack frame): R0, R1, R2, R3, R12, LR, PC, xPSR. Từ thứ 7 là PC của lệnh đang chạy khi lỗi: đó là địa chỉ cần tìm.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Thiết bị thỉnh thoảng rơi vào HardFault và đứng. Bạn muốn biết dòng code nào gây lỗi. Dùng handler lấy stack frame, đọc CFSR, HFSR, BFAR rồi dịch PC về dòng nguồn.</p>
+    <ol class="steps">
+      <li><b>Viết handler:</b> HardFault_Handler chọn đúng stack (MSP hay PSP, tùy bit 2 của LR) rồi chuyển con trỏ tới hàm C:
+<pre><code>__attribute__((naked)) void HardFault_Handler(void)
+{
+    __asm volatile (
+        "tst lr, #4        \n"
+        "ite eq            \n"
+        "mrseq r0, msp     \n"
+        "mrsne r0, psp     \n"
+        "b hard_fault_c    \n"
+    );
+}
+
+void hard_fault_c(uint32_t *sp)
+{
+    volatile uint32_t lr   = sp[5];
+    volatile uint32_t pc   = sp[6];
+    volatile uint32_t cfsr = SCB-&gt;CFSR;
+    volatile uint32_t hfsr = SCB-&gt;HFSR;
+    volatile uint32_t bfar = SCB-&gt;BFAR;
+    __BKPT(0);                 /* dừng khi có debugger */
+    for (;;) { (void)lr; (void)pc; (void)cfsr; (void)hfsr; (void)bfar; }
+}</code></pre></li>
+      <li><b>Bắt lỗi:</b> chạy dưới GDB cho tới khi dừng ở <code>__BKPT</code>, rồi in các biến: <code>p/x pc</code>, <code>p/x cfsr</code>, <code>p/x hfsr</code>, <code>p/x bfar</code>.</li>
+      <li><b>Giải mã (ví dụ):</b> nếu hfsr = 0x40000000 (bit 30, FORCED), cfsr = 0x00008200, bfar = 0x30000000. CFSR 0x8200 = bit 15 (BFARVALID) cộng bit 9 (PRECISERR): lỗi bus chính xác, và địa chỉ truy cập sai là 0x30000000, nằm ở vùng không có bộ nhớ nào của F446. Vì PRECISERR nên PC chính là lệnh gây lỗi.</li>
+      <li><b>Dịch PC về dòng code:</b> trong GDB dùng <code>info line *0x0800xxxx</code> hoặc <code>list *0x0800xxxx</code> (thay bằng giá trị pc thật); hoặc từ shell: <code>arm-none-eabi-addr2line -e build/blink.elf -f -p 0x0800xxxx</code>. LR trong frame cho biết hàm đã gọi, từ đó lần ngược nguyên nhân (ví dụ con trỏ chưa khởi tạo trong struct).</li>
+      <li><b>Sửa:</b> khởi tạo con trỏ, kiểm tra giá trị trước khi dùng; thêm vào handler việc ghi các giá trị này ra log hoặc flash để lấy được cả khi lỗi xảy ra ngoài hiện trường (xem <a href="#t-6-3">6.3 Test và debug firmware</a>).</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> stack frame cho địa chỉ lệnh lỗi, CFSR cho loại lỗi, BFAR cho địa chỉ truy cập sai. Ba thông tin này thường đủ để định vị lỗi trong vài phút.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-chip"/></svg>Thực hành</p>
+    <p>Cần: Nucleo-F446RE, arm-none-eabi-gcc, make, OpenOCD và GDB (<code>arm-none-eabi-gdb</code> hoặc <code>gdb-multiarch</code>), STM32CubeMX để sinh project. Khoảng 60 phút. Nếu tên file linker script của bạn khác ví dụ, dùng tên file CubeMX sinh ra.</p>
+    <ol>
+      <li>Trong CubeMX chọn board NUCLEO-F446RE, ở Project Manager đặt Toolchain/IDE là <code>Makefile</code>, đặt tên <code>blink</code>, tạo project. Thêm vào vòng lặp chính: <code>HAL_GPIO_TogglePin(LD2_GPIO_Port, LD2_Pin); HAL_Delay(500);</code> giữa các dòng <code>USER CODE BEGIN 3</code> và <code>END 3</code>.</li>
+      <li>Build:
+<pre><code>make -j4
+arm-none-eabi-size build/blink.elf</code></pre></li>
+      <li>Nạp bằng OpenOCD:
+<pre><code>openocd -f interface/stlink.cfg -f target/stm32f4x.cfg \
+        -c "program build/blink.elf verify reset exit"</code></pre></li>
+      <li>Mở debug: chạy <code>openocd -f interface/stlink.cfg -f target/stm32f4x.cfg</code> ở terminal 1; ở terminal 2 chạy <code>arm-none-eabi-gdb build/blink.elf</code>, rồi <code>target extended-remote :3333</code>, <code>monitor reset halt</code>, <code>break main</code>, <code>continue</code>. Dùng <code>next</code> vài lần, <code>info registers</code> và <code>x/8wx $sp</code>.</li>
+      <li>Thử HardFault: trước vòng <code>while</code> thêm <code>volatile uint32_t x = *(volatile uint32_t *)0x30000000UL; (void)x;</code>, thêm <code>hard_fault_c</code> như trên (thay HardFault_Handler mặc định trong <code>stm32f4xx_it.c</code>), build, chạy dưới GDB, đọc CFSR bằng <code>x/wx 0xE000ED28</code>.</li>
+      <li><b>Kết quả mong đợi:</b> OpenOCD in <code>Verified OK</code> và <code>Resetting Target</code>; LD2 nháy; GDB dừng tại <code>main</code>. Ở bước thử lỗi, chương trình dừng trong handler; CFSR thường có bit PRECISERR (0x200) kèm BFARVALID (0x8000) và BFAR = 0x30000000. Nếu thấy IMPRECISERR (bit 10) thay vào đó thì PC có thể chưa chỉ đúng lệnh gây lỗi do bộ đệm ghi.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Biên dịch với cờ FPU khác nhau giữa các file: lỗi link hoặc lỗi chạy khó hiểu.</li>
+      <li>Tối ưu -O2 làm biến "biến mất" hoặc dòng code nhảy lung tung khi step; dùng -Og hoặc -O0 khi debug, nhưng nhớ kiểm tra lại bản tối ưu thật.</li>
+      <li>PC trong stack frame chỉ đáng tin với lỗi chính xác (PRECISERR). Với IMPRECISERR, cân nhắc tắt bộ đệm ghi khi debug bằng bit DISDEFWBUF của thanh ghi ACTLR.</li>
+      <li>Semihosting để quên trong bản phát hành: thiết bị treo khi không nối debugger.</li>
+      <li>Dùng <code>__BKPT</code> trong handler khi không có debugger: có thể dẫn tới lockup. Bản phát hành nên ghi log và reset.</li>
+      <li>Sau khi sửa linker script hay file startup mà quên <code>make clean</code>: Make không biết mọi phụ thuộc.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không dựa vào IDE cho CI và build tái lập: dùng Makefile hoặc CMake để máy khác build ra đúng kết quả.</li>
+      <li>Không dùng <code>printf</code> qua UART trong ISR hoặc đoạn găng thời gian: nó chặn hàng nghìn chu kỳ; dùng cờ rồi in ở vòng chính hoặc ITM.</li>
+      <li>Không dùng semihosting cho thiết bị chạy độc lập.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>.c thành .o bằng gcc, .o thành .elf bằng linker (cần linker script và startup), .elf thành .bin hoặc .hex bằng objcopy.</li>
+      <li>ELF dùng để debug; .bin và .hex dùng để nạp.</li>
+      <li>SWD cần hai dây SWDIO (PA13) và SWCLK (PA14); ST-LINK trên Nucleo lo phần nối với máy tính.</li>
+      <li>HardFault: lấy PC từ stack frame, loại lỗi từ CFSR, địa chỉ từ BFAR, rồi dịch PC ra dòng code.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao cần cả file .elf lẫn .bin?</p><details class="ans"><summary>Xem đáp án</summary><p>ELF chứa mã cùng ký hiệu và thông tin debug để GDB hiểu tên hàm, biến, dòng nguồn. .bin chỉ chứa byte thô để ghi vào flash, nhỏ gọn và không có ký hiệu.</p></details></li>
+      <li><p>Stack frame sau exception gồm những thanh ghi nào và PC nằm ở vị trí nào?</p><details class="ans"><summary>Xem đáp án</summary><p>R0, R1, R2, R3, R12, LR, PC, xPSR, theo thứ tự từ địa chỉ thấp đến cao. PC là phần tử thứ 7 (chỉ số 6 nếu đếm từ 0).</p></details></li>
+      <li><p>CFSR đọc được 0x00020000. Nguyên nhân khả dĩ?</p><details class="ans"><summary>Xem đáp án</summary><p>Bit 17, INVSTATE (một lỗi usage): CPU cố chạy ở trạng thái không hợp lệ, thường do nhảy tới địa chỉ có bit 0 bằng 0, ví dụ gọi một con trỏ hàm chưa gán (NULL).</p></details></li>
+      <li><p>Phỏng vấn: thiết bị đang chạy tốt bỗng HardFault sau vài giờ. Các bước chẩn đoán của bạn là gì?</p><details class="ans"><summary>Xem đáp án</summary><p>Gắn debugger hoặc lưu log lỗi; lấy PC, LR từ stack frame, đọc CFSR, HFSR, BFAR, MMFAR; dịch PC ra dòng code bằng addr2line; từ loại lỗi nghi ngờ con trỏ rác, tràn stack, truy cập không căn chỉnh, hoặc đang trong ISR; kiểm tra mức stack bằng tô mẫu; sửa rồi chạy thử nghiệm dài hạn.</p></details></li>
+    </ol>
+  </details>
+</section>

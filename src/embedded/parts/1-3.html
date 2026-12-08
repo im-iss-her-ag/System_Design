@@ -1,0 +1,183 @@
+<section class="topic" id="t-1-3">
+  <header class="t-head">
+    <p class="t-num">1.3</p>
+    <h3>Đọc datasheet, reference manual và schematic</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: biết mỗi loại tài liệu của ST trả lời câu hỏi gì, tìm nhanh thông số điện và thanh ghi, đọc schematic để biết LD2 nối chân nào, và rút thông tin từ datasheet cảm biến.</p>
+    <p class="t-meta"><span class="pill">50 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Trong embedded, tài liệu của nhà sản xuất chính là API. Không có Stack Overflow nào thay được con số "chân này chịu tối đa bao nhiêu volt" hay "thanh ghi này nằm ở địa chỉ nào". Người đọc tài liệu giỏi tiết kiệm hàng tuần debug.</p>
+
+  <h4>Các loại tài liệu</h4>
+  <p>Với một board như Nucleo-F446RE có nhiều tài liệu, mỗi cái có một vai trò. Đọc nhầm tài liệu là lý do phổ biến khiến người mới mất thời gian.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Tài liệu</th><th>Trả lời câu hỏi</th><th>Ví dụ với F446</th></tr></thead>
+    <tbody>
+      <tr><td>Datasheet</td><td>Chip này có gì, chân nào làm gì, giới hạn điện, đặc tính điện và thời gian</td><td>Datasheet STM32F446xx</td></tr>
+      <tr><td>Reference manual</td><td>Mỗi ngoại vi hoạt động thế nào, từng thanh ghi và từng bit</td><td>RM0390</td></tr>
+      <tr><td>User manual của board</td><td>Board nối chip với LED, nút, ST-LINK, header ra sao; jumper và cầu hàn</td><td>UM1724</td></tr>
+      <tr><td>Errata</td><td>Lỗi đã biết của silicon và cách né</td><td>Errata của dòng STM32F446 (tìm theo tên chip trên trang sản phẩm của ST)</td></tr>
+      <tr><td>Application note</td><td>Hướng dẫn giải một bài toán cụ thể (clock, bootloader, ADC chính xác...)</td><td>Tìm theo chủ đề trên trang ST</td></tr>
+    </tbody>
+  </table></div>
+  <p>Quy tắc chọn: hỏi về chân, điện áp, dòng, thời gian thì mở datasheet. Hỏi "ghi bit nào để bật cái này" thì mở reference manual. Hỏi "LED nối vào đâu, nút nối vào đâu" thì mở user manual và schematic của board. Chip không hoạt động như tài liệu mô tả thì mở errata.</p>
+
+  <h4>Cấu trúc datasheet và chỗ tìm thông tin</h4>
+  <p>Datasheet dài hàng trăm trang nhưng bạn hiếm khi đọc từ đầu đến cuối. Hãy đọc theo câu hỏi. Tên mục thay đổi chút giữa các nhà sản xuất; dùng mục lục của file PDF để tìm.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 350" role="img" aria-label="Năm câu hỏi thường gặp của người thiết kế và mục tương ứng trong datasheet cần mở">
+      <rect class="zone" x="10" y="10" width="270" height="330" rx="14"/>
+      <text class="zl" x="26" y="32">Câu hỏi của bạn</text>
+      <rect class="zone" x="440" y="10" width="270" height="330" rx="14"/>
+      <text class="zl" x="456" y="32">Mục datasheet cần mở</text>
+
+      <g class="n" transform="translate(20,44)">
+        <rect width="250" height="44" rx="10"/>
+        <text x="125" y="27" text-anchor="middle">Chân nào là gì?</text>
+      </g>
+      <g class="n" transform="translate(20,104)">
+        <rect width="250" height="44" rx="10"/>
+        <text x="125" y="27" text-anchor="middle">Có hỏng nếu cấp quá mức?</text>
+      </g>
+      <g class="n" transform="translate(20,164)">
+        <rect width="250" height="44" rx="10"/>
+        <text x="125" y="27" text-anchor="middle">Chạy ở điều kiện nào?</text>
+      </g>
+      <g class="n" transform="translate(20,224)">
+        <rect width="250" height="44" rx="10"/>
+        <text x="125" y="27" text-anchor="middle">Chờ bao lâu, nhanh cỡ nào?</text>
+      </g>
+      <g class="n" transform="translate(20,284)">
+        <rect width="250" height="44" rx="10"/>
+        <text x="125" y="27" text-anchor="middle">Nối mạch thế nào?</text>
+      </g>
+
+      <g class="n" transform="translate(450,44)">
+        <rect width="250" height="44" rx="10"/>
+        <text x="125" y="27" text-anchor="middle">Pin description</text>
+      </g>
+      <g class="n hl" transform="translate(450,104)">
+        <rect width="250" height="44" rx="10"/>
+        <text x="125" y="27" text-anchor="middle">Absolute maximum ratings</text>
+      </g>
+      <g class="n" transform="translate(450,164)">
+        <rect width="250" height="44" rx="10"/>
+        <text x="125" y="27" text-anchor="middle">Operating conditions</text>
+      </g>
+      <g class="n" transform="translate(450,224)">
+        <rect width="250" height="44" rx="10"/>
+        <text x="125" y="27" text-anchor="middle">Electrical / timing</text>
+      </g>
+      <g class="n" transform="translate(450,284)">
+        <rect width="250" height="44" rx="10"/>
+        <text x="125" y="27" text-anchor="middle">Application circuit</text>
+      </g>
+
+      <path class="e" d="M270 66 H450" marker-end="url(#ah)"/>
+      <path class="e hl" d="M270 126 H450" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M270 186 H450" marker-end="url(#ah)"/>
+      <path class="e" d="M270 246 H450" marker-end="url(#ah)"/>
+      <path class="e" d="M270 306 H450" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Đọc datasheet theo câu hỏi: mỗi nhu cầu có một mục riêng, và mục Absolute maximum ratings phải xem trước khi nối bất cứ thứ gì.</figcaption>
+  </figure>
+
+  <ul>
+    <li><b>Absolute maximum ratings:</b> giới hạn không được vượt, dù chỉ thoáng qua. Vượt có thể làm hỏng chip vĩnh viễn; chip cũng không được bảo đảm hoạt động đúng ở mức này. Đây không phải điều kiện làm việc bình thường.</li>
+    <li><b>Operating conditions:</b> vùng điện áp và nhiệt độ mà chip được bảo đảm chạy đúng.</li>
+    <li><b>Electrical characteristics:</b> bảng có ba cột Min, Typ, Max. Thiết kế dựa vào Min và Max (trường hợp xấu nhất), không dựa vào Typ (giá trị điển hình).</li>
+    <li><b>Timing:</b> thời gian setup, hold, độ rộng xung, tốc độ bus tối đa của giao tiếp.</li>
+    <li><b>Pin description:</b> bảng chân và chức năng thay thế (alternate function), cột ghi chú cho biết chân nào chịu được 5 V (FT).</li>
+  </ul>
+
+  <h4>Reference manual và địa chỉ thanh ghi</h4>
+  <p>Reference manual (RM0390) có mục "Memory map and register boundary addresses" liệt kê địa chỉ cơ sở của từng ngoại vi. Ở mỗi ngoại vi có mục "register map" ghi offset của từng thanh ghi so với địa chỉ cơ sở, và mô tả từng bit (tên, vị trí, quyền đọc/ghi). Địa chỉ thực = địa chỉ cơ sở + offset. Cách dùng địa chỉ này trong C có ở <a href="#t-2-4">2.4 Thanh ghi, CMSIS và HAL</a>.</p>
+
+  <h4>Đọc schematic</h4>
+  <p>Schematic (sơ đồ nguyên lý) là bản vẽ cho biết linh kiện nào nối với linh kiện nào. Bạn không cần thiết kế mạch để đọc nó. Mấy ký hiệu cơ bản:</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Ký hiệu</th><th>Ý nghĩa</th></tr></thead>
+    <tbody>
+      <tr><td>Hình chữ nhật hoặc đường zigzag có ký hiệu R1, R2...</td><td>Điện trở; giá trị ghi bên cạnh (ví dụ 10k)</td></tr>
+      <tr><td>Hai vạch song song, ký hiệu C</td><td>Tụ điện; giá trị ghi bên cạnh (ví dụ 100n, 10u)</td></tr>
+      <tr><td>Tam giác có vạch, thêm mũi tên ra ngoài</td><td>LED (mũi tên chỉ ánh sáng phát ra)</td></tr>
+      <tr><td>Ba vạch ngắn dần hoặc mũi tên xuống</td><td>GND (đất, 0 V)</td></tr>
+      <tr><td>Nhãn chữ trên một dây (ví dụ SB13, PA5, D13)</td><td>Net label: hai dây có cùng nhãn là cùng một điểm nối, dù không có đường vẽ nối</td></tr>
+      <tr><td>Ô vuông nhỏ SBxx</td><td>Solder bridge (cầu hàn): nối hoặc ngắt tùy bạn hàn hay cắt; trên Nucleo dùng để cấu hình board</td></tr>
+    </tbody>
+  </table></div>
+  <p>Cách đọc LD2: tìm net PA5 từ chân MCU trên sơ đồ board (có thể phải xem trang chứa MCU rồi lần theo net label sang trang chứa LED). UM1724 ghi LD2 nối vào PA5, đồng thời PA5 cũng ra chân D13 của header Arduino; do đó nếu bạn nối thêm thiết bị vào D13 thì LD2 cũng nháy theo. Giá trị điện trở nối tiếp với LED trên board hãy đọc trên sơ đồ, không đoán.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Bạn được giao nối một cảm biến nhiệt độ và độ ẩm giao tiếp I2C họ SHT3x với STM32. Từ datasheet của cảm biến, rút ra: điện áp hoạt động, địa chỉ I2C, tốc độ bus, thời gian đo và công thức đổi giá trị thô sang độ C. (Các số dưới đây là giá trị tôi nhớ cho họ SHT3x để làm ví dụ; hãy luôn đối chiếu với bản datasheet hiện hành bạn tải.)</p>
+    <ol class="steps">
+      <li><b>Điện áp hoạt động:</b> mở mục Electrical specifications (hoặc tương đương), bảng Supply voltage. Với SHT3x là vùng khoảng 2,15 đến 5,5 V, nên chạy trực tiếp được từ 3,3 V của Nucleo, không cần chuyển mức.</li>
+      <li><b>Địa chỉ I2C:</b> mục Communication hoặc Pin assignment. Địa chỉ 7 bit là 0x44 khi chân ADDR nối GND, 0x45 khi nối VDD. Để ý: địa chỉ 7 bit khác địa chỉ "8 bit" có thêm bit đọc/ghi (0x44 thành 0x88 để ghi và 0x89 để đọc). Thư viện HAL của ST dùng dạng đã dịch trái 1 bit; xem <a href="#t-4-2">4.2 I2C và SPI</a>.</li>
+      <li><b>Tốc độ bus:</b> mục I2C timing. Cảm biến hỗ trợ tới 1 MHz (fast-mode plus) nên 100 kHz hay 400 kHz đều chạy được.</li>
+      <li><b>Thời gian đo:</b> bảng Measurement duration. Chế độ độ lặp lại cao (high repeatability) tốn tối đa khoảng 15 ms; chế độ thấp ngắn hơn. Trong lúc đo, không đọc ngay mà phải chờ đủ thời gian (hoặc dùng chế độ clock stretching nếu muốn).</li>
+      <li><b>Công thức:</b> mục Conversion of signal output. Giá trị thô S là số 16 bit không dấu. Nhiệt độ: T[°C] = −45 + 175 × S / 65535. Độ ẩm: RH[%] = 100 × S / 65535.</li>
+      <li><b>Kiểm tra bằng số:</b> S = 0x6666 = 26214 thì T = −45 + 175 × 26214 / 65535 = −45 + 70,0 = 25,0 °C. S = 0 cho −45 °C, S = 65535 cho 130 °C; độ phân giải của công thức là 175 / 65535 = khoảng 0,0027 °C mỗi bước (độ chính xác thật của cảm biến thì kém hơn nhiều, xem bảng accuracy trong datasheet).</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> chạy 3,3 V, địa chỉ 0x44 hoặc 0x45, bus 100 hoặc 400 kHz, chờ khoảng 15 ms sau lệnh đo, nhiệt độ tính bằng −45 + 175 × S / 65535. Mỗi con số đều có một mục để kiểm chứng.</p>
+  </div>
+
+  <p>Nếu không có FPU hoặc muốn tránh số thực, tính theo centi-độ bằng số nguyên: <code>centi = -4500 + (int32_t)(((uint32_t)raw * 17500u) / 65535u);</code>. Với raw tối đa 65535 tích là 1.146.862.500, còn nằm trong phạm vi <code>int32_t</code> (xem <a href="#t-1-5">1.5 Số học máy</a>).</p>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-chip"/></svg>Thực hành</p>
+    <p>Cần: máy tính có trình đọc PDF, RM0390 và UM1724 (tải từ trang của ST), board Nucleo-F446RE kèm project blink của mục <a href="#t-1-1">1.1 Bản đồ embedded</a>. Khoảng 30 phút.</p>
+    <ol>
+      <li>Mở RM0390, tìm mục "Memory map and register boundary addresses" rồi tìm dòng GPIOA. Ghi lại địa chỉ cơ sở.</li>
+      <li>Mở mục "GPIO registers", "GPIO register map". Ghi offset của ODR và BSRR. Cộng với địa chỉ cơ sở để ra địa chỉ đầy đủ.</li>
+      <li>Mở UM1724, tìm LD2 và xác nhận nó nối PA5 (đồng thời là D13 trên header Arduino). Mở schematic của board để tìm điện trở nối tiếp LED.</li>
+      <li>Đối chiếu bằng code: trong STM32CubeIDE mở <code>stm32f446xx.h</code>, tìm <code>GPIOA_BASE</code>. Trong chế độ debug, thêm biểu thức <code>&amp;GPIOA-&gt;ODR</code> và <code>&amp;GPIOA-&gt;BSRR</code> vào cửa sổ Expressions.</li>
+      <li>Khi chương trình dừng ở breakpoint, gõ vào Debugger Console (GDB) lệnh sau để bật rồi tắt LD2 bằng cách ghi thẳng vào BSRR:
+<pre><code>set *(unsigned int *)0x40020018 = 0x20
+set *(unsigned int *)0x40020018 = 0x200000</code></pre></li>
+      <li><b>Kết quả mong đợi:</b> GPIOA bắt đầu ở 0x4002 0000; ODR ở offset 0x14 (địa chỉ 0x4002 0014), BSRR ở offset 0x18 (địa chỉ 0x4002 0018); hai biểu thức trong Expressions trả đúng các giá trị đó; lệnh đầu làm LD2 sáng, lệnh sau (bit 21, tức BR5) làm LD2 tắt.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Lấy giá trị Typ làm giá trị thiết kế. Mạch phải chạy ở Min và Max trong toàn bộ dải nhiệt độ.</li>
+      <li>Nhầm absolute maximum với điều kiện hoạt động. Đặt mức này liên tục làm giảm tuổi thọ dù chip chưa hỏng ngay.</li>
+      <li>Đọc datasheet của chip nhưng quên đọc errata; một chức năng có thể có lỗi silicon đã biết.</li>
+      <li>Nhầm datasheet và reference manual: datasheet không có mô tả từng bit thanh ghi.</li>
+      <li>Địa chỉ I2C 7 bit và 8 bit; thiếu bước này, cảm biến không phản hồi dù dây đúng.</li>
+      <li>Bản tài liệu không khớp phiên bản chip hoặc board bạn cầm (đời board khác nhau có thể khác cầu hàn).</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không tin mù quáng ví dụ code trên mạng thay cho tài liệu: kiểm lại thanh ghi, địa chỉ, công thức với datasheet và reference manual của đúng chip bạn có.</li>
+      <li>Không đọc toàn bộ reference manual từ đầu: tra mục lục theo ngoại vi cần dùng, đọc phần giới thiệu và phần register map.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Datasheet: điện, chân, thời gian. Reference manual: thanh ghi. UM1724: board. Errata: lỗi silicon.</li>
+      <li>Địa chỉ thanh ghi = địa chỉ cơ sở của ngoại vi + offset trong register map.</li>
+      <li>Thiết kế theo Min và Max, không theo Typ; không bao giờ chạm absolute maximum.</li>
+      <li>Schematic nối linh kiện qua net label; LD2 nối PA5.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Bạn cần biết bit nào của thanh ghi bật clock cho GPIOA. Mở tài liệu nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Reference manual RM0390, mục RCC (thanh ghi AHB1ENR). Datasheet không mô tả từng bit thanh ghi.</p></details></li>
+      <li><p>Cảm biến trả S = 0x8000 cho độ ẩm theo công thức RH = 100 × S / 65535. Độ ẩm là bao nhiêu?</p><details class="ans"><summary>Xem đáp án</summary><p>S = 32768, RH = 100 × 32768 / 65535 = khoảng 50,0 %.</p></details></li>
+      <li><p>Địa chỉ đầy đủ của thanh ghi GPIOB_ODR là gì, biết GPIOB nằm ngay sau GPIOA với khoảng cách 0x400 và ODR có offset 0x14?</p><details class="ans"><summary>Xem đáp án</summary><p>GPIOB = 0x4002 0000 + 0x400 = 0x4002 0400; ODR = 0x4002 0400 + 0x14 = 0x4002 0414. Hãy xác nhận lại trong bảng register boundary addresses của RM0390.</p></details></li>
+      <li><p>Phỏng vấn: khác biệt giữa "absolute maximum ratings" và "operating conditions"?</p><details class="ans"><summary>Xem đáp án</summary><p>Operating conditions là vùng chip được bảo đảm chạy đúng. Absolute maximum là giới hạn không được vượt vì có thể gây hỏng vĩnh viễn; ở đó chip không được bảo đảm hoạt động và đặt lâu ở sát mức đó làm giảm tuổi thọ.</p></details></li>
+    </ol>
+  </details>
+</section>

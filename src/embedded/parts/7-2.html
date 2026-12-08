@@ -1,0 +1,338 @@
+<section class="topic" id="t-7-2">
+  <header class="t-head">
+    <p class="t-num">7.2</p>
+    <h3>Dự án: Điều khiển tốc độ động cơ DC</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: dựng vòng điều khiển kín tốc độ động cơ DC trên STM32F446 với PWM, mạch cầu H, encoder và PID rời rạc có chống bão hòa tích phân; đặt tốc độ qua UART và vẽ được đồ thị đáp ứng.</p>
+    <p class="t-meta"><span class="pill">95 phút</span><span class="pill case">Thực chiến</span></p>
+  </header>
+
+  <p class="why">Điều khiển vòng kín là lý do nhiều người làm embedded: bạn đo một đại lượng vật lý, so với mục tiêu và điều chỉnh liên tục. Dự án này ghép nhiều mảnh đã học: timer PWM, timer encoder, UART, máy trạng thái không chặn, và một chút điều khiển học.</p>
+
+  <h4>Mục tiêu</h4>
+  <p>Một motor DC có hộp số giữ tốc độ do bạn đặt qua UART (ví dụ <code>S 150</code> là 150 vòng/phút). Mục tiêu đo được (tham khảo cho motor nhỏ 12 V, giá trị thật tùy motor của bạn): đạt 90% setpoint trong dưới 1 giây, vượt quá setpoint không quá 5%, sai số xác lập dưới 2%, và khi đổi tải tốc độ phục hồi trong vài trăm mili giây. Firmware gửi lại dữ liệu <code>thời gian, setpoint, tốc độ, duty</code> để bạn vẽ đồ thị.</p>
+
+  <h4>Linh kiện</h4>
+  <ul>
+    <li>Nucleo-F446RE (3,3 V).</li>
+    <li>Motor DC 12 V có hộp số và encoder quadrature (hai kênh A, B). Ví dụ dùng trong bài: 11 xung mỗi vòng trên trục motor, tỉ số hộp số 30:1; bạn đọc thông số này trên tài liệu của motor mình và thay vào công thức.</li>
+    <li>Module cầu H dùng TB6612FNG hoặc tương đương (xem datasheet về dòng liên tục, dòng đỉnh và dải điện áp motor).</li>
+    <li>Nguồn 12 V, tốt nhất là nguồn bàn có giới hạn dòng; tụ điện phân 100 µF gần chân nguồn motor của cầu H.</li>
+    <li>Dây, breadboard, và logic analyzer 8 kênh (tùy chọn nhưng rất hữu ích).</li>
+  </ul>
+
+  <h4>Sơ đồ nối dây</h4>
+  <figure class="dg">
+<div class="scroll">
+<svg viewBox="0 0 720 300" role="img" aria-label="Sơ đồ nối dây: Nucleo gửi PWM và tín hiệu chiều cho cầu H TB6612, cầu H cấp nguồn 12 V cho motor, encoder gửi hai kênh A và B về timer của Nucleo, máy tính nói chuyện qua cổng USB của ST-LINK">
+<g class="n" transform="translate(20,110)">
+  <rect width="130" height="52" rx="10"/>
+  <use href="#i-terminal" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">Máy tính</text>
+</g>
+<g class="n hl" transform="translate(230,110)">
+  <rect width="170" height="52" rx="10"/>
+  <use href="#i-chip" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="27">Nucleo-F446RE</text>
+  <text class="sub" x="44" y="42">PID mỗi 20 ms</text>
+</g>
+<g class="n" transform="translate(300,20)">
+  <rect width="135" height="52" rx="10"/>
+  <use href="#i-power" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">Nguồn 12 V</text>
+</g>
+<g class="n" transform="translate(530,40)">
+  <rect width="160" height="52" rx="10"/>
+  <use href="#i-service" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">Cầu H TB6612</text>
+</g>
+<g class="n" transform="translate(515,200)">
+  <rect width="175" height="52" rx="10"/>
+  <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">Motor + encoder</text>
+</g>
+<path class="e" d="M150 136 H230" marker-start="url(#ah-s)" marker-end="url(#ah)"/>
+<text class="el" x="190" y="128" text-anchor="middle">USB</text>
+<path class="e" d="M435 46 H530" marker-end="url(#ah)"/>
+<text class="el" x="482" y="38" text-anchor="middle">VM</text>
+<path class="e" d="M400 118 L530 80" marker-end="url(#ah)"/>
+<text class="el" x="420" y="96">PWM + chiều</text>
+<path class="e" d="M610 92 V200" marker-end="url(#ah)"/>
+<text class="el" x="620" y="150">dây motor</text>
+<path class="e hl" d="M515 226 L330 162" marker-end="url(#ah-hl)"/>
+<text class="el" x="380" y="212">A, B → PA0, PA1</text>
+<text x="20" y="282">GND chung cho nguồn 12 V, cầu H, Nucleo và encoder.</text>
+</svg>
+</div>
+<figcaption>Nucleo điều khiển cầu H bằng PWM và hai chân chiều; encoder trả tốc độ về timer ở chế độ encoder.</figcaption>
+</figure>
+  <div class="scroll"><table>
+    <thead><tr><th>Chân Nucleo</th><th>Chức năng</th><th>Nối tới</th></tr></thead>
+    <tbody>
+      <tr><td>PA6</td><td>TIM3_CH1 (AF2), PWM 20 kHz</td><td>PWMA của cầu H</td></tr>
+      <tr><td>PB0, PB1</td><td>GPIO ra, chọn chiều</td><td>AIN1, AIN2 của cầu H</td></tr>
+      <tr><td>PA0, PA1</td><td>TIM2_CH1, TIM2_CH2 (AF1), encoder</td><td>Kênh A, B của encoder</td></tr>
+      <tr><td>PA2, PA3</td><td>USART2 qua ST-LINK</td><td>Cổng COM ảo (không cần dây)</td></tr>
+      <tr><td>3V3</td><td>Nguồn logic</td><td>VCC và STBY của cầu H; nguồn của encoder nếu đầu ra 3,3 V</td></tr>
+    </tbody>
+  </table></div>
+  <p>Điều kiện bắt buộc: các đầu GND nối chung. Nếu encoder chạy ở 5 V và xuất tín hiệu 5 V thì không nối trực tiếp vào chân MCU 3,3 V (xem <a href="#t-1-2">1.2 Điện cơ bản</a> về cầu chia áp hoặc chuyển mức). Kiểm tra trong UM1724 chân nào ra header và xác nhận AF của từng chân trong datasheet STM32F446xx.</p>
+
+  <h4>Tính toán nền</h4>
+  <ul>
+    <li><b>PWM:</b> timer TIM3 nằm trên APB1, clock timer 90 MHz (xem <a href="#t-3-3">3.3</a>). Tần số PWM = 90.000.000 / ((PSC + 1) × (ARR + 1)). Với PSC = 0 và ARR = 4499: 90.000.000 / 4.500 = 20.000 Hz. Duty 1% tương ứng 45 xung đếm; độ phân giải 4.500 bước. 20 kHz vượt ngưỡng nghe của tai người nên motor không rít.</li>
+    <li><b>Encoder:</b> timer ở chế độ encoder đếm cả hai cạnh của cả hai kênh (x4). Số lần đếm mỗi vòng trục ra = 11 × 4 × 30 = 1.320.</li>
+    <li><b>Tốc độ:</b> lấy mẫu mỗi T<sub>s</sub> = 20 ms. Tốc độ = Δcount × 60 / (1.320 × 0,02) = Δcount × 2,27 vòng/phút. Một lần đếm ứng với 2,27 vòng/phút: ở 150 vòng/phút, Δcount = 150 / 60 × 1.320 × 0,02 = 66, nên lượng tử hóa là khoảng 1,5%. Ở tốc độ thấp, sai số này lớn hơn, nên cần lấy mẫu lâu hơn hoặc dùng bộ lọc.</li>
+    <li><b>Chọn T<sub>s</sub>:</b> hằng số thời gian của motor khoảng vài trăm mili giây trở xuống; T<sub>s</sub> = 20 ms nhỏ hơn nhiều lần hằng số đó nên bộ điều khiển rời rạc xấp xỉ liên tục tốt.</li>
+  </ul>
+
+  <h4>Kiến trúc firmware</h4>
+  <p>Một super loop không chặn (<a href="#t-5-1">5.1</a>): mỗi 20 ms (so sánh <code>HAL_GetTick()</code> bằng phép trừ không dấu) chạy <code>control_step()</code>; ngắt UART đẩy byte vào ring buffer; vòng lặp ghép thành dòng và gọi <code>cmd_apply()</code>. Khi có <code>FreeRTOS</code>, <code>control_step</code> chính là task chu kỳ dùng <code>vTaskDelayUntil</code> (<a href="#t-5-2">5.2</a>). Cấu hình trong CubeMX: TIM3 kênh 1 PWM Generation (PSC 0, ARR 4499); TIM2 Encoder Mode (TI1 và TI2, period 0xFFFFFFFF vì TIM2 là timer 32 bit), bật input filter nhỏ để lọc nhiễu; USART2 115.200 8N1 kèm ngắt nhận.</p>
+  <figure class="dg">
+<div class="scroll">
+<svg viewBox="0 0 720 240" role="img" aria-label="Dạng sóng encoder vuông pha: kênh A và B lệch nhau một phần tư chu kỳ, mỗi cạnh lên hoặc xuống của cả hai kênh làm bộ đếm tăng một, cho bốn lần đếm mỗi chu kỳ">
+<text x="24" y="60">A</text>
+<text x="24" y="116">B</text>
+<polyline class="line hl" points="100,68 140,68 140,40 220,40 220,68 300,68 300,40 380,40 380,68 460,68 460,40 540,40 540,68 580,68"/>
+<polyline class="line" points="100,124 180,124 180,96 260,96 260,124 340,124 340,96 420,96 420,124 500,124 500,96 580,96"/>
+<line class="axis" x1="100" y1="150" x2="580" y2="150"/>
+<line class="axis" x1="140" y1="150" x2="140" y2="155"/>
+<text class="tick" x="140" y="172" text-anchor="middle">1</text>
+<line class="axis" x1="180" y1="150" x2="180" y2="155"/>
+<text class="tick" x="180" y="172" text-anchor="middle">2</text>
+<line class="axis" x1="220" y1="150" x2="220" y2="155"/>
+<text class="tick" x="220" y="172" text-anchor="middle">3</text>
+<line class="axis" x1="260" y1="150" x2="260" y2="155"/>
+<text class="tick" x="260" y="172" text-anchor="middle">4</text>
+<line class="axis" x1="300" y1="150" x2="300" y2="155"/>
+<text class="tick" x="300" y="172" text-anchor="middle">5</text>
+<line class="axis" x1="340" y1="150" x2="340" y2="155"/>
+<text class="tick" x="340" y="172" text-anchor="middle">6</text>
+<line class="axis" x1="380" y1="150" x2="380" y2="155"/>
+<text class="tick" x="380" y="172" text-anchor="middle">7</text>
+<line class="axis" x1="420" y1="150" x2="420" y2="155"/>
+<text class="tick" x="420" y="172" text-anchor="middle">8</text>
+<line class="axis" x1="460" y1="150" x2="460" y2="155"/>
+<text class="tick" x="460" y="172" text-anchor="middle">9</text>
+<line class="axis" x1="500" y1="150" x2="500" y2="155"/>
+<text class="tick" x="500" y="172" text-anchor="middle">10</text>
+<line class="axis" x1="540" y1="150" x2="540" y2="155"/>
+<text class="tick" x="540" y="172" text-anchor="middle">11</text>
+<text x="24" y="172">đếm</text>
+<text x="100" y="200">Mỗi cạnh của A hoặc B làm bộ đếm tăng 1 (giải mã x4): 4 lần đếm mỗi chu kỳ.</text>
+<text x="100" y="220">Quay thuận: A sớm hơn B một phần tư chu kỳ. Quay ngược: B sớm hơn A, bộ đếm giảm.</text>
+</svg>
+</div>
+<figcaption>Giải mã x4 của timer encoder mode: 11 xung mỗi vòng trên trục motor thành 44 lần đếm mỗi vòng.</figcaption>
+</figure>
+
+  <h4>Bộ điều khiển PID rời rạc</h4>
+  <p>PID tính đầu ra từ sai số <code>e = setpoint − đo</code>. Ở dạng rời rạc với chu kỳ T<sub>s</sub>:</p>
+  <p><code>u[k] = K<sub>p</sub> · e[k] + I[k] − K<sub>d</sub> · (y[k] − y[k−1]) / T<sub>s</sub></code>, với <code>I[k] = I[k−1] + K<sub>i</sub> · e[k] · T<sub>s</sub></code></p>
+  <p>Hai điểm quan trọng. Thứ nhất, đạo hàm lấy theo <b>giá trị đo</b> y, không theo sai số, để setpoint đổi đột ngột không sinh xung lớn (derivative kick). Thứ hai, <b>chống bão hòa tích phân</b> (anti-windup): đầu ra bị giới hạn trong 0 đến 100%; nếu cứ cộng dồn tích phân khi đầu ra đã chạm trần, I phình lớn và khi sai số đổi dấu, bộ điều khiển mất rất lâu mới "xả" ra. Cách đơn giản dưới đây ngừng cộng dồn khi đầu ra chạm trần và sai số còn đẩy theo hướng đó:</p>
+<pre><code>float pid_update(pid_ctl_t *c, float setpoint, float meas)
+{
+    float err    = setpoint - meas;
+    float d_meas = (meas - c-&gt;prev_meas) / c-&gt;ts;   /* dao ham theo do do: khong "giat" khi doi setpoint */
+    c-&gt;prev_meas = meas;
+
+    float u_raw = c-&gt;kp * err + c-&gt;integ - c-&gt;kd * d_meas;
+    float u     = u_raw;
+    if (u &gt; c-&gt;out_max) { u = c-&gt;out_max; }
+    if (u &lt; c-&gt;out_min) { u = c-&gt;out_min; }
+
+    /* Chong bao hoa (conditional integration): ngung cong don khi dau ra da cham tran
+       va sai so van day ve cung phia do. */
+    bool pushing_out = (u_raw &gt; c-&gt;out_max &amp;&amp; err &gt; 0.0f) || (u_raw &lt; c-&gt;out_min &amp;&amp; err &lt; 0.0f);
+    if (!pushing_out) { c-&gt;integ += c-&gt;ki * err * c-&gt;ts; }
+    return u;
+}</code></pre>
+  <p>Hàm trên là C thuần, đã được biên dịch bằng <code>gcc -std=c11 -Wall -Wextra</code> và chạy trên máy tính với mô hình động cơ giả định để cho ra đồ thị dưới đây. Mô hình bậc nhất: <code>ω' = (K·duty − ω) / τ</code> với K = 2,4 vòng/phút mỗi 1% duty (tối đa 240 vòng/phút) và τ = 0,15 s; các con số này chỉ minh họa, motor thật phải được đo.</p>
+  <figure class="dg">
+<div class="scroll">
+<svg viewBox="0 0 720 290" role="img" aria-label="Đáp ứng tốc độ mô phỏng khi setpoint hạ từ 300 xuống 150 rpm: có chống bão hòa tích phân thì về trong ±5% của 150 rpm sau khoảng 0,4 giây, không chống thì giữ mức tối đa thêm khoảng 0,5 giây và mất khoảng 1,5 giây">
+<line class="axis" x1="70" y1="250" x2="670" y2="250"/>
+<line class="axis" x1="70" y1="30" x2="70" y2="250"/>
+<line class="axis" x1="65" y1="250" x2="70" y2="250"/>
+<text class="tick" x="61" y="254.0" text-anchor="end">0</text>
+<line class="axis" x1="65" y1="176.667" x2="70" y2="176.667"/>
+<text class="tick" x="61" y="180.66666666666669" text-anchor="end">100</text>
+<line class="axis" x1="65" y1="103.333" x2="70" y2="103.333"/>
+<text class="tick" x="61" y="107.33333333333334" text-anchor="end">200</text>
+<line class="axis" x1="65" y1="30" x2="70" y2="30"/>
+<text class="tick" x="61" y="34.00000000000003" text-anchor="end">300</text>
+<line class="axis" x1="70" y1="250" x2="70" y2="255"/>
+<text class="tick" x="70.0" y="270" text-anchor="middle">0 s</text>
+<line class="axis" x1="241.429" y1="250" x2="241.429" y2="255"/>
+<text class="tick" x="241.42857142857142" y="270" text-anchor="middle">1 s</text>
+<line class="axis" x1="412.857" y1="250" x2="412.857" y2="255"/>
+<text class="tick" x="412.85714285714283" y="270" text-anchor="middle">2 s</text>
+<line class="axis" x1="584.286" y1="250" x2="584.286" y2="255"/>
+<text class="tick" x="584.2857142857142" y="270" text-anchor="middle">3 s</text>
+<path class="e dash" d="M70 30 H327.143 V140 H670"/>
+<polyline class="line" points="70,228.88 87.1429,156.793 104.286,116.68 121.429,94.8267 138.571,84.1933 155.714,78.9867 172.857,76.42 190,75.1733 207.143,74.5867 224.286,74.2933 241.429,74.1467 258.571,74.0733 275.714,74 292.857,74 310,74 327.143,74 344.286,74 361.429,74 378.571,74 395.714,74 412.857,74.22 430,81.6267 447.143,92.7 464.286,103.04 481.429,111.693 498.571,118.513 515.714,123.72 532.857,127.68 550,130.76 567.143,133.033 584.286,134.72 601.429,136.04 618.571,136.993 635.714,137.727 652.857,138.313 670,138.753"/>
+<polyline class="line hl" points="70,228.88 87.1429,156.793 104.286,116.68 121.429,95.1933 138.571,84.4867 155.714,79.2067 172.857,76.5667 190,75.2467 207.143,74.5867 224.286,74.2933 241.429,74.1467 258.571,74.0733 275.714,74 292.857,74 310,74 327.143,84.2667 344.286,114.993 361.429,127.68 378.571,133.253 395.714,135.893 412.857,137.287 430,138.093 447.143,138.607 464.286,138.973 481.429,139.267 498.571,139.413 515.714,139.56 532.857,139.707 550,139.78 567.143,139.78 584.286,139.853 601.429,139.927 618.571,139.927 635.714,139.927 652.857,139.927 670,140"/>
+<text class="tick" x="78" y="44">rpm</text>
+<text x="464" y="168">setpoint hạ 300 → 150 rpm</text>
+<text x="335" y="62">không chống bão hòa</text>
+<text x="340" y="200">có chống bão hòa (vàng)</text>
+</svg>
+</div>
+<figcaption>Mô phỏng PI trên mô hình động cơ giả định (Ts = 20 ms, tối đa 240 rpm). Đường vàng có chống bão hòa; đường còn lại không.</figcaption>
+</figure>
+  <p>Kết quả mô phỏng: với K<sub>p</sub> = 0,30 %/vòng/phút và K<sub>i</sub> = 1,5 %/(vòng/phút·s), bước từ 0 lên 150 vòng/phút không vượt quá setpoint, đạt 90% (135 vòng/phút) sau khoảng 0,7 s. Khi setpoint là 300 (vượt khả năng của motor) rồi hạ về 150, bản có chống bão hòa về trong ±5% sau khoảng 0,4 s; bản không chống giữ ở 240 thêm khoảng 0,5 s rồi mất khoảng 1,5 s.</p>
+
+  <h4>Vòng điều khiển và lệnh UART</h4>
+<pre><code>#define CPR     1320.0f      /* 11 xung x 4 x ti so 30 */
+#define TS_S    0.02f
+static pid_ctl_t pid = { .kp = 0.30f, .ki = 1.5f, .kd = 0.0f, .ts = TS_S,
+                         .out_min = 0.0f, .out_max = 100.0f };
+static params_t  prm = { .set_rpm = 0.0f, .kp = 0.30f, .ki = 1.5f, .kd = 0.0f };
+
+static void control_step(void)                       /* goi moi 20 ms */
+{
+    static uint32_t last_cnt;
+    uint32_t cnt = __HAL_TIM_GET_COUNTER(&amp;htim2);
+    int32_t  delta = (int32_t)(cnt - last_cnt);       /* dung ca khi dem tran */
+    last_cnt = cnt;
+    float rpm = (float)delta * (60.0f / (CPR * TS_S));
+
+    pid.kp = prm.kp; pid.ki = prm.ki; pid.kd = prm.kd;
+    float duty = pid_update(&amp;pid, prm.set_rpm, rpm);  /* 0..100 % */
+    __HAL_TIM_SET_COMPARE(&amp;htim3, TIM_CHANNEL_1, (uint32_t)(duty * 45.0f));  /* 1 % = 45 xung */
+
+    char buf[48];
+    int n = snprintf(buf, sizeof buf, "%lu,%d,%d,%d\n", (unsigned long)HAL_GetTick(),
+                     (int)prm.set_rpm, (int)(rpm + 0.5f), (int)duty);
+    HAL_UART_Transmit(&amp;huart2, (uint8_t *)buf, (uint16_t)n, 10);
+}
+
+/* trong main(): vong lap khong chan */
+uint32_t next = HAL_GetTick();
+for (;;) {
+    if ((int32_t)(HAL_GetTick() - next) &gt;= 0) { next += 20u; control_step(); }
+    /* ... ghep dong tu ring buffer UART, goi cmd_apply(line, &amp;prm) ... */
+}</code></pre>
+  <p>Dòng lệnh <code>S 150</code> đặt setpoint, <code>P 0.3</code>, <code>I 1.5</code>, <code>D 0</code> chỉnh hệ số. Bộ phân tích dòng lệnh là C thuần, kiểm tra miền giá trị và từ chối dữ liệu rác (đã thử trên máy tính bằng các ca <code>S 999</code>, <code>S abc</code>, <code>S 12x</code>, dòng rỗng):</p>
+<pre><code>bool cmd_apply(const char *line, params_t *p)
+{
+    if (line[0] == '\0' || line[1] != ' ') { return false; }
+    char *end;
+    float v = strtof(line + 2, &amp;end);
+    if (end == line + 2 || *end != '\0') { return false; }   /* khong phai so, hoac con thua ky tu */
+    switch (toupper((unsigned char)line[0])) {
+    case 'S': if (v &lt; 0.0f || v &gt; RPM_MAX) { return false; } p-&gt;set_rpm = v; return true;
+    case 'P': if (v &lt; 0.0f) { return false; } p-&gt;kp = v; return true;
+    case 'I': if (v &lt; 0.0f) { return false; } p-&gt;ki = v; return true;
+    case 'D': if (v &lt; 0.0f) { return false; } p-&gt;kd = v; return true;
+    default:  return false;
+    }
+}</code></pre>
+
+  <h4>Kiểm tra và đo</h4>
+  <p>Kiểm tra theo thứ tự từ phần cứng lên phần mềm: (1) xoay trục bằng tay khi đang cấp nguồn logic, xem biến đếm tăng khi quay thuận (nếu giảm thì đổi chiều A và B); (2) chạy hở: duty cố định 30%, đo tốc độ ổn định bằng encoder và so với tính toán; (3) bật vòng kín với <code>S 100</code>; (4) vẽ đồ thị bằng telemetry. Quy trình chỉnh: đặt K<sub>i</sub> = K<sub>d</sub> = 0, tăng K<sub>p</sub> tới khi bắt đầu dao động rồi giảm còn khoảng một nửa; thêm K<sub>i</sub> tới khi sai số xác lập về 0 mà không dao động; K<sub>d</sub> thường để 0 vì tốc độ đo qua encoder khá nhiễu.</p>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-chip"/></svg>Thực hành</p>
+    <p>Cần: Nucleo-F446RE, motor DC 12 V có encoder, module cầu H TB6612FNG, nguồn 12 V (giới hạn dòng theo datasheet motor, ví dụ 1 A), dây, máy tính có Python 3. Khoảng 90 phút. Giữ motor không chạm tay vào trục khi cấp nguồn.</p>
+    <ol>
+      <li>Nối dây theo bảng. Kiểm tra bằng đồng hồ vạn năng rằng GND của nguồn, cầu H và Nucleo thông nhau trước khi cấp 12 V. Đặt giới hạn dòng nguồn.</li>
+      <li>Trong CubeMX cấu hình TIM3 CH1 PWM (PSC 0, ARR 4499), TIM2 Encoder (TI1 và TI2, period 4294967295), USART2 115.200 kèm ngắt, PB0 và PB1 GPIO ra. Trong code: <code>HAL_TIM_PWM_Start(&amp;htim3, TIM_CHANNEL_1)</code> và <code>HAL_TIM_Encoder_Start(&amp;htim2, TIM_CHANNEL_ALL)</code>; đặt PB0 = 1, PB1 = 0 cho chiều thuận.</li>
+      <li>Thử duty cố định: <code>__HAL_TIM_SET_COMPARE(&amp;htim3, TIM_CHANNEL_1, 1350)</code> (30% của 4.500) và in <code>delta</code> mỗi 20 ms. Với encoder của bạn, so tốc độ đọc với tốc độ tính từ <code>delta × 2,27</code>.</li>
+      <li>Bật vòng kín (code ở trên), gõ <code>S 150</code> trong terminal nối cổng COM ảo (hoặc dùng script bên dưới).</li>
+      <li>Chạy script vẽ đồ thị (cần <code>pip install pyserial matplotlib</code>):
+<pre><code>import sys
+import serial                      # pip install pyserial matplotlib
+import matplotlib.pyplot as plt
+
+port = sys.argv[1] if len(sys.argv) &gt; 1 else "/dev/ttyACM0"
+t, sp, rpm = [], [], []
+with serial.Serial(port, 115200, timeout=1) as s:
+    s.write(b"S 150\n")
+    while len(t) &lt; 200:            # 200 mau x 20 ms = 4 s
+        line = s.readline().decode(errors="ignore").strip()
+        parts = line.split(",")
+        if len(parts) == 4:
+            try:
+                t.append(int(parts[0]) / 1000.0); sp.append(float(parts[1])); rpm.append(float(parts[2]))
+            except ValueError:
+                pass
+plt.plot(t, sp, "--", label="setpoint"); plt.plot(t, rpm, label="rpm")
+plt.xlabel("t [s]"); plt.ylabel("rpm"); plt.legend(); plt.grid(True); plt.show()</code></pre>
+      </li>
+      <li><b>Kết quả mong đợi:</b> đồ thị cho thấy tốc độ tiến tới 150 vòng/phút và giữ ổn định; chạm tay nhẹ vào trục (tăng tải) khiến tốc độ tụt rồi phục hồi. Ghi lại thời gian đạt 90%, phần vượt quá và sai số xác lập; so với bảng mục tiêu. Dùng logic analyzer xem PWM ở PA6: 20 kHz, chu kỳ 50 µs.</li>
+    </ol>
+  </div>
+
+  <h4>Lỗi thường gặp</h4>
+  <ul>
+    <li><b>Chiều encoder ngược so với chiều motor:</b> tốc độ đo âm, sai số lớn mãi, đầu ra chạm trần 100% và motor chạy hết tốc độ. Đổi dây A và B, hoặc đảo dấu.</li>
+    <li><b>Quên GND chung:</b> encoder đọc nhiễu, tốc độ nhảy lung tung.</li>
+    <li><b>Motor reset board:</b> motor khởi động hoặc bị kẹt kéo dòng lớn làm sụt áp nguồn; thêm tụ gần cầu H, nuôi motor riêng, và đặt giới hạn dòng nguồn.</li>
+    <li><b>Bão hòa tích phân:</b> đổi setpoint lớn xuống nhỏ và phải chờ lâu. Dùng chống bão hòa như trên.</li>
+    <li><b>Nhiễu đạo hàm:</b> K<sub>d</sub> lớn làm đầu ra rung; đo bằng encoder thô là tín hiệu lượng tử hóa.</li>
+    <li><b>Chu kỳ lấy mẫu trôi:</b> dùng <code>HAL_Delay</code> trong vòng lặp thay vì mốc thời gian làm T<sub>s</sub> không đều, hệ số I và D sai.</li>
+  </ul>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Cấp nguồn 12 V vào chân 3,3 V hoặc nối chân logic vào chân nguồn motor: có thể hỏng board. Kiểm tra mô-đun cầu H kỹ trước khi cấp điện.</li>
+      <li>Để motor tự chạy khi MCU reset hoặc treo: đặt chân PWM và STBY về trạng thái an toàn khi khởi động, và dùng watchdog (xem <a href="#t-3-6">3.6</a>) để dừng motor nếu vòng lặp treo.</li>
+      <li>Motor bị chặn (kẹt) trong thời gian dài: dòng stall có thể lớn hơn nhiều dòng không tải và làm nóng cuộn dây hoặc cầu H; dùng giới hạn dòng (bài toán mở rộng bên dưới).</li>
+      <li>Chỉnh hệ số khi motor chịu tải thật rồi quên rằng hệ số phụ thuộc điện áp nguồn: đo lại khi nguồn đổi.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>PID khi hệ có trễ lớn hoặc phi tuyến mạnh: cần mô hình hoặc điều khiển nâng cao.</li>
+      <li>Điều khiển vòng kín tốc độ cho nhu cầu "quay là được": PWM hở rẻ hơn và đủ.</li>
+      <li>Motor công suất lớn hoặc điện lưới 220 V với mạch tự làm: nguy hiểm, dùng bộ điều khiển công nghiệp đã được chứng nhận.</li>
+    </ul>
+  </div>
+
+  <h4>Mở rộng</h4>
+  <ul>
+    <li>Điều khiển vị trí (vòng ngoài vị trí, vòng trong tốc độ).</li>
+    <li>Giảm gia tốc (ramp) cho setpoint để tránh giật.</li>
+    <li>Chuyển <code>control_step</code> sang task FreeRTOS chu kỳ cố định.</li>
+    <li>Lọc tốc độ đo bằng IIR bậc một (xem <a href="#t-3-4">3.4</a>) hoặc đo chu kỳ xung (input capture) cho tốc độ thấp.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán mở rộng: thêm giới hạn dòng</h4>
+    <p class="ask">Bảo vệ motor và cầu H: giới hạn dòng motor tối đa 1,0 A. Đo dòng bằng điện trở shunt 0,1 Ω trên đường GND của cầu H, khuếch đại 10 lần, đưa vào ADC 12 bit của F446 (tham chiếu 3,3 V). Thiết kế và tính các giá trị.</p>
+    <ol class="steps">
+      <li><b>Điện áp trên shunt:</b> V = I × R = 1,0 × 0,1 = 0,1 V; sau khuếch đại 10 lần là 1,0 V. Công suất trên shunt: P = I<sup>2</sup>R = 1,0<sup>2</sup> × 0,1 = 0,1 W.</li>
+      <li><b>Số đếm ADC:</b> bước = 3,3 V / 4.095 ≈ 0,806 mV. Ngưỡng 1,0 V ứng với 1,0 / 3,3 × 4.095 ≈ 1.241 bước. Độ phân giải dòng: 0,806 mV / (10 × 0,1 Ω) ≈ 0,8 mA mỗi bước.</li>
+      <li><b>Lấy mẫu:</b> dòng motor có gợn theo PWM 20 kHz; đọc ADC được kích bởi timer vào giữa thời gian bật (xem <a href="#t-3-4">3.4</a> và <a href="#t-3-5">3.5</a> về ADC với DMA) rồi lọc IIR bậc một.</li>
+      <li><b>Cấu trúc điều khiển:</b> đơn giản nhất là giới hạn duty: nếu dòng lọc vượt 1,0 A thì giảm duty đầu ra theo tỉ lệ (hoặc kẹp bằng bộ điều khiển P riêng). Đầu ra sau khi kẹp phải được truyền cho PID để <b>ngừng cộng dồn tích phân</b>, không thì I phình ra trong lúc motor đang bị giới hạn (cùng cơ chế chống bão hòa ở trên).</li>
+      <li><b>Kiểm chứng:</b> chặn trục bằng tay chắc chắn (có găng, ngắt nguồn nếu cần), xem dòng không vượt 1,0 A (đo bằng đồng hồ nối tiếp, dải đo đủ) và tốc độ tụt xuống.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> giới hạn dòng là một lớp bảo vệ ngoài vòng tốc độ, và việc nó chạm trần phải được báo ngược cho PID. Trong hệ nghiêm túc, tách thành vòng dòng riêng nhanh hơn (cascade); bài này làm bản đơn giản.</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>PWM 20 kHz từ clock timer 90 MHz: PSC 0, ARR 4499, 4.500 bước; encoder x4 cho 1.320 lần đếm mỗi vòng ở ví dụ.</li>
+      <li>Tốc độ = Δcount × 60 / (CPR × T<sub>s</sub>); độ phân giải bị giới hạn bởi một lần đếm mỗi chu kỳ.</li>
+      <li>PID rời rạc: đạo hàm theo giá trị đo, chống bão hòa tích phân, giới hạn đầu ra.</li>
+      <li>Kiểm tra từ phần cứng lên: chiều encoder, chạy hở, rồi mới vòng kín và đồ thị.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Tính PSC và ARR để PWM 20 kHz từ clock timer 90 MHz với độ phân giải cao nhất.</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>PSC = 0 (không chia), ARR = 90.000.000 / 20.000 − 1 = 4.499, được 4.500 bước. PSC lớn hơn làm ARR nhỏ đi và giảm độ phân giải.</p></details></li>
+      <li><p>Encoder 11 xung mỗi vòng trên trục motor, hộp số 20:1, giải mã x4. Bao nhiêu lần đếm mỗi vòng trục ra? Ở T<sub>s</sub> = 20 ms, 60 vòng/phút cho Δcount bằng bao nhiêu?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>11 × 4 × 20 = 880 lần đếm mỗi vòng. 60 vòng/phút là 1 vòng/s, nên mỗi 20 ms được 880 × 0,02 = 17,6 lần đếm (17 hoặc 18 do lượng tử hóa).</p></details></li>
+      <li><p>Vì sao đạo hàm tính trên giá trị đo thay vì trên sai số?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Khi setpoint đổi bước, sai số nhảy và đạo hàm của nó là xung rất lớn (derivative kick). Đạo hàm của giá trị đo biến thiên mượt vì motor có quán tính.</p></details></li>
+      <li><p>Phỏng vấn: "Anti-windup là gì? Cho một cách cài đặt."</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Tích phân phình lớn khi đầu ra bị giới hạn (bão hòa) mà sai số vẫn còn, làm hệ phản ứng chậm và vượt mức sau khi hết bão hòa. Cách cài đặt: ngừng cộng dồn khi đầu ra chạm trần và sai số còn đẩy cùng hướng (conditional integration), hoặc kẹp giá trị tích phân, hoặc back-calculation.</p></details></li>
+    </ol>
+  </details>
+</section>

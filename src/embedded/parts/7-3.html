@@ -1,0 +1,346 @@
+<section class="topic" id="t-7-3">
+  <header class="t-head">
+    <p class="t-num">7.3</p>
+    <h3>Dự án: Mạng CAN hai node</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: dựng một mạng CAN 500 kbit/s giữa hai board STM32F446 (hoặc một board và USB-CAN), thiết kế giao thức ứng dụng có bảng ID và heartbeat, phát hiện mất node, và quan sát toàn bộ bằng SocketCAN trên Linux.</p>
+    <p class="t-meta"><span class="pill">100 phút</span><span class="pill case">Thực chiến</span></p>
+  </header>
+
+  <p class="why">CAN là mạng của xe hơi và máy công nghiệp, và F446 có sẵn bộ điều khiển CAN. Làm một mạng thật với hai node cho bạn thấy cả phần cứng (dây xoắn, điện trở kết cuối, transceiver), phần giao thức (ID, chu kỳ, phát hiện mất node) và công cụ (candump, cansend) mà mục <a href="#t-6-2">6.2</a> dùng trong ô tô.</p>
+
+  <h4>Mục tiêu</h4>
+  <p>Hai node trao đổi dữ liệu: node A (bộ điều khiển) gửi lệnh tốc độ mỗi 20 ms, node B (bộ chấp hành) trả trạng thái mỗi 20 ms; cả hai gửi heartbeat mỗi 100 ms. Khi một node mất, node kia phát hiện trong vòng khoảng 300 ms và báo bằng LED. Máy tính Linux nghe được toàn bộ bus qua SocketCAN. Lý thuyết nền: <a href="#t-4-3">4.3 CAN bus</a>.</p>
+
+  <h4>Linh kiện</h4>
+  <ul>
+    <li>Hai board Nucleo-F446RE; hoặc một board cộng một bộ USB-CAN thay cho node B (adapter dạng candleLight/gs_usb hiện thành <code>can0</code> trên Linux; loại giả lập cổng nối tiếp cần cấu hình khác).</li>
+    <li>Hai module transceiver SN65HVD230 chạy 3,3 V (nhiều module có sẵn điện trở 120 Ω và jumper; kiểm tra).</li>
+    <li>Hai điện trở 120 Ω nếu module không có; dây xoắn đôi, breadboard.</li>
+    <li>Đồng hồ vạn năng; logic analyzer 8 kênh (tùy chọn, xem tín hiệu TX/RX).</li>
+  </ul>
+
+  <h4>Sơ đồ nối dây</h4>
+  <figure class="dg">
+<div class="scroll">
+<svg viewBox="0 0 720 300" role="img" aria-label="Sơ đồ nối dây mạng CAN hai node: mỗi Nucleo nối qua transceiver SN65HVD230 vào cặp dây CAN_H và CAN_L, hai đầu bus có điện trở 120 ôm, có thể thêm USB-CAN nối máy tính">
+<g class="n hl" transform="translate(20,20)">
+  <rect width="155" height="52" rx="10"/>
+  <use href="#i-chip" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="27">Nucleo A</text>
+  <text class="sub" x="44" y="42">CAN1 PA11, PA12</text>
+</g>
+<g class="n" transform="translate(220,20)">
+  <rect width="140" height="52" rx="10"/>
+  <use href="#i-bus" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">SN65HVD230</text>
+</g>
+<g class="n" transform="translate(20,230)">
+  <rect width="155" height="52" rx="10"/>
+  <use href="#i-chip" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="27">Nucleo B</text>
+  <text class="sub" x="44" y="42">CAN1 PA11, PA12</text>
+</g>
+<g class="n" transform="translate(220,230)">
+  <rect width="140" height="52" rx="10"/>
+  <use href="#i-bus" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">SN65HVD230</text>
+</g>
+<g class="n alt" transform="translate(140,140)">
+  <rect width="420" height="40" rx="10"/>
+  <text x="210" y="25" text-anchor="middle">Bus CAN: CAN_H + CAN_L (cặp xoắn)</text>
+</g>
+<g class="n" transform="translate(20,140)">
+  <rect width="100" height="40" rx="10"/>
+  <text x="50" y="25" text-anchor="middle">120 Ω</text>
+</g>
+<g class="n" transform="translate(580,140)">
+  <rect width="100" height="40" rx="10"/>
+  <text x="50" y="25" text-anchor="middle">120 Ω</text>
+</g>
+<g class="n alt" transform="translate(450,230)">
+  <rect width="170" height="52" rx="10"/>
+  <use href="#i-terminal" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">USB-CAN + PC</text>
+</g>
+<path class="e" d="M175 46 H220" marker-start="url(#ah-s)" marker-end="url(#ah)"/>
+<text class="el" x="197" y="38" text-anchor="middle">TX, RX</text>
+<path class="e" d="M175 256 H220" marker-start="url(#ah-s)" marker-end="url(#ah)"/>
+<text class="el" x="197" y="248" text-anchor="middle">TX, RX</text>
+<path class="e" d="M290 72 V140" marker-start="url(#ah-s)" marker-end="url(#ah)"/>
+<path class="e" d="M290 230 V180" marker-start="url(#ah-s)" marker-end="url(#ah)"/>
+<path class="e" d="M535 230 V180" marker-start="url(#ah-s)" marker-end="url(#ah)"/>
+<path class="e" d="M120 160 H140"/>
+<path class="e" d="M560 160 H580"/>
+<text class="sub" x="380" y="60">Rs của SN65HVD230 nối GND (chế độ tốc độ cao)</text>
+<text class="sub" x="380" y="80">VCC 3,3 V; hai điện trở 120 Ω ở hai đầu bus</text>
+</svg>
+</div>
+<figcaption>Hai node qua transceiver lên cùng một bus; điện trở 120 Ω chỉ ở hai đầu, không đặt ở từng node giữa bus.</figcaption>
+</figure>
+  <div class="scroll"><table>
+    <thead><tr><th>Nucleo</th><th>SN65HVD230</th><th>Ghi chú</th></tr></thead>
+    <tbody>
+      <tr><td>PA12 (CAN1_TX, AF9)</td><td>chân D (TXD)</td><td>Kiểm tra PA11 và PA12 ra header trong UM1724</td></tr>
+      <tr><td>PA11 (CAN1_RX, AF9)</td><td>chân R (RXD)</td><td>-</td></tr>
+      <tr><td>3V3</td><td>VCC</td><td>Transceiver chạy 3,3 V, không phải 5 V</td></tr>
+      <tr><td>GND</td><td>GND và Rs</td><td>Rs nối GND: chế độ tốc độ cao (xem datasheet SN65HVD230)</td></tr>
+      <tr><td>-</td><td>CANH, CANL</td><td>Nối CANH với CANH, CANL với CANL giữa các node</td></tr>
+    </tbody>
+  </table></div>
+  <p>Hai đầu bus mỗi đầu một điện trở 120 Ω giữa CANH và CANL, vì đường truyền cần khớp trở kháng khoảng 120 Ω. Khi tắt nguồn, đo giữa CANH và CANL phải ra khoảng 60 Ω (hai điện trở song song). Nếu ra 120 Ω thì thiếu một điện trở, nếu ra 40 Ω thì thừa. Với đoạn dây ngắn trên bàn, thiếu điện trở đôi khi vẫn chạy nhưng sẽ phản xạ tín hiệu; chạy đúng từ đầu.</p>
+
+  <h4>Bit timing: 500 kbit/s từ APB1 45 MHz</h4>
+  <p>Bộ điều khiển bxCAN của F446 chạy từ clock APB1 (45 MHz trong cấu hình 180 MHz, xem <a href="#t-3-1">3.1</a>). Một bit gồm N time quantum (TQ), N = 1 (Sync) + BS1 + BS2, độ dài 1 TQ là Prescaler / 45 MHz. Tốc độ = 45 MHz / (Prescaler × N). Cần 500 kbit/s nên Prescaler × N = 45.000.000 / 500.000 = 90. Các cặp nguyên có thể: (5, 18), (6, 15), (9, 10), (10, 9). Chọn Prescaler = 6, N = 15: 1 TQ = 6 / 45 MHz = 133,3 ns; bit = 15 × 133,3 ns = 2,000 µs; tốc độ = 1 / 2 µs = 500 kbit/s đúng. BS1 = 12 TQ, BS2 = 2 TQ, SJW = 1 TQ cho điểm lấy mẫu (1 + 12) / 15 = 86,7%, nằm trong vùng 80 đến 90% thường dùng cho CAN tốc độ này (hai phía phải cùng cấu hình; kiểm tra khuyến nghị của tiêu chuẩn và độ dài bus của bạn).</p>
+  <figure class="dg">
+<div class="scroll">
+<svg viewBox="0 0 720 200" role="img" aria-label="Bit timing CAN 500 kbit/s với APB1 45 MHz: prescaler 6, một bit gồm 15 time quantum, 1 TQ đồng bộ, BS1 12 TQ, BS2 2 TQ, điểm lấy mẫu ở 86,7%">
+<rect class="bar hl" x="60" y="50" width="40" height="30" rx="2"/>
+<rect class="bar" x="100" y="50" width="480" height="30" rx="2"/>
+<rect class="bar" x="580" y="50" width="80" height="30" rx="2"/>
+<text class="tick" x="80.0" y="70" text-anchor="middle">S</text>
+<text class="tick" x="340" y="70" text-anchor="middle">BS1 = 12 TQ</text>
+<text class="tick" x="620" y="70" text-anchor="middle">BS2</text>
+<line class="axis" x1="580" y1="36" x2="580" y2="96"/>
+<text class="tick" x="580" y="28" text-anchor="middle">điểm lấy mẫu: 13 / 15 = 86,7%</text>
+<line class="axis" x1="60" y1="104" x2="660" y2="104"/>
+<line class="axis" x1="60" y1="104" x2="60" y2="110"/>
+<text class="tick" x="60" y="126" text-anchor="middle">0</text>
+<line class="axis" x1="100" y1="104" x2="100" y2="110"/>
+<text class="tick" x="100" y="126" text-anchor="middle">1</text>
+<line class="axis" x1="580" y1="104" x2="580" y2="110"/>
+<text class="tick" x="580" y="126" text-anchor="middle">13</text>
+<line class="axis" x1="660" y1="104" x2="660" y2="110"/>
+<text class="tick" x="660" y="126" text-anchor="middle">15 TQ</text>
+<text x="60" y="160">Prescaler 6: 1 TQ = 6 / 45 MHz = 133,3 ns. 15 TQ = 2,000 µs, tức 500 kbit/s.</text>
+<text x="60" y="182">S = Sync_Seg (1 TQ). BS1 gồm Prop_Seg và Phase_Seg1. BS2 = Phase_Seg2 (2 TQ).</text>
+</svg>
+</div>
+<figcaption>Một bit CAN chia thành 15 time quantum; bộ thu lấy mẫu ở cuối BS1, tại 13 / 15 chiều dài bit.</figcaption>
+</figure>
+
+  <h4>Giao thức ứng dụng</h4>
+  <p>Số ID càng nhỏ, ưu tiên càng cao khi phân xử (bit dominant là 0). Đặt lệnh điều khiển ở ID thấp, heartbeat ở ID cao:</p>
+  <div class="scroll"><table>
+    <thead><tr><th>ID</th><th>Hướng</th><th>Chu kỳ</th><th>DLC</th><th>Nội dung</th></tr></thead>
+    <tbody>
+      <tr><td><code>0x100</code></td><td>A → B</td><td>20 ms</td><td>4</td><td>rpm (uint16, byte thấp trước), bộ đếm 0..15, XOR 3 byte đầu</td></tr>
+      <tr><td><code>0x200</code></td><td>B → A</td><td>20 ms</td><td>6</td><td>rpm đo (int16), dòng mA (uint16), trạng thái, bộ đếm</td></tr>
+      <tr><td><code>0x701</code></td><td>A → tất cả</td><td>100 ms</td><td>1</td><td>Heartbeat node A: trạng thái (0 khởi tạo, 1 chạy, 2 lỗi)</td></tr>
+      <tr><td><code>0x702</code></td><td>B → tất cả</td><td>100 ms</td><td>1</td><td>Heartbeat node B</td></tr>
+    </tbody>
+  </table></div>
+  <p>Heartbeat dùng quy ước giống heartbeat của CANopen (0x700 cộng mã node). Đóng gói và giải mã từng byte rõ ràng (không ép kiểu struct lên bộ đệm) để không phụ thuộc căn hàng và thứ tự byte. Hàm giải mã lệnh có kiểm tra XOR (hàm đóng gói đối xứng) và bộ giám sát heartbeat dưới đây là C thuần, đã được biên dịch bằng <code>gcc -std=c11 -Wall -Wextra</code> và kiểm thử trên máy tính (lệnh 300 vòng/phút đóng thành <code>2C 01 00 2D</code>):</p>
+<pre><code>bool cmd_unpack(const uint8_t in[4], uint16_t *rpm, uint8_t *counter)
+{
+    if ((uint8_t)(in[0] ^ in[1] ^ in[2]) != in[3] || in[2] &gt; 0x0Fu) { return false; }
+    *rpm = (uint16_t)(in[0] | ((uint16_t)in[1] &lt;&lt; 8));
+    *counter = in[2];
+    return true;
+}
+
+void hb_on_frame(hb_mon_t *m, uint16_t id, uint32_t now_ms)
+{
+    unsigned node = (unsigned)(id - ID_HB_BASE);
+    if (id &gt;= ID_HB_BASE &amp;&amp; node &gt;= 1u &amp;&amp; node &lt;= 2u) { m-&gt;last_ms[node] = now_ms; m-&gt;seen[node] = true; }
+}
+
+bool hb_lost(const hb_mon_t *m, unsigned node, uint32_t now_ms)
+{
+    if (!m-&gt;seen[node]) { return true; }
+    return (uint32_t)(now_ms - m-&gt;last_ms[node]) &gt; HB_TIMEOUT_MS;
+}</code></pre>
+
+  <h4>Tải bus</h4>
+  <p>Khung chuẩn có 47 + 8n bit (n là số byte dữ liệu): 1 SOF, 11 ID, 3 bit điều khiển RTR, IDE, r0, 4 bit DLC, 8n dữ liệu, 15 CRC, 1 CRC delimiter, 2 ACK, 7 EOF, 3 khoảng nghỉ (IFS). Chưa tính bit stuffing (chèn bit đảo sau 5 bit giống nhau). Trường hợp xấu nhất thêm tối đa ⌊(34 + 8n − 1) / 4⌋ bit. Bảng tính:</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Bản tin</th><th>n</th><th>Bit/khung</th><th>Bit/khung (xấu nhất)</th><th>Số khung/s</th><th>Bit/s</th></tr></thead>
+    <tbody>
+      <tr><td>0x100</td><td>4</td><td>79</td><td>95</td><td>50</td><td>3.950 (4.750)</td></tr>
+      <tr><td>0x200</td><td>6</td><td>95</td><td>115</td><td>50</td><td>4.750 (5.750)</td></tr>
+      <tr><td>0x701, 0x702</td><td>1</td><td>55</td><td>65</td><td>20</td><td>1.100 (1.300)</td></tr>
+      <tr><td><b>Tổng</b></td><td></td><td></td><td></td><td></td><td><b>9.800 (11.800)</b></td></tr>
+    </tbody>
+  </table></div>
+  <p>Tải bus = 9.800 / 500.000 = 1,96% (xấu nhất có stuffing: 11.800 / 500.000 = 2,36%). Còn rất nhiều chỗ trống; quy tắc thiết kế thường giữ tải dưới khoảng 30 đến 50% để thời gian chờ của khung ưu tiên thấp không dài. Khung dài nhất (135 bit xấu nhất, 8 byte) mất 135 × 2 µs = 270 µs.</p>
+
+  <h4>Kiến trúc firmware</h4>
+  <p>Mỗi node chạy super loop không chặn (<a href="#t-5-1">5.1</a>): ngắt nhận CAN đẩy khung vào hàng đợi; vòng lặp xử lý khung và chạy các tác vụ theo chu kỳ (gửi lệnh/trạng thái 20 ms, heartbeat 100 ms, kiểm tra mất node 10 ms). Cấu hình bộ điều khiển và bộ lọc bằng HAL:</p>
+<pre><code>void can_init_filters_and_start(void)
+{
+    CAN_FilterTypeDef f = {0};
+    f.FilterBank           = 0;
+    f.FilterMode           = CAN_FILTERMODE_IDMASK;
+    f.FilterScale          = CAN_FILTERSCALE_32BIT;
+    f.FilterIdHigh         = 0x200u &lt;&lt; 5;      /* ID chuan nam o bit 31..21 */
+    f.FilterMaskIdHigh     = 0x7FFu &lt;&lt; 5;      /* so khop ca 11 bit */
+    f.FilterFIFOAssignment = CAN_FILTER_FIFO0;
+    f.FilterActivation     = ENABLE;
+    f.SlaveStartFilterBank = 14;
+    HAL_CAN_ConfigFilter(&amp;hcan1, &amp;f);
+
+    f.FilterBank       = 1;                    /* 0x700..0x7FF: heartbeat */
+    f.FilterIdHigh     = 0x700u &lt;&lt; 5;
+    f.FilterMaskIdHigh = 0x700u &lt;&lt; 5;
+    HAL_CAN_ConfigFilter(&amp;hcan1, &amp;f);
+
+    HAL_CAN_Start(&amp;hcan1);
+    HAL_CAN_ActivateNotification(&amp;hcan1, CAN_IT_RX_FIFO0_MSG_PENDING);
+}
+/* hcan1: Prescaler 6, SJW 1TQ, BS1 12TQ, BS2 2TQ, AutoBusOff ENABLE */</code></pre>
+  <p>Gửi và nhận:</p>
+<pre><code>static HAL_StatusTypeDef can_send(uint16_t id, const uint8_t *d, uint8_t n)
+{
+    CAN_TxHeaderTypeDef h = { .StdId = id, .IDE = CAN_ID_STD, .RTR = CAN_RTR_DATA, .DLC = n };
+    uint32_t mailbox;
+    if (HAL_CAN_GetTxMailboxesFreeLevel(&amp;hcan1) == 0u) { return HAL_BUSY; }
+    return HAL_CAN_AddTxMessage(&amp;hcan1, &amp;h, (uint8_t *)d, &amp;mailbox);
+}
+
+void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hc)
+{
+    CAN_RxHeaderTypeDef h; uint8_t d[8];
+    while (HAL_CAN_GetRxFifoFillLevel(hc, CAN_RX_FIFO0) &gt; 0u) {
+        if (HAL_CAN_GetRxMessage(hc, CAN_RX_FIFO0, &amp;h, d) == HAL_OK) {
+            rx_queue_push((uint16_t)h.StdId, (uint8_t)h.DLC, d);   /* ghi vao hang doi cho main */
+        }
+    }
+}</code></pre>
+  <figure class="dg">
+<div class="scroll">
+<svg viewBox="0 0 720 244" role="img" aria-label="Phát hiện mất node bằng heartbeat: node B gửi heartbeat mỗi 100 ms đến 200 ms rồi mất; sau 300 ms không nhận được thì bộ giám sát báo mất ở khoảng 500 ms">
+<text x="20" y="44">Node A</text>
+<text x="20" y="94">Node B</text>
+<text x="20" y="168">Giám sát</text>
+<rect class="bar" x="77" y="30" width="6" height="20" rx="1"/>
+<rect class="bar" x="77" y="80" width="6" height="20" rx="1"/>
+<rect class="bar" x="177" y="30" width="6" height="20" rx="1"/>
+<rect class="bar" x="177" y="80" width="6" height="20" rx="1"/>
+<rect class="bar" x="277" y="30" width="6" height="20" rx="1"/>
+<rect class="bar" x="277" y="80" width="6" height="20" rx="1"/>
+<rect class="bar" x="377" y="30" width="6" height="20" rx="1"/>
+<rect class="bar" x="477" y="30" width="6" height="20" rx="1"/>
+<rect class="bar" x="577" y="30" width="6" height="20" rx="1"/>
+<rect class="bar" x="677" y="30" width="6" height="20" rx="1"/>
+<rect class="zone" x="330" y="76" width="350" height="28" rx="6"/>
+<text class="tick" x="505" y="94" text-anchor="middle">không còn heartbeat</text>
+<path class="e" d="M280 128 H580" marker-start="url(#ah-s)" marker-end="url(#ah)"/>
+<text class="el" x="430" y="122" text-anchor="middle">timeout 300 ms</text>
+<g class="n bad" transform="translate(550,145)">
+  <rect width="60" height="32" rx="10"/>
+  <text x="30" y="21" text-anchor="middle">LOST</text>
+</g>
+<line class="axis" x1="80" y1="205" x2="680" y2="205"/>
+<line class="axis" x1="80" y1="205" x2="80" y2="211"/>
+<text class="tick" x="80" y="226" text-anchor="middle">0</text>
+<line class="axis" x1="180" y1="205" x2="180" y2="211"/>
+<text class="tick" x="180" y="226" text-anchor="middle">100</text>
+<line class="axis" x1="280" y1="205" x2="280" y2="211"/>
+<text class="tick" x="280" y="226" text-anchor="middle">200</text>
+<line class="axis" x1="380" y1="205" x2="380" y2="211"/>
+<text class="tick" x="380" y="226" text-anchor="middle">300</text>
+<line class="axis" x1="480" y1="205" x2="480" y2="211"/>
+<text class="tick" x="480" y="226" text-anchor="middle">400</text>
+<line class="axis" x1="580" y1="205" x2="580" y2="211"/>
+<text class="tick" x="580" y="226" text-anchor="middle">500</text>
+<line class="axis" x1="680" y1="205" x2="680" y2="211"/>
+<text class="tick" x="680" y="226" text-anchor="middle">600</text>
+<text class="tick" x="692" y="226">ms</text>
+</svg>
+</div>
+<figcaption>Heartbeat 100 ms với timeout 3 chu kỳ: node ngừng gửi sau 200 ms bị phát hiện mất khoảng 500 ms (cộng chu kỳ kiểm tra của bộ giám sát).</figcaption>
+</figure>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-chip"/></svg>Thực hành</p>
+    <p>Cần: hai Nucleo-F446RE (hoặc một cộng USB-CAN), hai transceiver SN65HVD230, hai điện trở 120 Ω, đồng hồ vạn năng, máy Linux có <code>can-utils</code> nếu dùng USB-CAN. Khoảng 90 phút.</p>
+    <ol>
+      <li><b>Loopback trước:</b> trong CubeMX cấu hình CAN1 với Prescaler 6, BS1 12 TQ, BS2 2 TQ, SJW 1 TQ, Mode <code>CAN_MODE_LOOPBACK</code>. Gửi khung 0x100 mỗi 20 ms và kiểm tra callback nhận có khung đó (không cần transceiver). Loopback không kiểm chứng bit timing thật; bước sau mới kiểm.</li>
+      <li>Đặt chế độ <code>CAN_MODE_NORMAL</code>, nối hai board qua hai transceiver. Với board A: gửi 0x100 mỗi 20 ms và heartbeat 0x701 mỗi 100 ms; board B: trả 0x200 mỗi 20 ms và heartbeat 0x702. Đo bus khi tắt nguồn: khoảng 60 Ω.</li>
+      <li>Nối USB-CAN vào bus. Trên Linux:
+<pre><code>sudo ip link set can0 type can bitrate 500000
+sudo ip link set up can0
+candump can0</code></pre></li>
+      <li>Quan sát các khung:
+<pre><code>can0  100   [4]  2C 01 00 2D
+can0  200   [6]  ...
+can0  701   [1]  01
+can0  702   [1]  01</code></pre>
+        Thêm thời gian giữa các khung: <code>candump -td can0</code>; đo tải: <code>canbusload can0@500000</code>.</li>
+      <li>Gửi lệnh từ máy tính (đóng vai node A): <code>cansend can0 100#2C01002D</code> cho 300 rpm. Rút nguồn node B: trong khoảng 300 ms LED lỗi trên A bật và heartbeat 0x702 biến mất khỏi <code>candump</code>.</li>
+      <li><b>Kết quả mong đợi:</b> chu kỳ 0x100 và 0x200 đều 20 ms (±1 ms trong <code>candump -td</code>); tải bus khoảng 2% (<code>canbusload</code>); node mất heartbeat được phát hiện sau khoảng 300 đến 310 ms. Nếu không thấy khung nào, kiểm tra: đủ hai điện trở kết cuối, bit rate hai phía, nối CANH/CANL không bị đảo, và Rs của transceiver.</li>
+    </ol>
+  </div>
+
+  <h4>Lỗi thường thấy</h4>
+  <ul>
+    <li><b>Một node chạy một mình:</b> CAN cần ít nhất một node khác ghi bit ACK; nếu không, node gửi thử lại mãi và bộ đếm lỗi tăng tới <b>bus-off</b>. Chế độ loopback không gặp lỗi này vì bộ điều khiển tự ACK.</li>
+    <li><b>Sai bit rate hai phía:</b> bên nghe sinh lỗi khung (error frame) liên tục; <code>candump</code> thấy khung lỗi hoặc không thấy gì. Kiểm lại prescaler và APB1 = 45 MHz.</li>
+    <li><b>Thiếu hoặc thừa điện trở kết cuối:</b> khung lỗi lác đác, nhất là khi bus dài hơn; đo 60 Ω.</li>
+    <li><b>Bus-off:</b> bộ điều khiển ngừng gửi sau quá nhiều lỗi truyền. Bật <code>AutoBusOff</code> trong cấu hình để tự phục hồi, hoặc xử lý trong ứng dụng; theo tiêu chuẩn, phục hồi sau khi thấy 128 chuỗi 11 bit lặn liên tiếp (1.408 bit, khoảng 2,8 ms ở 500 kbit/s).</li>
+    <li><b>Mất khung do hàng đợi nhận đầy:</b> đọc hết FIFO trong callback (vòng <code>while</code> như code trên).</li>
+  </ul>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Cấp 5 V cho SN65HVD230: chip dành cho 3,3 V; dùng module 5 V (như TJA1050) thì mức RXD ra 5 V, không nối trực tiếp vào chân F446 nếu không chắc chân đó chịu 5 V (xem datasheet).</li>
+      <li>Bỏ qua timeout khi gửi: <code>HAL_CAN_AddTxMessage</code> trả lỗi khi hộp thư đầy; không kiểm tra thì khung mất âm thầm.</li>
+      <li>Ép kiểu struct lên 8 byte dữ liệu: phụ thuộc căn hàng và thứ tự byte, rất dễ hỏng khi đổi trình biên dịch hoặc chip.</li>
+      <li>Chỉ test khi hai board gần nhau: đoạn nhánh rẽ (stub) dài và nối sao làm méo tín hiệu ở tốc độ cao. Giữ bus dạng đường thẳng, nhánh rẽ ngắn.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>CAN cho hai board đặt cạnh nhau cần truyền ảnh hoặc dữ liệu lớn: dùng UART, SPI hoặc Ethernet; CAN chỉ 8 byte mỗi khung (64 byte với CAN FD).</li>
+      <li>Truyền qua CAN dữ liệu cần bảo mật: CAN không có xác thực hay mã hóa; cần lớp bảo vệ riêng, xem <a href="#t-6-4">6.4</a>.</li>
+      <li>Mạng chỉ cần vài chục kbit/s trên vài mét giữa hai MCU không có yêu cầu độ bền nhiễu: RS-485 hoặc UART thường đơn giản hơn.</li>
+    </ul>
+  </div>
+
+  <h4>Mở rộng</h4>
+  <ul>
+    <li>Dùng CAN FD (cần MCU và transceiver hỗ trợ; F446 chỉ có bxCAN cổ điển).</li>
+    <li>Giao thức vận chuyển nhiều khung (như ISO-TP) để truyền hơn 8 byte.</li>
+    <li>Thêm bộ lọc phần cứng theo ID để giảm tải ngắt.</li>
+    <li>Ghi log bus ra thẻ nhớ bằng <code>candump -l</code> và phát lại bằng <code>canplayer</code>.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán mở rộng: thêm node thứ ba và lệnh chẩn đoán</h4>
+    <p class="ask">Thêm node C (cảm biến nhiệt) gửi trạng thái 6 byte mỗi 20 ms với ID 0x300 và heartbeat 0x703. Thêm lệnh chẩn đoán kiểu UDS đơn giản: máy tính gửi tới node A, ID 0x7E0, dịch vụ ReadDataByIdentifier (0x22) với DID 0x0100 (phiên bản firmware); A trả lời ở ID 0x7E8.</p>
+    <ol class="steps">
+      <li><b>Tải bus mới:</b> thêm 0x300 (95 bit × 50 Hz = 4.750 bit/s) và 0x703 (55 bit × 10 Hz = 550 bit/s): 9.800 + 4.750 + 550 = 15.100 bit/s, tức 15.100 / 500.000 = 3,02%. Vẫn rất thấp.</li>
+      <li><b>Nối vật lý:</b> node C là một nhánh trên bus, không thêm điện trở kết cuối; giữ dây nhánh ngắn (vài chục cm, xem tài liệu transceiver). Hai điện trở ở hai đầu vật lý của bus.</li>
+      <li><b>Yêu cầu chẩn đoán</b> (một khung đơn, ISO-TP): <code>7E0#03220100</code>: byte 0 = 0x03 là độ dài khung đơn, 0x22 là dịch vụ, 0x0100 là DID.</li>
+      <li><b>Phản hồi dương:</b> <code>7E8#056201000102</code>: độ dài 5, 0x62 = 0x22 + 0x40, DID 0x0100, rồi phiên bản 1.2 (hai byte). Với DID không biết, phản hồi âm <code>7E8#037F2231</code>: 0x7F, dịch vụ 0x22, mã lý do 0x31 (request out of range).</li>
+      <li><b>Phiên và ưu tiên:</b> khung chẩn đoán dùng ID 0x7E0 và 0x7E8, ưu tiên thấp hơn 0x100 và 0x200 nên không làm chậm điều khiển; đặt bộ lọc phần cứng để A nhận 0x7E0 ngoài 0x200 và 0x70x.</li>
+      <li><b>Phát hiện mất node:</b> <code>hb_mon_t</code> cần mảng lớn hơn và cập nhật <code>node &lt;= 3</code>; cờ lỗi chung "một node mất" cho phép A đưa motor về trạng thái an toàn.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> thêm node chỉ tăng tải bus lên khoảng 3% nhưng tăng việc phải làm: bảng ID, bộ lọc, cách xử lý mất node. Lệnh chẩn đoán nên được đặt tên và ID theo chuẩn để dùng được công cụ có sẵn; xem thêm <a href="#t-6-2">6.2</a> về UDS.</p>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>500 kbit/s từ APB1 45 MHz: Prescaler 6, 15 TQ (1 + 12 + 2), điểm lấy mẫu 86,7%; Prescaler × N = 90.</li>
+      <li>Điện trở 120 Ω ở hai đầu bus; đo 60 Ω khi tắt nguồn.</li>
+      <li>Khung chuẩn n byte dài 47 + 8n bit, xấu nhất cộng stuffing ⌊(34 + 8n − 1) / 4⌋; tải bus tính bằng tổng bit/s chia 500.000.</li>
+      <li>Heartbeat cùng timeout vài chu kỳ cho phép phát hiện mất node; ID nhỏ thắng phân xử.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Tìm cấu hình bit timing khác cho 500 kbit/s từ APB1 45 MHz với Prescaler = 9. Điểm lấy mẫu chọn BS1 = 7 TQ?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>N = 90 / 9 = 10 TQ; BS1 = 7, BS2 = 2 cho (1 + 7) / 10 = 80%. 1 TQ = 9 / 45 MHz = 200 ns, bit = 10 × 200 ns = 2 µs.</p></details></li>
+      <li><p>Một khung 3 byte dữ liệu dài bao nhiêu bit (chưa tính stuffing) và xấu nhất bao nhiêu?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>47 + 8 × 3 = 71 bit. Stuffing thêm tối đa ⌊(34 + 24 − 1) / 4⌋ = ⌊57 / 4⌋ = 14, tổng xấu nhất 85 bit.</p></details></li>
+      <li><p>Vì sao một node CAN đứng một mình trên bus gửi khung sẽ lỗi?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Không ai ghi bit ACK dominant, bên gửi thấy lỗi ACK và gửi lại; bộ đếm lỗi truyền tăng dần tới bus-off.</p></details></li>
+      <li><p>Phỏng vấn: "Thiết kế phát hiện mất node trên CAN, và tradeoff khi chọn timeout."</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Mỗi node gửi heartbeat định kỳ; bên giám sát đặt timeout vài chu kỳ (ví dụ 3). Timeout ngắn phát hiện nhanh nhưng dễ báo nhầm khi bus tải cao hoặc khung bị trễ; timeout dài ổn định hơn nhưng phản ứng chậm. Chọn theo yêu cầu an toàn của hệ.</p></details></li>
+    </ol>
+  </details>
+</section>

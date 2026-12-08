@@ -1,0 +1,312 @@
+<section class="topic" id="t-4-1">
+  <header class="t-head">
+    <p class="t-num">4.1</p>
+    <h3>UART và debug qua cổng nối tiếp</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: đọc được một khung UART, tính baud rate và sai số trên STM32, thiết kế khung tin có CRC tự đồng bộ lại khi mất byte và dùng UART để debug.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">UART là giao tiếp đơn giản nhất và có mặt ở mọi nơi: log debug, nối module GPS, module LoRa, nối với máy tính qua cổng COM ảo của ST-LINK. Hiểu nó đến tận bit thì bạn sửa được hầu hết lỗi "ký tự ra rác".</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <p>UART (universal asynchronous receiver-transmitter) là giao tiếp nối tiếp bất đồng bộ: không có đường clock; hai bên thỏa thuận trước baud rate (số bit mỗi giây) và khung dữ liệu. Chỉ cần ba dây: TX, RX và GND chung. TX của bên này nối với RX của bên kia (nối chéo).</p>
+  <dl class="terms">
+    <dt>Khung (frame)</dt><dd>Đường truyền nghỉ ở mức cao. Một byte được gửi như sau: 1 bit start (mức thấp), 5 đến 9 bit dữ liệu với <b>bit thấp gửi trước</b> (LSB first), tùy chọn 1 bit chẵn lẻ (parity), rồi 1 hoặc 2 bit stop (mức cao). "8N1" là 8 bit dữ liệu, không parity, 1 stop: tổng 10 bit mỗi byte.</dd>
+    <dt>Baud rate</dt><dd>Số ký hiệu mỗi giây; với UART tương đương số bit mỗi giây. 115200 baud nghĩa là mỗi bit 8,68 µs, mỗi byte 8N1 mất 86,8 µs, tức 11.520 byte/s.</dd>
+    <dt>Mức TTL</dt><dd>0 và 3,3 V (hoặc 5 V) trên chân MCU. Khác RS-232 trên cổng COM cổ: điện áp ±3 đến ±15 V và <em>đảo logic</em>; không nối thẳng vào MCU, phải qua chip chuyển mức.</dd>
+    <dt>RS-485</dt><dd>Cặp vi sai A, B, nửa song công, đi được hàng trăm mét và nối nhiều node trên một bus (xem datasheet transceiver cho số node và chiều dài). Cần chân điều khiển hướng (DE/RE) để chuyển giữa phát và nhận. Là nền của Modbus RTU trong công nghiệp.</dd>
+  </dl>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 230" role="img" aria-label="Dạng sóng UART 8N1 của ký tự A, mã 0x41: mức nghỉ cao, bit start thấp, tám bit dữ liệu 1 0 0 0 0 0 1 0 từ bit thấp trước, bit stop cao">
+      <rect class="zone" x="150" y="46" width="48" height="88" rx="4"/>
+      <rect class="zone" x="582" y="46" width="48" height="88" rx="4"/>
+      <text x="20" y="95">TX (PA2)</text>
+      <polyline class="line hl" points="110,70 150,70 150,110 198,110 198,70 246,70 246,110 294,110 342,110 390,110 438,110 486,110 486,70 534,70 534,110 582,110 582,70 630,70 680,70"/>
+      <text class="tick" x="174" y="38" text-anchor="middle">Start</text>
+      <text class="tick" x="174" y="128" text-anchor="middle">0</text>
+      <text class="tick" x="222" y="38" text-anchor="middle">D0</text>
+      <text class="tick" x="222" y="128" text-anchor="middle">1</text>
+      <text class="tick" x="270" y="38" text-anchor="middle">D1</text>
+      <text class="tick" x="270" y="128" text-anchor="middle">0</text>
+      <text class="tick" x="318" y="38" text-anchor="middle">D2</text>
+      <text class="tick" x="318" y="128" text-anchor="middle">0</text>
+      <text class="tick" x="366" y="38" text-anchor="middle">D3</text>
+      <text class="tick" x="366" y="128" text-anchor="middle">0</text>
+      <text class="tick" x="414" y="38" text-anchor="middle">D4</text>
+      <text class="tick" x="414" y="128" text-anchor="middle">0</text>
+      <text class="tick" x="462" y="38" text-anchor="middle">D5</text>
+      <text class="tick" x="462" y="128" text-anchor="middle">0</text>
+      <text class="tick" x="510" y="38" text-anchor="middle">D6</text>
+      <text class="tick" x="510" y="128" text-anchor="middle">1</text>
+      <text class="tick" x="558" y="38" text-anchor="middle">D7</text>
+      <text class="tick" x="558" y="128" text-anchor="middle">0</text>
+      <text class="tick" x="606" y="38" text-anchor="middle">Stop</text>
+      <text class="tick" x="606" y="128" text-anchor="middle">1</text>
+      <line class="axis" x1="150" y1="170" x2="630" y2="170"/>
+      <line class="axis" x1="150" y1="170" x2="150" y2="175"/>
+      <line class="axis" x1="198" y1="170" x2="198" y2="175"/>
+      <line class="axis" x1="246" y1="170" x2="246" y2="175"/>
+      <line class="axis" x1="294" y1="170" x2="294" y2="175"/>
+      <line class="axis" x1="342" y1="170" x2="342" y2="175"/>
+      <line class="axis" x1="390" y1="170" x2="390" y2="175"/>
+      <line class="axis" x1="438" y1="170" x2="438" y2="175"/>
+      <line class="axis" x1="486" y1="170" x2="486" y2="175"/>
+      <line class="axis" x1="534" y1="170" x2="534" y2="175"/>
+      <line class="axis" x1="582" y1="170" x2="582" y2="175"/>
+      <line class="axis" x1="630" y1="170" x2="630" y2="175"/>
+      <text class="tick" x="174" y="189" text-anchor="middle">8,68 µs</text>
+      <text class="tick" x="390" y="206" text-anchor="middle">khung 10 bit = 86,8 µs ở 115200 baud</text>
+      <text class="tick" x="110" y="62" text-anchor="middle">nghỉ</text>
+      <text class="tick" x="655" y="62" text-anchor="middle">nghỉ</text>
+    </svg>
+    </div>
+    <figcaption>Ký tự 'A' = 0x41 = 0100 0001, gửi bit thấp trước: 1, 0, 0, 0, 0, 0, 1, 0; bên nhận lấy mẫu ở giữa mỗi bit.</figcaption>
+  </figure>
+
+  <h4>Baud rate và sai số</h4>
+  <p>Phần cứng chia clock ngoại vi để ra baud. Trên STM32F4 (lấy mẫu quá mức 16 lần): baud = f<sub>CK</sub> / (16 × USARTDIV), trong đó USARTDIV có phần nguyên (mantissa) và phần thập phân 4 bit (bội của 1/16), ghi vào thanh ghi BRR. USART2 nằm trên APB1 nên f<sub>CK</sub> = PCLK1 = 45 MHz ở cấu hình 180 MHz (<a href="#t-3-1">3.1</a>); USART1 và USART6 nằm trên APB2, 90 MHz.</p>
+  <ul>
+    <li><b>115200:</b> USARTDIV = 45.000.000 / (16 × 115.200) = 24,414. Phần thập phân 0,414 × 16 = 6,6, làm tròn 7: USARTDIV = 24 + 7/16 = 24,4375, BRR = 0x187. Baud thực = 45.000.000 / (16 × 24,4375) = 115.089,5; sai số −0,096%.</li>
+    <li><b>921600:</b> USARTDIV = 3,0518; phần thập phân 0,0518 × 16 = 0,83, làm tròn 1: 3,0625, BRR = 0x31. Baud thực = 918.367; sai số −0,35%.</li>
+  </ul>
+  <p>Sai số phải nhỏ vì bên nhận lấy mẫu ở giữa bit, và bit stop được lấy mẫu sau 9,5 thời gian bit tính từ cạnh start; nếu hai bên lệch tổng cộng hơn khoảng 0,5 / 9,5 = 5,3% thì lấy mẫu trượt sang bit kế bên. Thực tế (có nhiễu, jitter) nên giữ tổng sai số hai đầu dưới khoảng 2 đến 3%. Cùng một baud nhưng chọn clock gốc không chia đẹp (ví dụ 3 Mbaud trên clock lẻ) có thể cho sai số vài phần trăm; HAL tính BRR cho bạn, hãy tự kiểm tra lại bằng công thức khi nghi ngờ. Dùng HSI làm nguồn clock thì sai số của HSI cộng vào, và thạch anh vẫn đáng tin hơn.</p>
+
+  <h4>Nhận bằng ring buffer</h4>
+  <p>ISR nhận byte phải nhanh; xử lý nằm ở main. Cầu nối là ring buffer (bộ đệm vòng) một bên ghi (ISR), một bên đọc (main). Với kích thước lũy thừa của 2, phép "quay vòng" chỉ là một phép AND; không cần khóa vì mỗi chỉ số chỉ có một bên sửa (xem <a href="#t-2-1">2.1 C cho embedded</a>). Đầy thì bỏ byte mới và đếm số lần mất để phát hiện:</p>
+<pre><code>#include &lt;stdint.h&gt;
+#include &lt;stdbool.h&gt;
+
+#define RB_SIZE 256u                       /* phải là lũy thừa của 2 */
+
+typedef struct {
+    uint8_t buf[RB_SIZE];
+    volatile uint16_t head;                /* ISR ghi */
+    volatile uint16_t tail;                /* main đọc */
+} rb_t;
+
+/* Chỉ ISR gọi (một nơi ghi duy nhất). Trả false nếu đầy: mất byte. */
+static inline bool rb_put(rb_t *r, uint8_t b)
+{
+    uint16_t next = (uint16_t)((r-&gt;head + 1u) &amp; (RB_SIZE - 1u));
+    if (next == r-&gt;tail) return false;
+    r-&gt;buf[r-&gt;head] = b;
+    r-&gt;head = next;
+    return true;
+}
+
+/* Chỉ main gọi (một nơi đọc duy nhất). */
+static inline bool rb_get(rb_t *r, uint8_t *b)
+{
+    if (r-&gt;tail == r-&gt;head) return false;
+    *b = r-&gt;buf[r-&gt;tail];
+    r-&gt;tail = (uint16_t)((r-&gt;tail + 1u) &amp; (RB_SIZE - 1u));
+    return true;
+}</code></pre>
+  <p>Với tốc độ cao hơn hoặc dữ liệu liên tục, thay ngắt từng byte bằng DMA kèm idle line (<a href="#t-3-5">3.5 DMA</a>).</p>
+
+  <h4>Khung tin và đồng bộ lại</h4>
+  <p>UART chỉ chuyển luồng byte, không có khái niệm "gói". Muốn gửi lệnh có cấu trúc, bạn cần đặt khung tin: byte đồng bộ ở đầu, độ dài, nội dung và CRC để phát hiện sai. Dựa theo độ dài thay vì ký tự kết thúc thì dữ liệu nhị phân chứa bất kỳ byte nào cũng được.</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 150" role="img" aria-label="Khung tin gồm byte đồng bộ 0xAA, độ dài, mã lệnh, dữ liệu và CRC16; CRC tính trên độ dài, lệnh và dữ liệu">
+      <g class="n hl" transform="translate(40,40)"><rect width="80" height="52" rx="6"/><text x="40" y="23" text-anchor="middle">SOF</text><text class="sub" x="40" y="40" text-anchor="middle">0xAA</text></g>
+      <g class="n" transform="translate(120,40)"><rect width="80" height="52" rx="6"/><text x="40" y="23" text-anchor="middle">LEN</text><text class="sub" x="40" y="40" text-anchor="middle">1 byte</text></g>
+      <g class="n" transform="translate(200,40)"><rect width="80" height="52" rx="6"/><text x="40" y="23" text-anchor="middle">CMD</text><text class="sub" x="40" y="40" text-anchor="middle">1 byte</text></g>
+      <g class="n" transform="translate(280,40)"><rect width="260" height="52" rx="6"/><text x="130" y="23" text-anchor="middle">DATA</text><text class="sub" x="130" y="40" text-anchor="middle">LEN − 1 byte</text></g>
+      <g class="n alt" transform="translate(540,40)"><rect width="140" height="52" rx="6"/><text x="70" y="23" text-anchor="middle">CRC16</text><text class="sub" x="70" y="40" text-anchor="middle">2 byte, hi trước</text></g>
+      <line class="axis" x1="120" y1="112" x2="540" y2="112"/>
+      <line class="axis" x1="120" y1="107" x2="120" y2="117"/>
+      <line class="axis" x1="540" y1="107" x2="540" y2="117"/>
+      <text class="tick" x="330" y="134" text-anchor="middle">CRC tính trên LEN, CMD, DATA (không gồm SOF)</text>
+    </svg>
+    </div>
+    <figcaption>Khung [0xAA][len][cmd][data][CRC16]: SOF dùng để bắt đầu tìm khung; độ dài dùng để cắt khung; CRC dùng để kiểm tra.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Thiết kế khung lệnh giữa máy tính và board dạng [0xAA][len][cmd][data][CRC16]. Xử lý thế nào khi mất byte, và làm sao tự đồng bộ lại?</p>
+    <ol class="steps">
+      <li><b>Định nghĩa:</b> <code>len</code> = 1 (cmd) + số byte data, từ 1 đến 32. CRC-16/CCITT-FALSE (đa thức 0x1021, khởi tạo 0xFFFF; kiểm tra chuỗi "123456789" ra 0x29B1) tính trên len, cmd, data; gửi byte cao trước. Tổng khung 5 + số byte data; với 4 byte data là 9 byte = 90 bit = 0,78 ms ở 115200 baud; khung dài nhất (32 byte data cộng 4 byte phụ) 36 byte = 3,1 ms.</li>
+      <li><b>Mất một byte giữa khung:</b> bộ nhận vẫn đợi đủ số byte theo <code>len</code> nên "nuốt" một phần khung kế; CRC sai. Không được vứt cả đống đã gom, vì khung sau có thể nằm trong đó.</li>
+      <li><b>Đồng bộ lại:</b> khi CRC sai (hoặc <code>len</code> ngoài dải), bỏ riêng byte SOF đầu, nạp lại phần còn lại vào bộ phân tích để tìm SOF thật kế tiếp. Vì 0xAA có thể xuất hiện trong data, SOF giả sẽ bị CRC loại và lại dò tiếp. Bản dưới đây đã biên dịch và thử với rác đầu luồng, một khung mất một byte có data chứa 0xAA 0xAA, rồi một khung đúng: khung hỏng bị bỏ, hai khung đúng đều nhận được.</li>
+      <li><b>Mất đồng bộ do im lặng:</b> nếu khung dang dở không bao giờ hoàn thành (bên gửi reset giữa chừng), đặt thêm timeout: quá khoảng 10 lần thời gian một byte mà không có byte mới thì reset bộ phân tích.</li>
+      <li><b>Độ tin cậy:</b> CRC16 phát hiện lỗi chứ không sửa. Nếu cần chắc chắn, thêm số thứ tự và ACK, bên gửi gửi lại khi không có ACK (xem <a href="#t-4-5">4.5 Giao thức IoT và cập nhật từ xa</a> cho cách thiết kế tương tự trên mạng).</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> độ dài để cắt khung, CRC để kiểm tra, và "bỏ SOF đầu rồi nạp lại" để tự hồi phục sau mất byte.</p>
+  </div>
+<pre><code>/* CRC-16/CCITT-FALSE: poly 0x1021, init 0xFFFF, kiểm tra "123456789" = 0x29B1 */
+uint16_t crc16(const uint8_t *p, size_t n)
+{
+    uint16_t crc = 0xFFFFu;
+    while (n--) {
+        crc ^= (uint16_t)(*p++ &lt;&lt; 8);
+        for (int i = 0; i &lt; 8; i++)
+            crc = (crc &amp; 0x8000u) ? (uint16_t)((crc &lt;&lt; 1) ^ 0x1021u)
+                                  : (uint16_t)(crc &lt;&lt; 1);
+    }
+    return crc;
+}</code></pre>
+<pre><code>#define SOF      0xAAu
+#define MAX_LEN  32u                      /* len = 1 (cmd) + số byte data */
+
+typedef struct {
+    uint8_t buf[1 + 1 + MAX_LEN + 2];     /* SOF, len, cmd, data, crc hi, crc lo */
+    uint8_t n;                            /* số byte đã gom, tính từ SOF */
+    void  (*on_frame)(uint8_t cmd, const uint8_t *data, uint8_t dlen);
+} parser_t;
+
+static void parser_feed(parser_t *p, uint8_t b);
+
+static void resync(parser_t *p)           /* bỏ SOF đầu, nạp lại phần còn lại */
+{
+    uint8_t tmp[sizeof p-&gt;buf], m = (uint8_t)(p-&gt;n - 1u);
+    memcpy(tmp, &amp;p-&gt;buf[1], m);
+    p-&gt;n = 0;
+    for (uint8_t i = 0; i &lt; m; i++) parser_feed(p, tmp[i]);
+}
+
+static void parser_feed(parser_t *p, uint8_t b)
+{
+    if (p-&gt;n == 0) { if (b == SOF) p-&gt;buf[p-&gt;n++] = b; return; }
+    p-&gt;buf[p-&gt;n++] = b;
+    if (p-&gt;n == 2 &amp;&amp; (b &lt; 1u || b &gt; MAX_LEN)) { resync(p); return; }
+    if (p-&gt;n &gt;= 2 &amp;&amp; p-&gt;n == (uint8_t)(4u + p-&gt;buf[1])) {      /* đủ khung */
+        uint8_t len = p-&gt;buf[1], t = p-&gt;n;
+        uint16_t rx = (uint16_t)((p-&gt;buf[t - 2] &lt;&lt; 8) | p-&gt;buf[t - 1]);
+        if (rx == crc16(&amp;p-&gt;buf[1], (size_t)len + 1u)) {
+            p-&gt;on_frame(p-&gt;buf[2], &amp;p-&gt;buf[3], (uint8_t)(len - 1u));
+            p-&gt;n = 0;
+        } else {
+            resync(p);
+        }
+    }
+}</code></pre>
+
+  <h4>printf qua UART</h4>
+  <p>Debug bằng log là cách rẻ nhất. Với newlib (thư viện C mặc định của arm-none-eabi-gcc), <code>printf</code> cuối cùng gọi <code>_write</code>; bạn chỉ cần viết lại hàm này để đẩy byte ra USART2:</p>
+<pre><code>#include &lt;stdio.h&gt;
+#include "stm32f4xx_hal.h"
+extern UART_HandleTypeDef huart2;
+
+/* newlib gọi _write cho printf/puts; chuyển hướng ra USART2 (cổng COM ảo) */
+int _write(int fd, char *ptr, int len)
+{
+    (void)fd;
+    HAL_UART_Transmit(&amp;huart2, (uint8_t *)ptr, (uint16_t)len, HAL_MAX_DELAY);
+    return len;
+}
+/* Trong main, trước lần printf đầu: setvbuf(stdout, NULL, _IONBF, 0);
+   in float cần thêm cờ liên kết -u _printf_float (tốn thêm flash). */</code></pre>
+  <p>Lưu ý <code>printf</code> chặn đến khi gửi xong: ở 115200 baud, một dòng 40 ký tự mất 40 × 86,8 µs = 3,5 ms. Đừng gọi trong ISR hoặc vòng lặp thời gian thực; dùng ring buffer cho TX hoặc DMA nếu cần log nhiều (<a href="#t-6-3">6.3 Test và debug firmware</a>).</p>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-chip"/></svg>Thực hành</p>
+    <p>Cần: Nucleo-F446RE, cáp USB, STM32CubeIDE, Python 3 với pyserial (<code>pip install pyserial</code>). Tùy chọn: logic analyzer để xem khung UART. Khoảng 50 phút.</p>
+    <ol>
+      <li>Trong CubeMX bật USART2 Asynchronous, 115200 8N1 (chân PA2 TX, PA3 RX nối sẵn với ST-LINK). Thêm file <code>ring.c</code> và bộ phân tích khung ở trên vào project, kèm <code>#include &lt;string.h&gt;</code>.</li>
+      <li>Thêm ứng dụng nhận lệnh: lệnh 0x01 với 1 byte data đặt LD2 sáng hoặc tắt và trả lời khung 0x81:
+<pre><code>static rb_t rx_rb;
+static uint8_t rx_byte;
+
+static void send_frame(uint8_t cmd, const uint8_t *d, uint8_t n)
+{
+    uint8_t f[1 + 1 + 1 + MAX_LEN + 2];
+    f[0] = SOF; f[1] = (uint8_t)(n + 1u); f[2] = cmd;
+    memcpy(&amp;f[3], d, n);
+    uint16_t c = crc16(&amp;f[1], (size_t)n + 2u);
+    f[3 + n] = (uint8_t)(c &gt;&gt; 8); f[4 + n] = (uint8_t)c;
+    HAL_UART_Transmit(&amp;huart2, f, (uint16_t)(n + 5u), 100);
+}
+
+static void on_frame(uint8_t cmd, const uint8_t *d, uint8_t n)
+{
+    if (cmd == 0x01 &amp;&amp; n == 1) {                       /* 0x01: đặt LD2 */
+        HAL_GPIO_WritePin(LD2_GPIO_Port, LD2_Pin, d[0] ? GPIO_PIN_SET : GPIO_PIN_RESET);
+        uint8_t status = 0;
+        send_frame(0x81, &amp;status, 1);                  /* trả lời: 0x80 | cmd */
+    }
+}
+
+static parser_t parser = { .n = 0, .on_frame = on_frame };
+
+void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
+{
+    if (huart == &amp;huart2) {
+        rb_put(&amp;rx_rb, rx_byte);                       /* ISR chỉ đẩy vào ring buffer */
+        HAL_UART_Receive_IT(&amp;huart2, &amp;rx_byte, 1);     /* nhận tiếp byte kế */
+    }
+}
+/* main: HAL_UART_Receive_IT(&amp;huart2, &amp;rx_byte, 1);
+   rồi trong for(;;): while (rb_get(&amp;rx_rb, &amp;b)) parser_feed(&amp;parser, b); */</code></pre></li>
+      <li>Build, nạp. Trên máy tính, xem tên cổng (Linux thường là <code>/dev/ttyACM0</code>) rồi chạy script gửi lệnh:
+<pre><code>import serial
+
+def crc16(data):                       # CRC-16/CCITT-FALSE, giống phía C
+    c = 0xFFFF
+    for b in data:
+        c ^= b &lt;&lt; 8
+        for _ in range(8):
+            c = ((c &lt;&lt; 1) ^ 0x1021) &amp; 0xFFFF if c &amp; 0x8000 else (c &lt;&lt; 1) &amp; 0xFFFF
+    return c
+
+def frame(cmd, data=b""):
+    body = bytes([len(data) + 1, cmd]) + data
+    return b"\xAA" + body + crc16(body).to_bytes(2, "big")
+
+s = serial.Serial("/dev/ttyACM0", 115200, timeout=1)
+for v in (1, 0, 1):
+    s.write(frame(0x01, bytes([v])))
+    print(s.read(6).hex(" "))          # kỳ vọng: aa 02 81 00 &lt;crc&gt; &lt;crc&gt;</code></pre></li>
+      <li>Khung gửi lệnh bật LED là <code>aa 02 01 01 81 ec</code>, khung trả lời là <code>aa 02 81 00 8a 55</code>. Thử gửi khung sai CRC bằng cách đổi một byte: board không phản hồi và LED không đổi. Gửi thêm vài byte rác ngay trước khung đúng và thấy board vẫn nhận.</li>
+      <li><b>Kết quả mong đợi:</b> LD2 sáng, tắt, sáng theo ba lệnh; mỗi lệnh nhận đúng 6 byte trả lời. Nếu có logic analyzer nối vào PA2, bạn thấy khung có start bit, 8 bit và stop bit như hình (thử decoder UART của PulseView với 115200 8N1).</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>TX nối TX, RX nối RX (quên nối chéo) hoặc quên GND chung: không có dữ liệu hoặc ký tự rác.</li>
+      <li>Nối thẳng cổng RS-232 (±12 V) vào chân MCU: hỏng chân. Dùng chip chuyển mức.</li>
+      <li>Baud rate hai bên khác nhau hoặc clock hệ thống đổi mà không tính lại BRR: ra rác (xem lab 3.1).</li>
+      <li>Modbus RTU dùng CRC16 khác (đa thức 0xA001, dạng đảo bit) so với CCITT ở đây, và ngắt khung bằng khoảng nghỉ (khoảng 3,5 thời gian ký tự). Đừng chép nhầm CRC giữa hai giao thức.</li>
+      <li>Quên cờ overrun (ORE): khi lỡ ngắt, nhận dừng cho đến khi đọc SR rồi DR để xóa cờ. Luôn có xử lý lỗi UART.</li>
+      <li>Gọi <code>printf</code> trong ISR hoặc khi UART đang bận ở chế độ ngắt: treo hoặc rối dữ liệu.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng UART</p>
+    <ul>
+      <li>Nhiều thiết bị trên cùng một bus ngắn với tốc độ cao: I2C hoặc SPI (<a href="#t-4-2">4.2 I2C và SPI</a>) hợp hơn.</li>
+      <li>Môi trường nhiễu, quãng đường dài, nhiều node: RS-485 hoặc CAN (<a href="#t-4-3">4.3 CAN bus</a>) thay vì UART mức TTL.</li>
+      <li>Truyền dữ liệu lớn liên tục như ảnh: UART quá chậm (115200 baud chỉ 11,5 KB/s).</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Khung 8N1: start thấp, 8 bit dữ liệu LSB trước, stop cao; mỗi byte 10 bit, nên byte/s = baud / 10.</li>
+      <li>baud = f<sub>CK</sub> / (16 × USARTDIV); USART2 dùng PCLK1 (45 MHz), sai số 115200 chỉ −0,096%.</li>
+      <li>Giữ tổng sai số baud hai đầu dưới khoảng 2 đến 3%.</li>
+      <li>ISR đẩy byte vào ring buffer; main phân tích khung theo len và CRC, tự đồng bộ lại khi CRC sai.</li>
+      <li>TX nối chéo RX, GND chung, mức TTL khác RS-232.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Gửi chuỗi "hello\r\n" (7 byte) ở 9600 baud 8N1 mất bao lâu?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>7 byte × 10 bit = 70 bit; 70 / 9600 = 7,29 ms.</p></details></li>
+      <li><p>Ký tự 'C' = 0x43. Các bit trên dây theo thứ tự từ start đến stop?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>0x43 = 0100 0011, bit thấp trước nên dữ liệu là 1, 1, 0, 0, 0, 0, 1, 0. Cả khung: 0 (start), 1 1 0 0 0 0 1 0, 1 (stop).</p></details></li>
+      <li><p>Vì sao không nên dùng một ký tự như '\n' để kết thúc gói khi gửi dữ liệu nhị phân?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Byte dữ liệu có thể trùng giá trị '\n' (0x0A) và bị hiểu nhầm là kết thúc gói. Dùng độ dài (kèm CRC) hoặc cơ chế escape byte.</p></details></li>
+      <li><p>Phỏng vấn: UART hai bên cùng baud 115200 nhưng ký tự ra rác. Liệt kê các nguyên nhân bạn kiểm tra.</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Khung khác nhau (số bit dữ liệu, parity, số stop); clock thực tế khác giả định nên baud thực lệch (tính lại BRR, kiểm tra nguồn clock); thiếu GND chung; mức logic không tương thích (RS-232 so với TTL); nhiễu hoặc dây quá dài; dùng HSI sai số lớn. Đo bằng logic analyzer: bit time thực có đúng 8,68 µs không.</p></details></li>
+    </ol>
+  </details>
+</section>

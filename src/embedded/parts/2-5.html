@@ -1,0 +1,176 @@
+<section class="topic" id="t-2-5">
+  <header class="t-head">
+    <p class="t-num">2.5</p>
+    <h3>Viết C an toàn và đáng tin cậy</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: nhận ra các hành vi không xác định hay gặp trong firmware, biết MISRA C nhằm mục đích gì, thiết lập cảnh báo và phân tích tĩnh trong quy trình build, và dùng assert hợp lý.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Thiết bị nhúng chạy nhiều năm, không ai khởi động lại hộ, nhiều khi nằm ngoài tầm với. Một lỗi hiếm gặp một lần trong triệu lần chạy vẫn sẽ xảy ra khi có hàng nghìn thiết bị. Phần lớn lỗi này đến từ hành vi không xác định của C, thứ tìm bằng test thông thường rất khó.</p>
+
+  <h4>Undefined behavior là gì</h4>
+  <p>Chuẩn C quy định một số thao tác là hành vi không xác định (undefined behavior, UB): chuẩn không đảm bảo điều gì xảy ra. Điều nguy hiểm không chỉ là "kết quả ngẫu nhiên". Trình biên dịch được phép giả định UB không bao giờ xảy ra và tối ưu theo giả định đó. Ví dụ hàm <code>int wraps(int x) { return x + 1 &lt; x; }</code> định kiểm tra tràn số: gcc -O2 biên dịch nó thành "luôn trả 0", vì với số có dấu <code>x + 1 &lt; x</code> chỉ đúng khi có tràn, mà tràn là UB nên coi như không xảy ra. Kiểm tra của bạn biến mất mà không có cảnh báo.</p>
+
+  <h4>Năm nhóm UB hay gặp</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Nhóm</th><th>Ví dụ</th><th>Cách tránh</th></tr></thead>
+    <tbody>
+      <tr><td>Tràn số có dấu</td><td><code>int32_t y = x * 1000;</code> với x lớn</td><td>Kiểm tra trước khi nhân, dùng kiểu rộng hơn, hoặc dùng kiểu không dấu khi cần quay vòng</td></tr>
+      <tr><td>Truy cập ngoài mảng</td><td>Vòng <code>for (i = 0; i &lt;= N; i++)</code> ghi N + 1 phần tử</td><td>Dùng <code>&lt;</code> với hằng kích thước dùng chung; AddressSanitizer khi test trên PC</td></tr>
+      <tr><td>Biến chưa khởi tạo</td><td>Biến cục bộ chỉ được gán trong nhánh <code>if</code></td><td>Khởi tạo ngay khi khai báo</td></tr>
+      <tr><td>Dịch bit quá độ rộng</td><td><code>1u &lt;&lt; 32</code> với kiểu 32 bit; dịch số âm</td><td>Kiểm tra số bit dịch nhỏ hơn độ rộng kiểu</td></tr>
+      <tr><td>Vi phạm strict aliasing</td><td><code>*(uint32_t *)&amp;f</code> với <code>float f</code></td><td>Dùng <code>memcpy</code> hoặc union để đọc lại byte</td></tr>
+    </tbody>
+  </table></div>
+  <p>Còn nhiều UB khác: dereference con trỏ NULL, trả về địa chỉ biến cục bộ, truy cập không căn chỉnh qua ép kiểu con trỏ, sửa một biến hai lần trong cùng một biểu thức. Danh sách đầy đủ nằm trong phụ lục của chuẩn C11.</p>
+
+  <h4>MISRA C</h4>
+  <p>MISRA C là bộ quy tắc lập trình C do tổ chức MISRA (ngành ô tô Anh) soạn, nay dùng rộng rãi trong ô tô, hàng không, y tế. Mục đích: giới hạn C vào tập con ít bẫy, để code dễ phân tích và kiểm chứng. Đó không phải chuẩn "code đẹp" mà là danh sách quy tắc có thể kiểm tra bằng công cụ. Vài ví dụ tinh thần của bộ quy tắc (nội dung đầy đủ và số hiệu chính xác phải đối chiếu tài liệu MISRA bản bạn mua):</p>
+  <ul>
+    <li>Không dùng cấp phát động của <code>stdlib.h</code> (<code>malloc</code>, <code>free</code>).</li>
+    <li>Mọi <code>switch</code> phải có nhánh <code>default</code>.</li>
+    <li>Giá trị trả về của hàm không phải void phải được dùng hoặc cố ý bỏ qua rõ ràng bằng <code>(void)</code>.</li>
+    <li>Tránh ép kiểu ngầm giữa các kiểu số có kích thước hoặc dấu khác nhau.</li>
+    <li>Con trỏ trỏ tới dữ liệu không bị sửa nên là <code>const</code>.</li>
+  </ul>
+  <p>Tuân thủ MISRA toàn bộ cần công cụ chuyên dụng và quy trình ghi nhận ngoại lệ (deviation). Trong dự án nhỏ, bạn có thể áp dụng tinh thần của nó mà không cần giấy chứng nhận.</p>
+
+  <h4>Cảnh báo, phân tích tĩnh, assert</h4>
+  <ul>
+    <li><b>Cảnh báo của trình biên dịch:</b> luôn bật <code>-Wall -Wextra</code>, có thể thêm <code>-Wconversion -Wshadow</code>, và đặt <code>-Werror</code> trên CI để cảnh báo thành lỗi. Một dự án có 200 cảnh báo không ai đọc thì cảnh báo thứ 201 là lỗi thật cũng bị bỏ qua.</li>
+    <li><b>Phân tích tĩnh (static analysis):</b> công cụ đọc code mà không chạy, tìm lỗi mà trình biên dịch không báo. <code>cppcheck</code> miễn phí, nhanh, dễ gắn vào CI. <code>clang-tidy</code> có nhiều nhóm kiểm tra (bao gồm clang-analyzer). Có nhiều báo động giả, nên cần tinh chỉnh.</li>
+    <li><b>Sanitizer trên PC:</b> nếu logic được tách khỏi phần cứng, bạn biên dịch trên máy tính với <code>-fsanitize=undefined,address</code> và chạy test; chúng bắt được UB ngay lúc chạy (xem <a href="#t-6-3">6.3 Test và debug firmware</a>).</li>
+    <li><b>assert và lập trình phòng thủ:</b> <code>assert(index &lt; N)</code> ghi lại giả định của bạn. Trên firmware, tắt assert ở bản phát hành bằng <code>NDEBUG</code> hoặc cho assert dẫn tới ghi log rồi reset có kiểm soát. Kiểm tra dữ liệu từ bên ngoài (UART, I2C, mạng) luôn bằng <code>if</code> thật, không bằng assert, vì assert có thể bị tắt.</li>
+    <li><b>Review code firmware:</b> đọc với danh sách kiểm tra: biến chia sẻ với ISR đã volatile chưa, có chỗ chặn lâu trong ISR không, mọi chỉ số mảng đã kiểm biên chưa, mọi giá trị trả về lỗi đã được xử lý chưa, thứ tự bit và byte với giao thức.</li>
+  </ul>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 220" role="img" aria-label="Luồng kiểm tra tự động trong quy trình build: mã nguồn qua biên dịch có cảnh báo, phân tích tĩnh, test trên máy tính với sanitizer, review rồi mới merge">
+      <g class="n" transform="translate(20,30)">
+        <rect width="190" height="52" rx="10"/>
+        <text x="95" y="27" text-anchor="middle">Mã nguồn C</text>
+        <text class="sub" x="95" y="42" text-anchor="middle">commit hoặc PR</text>
+      </g>
+      <g class="n hl" transform="translate(265,30)">
+        <rect width="190" height="52" rx="10"/>
+        <text x="95" y="27" text-anchor="middle">Biên dịch</text>
+        <text class="sub" x="95" y="42" text-anchor="middle">-Wall -Wextra -Werror</text>
+      </g>
+      <g class="n hl" transform="translate(510,30)">
+        <rect width="190" height="52" rx="10"/>
+        <text x="95" y="27" text-anchor="middle">Phân tích tĩnh</text>
+        <text class="sub" x="95" y="42" text-anchor="middle">cppcheck, clang-tidy</text>
+      </g>
+      <g class="n" transform="translate(510,140)">
+        <rect width="190" height="52" rx="10"/>
+        <text x="95" y="27" text-anchor="middle">Test trên PC</text>
+        <text class="sub" x="95" y="42" text-anchor="middle">assert, sanitizer</text>
+      </g>
+      <g class="n" transform="translate(265,140)">
+        <rect width="190" height="52" rx="10"/>
+        <text x="95" y="27" text-anchor="middle">Review</text>
+        <text class="sub" x="95" y="42" text-anchor="middle">danh sách kiểm tra</text>
+      </g>
+      <g class="n alt" transform="translate(20,140)">
+        <rect width="190" height="52" rx="10"/>
+        <text x="95" y="27" text-anchor="middle">Merge</text>
+        <text class="sub" x="95" y="42" text-anchor="middle">build bản phát hành</text>
+      </g>
+
+      <path class="e" d="M210 56 H265" marker-end="url(#ah)"/>
+      <path class="e" d="M455 56 H510" marker-end="url(#ah)"/>
+      <path class="e" d="M605 82 V140" marker-end="url(#ah)"/>
+      <path class="e" d="M510 166 H455" marker-end="url(#ah)"/>
+      <path class="e" d="M265 166 H210" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>Mỗi cửa kiểm tra chặn một loại lỗi khác nhau; lỗi nào bị chặn ở cửa sớm thì rẻ hơn nhiều so với lỗi lọt đến hiện trường.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Đoạn code dưới đây (hàm xử lý mẫu đo) có 5 lỗi UB hoặc rủi ro. Tìm và sửa từng lỗi.</p>
+<pre><code>int32_t scale_mv(int32_t x) { return x * 1000; }                  /* (1) */
+
+void fill(uint16_t *dst)                                           /* (2) */
+{
+    for (int i = 0; i &lt;= 8; i++) { dst[i] = (uint16_t)i; }       /* dst có 8 phần tử */
+}
+
+uint8_t status(int err)                                            /* (3) */
+{
+    uint8_t s;
+    if (err != 0) { s = 1; }
+    return s;
+}
+
+uint32_t low_mask(unsigned bits) { return (1u &lt;&lt; bits) - 1u; }    /* (4) */
+
+uint32_t float_bits(float f) { return *(uint32_t *)&amp;f; }          /* (5) */</code></pre>
+    <ol class="steps">
+      <li><b>(1) Tràn số có dấu:</b> với x = 3.000.000 thì x × 1000 = 3 × 10<sup>9</sup>, vượt 2.147.483.647 (INT32_MAX). Sửa: kiểm tra <code>x &gt; INT32_MAX / 1000</code> và <code>x &lt; INT32_MIN / 1000</code> trước khi nhân, trả về lỗi nếu ngoài phạm vi.</li>
+      <li><b>(2) Ghi ngoài mảng:</b> <code>i &lt;= 8</code> ghi phần tử thứ 9. Sửa: <code>i &lt; SAMPLES</code> với hằng <code>SAMPLES</code> dùng chung cho cả khai báo mảng.</li>
+      <li><b>(3) Biến chưa khởi tạo:</b> nếu <code>err == 0</code>, hàm trả về <code>s</code> chưa được gán. Sửa: <code>uint8_t s = 0u;</code>.</li>
+      <li><b>(4) Dịch quá độ rộng:</b> với bits = 32, <code>1u &lt;&lt; 32</code> là UB. Sửa: <code>(bits &gt;= 32u) ? 0xFFFFFFFFu : ((1u &lt;&lt; bits) - 1u)</code>.</li>
+      <li><b>(5) Vi phạm strict aliasing:</b> truy cập một <code>float</code> qua con trỏ <code>uint32_t</code>. Sửa: <code>memcpy(&amp;u, &amp;f, sizeof u)</code> với <code>u</code> kiểu <code>uint32_t</code>; trình biên dịch tối ưu <code>memcpy</code> cỡ nhỏ thành một lệnh.</li>
+      <li><b>Công cụ nào bắt được:</b> khi thử với gcc 13, <code>-Wall -Wextra</code> chỉ cảnh báo lỗi (5) (dưới -O2). UndefinedBehaviorSanitizer bắt (1) và (4) lúc chạy với dữ liệu gây lỗi; AddressSanitizer bắt (2). Lỗi (3) trong thử nghiệm đó không được gcc báo, đây là loại lỗi mà cppcheck hoặc clang-tidy được thiết kế để tìm.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> không một công cụ nào bắt hết; cần kết hợp cảnh báo, phân tích tĩnh, sanitizer và review. Bản sửa đầy đủ đã biên dịch sạch với <code>-Wall -Wextra -Wconversion</code> và chạy qua sanitizer.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-chip"/></svg>Thực hành</p>
+    <p>Cần: máy tính có gcc và cppcheck (cài bằng trình quản lý gói, ví dụ <code>sudo apt install cppcheck</code>), một dự án C của bạn (project blink hoặc ring buffer ở <a href="#t-2-1">2.1 C cho embedded</a>). Khoảng 30 phút.</p>
+    <ol>
+      <li>Biên dịch dự án với cảnh báo tối đa và coi cảnh báo là lỗi:
+<pre><code>gcc -std=c11 -Wall -Wextra -Wconversion -Wshadow -Werror -c src/*.c</code></pre></li>
+      <li>Chạy cppcheck:
+<pre><code>cppcheck --std=c11 --enable=warning,style,performance,portability \
+         --inline-suppr -I Inc Src</code></pre>
+      Với dự án CubeMX, loại thư mục <code>Drivers</code> và <code>Middlewares</code> (thêm <code>-i Drivers</code>) để khỏi bị ngập trong cảnh báo của thư viện bên thứ ba.</li>
+      <li>Cố ý chèn lỗi (3) ở trên vào một file, chạy lại cppcheck và xem nó có báo biến chưa khởi tạo không; sau đó chèn lỗi (2) và chạy bản test trên PC với <code>-fsanitize=address</code>.</li>
+      <li>Thêm cppcheck vào script build với <code>--error-exitcode=1</code> để thất bại khi có cảnh báo.</li>
+      <li><b>Kết quả mong đợi:</b> bước 1 và 2 liệt kê các điểm đáng ngờ trên code của bạn (có thể có báo động giả); bạn sửa hoặc ghi chú giải thích từng cái. Sau bước 4, build thất bại khi bạn chèn lại một lỗi.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>"Chạy được ở -O0 nên đúng": UB thường chỉ lộ ra khi tối ưu hóa; luôn test cả bản tối ưu giống bản phát hành.</li>
+      <li>Che cảnh báo bằng ép kiểu thay vì sửa nguyên nhân.</li>
+      <li>Kiểm tra dữ liệu ngoài bằng <code>assert</code>: bị tắt khi <code>NDEBUG</code>.</li>
+      <li>Tin rằng "x86 không lỗi nên ARM cũng không": kích thước kiểu, căn chỉnh, thứ tự byte khác nhau; truy cập không căn chỉnh qua ép kiểu con trỏ có thể gây lỗi trên một số lõi Cortex-M.</li>
+      <li>Tắt cảnh báo toàn cục vì "quá nhiều": sửa dần hoặc tách phần thư viện ra khỏi diện kiểm tra.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không cố tuân thủ MISRA đầy đủ cho sản phẩm không có yêu cầu pháp lý hay hợp đồng; lấy tinh thần quy tắc và dùng kiểm tra tự động là đủ.</li>
+      <li>Không dựa vào assert làm cơ chế xử lý lỗi duy nhất ở bản phát hành.</li>
+      <li>Không coi phân tích tĩnh là bằng chứng code đúng: nó chỉ tìm được một lớp lỗi và vẫn có báo động giả.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>UB không chỉ cho kết quả sai: trình biên dịch có thể xóa cả đoạn code kiểm tra của bạn.</li>
+      <li>Năm nhóm cần nhớ: tràn có dấu, ngoài mảng, chưa khởi tạo, dịch quá độ rộng, vi phạm aliasing.</li>
+      <li>Bật <code>-Wall -Wextra</code> và <code>-Werror</code>; thêm cppcheck hoặc clang-tidy vào CI.</li>
+      <li>Chạy logic trên PC với sanitizer; dùng assert cho giả định nội bộ, <code>if</code> cho dữ liệu bên ngoài.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao <code>if (x + 1 &lt; x)</code> với <code>int x</code> không phải cách đáng tin để phát hiện tràn?</p><details class="ans"><summary>Xem đáp án</summary><p>Tràn số có dấu là UB nên trình biên dịch được giả định nó không xảy ra và có thể xóa điều kiện (gcc -O2 biên dịch thành luôn sai). Kiểm tra trước khi cộng: <code>x &gt; INT_MAX - 1</code>.</p></details></li>
+      <li><p>Đọc bit của <code>float f</code> như <code>uint32_t</code> đúng cách?</p><details class="ans"><summary>Xem đáp án</summary><p><code>uint32_t u; memcpy(&amp;u, &amp;f, sizeof u);</code>. Không ép kiểu con trỏ vì vi phạm strict aliasing.</p></details></li>
+      <li><p>Vì sao kiểm tra dữ liệu nhận từ UART không nên làm bằng <code>assert</code>?</p><details class="ans"><summary>Xem đáp án</summary><p>assert bị biên dịch thành không có gì khi định nghĩa <code>NDEBUG</code> (bản phát hành). Dữ liệu ngoài có thể sai bất cứ lúc nào, nên xử lý bằng <code>if</code> và có đường xử lý lỗi thật.</p></details></li>
+      <li><p>Phỏng vấn: bạn bảo đảm chất lượng code C firmware bằng những lớp kiểm tra nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Cảnh báo trình biên dịch ở mức cao và coi là lỗi; phân tích tĩnh (cppcheck, clang-tidy) trong CI; tách logic để chạy unit test trên PC với sanitizer; assert cho giả định nội bộ; review theo danh sách kiểm tra; quy tắc MISRA nếu dự án yêu cầu; test trên phần cứng cho phần phụ thuộc thanh ghi.</p></details></li>
+    </ol>
+  </details>
+</section>

@@ -1,0 +1,362 @@
+<section class="topic" id="t-7-1">
+  <header class="t-head">
+    <p class="t-num">7.1</p>
+    <h3>Dự án: Trạm đo nhiệt độ độ ẩm gửi MQTT</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: có một trạm ESP32 đo nhiệt độ và độ ẩm mỗi 5 phút, gửi qua MQTT có TLS, hẹn giờ ngủ sâu, cập nhật OTA, hiển thị trên dashboard, và tính được tuổi thọ pin bằng số đo của chính bạn.</p>
+    <p class="t-meta"><span class="pill">90 phút</span><span class="pill case">Thực chiến</span></p>
+  </header>
+
+  <p class="why">Đây là dự án gom lại những gì đã học: đọc cảm biến I2C, tiết kiệm năng lượng, MQTT, TLS và OTA. Thiết bị loại này chạy hàng tháng không ai chạm vào, nên lỗi nhỏ nào cũng bị nhân lên: pin cạn sớm, mất kết nối âm thầm, hoặc phải ra tận nơi nạp lại.</p>
+
+  <h4>Mục tiêu</h4>
+  <ul>
+    <li>Cứ mỗi 300 giây: thức dậy, đọc SHT31, kết nối Wi-Fi, gửi một bản tin JSON qua MQTT (QoS 1) tới broker bằng TLS, rồi ngủ sâu.</li>
+    <li>Dashboard hiển thị nhiệt độ và độ ẩm theo thời gian; có cảnh báo khi thiết bị im lặng quá 30 phút.</li>
+    <li>Cập nhật firmware từ xa không cần cắm cáp, có rollback khi bản mới hỏng.</li>
+    <li>Biết con số tuổi thọ pin và làm thế nào để cải thiện nó.</li>
+  </ul>
+
+  <h4>Linh kiện</h4>
+  <ul>
+    <li>ESP32 DevKit (ESP32-WROOM), cáp USB, ESP-IDF 5.x trên máy tính.</li>
+    <li>Module cảm biến nhiệt độ và độ ẩm SHT31 (I2C, địa chỉ 0x44 khi chân ADDR nối GND), 4 dây cắm, breadboard.</li>
+    <li>Tùy chọn cho phần đo pin: pin Li-ion 18650 và đế pin, đồng hồ vạn năng có thang đo dòng.</li>
+    <li>Máy tính có Docker để chạy Mosquitto (broker MQTT) và Node-RED (dashboard).</li>
+  </ul>
+  <p>Cảnh báo về phần cứng: DevKit có chip chuyển USB-UART và bộ điều áp tiêu thụ dòng cố định cả khi ESP32 đã ngủ sâu, thường lớn hơn dòng ngủ của chính chip ESP32 (xem bảng power consumption trong datasheet ESP32). Muốn dòng ngủ thấp thật phải dùng board thiết kế cho pin (không có chip USB-UART thường trực, LDO dòng nghỉ thấp) hoặc module trần.</p>
+
+  <h4>Sơ đồ nối dây</h4>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 300" role="img" aria-label="Sơ đồ nối dây: SDA nối GPIO21, SCL nối GPIO22, 3V3 và GND giữa ESP32 DevKit và cảm biến SHT31, kèm pin Li-ion cấp nguồn cho DevKit">
+      <g class="n hl" transform="translate(20,40)"><rect width="190" height="150" rx="10"/><use href="#i-chip" x="12" y="14" width="24" height="24"/><text x="44" y="27">ESP32 DevKit</text><text class="sub" x="44" y="42">GPIO21, GPIO22</text></g>
+      <g class="n" transform="translate(480,40)"><rect width="200" height="150" rx="10"/><use href="#i-sensor" x="12" y="14" width="24" height="24"/><text x="44" y="27">SHT31</text><text class="sub" x="44" y="42">I2C, địa chỉ 0x44</text></g>
+      <path class="e hl" d="M210 90 H480" marker-start="url(#ah-s)" marker-end="url(#ah-hl)"/>
+      <text class="el" x="345" y="84" text-anchor="middle">SDA: GPIO21</text>
+      <path class="e hl" d="M210 118 H480" marker-start="url(#ah-s)" marker-end="url(#ah-hl)"/>
+      <text class="el" x="345" y="112" text-anchor="middle">SCL: GPIO22</text>
+      <path class="e" d="M210 146 H480" marker-end="url(#ah)"/>
+      <text class="el" x="345" y="140" text-anchor="middle">3V3</text>
+      <path class="e" d="M210 174 H480" marker-end="url(#ah)"/>
+      <text class="el" x="345" y="168" text-anchor="middle">GND</text>
+      <g class="n alt" transform="translate(20,236)"><rect width="190" height="52" rx="10"/><use href="#i-battery" x="12" y="14" width="24" height="24"/><text x="44" y="27">Pin Li-ion</text><text class="sub" x="44" y="42">18650, 3,7 V</text></g>
+      <path class="e" d="M115 236 V190" marker-end="url(#ah)"/>
+      <text class="el" x="125" y="218">nguồn</text>
+      <text x="250" y="256">Pull-up 4,7 kΩ từ SDA và SCL lên 3V3</text>
+      <text x="250" y="276">(nhiều module đã có sẵn, kiểm tra trước khi thêm)</text>
+    </svg>
+    </div>
+    <figcaption>Nối dây: hai dây I2C (SDA ở GPIO21, SCL ở GPIO22) cộng nguồn 3,3 V và GND; SHT31 tự nó gần như không tốn điện khi nghỉ.</figcaption>
+  </figure>
+
+  <h4>Kiến trúc firmware</h4>
+  <p>Deep sleep của ESP32 tắt gần hết chip: RAM thường mất, CPU dừng, chỉ còn bộ đếm RTC. Khi dậy, chương trình chạy lại từ <code>app_main</code> như vừa khởi động. Nên firmware thiết kế như một hàm chạy tuần tự, ngắn, rồi ngủ lại, không phải vòng lặp vô tận. Những thứ cần nhớ giữa các lần thức (số thứ tự bản tin, lần kiểm tra OTA cuối) để trong biến <code>RTC_DATA_ATTR</code>.</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 210" role="img" aria-label="Một chu kỳ thức của firmware: dậy bằng bộ hẹn giờ RTC, đọc SHT31, kết nối Wi-Fi, publish MQTT qua TLS, xem bản tin OTA, tắt radio rồi ngủ sâu 300 giây và lặp lại">
+      <g class="n" transform="translate(20,30)"><rect width="140" height="52" rx="10"/><use href="#i-clock" x="12" y="14" width="24" height="24"/><text x="44" y="27">Dậy</text><text class="sub" x="44" y="42">RTC timer</text></g>
+      <g class="n" transform="translate(200,30)"><rect width="140" height="52" rx="10"/><use href="#i-sensor" x="12" y="14" width="24" height="24"/><text x="44" y="31">Đọc SHT31</text></g>
+      <g class="n" transform="translate(380,30)"><rect width="140" height="52" rx="10"/><use href="#i-antenna" x="12" y="14" width="24" height="24"/><text x="44" y="31">Wi-Fi + IP</text></g>
+      <g class="n hl" transform="translate(560,30)"><rect width="140" height="52" rx="10"/><use href="#i-lock" x="12" y="14" width="24" height="24"/><text x="44" y="27">MQTT TLS</text><text class="sub" x="44" y="42">publish QoS 1</text></g>
+      <g class="n" transform="translate(560,130)"><rect width="140" height="52" rx="10"/><use href="#i-package" x="12" y="14" width="24" height="24"/><text x="44" y="27">Xem OTA</text><text class="sub" x="44" y="42">retained</text></g>
+      <g class="n" transform="translate(380,130)"><rect width="140" height="52" rx="10"/><use href="#i-power" x="12" y="14" width="24" height="24"/><text x="44" y="31">Tắt radio</text></g>
+      <g class="n" transform="translate(200,130)"><rect width="140" height="52" rx="10"/><use href="#i-battery" x="12" y="14" width="24" height="24"/><text x="44" y="27">Deep sleep</text><text class="sub" x="44" y="42">300 s</text></g>
+      <path class="e" d="M160 56 H200" marker-end="url(#ah)"/>
+      <path class="e" d="M340 56 H380" marker-end="url(#ah)"/>
+      <path class="e" d="M520 56 H560" marker-end="url(#ah)"/>
+      <path class="e" d="M630 82 V130" marker-end="url(#ah)"/>
+      <path class="e" d="M560 156 H520" marker-end="url(#ah)"/>
+      <path class="e" d="M380 156 H340" marker-end="url(#ah)"/>
+      <path class="e dash" d="M200 156 H90 V82" marker-end="url(#ah)"/>
+      <text class="el" x="100" y="130">hết 300 s</text>
+    </svg>
+    </div>
+    <figcaption>Một chu kỳ thức kéo dài vài giây; gần như toàn bộ năng lượng tiêu hao trong khoảng đó, nên mọi giây tiết kiệm được đều đáng giá.</figcaption>
+  </figure>
+  <ul>
+    <li><b>Thứ tự có chủ đích:</b> đọc cảm biến trước khi bật Wi-Fi (đo xong thì cảm biến tắt, radio gây nhiễu nguồn lên phép đo) và không để radio bật lâu hơn cần thiết.</li>
+    <li><b>Thất bại thì ngủ:</b> không có IP sau 10 giây thì bỏ cuộc và ngủ; thử lại ở chu kỳ sau. Không lặp vô tận vì đó là cách rút cạn pin nhanh nhất.</li>
+    <li><b>Đồng hồ:</b> kiểm tra chứng chỉ TLS cần giờ đúng. Giờ hệ thống được giữ qua deep sleep nhờ bộ đếm RTC, nhưng RTC nội không chính xác, nên đồng bộ SNTP khi giờ chưa hợp lệ (lần khởi động đầu) và định kỳ khoảng một ngày.</li>
+    <li><b>OTA:</b> sau khi publish, thiết bị đăng ký topic <code>sensors/esp32-01/ota</code>; broker gửi ngay bản tin retained (URL và phiên bản). Nếu phiên bản khác bản đang chạy thì tải về.</li>
+  </ul>
+
+  <h4>Code các phần chính</h4>
+  <p><b>1. Đọc SHT31.</b> Cảm biến trả 6 byte: nhiệt độ (2 byte và CRC), độ ẩm (2 byte và CRC). Công thức theo datasheet: T = −45 + 175 × S<sub>T</sub> / 65535 (°C), RH = 100 × S<sub>RH</sub> / 65535 (%). CRC-8 dùng đa thức 0x31, khởi tạo 0xFF. Phần tính này đã biên dịch và chạy thử: ví dụ trong datasheet cho CRC của 0xBEEF là 0x92 (đúng), và giá trị thô 0x6666 cho 25,00 °C, 0x8000 cho 50,00 %RH. Cách giao tiếp xem <a href="#t-4-2">4.2 I2C và SPI</a>.</p>
+<pre><code>#include &lt;stdint.h&gt;
+
+/* CRC-8 của Sensirion: poly 0x31, init 0xFF */
+static uint8_t sht_crc8(const uint8_t *d, int n)
+{
+    uint8_t crc = 0xFF;
+    for (int i = 0; i &lt; n; i++) {
+        crc ^= d[i];
+        for (int b = 0; b &lt; 8; b++)
+            crc = (crc &amp; 0x80) ? (uint8_t)((crc &lt;&lt; 1) ^ 0x31) : (uint8_t)(crc &lt;&lt; 1);
+    }
+    return crc;
+}
+
+/* buf: T_hi T_lo CRC RH_hi RH_lo CRC. Trả 0 nếu đúng. */
+static int sht_decode(const uint8_t buf[6], float *t_c, float *rh)
+{
+    if (sht_crc8(&amp;buf[0], 2) != buf[2] || sht_crc8(&amp;buf[3], 2) != buf[5])
+        return -1;
+    uint16_t st  = (uint16_t)((buf[0] &lt;&lt; 8) | buf[1]);
+    uint16_t srh = (uint16_t)((buf[3] &lt;&lt; 8) | buf[4]);
+    *t_c = -45.0f + 175.0f * (float)st / 65535.0f;
+    *rh  = 100.0f * (float)srh / 65535.0f;
+    return 0;
+}</code></pre>
+  <p>Phần gọi driver I2C của ESP-IDF (kiểu cũ <code>driver/i2c.h</code>; ESP-IDF mới có driver <code>i2c_master</code> thay thế, xem tài liệu):</p>
+<pre><code>static void i2c_init(void)
+{
+    i2c_config_t cfg = {
+        .mode = I2C_MODE_MASTER, .sda_io_num = 21, .scl_io_num = 22,
+        .sda_pullup_en = GPIO_PULLUP_ENABLE, .scl_pullup_en = GPIO_PULLUP_ENABLE,
+        .master.clk_speed = 100000,
+    };
+    ESP_ERROR_CHECK(i2c_param_config(I2C_NUM_0, &amp;cfg));
+    ESP_ERROR_CHECK(i2c_driver_install(I2C_NUM_0, I2C_MODE_MASTER, 0, 0, 0));
+}
+
+static esp_err_t sht31_read(float *t, float *rh)
+{
+    const uint8_t cmd[2] = { 0x24, 0x00 };   /* đo một lần, độ lặp cao, không kéo giãn clock */
+    uint8_t buf[6];
+    esp_err_t e = i2c_master_write_to_device(I2C_NUM_0, 0x44, cmd, 2, pdMS_TO_TICKS(100));
+    if (e != ESP_OK) return e;
+    vTaskDelay(pdMS_TO_TICKS(20));           /* thời gian đo tối đa khoảng 15,5 ms: xem datasheet */
+    e = i2c_master_read_from_device(I2C_NUM_0, 0x44, buf, 6, pdMS_TO_TICKS(100));
+    if (e != ESP_OK) return e;
+    return sht_decode(buf, t, rh) == 0 ? ESP_OK : ESP_ERR_INVALID_CRC;
+}</code></pre>
+  <p><b>2. Chu kỳ chính.</b> <code>wifi_start(10000)</code> là hàm ở <a href="#t-4-4">4.4</a> sửa lại để nhận thời gian chờ tối đa tính bằng ms và trả <code>false</code> nếu hết giờ; <code>mqtt_start()</code> như ở <a href="#t-4-5">4.5</a> kèm cấu hình TLS ở dưới.</p>
+<pre><code>RTC_DATA_ATTR static uint32_t seq;           /* sống qua deep sleep, mất khi mất điện */
+static EventGroupHandle_t mq_ev;
+#define MQ_PUBLISHED BIT0
+
+/* trong mqtt_event(): case MQTT_EVENT_PUBLISHED: xEventGroupSetBits(mq_ev, MQ_PUBLISHED); */
+
+void app_main(void)
+{
+    seq++;
+    float t = 0, rh = 0;
+    i2c_init();
+    bool ok = (sht31_read(&amp;t, &amp;rh) == ESP_OK);
+
+    nvs_flash_init();
+    mq_ev = xEventGroupCreate();
+    if (wifi_start(10000)) {                     /* wifi_start trả false nếu quá 10 s không có IP */
+        esp_mqtt_client_handle_t c = mqtt_start();
+        char buf[96];
+        snprintf(buf, sizeof buf, "{\"seq\":%lu,\"t\":%.2f,\"h\":%.1f,\"ok\":%d,\"fw\":\"1.0.0\"}",
+                 (unsigned long)seq, t, rh, ok);
+        esp_mqtt_client_publish(c, "sensors/esp32-01/telemetry", buf, 0, 1, 0);   /* QoS 1 */
+        xEventGroupWaitBits(mq_ev, MQ_PUBLISHED, pdTRUE, pdTRUE, pdMS_TO_TICKS(5000));  /* chờ PUBACK */
+        esp_mqtt_client_stop(c);
+        esp_wifi_stop();
+    }
+    esp_sleep_enable_timer_wakeup(300ULL * 1000000ULL);          /* 300 s, tính bằng µs */
+    esp_deep_sleep_start();                      /* không quay lại: lần dậy sau chạy app_main từ đầu */
+}</code></pre>
+  <p><b>3. MQTT qua TLS.</b> Thiết bị kiểm tra chứng chỉ broker bằng CA nhúng trong firmware và đăng nhập bằng tài khoản riêng của nó. Với ESP-IDF 5.x:</p>
+<pre><code>extern const uint8_t ca_start[] asm("_binary_ca_crt_start");   /* ca.crt nhúng qua EMBED_TXTFILES */
+
+esp_mqtt_client_config_t cfg = {
+    .broker.address.uri = "mqtts://192.168.1.10:8883",
+    .broker.verification.certificate = (const char *)ca_start,
+    .broker.verification.skip_cert_common_name_check = true,   /* CHỈ để thử trong lab, vì kết nối bằng IP */
+    .credentials.client_id = "esp32-01",
+    .credentials.username  = "esp32-01",
+    .credentials.authentication.password = "secret",           /* bản thật: đọc từ NVS, mỗi máy một khóa */
+    .session.keepalive = 30,
+};</code></pre>
+  <p><b>4. OTA.</b> Khi bản tin retained báo phiên bản mới, tải qua HTTPS vào phân vùng rảnh. Bản mới phải tự xác nhận, nếu không bootloader quay về bản cũ (cần bật <code>CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE</code>). Cơ chế A/B và chữ ký giải thích ở <a href="#t-4-5">4.5</a>:</p>
+<pre><code>/* Gọi khi nhận bản tin retained sensors/esp32-01/ota có phiên bản khác bản đang chạy */
+static void do_ota(const char *url)
+{
+    esp_http_client_config_t http = {
+        .url = url,                                   /* https://... */
+        .cert_pem = (const char *)ca_start,           /* tin cậy cùng CA */
+    };
+    esp_https_ota_config_t ota = { .http_config = &amp;http };
+    if (esp_https_ota(&amp;ota) == ESP_OK) esp_restart();   /* ghi vào phân vùng rảnh, đổi otadata */
+    /* lỗi thì quay về ngủ, bản cũ vẫn nguyên */
+}
+
+/* ở đầu app_main của bản mới, sau khi kết nối được broker: */
+esp_ota_mark_app_valid_cancel_rollback();</code></pre>
+
+  <h4>Kiểm tra và đo</h4>
+  <p>Hai việc đo cần làm: độ đúng của số liệu và dòng tiêu thụ. Về số liệu, đặt cảm biến cạnh một nhiệt kế đã biết (sai số vài phần mười độ là bình thường) và kiểm tra độ ẩm bằng cách thở lên cảm biến: RH tăng vọt rồi hạ dần. Về dòng, tính trước bằng giả định rồi đo để thay giả định bằng số thật.</p>
+  <p>Giả định để tính (không phải số đo; thay bằng số của bạn): ngủ sâu 30 µA cả board (cảm biến, LDO, chip), một lần thức tốn 4 giây ở dòng trung bình 90 mA (khởi động, kết nối Wi-Fi và lấy IP, bắt tay TLS, publish và chờ ACK), pin 3000 mAh. Chu kỳ 300 giây:</p>
+  <ul>
+    <li>Điện tích mỗi chu kỳ: ngủ 30 µA × 296 s = 8880 µC; thức 90.000 µA × 4 s = 360.000 µC; tổng 368.880 µC.</li>
+    <li>Dòng trung bình: 368.880 / 300 = 1229,6 µA, khoảng 1,23 mA.</li>
+    <li>Tuổi thọ lý thuyết: 3000 / 1,2296 = 2440 giờ, khoảng 102 ngày; nhân hệ số 0,8 cho điện áp cắt, nhiệt độ, tự xả ra khoảng 81 ngày.</li>
+  </ul>
+  <p>Dòng ngủ chỉ chiếm 8880 / 368.880 = 2,4% điện tích; 97,6% là 4 giây thức. Do đó tối ưu nằm ở thời gian thức và tần suất, không phải dòng ngủ:</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Phương án</th><th>Dòng trung bình</th><th>Tuổi thọ lý thuyết</th></tr></thead>
+    <tbody>
+      <tr><td>Gốc: 4 s thức, mỗi 5 phút</td><td>1229,6 µA</td><td>khoảng 102 ngày</td></tr>
+      <tr><td>Mỗi 15 phút (900 s)</td><td>429,9 µA</td><td>khoảng 291 ngày</td></tr>
+      <tr><td>2 s thức (IP tĩnh, nhớ kênh Wi-Fi, bỏ SNTP), mỗi 5 phút</td><td>629,8 µA</td><td>khoảng 198 ngày</td></tr>
+      <tr><td>2 s thức, mỗi 15 phút</td><td>229,9 µA</td><td>khoảng 544 ngày</td></tr>
+    </tbody>
+  </table></div>
+  <p>Cách đo thật: nối ampe kế (hoặc dụng cụ đo dòng chuyên dụng) nối tiếp với nguồn. Đồng hồ vạn năng thông thường không bắt được đỉnh dòng ngắn của Wi-Fi nên đọc sai; nếu chỉ có đồng hồ thường, đo điện tích bằng cách cấp nguồn qua một điện trở nhỏ và một tụ lớn hoặc đo điện áp pin theo thời gian trong vài ngày rồi ngoại suy. Thấy dòng ngủ lớn hơn nhiều so với datasheet thì nghi ngờ board (chip USB-UART, LED nguồn) trước khi nghi code.</p>
+
+  <h4>Dashboard và cảnh báo</h4>
+  <p>Backend trong dự án này gọn: Mosquitto nhận bản tin, Node-RED đăng ký topic telemetry, vẽ biểu đồ nhiệt độ, độ ẩm và đồng thời theo dõi thời điểm thấy thiết bị lần cuối để cảnh báo. Với hệ thống lớn hơn, thay Node-RED bằng chuỗi nhận dữ liệu vào cơ sở dữ liệu chuỗi thời gian và Grafana.</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 220" role="img" aria-label="Đường đi dữ liệu: ESP32 gửi qua Mosquitto bằng TLS tới Node-RED, Node-RED vẽ biểu đồ và nhánh cảnh báo khi thiết bị mất liên lạc quá 30 phút">
+      <g class="n" transform="translate(20,40)"><rect width="140" height="52" rx="10"/><use href="#i-chip" x="12" y="14" width="24" height="24"/><text x="44" y="27">ESP32</text><text class="sub" x="44" y="42">mỗi 5 phút</text></g>
+      <g class="n" transform="translate(210,40)"><rect width="150" height="52" rx="10"/><use href="#i-event" x="12" y="14" width="24" height="24"/><text x="44" y="27">Mosquitto</text><text class="sub" x="44" y="42">TLS, cổng 8883</text></g>
+      <g class="n" transform="translate(410,40)"><rect width="140" height="52" rx="10"/><use href="#i-worker" x="12" y="14" width="24" height="24"/><text x="44" y="27">Node-RED</text><text class="sub" x="44" y="42">subscribe</text></g>
+      <g class="n" transform="translate(590,40)"><rect width="110" height="52" rx="10"/><use href="#i-chart" x="12" y="14" width="24" height="24"/><text x="44" y="31">Biểu đồ</text></g>
+      <g class="n hl" transform="translate(410,140)"><rect width="140" height="52" rx="10"/><use href="#i-bell" x="12" y="14" width="24" height="24"/><text x="44" y="27">Cảnh báo</text><text class="sub" x="44" y="42">mất &gt; 30 phút</text></g>
+      <path class="e hl" d="M160 66 H210" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M360 66 H410" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M550 66 H590" marker-end="url(#ah)"/>
+      <path class="e" d="M480 92 V140" marker-end="url(#ah)"/>
+      <text class="el" x="490" y="122">last seen</text>
+    </svg>
+    </div>
+    <figcaption>Dữ liệu đi một chiều từ thiết bị tới biểu đồ; nhánh cảnh báo dựa vào thời điểm thấy thiết bị lần cuối chứ không dựa vào trạng thái kết nối.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán mở rộng</h4>
+    <p class="ask">Thiết bị cần cảnh báo khi mất kết nối quá 30 phút. Thiết kế cơ chế đó và nêu cách tránh báo động giả.</p>
+    <ol class="steps">
+      <li><b>Vì sao không dùng last will:</b> thiết bị ngủ sâu ngắt kết nối sau mỗi lần gửi, nên broker thấy "mất kết nối" 99% thời gian; last will không phân biệt được ngủ với chết. (Last will chỉ hợp cho thiết bị giữ kết nối thường trực.)</li>
+      <li><b>Dùng last seen:</b> backend ghi thời điểm nhận bản tin cuối của mỗi thiết bị và quét định kỳ (mỗi phút): thiết bị nào im quá 30 phút thì cảnh báo. Chu kỳ là 5 phút, tức mất 6 bản tin liên tiếp.</li>
+      <li><b>Báo động giả:</b> nếu mỗi lần gửi có xác suất hỏng độc lập p = 5% (Wi-Fi chập chờn), xác suất 6 lần liên tiếp hỏng là 0,05<sup>6</sup> ≈ 1,6 × 10<sup>-8</sup>: ngưỡng 30 phút đủ rộng cho lỗi thoáng qua. Ngưỡng 10 phút (2 bản tin) thì xác suất 0,0025 mỗi chu kỳ, báo giả hằng ngày.</li>
+      <li><b>Cảnh báo một lần:</b> lưu trạng thái "đã báo" và chỉ báo khi chuyển trạng thái (cả lúc mất lẫn lúc phục hồi), tránh bắn tin mỗi phút.</li>
+      <li><b>Lỗi hệ thống:</b> nếu nhiều thiết bị cùng im lặng một lúc thì khả năng cao broker, mạng hay backend hỏng, không phải 50 thiết bị cùng hỏng. Gộp lại thành một cảnh báo "mất cả nhóm" thay vì 50 cảnh báo.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> dùng last seen với ngưỡng 30 phút (6 chu kỳ), cảnh báo theo chuyển trạng thái, gộp khi mất nhóm. Một cách làm trong Node-RED (hai Function node: một ghi thời điểm, một quét mỗi 60 giây):</p>
+  </div>
+<pre><code>// Function node 1: chạy mỗi khi có telemetry (topic sensors/&lt;id&gt;/telemetry)
+const id = msg.topic.split('/')[1];
+const seen = flow.get('seen') || {};
+seen[id] = Date.now();
+flow.set('seen', seen);
+return null;
+
+// Function node 2: nối sau Inject node lặp mỗi 60 giây
+const LIMIT = 30 * 60 * 1000;                 // 30 phút
+const seen = flow.get('seen') || {};
+const alerted = flow.get('alerted') || {};
+const out = [];
+for (const [id, t] of Object.entries(seen)) {
+    const late = Date.now() - t &gt; LIMIT;
+    if (late &amp;&amp; !alerted[id]) { alerted[id] = true;  out.push({ payload: 'MẤT KẾT NỐI: ' + id }); }
+    if (!late &amp;&amp; alerted[id]) { alerted[id] = false; out.push({ payload: 'ĐÃ ỔN LẠI: ' + id }); }
+}
+flow.set('alerted', alerted);
+return [out];</code></pre>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-chip"/></svg>Thực hành</p>
+    <p>Cần: linh kiện ở trên, Docker, openssl. Làm trên mạng nội bộ của bạn. Khoảng 90 phút.</p>
+    <ol>
+      <li>Nối dây theo sơ đồ. Kiểm tra cảm biến bằng chương trình quét I2C (ví dụ i2c_tools của ESP-IDF); kỳ vọng thấy địa chỉ 0x44.</li>
+      <li>Sinh CA và chứng chỉ server cho broker (CA riêng, đường cong P-256, chỉ dùng trong lab; chạy trong thư mục làm việc trống):
+<pre><code>mkdir -p mq &amp;&amp; cd mq
+openssl ecparam -name prime256v1 -genkey -noout -out ca.key
+openssl req -x509 -new -key ca.key -sha256 -days 365 -subj "/CN=lab-ca" -out ca.crt
+openssl ecparam -name prime256v1 -genkey -noout -out server.key
+openssl req -new -key server.key -subj "/CN=broker.lab" -out server.csr
+printf "subjectAltName=DNS:broker.lab" &gt; san.txt
+openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -CAcreateserial \
+        -days 365 -sha256 -extfile san.txt -out server.crt
+chmod 644 server.key                       # chỉ cho lab: container cần đọc được
+cd ..</code></pre></li>
+      <li>Tạo <code>mosquitto.conf</code> (hai listener: 8883 có TLS cho thiết bị, 1883 chỉ cho dịch vụ trong mạng Docker) rồi chạy broker và Node-RED:
+<pre><code>per_listener_settings true
+
+listener 8883
+cafile   /mosquitto/config/ca.crt
+certfile /mosquitto/config/server.crt
+keyfile  /mosquitto/config/server.key
+allow_anonymous false
+password_file /mosquitto/config/passwd
+
+listener 1883
+allow_anonymous false
+password_file /mosquitto/config/passwd</code></pre>
+<pre><code>cp mosquitto.conf mq/mosquitto.conf          # file ở trên
+docker network create iot
+docker run --rm -v "$PWD/mq:/mosquitto/config" eclipse-mosquitto:2 \
+       mosquitto_passwd -b -c /mosquitto/config/passwd esp32-01 secret
+docker run --rm -v "$PWD/mq:/mosquitto/config" eclipse-mosquitto:2 \
+       mosquitto_passwd -b /mosquitto/config/passwd backend backendpw
+docker run -d --name mq --network iot -p 8883:8883 \
+       -v "$PWD/mq:/mosquitto/config" eclipse-mosquitto:2
+docker run -d --name nr --network iot -p 1880:1880 nodered/node-red</code></pre>
+      Mật khẩu <code>secret</code> và <code>backendpw</code> chỉ để thử. Nếu Mosquitto báo lỗi quyền đọc file, kiểm tra chủ sở hữu file trong thư mục <code>mq</code>.</li>
+      <li>Tạo dự án ESP-IDF, chép <code>mq/ca.crt</code> vào thư mục <code>main</code>, thêm <code>EMBED_TXTFILES "ca.crt"</code> vào <code>idf_component_register</code> trong <code>main/CMakeLists.txt</code>, thêm các thành phần <code>mqtt</code>, <code>esp_https_ota</code>, <code>esp_wifi</code>, <code>driver</code>, <code>nvs_flash</code> vào <code>REQUIRES</code>. Ráp code ở trên, sửa SSID, IP broker, mật khẩu.</li>
+      <li>Build và nạp: <code>idf.py -p /dev/ttyUSB0 flash monitor</code>. Xem bản tin tới broker (từ máy chạy Docker):
+<pre><code>docker exec mq mosquitto_sub -u backend -P backendpw -t 'sensors/#' -v</code></pre></li>
+      <li>Vào Node-RED (<code>http://localhost:1880</code>): thêm khối <code>mqtt in</code> (server <code>mq</code>, cổng 1883, tài khoản backend, topic <code>sensors/+/telemetry</code>), <code>json</code>, rồi biểu đồ (cài <code>node-red-dashboard</code> qua Manage palette). Thêm hai Function node ở phần bài toán.</li>
+      <li>Giảm ngưỡng cảnh báo xuống 2 phút để thử, rút cáp USB, chờ cảnh báo, cắm lại và thấy báo phục hồi; sau đó đặt lại 30 phút.</li>
+      <li><b>Kết quả mong đợi:</b> cứ 5 phút một bản tin <code>{"seq":N,"t":...,"h":...}</code> với seq tăng dần (chứng minh biến RTC sống qua ngủ sâu); biểu đồ cập nhật; cảnh báo hoạt động khi thiết bị im lặng. Nếu seq luôn về 1, thiết bị đang reset thay vì ngủ sâu.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Lỗi thường gặp</p>
+    <ul>
+      <li>Kết nối TLS thất bại với lỗi chứng chỉ: giờ thiết bị sai (chưa SNTP), hoặc CA nhúng không đúng file đã ký chứng chỉ server.</li>
+      <li>Không thấy dữ liệu trên broker nhưng không có lỗi: mạng bị chặn cổng 8883, hoặc thiết bị ngủ ngay khi chưa nhận PUBACK. Phải chờ <code>MQTT_EVENT_PUBLISHED</code> trước khi tắt Wi-Fi.</li>
+      <li>Chân GPIO gắn với strapping hoặc đang thả nổi khi ngủ làm tăng dòng ngủ. Kiểm tra chân nào cần giữ trạng thái qua ngủ sâu (xem tài liệu ESP-IDF về deep sleep).</li>
+      <li>Lần thức đầu sau nạp chưa có SNTP nên TLS lỗi và thiết bị im lặng mãi. Phải xử lý trường hợp giờ chưa hợp lệ.</li>
+      <li>Mật khẩu broker và Wi-Fi nằm cứng trong source rồi đưa lên Git. Dùng NVS hoặc biến cấu hình không commit (<a href="#t-6-4">6.4 Bảo mật thiết bị nhúng</a>).</li>
+      <li>OTA không có rollback hoặc chữ ký: một bản hỏng làm cả đội thiết bị ngừng liên lạc.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên làm vậy</p>
+    <ul>
+      <li>Cần số liệu mỗi vài giây hoặc điều khiển phản hồi nhanh: không ngủ sâu, giữ kết nối MQTT thường trực (và chấp nhận tốn điện hoặc cắm nguồn).</li>
+      <li>Thiết bị đặt ngoài vùng Wi-Fi hoặc cần chạy nhiều năm bằng pin: ESP32 và Wi-Fi không phải lựa chọn tốt; xem LoRaWAN ở <a href="#t-4-4">4.4</a> và tính ngân sách năng lượng ở <a href="#t-3-6">3.6 Watchdog, chế độ ngủ và năng lượng</a>.</li>
+    </ul>
+  </div>
+
+  <h4>Mở rộng</h4>
+  <ul>
+    <li>Đo điện áp pin qua cầu chia áp (hai điện trở 100 kΩ) vào một chân ADC1 và gửi kèm, để dashboard cảnh báo pin yếu.</li>
+    <li>Thêm cờ <code>ok</code> và đếm số lần Wi-Fi thất bại trong biến RTC để chẩn đoán từ xa.</li>
+    <li>Chuyển sang chứng chỉ riêng cho từng thiết bị (mutual TLS) và ACL theo topic.</li>
+    <li>Cập nhật theo đợt: backend chỉ phát bản tin OTA cho 1% thiết bị trước.</li>
+    <li>Thay Wi-Fi bằng LoRaWAN (<a href="#t-4-4">4.4</a>) để so tuổi thọ pin.</li>
+  </ul>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Firmware ngủ sâu là hàm chạy ngắn từ đầu đến cuối; thứ cần nhớ để trong <code>RTC_DATA_ATTR</code>.</li>
+      <li>Điện năng nằm ở thời gian thức (Wi-Fi, TLS), không phải dòng ngủ: 4 s thức chiếm khoảng 97,6% điện tích trong ví dụ.</li>
+      <li>Thiết bị ngủ sâu không dùng được last will để phát hiện mất kết nối; dùng last seen ở backend, ngưỡng 6 chu kỳ.</li>
+      <li>TLS cần giờ đúng; OTA cần chữ ký, hai phân vùng và rollback.</li>
+      <li>Mọi con số tuổi thọ pin phải đo lại trên phần cứng thật.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Dùng cùng giả định, nhưng thức 3 s mỗi 10 phút (600 s). Dòng trung bình?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Ngủ: 30 µA × 597 s = 17.910 µC; thức: 90.000 µA × 3 s = 270.000 µC; tổng 287.910 µC / 600 s = 479,9 µA.</p></details></li>
+      <li><p>SHT31 trả giá trị thô nhiệt độ 0x6666 = 26214. Tính nhiệt độ.</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>T = −45 + 175 × 26214 / 65535 = −45 + 70,0 = 25,0 °C.</p></details></li>
+      <li><p>Vì sao <code>seq</code> khai báo <code>RTC_DATA_ATTR</code> mà không phải biến thường?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Sau deep sleep, RAM thường mất, <code>app_main</code> chạy lại từ đầu. Chỉ bộ nhớ RTC giữ nguyên qua giấc ngủ, nên chỉ biến <code>RTC_DATA_ATTR</code> giữ giá trị. Nó vẫn mất khi mất nguồn hẳn.</p></details></li>
+      <li><p>Phỏng vấn: thiết kế thiết bị chạy pin, gửi dữ liệu mỗi 5 phút bằng Wi-Fi, tối ưu thế nào để pin lâu hơn?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Nhận ra thời gian thức quyết định: ngủ sâu giữa các lần đo; rút ngắn kết nối bằng IP tĩnh, nhớ kênh và BSSID, tránh SNTP và bắt tay TLS lặp lại khi không cần; gộp dữ liệu để gửi thưa hơn; tắt radio sớm sau khi nhận ACK; chọn board dòng nghỉ thấp; và đo bằng thiết bị đo dòng để kiểm chứng chứ không đoán.</p></details></li>
+    </ol>
+  </details>
+</section>

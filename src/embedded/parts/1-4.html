@@ -1,0 +1,164 @@
+<section class="topic" id="t-1-4">
+  <header class="t-head">
+    <p class="t-num">1.4</p>
+    <h3>Đồ nghề và đo lường</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: biết cần mua gì và theo thứ tự nào, dùng đồng hồ vạn năng và logic analyzer đúng cách, biết khi nào mới cần oscilloscope và làm việc an toàn với mạch điện.</p>
+    <p class="t-meta"><span class="pill">50 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Web developer debug bằng log và debugger. Với phần cứng, nhiều lỗi không nằm trong code: dây lỏng, nguồn sụt, tín hiệu sai thời gian. Công cụ đo cho bạn thấy điều thật sự xảy ra trên dây, thay vì đoán.</p>
+
+  <h4>Bộ đồ cơ bản</h4>
+  <ul>
+    <li><b>Breadboard và dây cắm:</b> dựng mạch không cần hàn. Hàng lỗ chạy dọc hai mép thường dùng làm đường nguồn và GND; các hàng 5 lỗ chạy ngang nối với nhau. Một số breadboard bị đứt đường nguồn ở giữa, nên kiểm tra bằng đồng hồ.</li>
+    <li><b>Nguồn:</b> bắt đầu bằng chính cổng USB của board Nucleo (cấp 5 V từ máy tính, board có mạch hạ xuống 3,3 V). Khi mạch cần nhiều dòng hơn thì dùng nguồn bàn.</li>
+    <li><b>Linh kiện làm mẫu:</b> LED, bộ điện trở giá trị thông dụng, nút nhấn, biến trở, vài tụ 100 nF.</li>
+  </ul>
+
+  <h4>Đồng hồ vạn năng</h4>
+  <p>Đồng hồ vạn năng (multimeter) là công cụ đầu tiên và rẻ nhất. Bốn việc bạn dùng nó hằng ngày:</p>
+  <ul>
+    <li><b>Đo điện áp (V DC):</b> mắc song song với đoạn cần đo. Que đỏ vào điểm cần đo, que đen vào GND. Đo chân nguồn 3,3 V của board để chắc chắn nguồn đủ.</li>
+    <li><b>Đo dòng điện (A hoặc mA):</b> phải mắc <b>nối tiếp</b>: ngắt mạch rồi cho đồng hồ chen vào giữa. Đồng hồ ở thang dòng gần như là dây dẫn; mắc song song với nguồn là ngắn mạch. Đo xong chuyển que và thang về chế độ đo áp.</li>
+    <li><b>Đo thông mạch (continuity):</b> đồng hồ kêu bíp khi hai điểm nối với nhau. Dùng để kiểm tra dây có đứt không, và quan trọng nhất là kiểm tra 3,3 V và GND không bị chập trước khi cấp nguồn cho mạch mới.</li>
+    <li><b>Đo điện trở (Ω):</b> chỉ đo linh kiện đã tháo khỏi mạch hoặc đã ngắt nguồn.</li>
+  </ul>
+
+  <h4>Logic analyzer</h4>
+  <p>Logic analyzer (bộ phân tích logic) ghi lại mức 0 hoặc 1 của nhiều chân theo thời gian, rồi giải mã giao thức như UART, I2C, SPI. Loại 8 kênh giá rẻ dùng với phần mềm PulseView/sigrok là đủ cho gần như mọi bài trong roadmap này. Điều quan trọng nhất cần biết là tốc độ lấy mẫu (sample rate, số mẫu mỗi giây).</p>
+  <p>Quy tắc thực dụng: tốc độ lấy mẫu nên gấp ít nhất 4 lần, tốt hơn là 10 lần, tần số tín hiệu nhanh nhất cần xem. Tính ví dụ:</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Tín hiệu</th><th>Tần số hoặc baud</th><th>Mẫu tối thiểu (x4 đến x10)</th></tr></thead>
+    <tbody>
+      <tr><td>UART 115200 baud</td><td>1 bit = 1 / 115200 = 8,68 µs</td><td>khoảng 0,5 đến 1,2 MHz; dùng 4 MHz cho thoải mái</td></tr>
+      <tr><td>I2C 400 kHz</td><td>clock 400 kHz</td><td>1,6 đến 4 MHz; dùng 10 MHz</td></tr>
+      <tr><td>SPI 10 MHz</td><td>clock 10 MHz</td><td>40 đến 100 MHz: vượt khả năng loại giá rẻ</td></tr>
+    </tbody>
+  </table></div>
+  <p>Với tín hiệu nhanh như SPI vài chục MHz, logic analyzer rẻ không đủ; hoặc bạn hạ tốc độ SPI khi debug, hoặc dùng thiết bị tốt hơn.</p>
+
+  <h4>Oscilloscope</h4>
+  <p>Oscilloscope (máy hiện sóng) hiển thị điện áp liên tục theo thời gian, nên thấy được cả hình dạng analog của tín hiệu: sườn lên chậm, nhiễu, gợn trên đường nguồn, đỉnh vọt khi chuyển mạch. Logic analyzer chỉ cho biết 0 hay 1 theo ngưỡng. Băng thông nên chọn gấp khoảng 5 lần tần số cao nhất của tín hiệu số bạn cần quan sát. Với tín hiệu 8 MHz, cần khoảng 40 MHz.</p>
+
+  <h4>Nguồn bàn, hàn và an toàn</h4>
+  <ul>
+    <li><b>Nguồn bàn có giới hạn dòng (current limit):</b> đặt giới hạn dòng thấp (ví dụ 100 mA) khi cấp điện lần đầu cho mạch mới. Nếu có ngắn mạch, nguồn tự hạ điện áp thay vì làm cháy mạch.</li>
+    <li><b>Hàn:</b> mỏ hàn có điều chỉnh nhiệt độ, thiếc có lõi nhựa thông, đầu hàn sạch và được "mạ thiếc" (tinning). Mối hàn tốt bóng, hình nón thấp, bao hết chân và pad. Nhiệt độ phù hợp phụ thuộc loại thiếc và mũi hàn; xem hướng dẫn của hãng thiếc và mỏ hàn. Hàn trong chỗ thoáng khí, không hít khói nhựa thông.</li>
+    <li><b>Tĩnh điện (ESD):</b> chạm vào vật kim loại nối đất trước khi cầm chip hay board; cất linh kiện nhạy trong túi chống tĩnh điện.</li>
+    <li><b>Ngắn mạch:</b> trước khi cấp nguồn, đo thông mạch giữa nguồn và GND. Không đặt vật kim loại (kẹp, dây thừa) lên board đang có điện.</li>
+    <li><b>Điện lưới 220 V:</b> không làm việc trực tiếp với điện lưới khi mới học. Chỉ dùng adapter đạt chuẩn, đã cách ly, để lấy ra nguồn điện áp thấp. Thiết bị chạy điện lưới (relay, cửa cuốn, máy móc) cần người có chuyên môn điện.</li>
+  </ul>
+
+  <h4>Bàn làm việc điển hình</h4>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 240" role="img" aria-label="Bàn làm việc: máy tính nối board Nucleo qua USB, board nối cảm biến I2C, logic analyzer kẹp vào chân PA2 và GND, đồng hồ vạn năng đo nguồn của cảm biến">
+      <g class="n" transform="translate(20,30)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-terminal" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Máy tính</text>
+      </g>
+      <g class="n hl" transform="translate(275,30)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-chip" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Nucleo-F446RE</text>
+      </g>
+      <g class="n" transform="translate(530,30)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-sensor" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Cảm biến I2C</text>
+      </g>
+      <g class="n" transform="translate(275,170)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-eye" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Logic analyzer</text>
+      </g>
+      <g class="n" transform="translate(520,170)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-chart" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Đồng hồ vạn năng</text>
+      </g>
+
+      <path class="e hl" d="M190 56 H275" marker-start="url(#ah-s)" marker-end="url(#ah-hl)"/>
+      <text class="el" x="232" y="46" text-anchor="middle">USB</text>
+      <path class="e" d="M445 56 H530" marker-start="url(#ah-s)" marker-end="url(#ah)"/>
+      <text class="el" x="487" y="46" text-anchor="middle">I2C</text>
+      <path class="e" d="M360 170 V82" marker-end="url(#ah)"/>
+      <text class="el" x="372" y="130">kẹp PA2, GND</text>
+      <path class="e" d="M275 196 H105 V82" marker-end="url(#ah)"/>
+      <text class="el" x="190" y="188" text-anchor="middle">USB</text>
+      <path class="e dash" d="M615 170 V82" marker-end="url(#ah)"/>
+      <text class="el" x="603" y="130" text-anchor="end">đo nguồn 3,3 V</text>
+    </svg>
+    </div>
+    <figcaption>Máy tính nạp và đọc log qua USB; logic analyzer và đồng hồ chỉ quan sát, không nằm trên đường dữ liệu.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Bạn mới bắt đầu, chưa có gì ngoài laptop. Lập danh sách đồ nghề theo ba giai đoạn và nêu tiêu chí quyết định khi nào cần mua oscilloscope.</p>
+    <ol class="steps">
+      <li><b>Giai đoạn 1 (làm quen, tuần 1 đến 4):</b> board Nucleo-F446RE với cáp USB, breadboard, dây cắm, bộ điện trở và LED, nút nhấn, biến trở, đồng hồ vạn năng. Đủ cho tầng 1 và 2, và phần GPIO, ADC của tầng 3.</li>
+      <li><b>Giai đoạn 2 (giao tiếp, tháng 2 đến 4):</b> logic analyzer 8 kênh, bộ chuyển USB sang UART 3,3 V, vài module cảm biến I2C và SPI, ESP32 DevKit. Đủ cho tầng 4.</li>
+      <li><b>Giai đoạn 3 (làm thiết bị thật):</b> nguồn bàn có giới hạn dòng, mỏ hàn, kìm kẹp, dây lẻ; sau đó mới cân nhắc oscilloscope.</li>
+      <li><b>Tiêu chí mua oscilloscope:</b> khi vấn đề liên quan hình dạng analog mà logic analyzer không thấy: điện áp nguồn sụt khi động cơ khởi động, nhiễu đưa vào ADC, sườn tín hiệu quá chậm, PWM sau mạch lọc. Cũng khi bạn đã thấy tín hiệu số "đúng" trên logic analyzer nhưng thiết bị vẫn lỗi. Chọn băng thông gấp khoảng 5 lần tần số cao nhất cần xem.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> đồng hồ vạn năng và logic analyzer giải quyết phần lớn vấn đề của người mới; oscilloscope là khoản đầu tư sau, khi đã có câu hỏi cụ thể về tín hiệu analog.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-chip"/></svg>Thực hành</p>
+    <p>Cần: Nucleo-F446RE với project STM32CubeIDE từ mục <a href="#t-1-1">1.1 Bản đồ embedded</a>, logic analyzer 8 kênh tương thích sigrok (nhiều loại giá rẻ dùng driver <code>fx2lafw</code>), PulseView, dây kẹp. Khoảng 40 phút. Xem thêm chi tiết khung UART ở <a href="#t-4-1">4.1 UART và debug qua cổng nối tiếp</a>.</p>
+    <ol>
+      <li>Trong project blink, đảm bảo USART2 được bật ở 115200 baud, 8 bit dữ liệu, không parity, 1 stop bit (mặc định của board Nucleo trong CubeMX). Thêm đoạn sau vào vòng <code>while (1)</code> giữa <code>USER CODE BEGIN 3</code> và <code>USER CODE END 3</code>:
+<pre><code>static const uint8_t msg[] = "hello\r\n";
+HAL_UART_Transmit(&amp;huart2, msg, sizeof msg - 1u, 100);
+HAL_Delay(1000);</code></pre></li>
+      <li>Build và nạp. Mở một terminal nối cổng COM ảo của ST-LINK (115200 baud): mỗi giây phải thấy một dòng <code>hello</code>.</li>
+      <li>Nối kênh D0 của logic analyzer vào chân PA2 (TX của USART2, ký hiệu D1 trên header Arduino; xác nhận trong UM1724) và nối GND của logic analyzer vào GND của board. Cắm logic analyzer vào máy tính.</li>
+      <li>Mở PulseView, chọn driver <code>fx2lafw</code> (hoặc thiết bị của bạn), tốc độ lấy mẫu 4 MHz, trigger sườn xuống trên D0, rồi bấm Run.</li>
+      <li>Thêm bộ giải mã UART: kênh RX/TX là D0, baud 115200, 8 bit dữ liệu, không parity, 1 stop bit. Chọn hiển thị Hex và ASCII.</li>
+      <li><b>Kết quả mong đợi:</b> giải mã ra 7 byte: <code>68 65 6C 6C 6F 0D 0A</code> (h, e, l, l, o, CR, LF). Mỗi byte gồm 10 bit (1 start, 8 data, 1 stop) nên dài 10 / 115200 = 86,8 µs; cả 7 byte liên tục dài khoảng 607,6 µs. Một bit rộng khoảng 8,68 µs, tức khoảng 35 mẫu ở 4 MHz.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Quên chuyển que đo về thang áp sau khi đo dòng; lần sau đo điện áp nguồn là gây ngắn mạch và thổi cầu chì của đồng hồ.</li>
+      <li>Quên nối GND của logic analyzer với GND của mạch: tín hiệu rác hoặc không thấy gì.</li>
+      <li>Lấy mẫu quá thấp so với tín hiệu: dạng sóng sai, giải mã ra byte lung tung.</li>
+      <li>Kẹp logic analyzer lên tín hiệu 5 V khi thiết bị chỉ chịu 3,3 V: xem datasheet của logic analyzer.</li>
+      <li>Đo điện trở khi mạch còn nguồn: số đo sai và có thể gây hại cho đồng hồ.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không dùng logic analyzer để kết luận về chất lượng tín hiệu analog (nhiễu, sườn chậm): nó chỉ báo 0 hoặc 1 theo ngưỡng.</li>
+      <li>Không dùng đồng hồ vạn năng để đo tín hiệu thay đổi nhanh (PWM, UART); số đo trung bình không nói lên dạng sóng.</li>
+      <li>Không mua oscilloscope sớm chỉ vì "dân chuyên nghiệp có"; chờ đến khi có câu hỏi mà logic analyzer không trả lời được.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Đo áp mắc song song, đo dòng mắc nối tiếp; luôn trả đồng hồ về thang áp.</li>
+      <li>Trước khi cấp nguồn cho mạch mới, đo thông mạch giữa nguồn và GND.</li>
+      <li>Logic analyzer cần tốc độ lấy mẫu gấp ít nhất 4 lần tần số tín hiệu.</li>
+      <li>Oscilloscope dành cho vấn đề analog; logic analyzer dành cho giao thức số.</li>
+      <li>Không bao giờ làm việc với điện lưới 220 V khi chưa có chuyên môn.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Mắc đồng hồ ở thang dòng song song với nguồn 3,3 V thì chuyện gì xảy ra và vì sao?</p><details class="ans"><summary>Xem đáp án</summary><p>Ở thang dòng, đồng hồ có điện trở rất nhỏ, gần như dây dẫn, nên nối song song với nguồn là ngắn mạch: dòng lớn có thể thổi cầu chì của đồng hồ hoặc hại nguồn.</p></details></li>
+      <li><p>Cần xem bus I2C 400 kHz. Chọn tốc độ lấy mẫu tối thiểu theo quy tắc 4 đến 10 lần là bao nhiêu?</p><details class="ans"><summary>Xem đáp án</summary><p>4 x 400 kHz = 1,6 MHz đến 10 x 400 kHz = 4 MHz. Chọn từ 4 MHz trở lên, ví dụ 10 MHz cho thoải mái.</p></details></li>
+      <li><p>UART 115200 baud, định dạng 8N1, gửi 20 byte liên tục mất bao lâu?</p><details class="ans"><summary>Xem đáp án</summary><p>Mỗi byte 10 bit; 20 byte = 200 bit. Thời gian = 200 / 115200 = 1,736 ms.</p></details></li>
+      <li><p>Phỏng vấn: tín hiệu SPI trông đúng trên logic analyzer nhưng thiết bị vẫn đọc sai. Bạn kiểm tra gì thêm và bằng công cụ nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Kiểm tra chất lượng analog: sườn chậm, nhiễu, tiếng vọng (ringing), nguồn sụt, mass chung. Dùng oscilloscope. Kiểm tra thêm mode SPI (CPOL, CPHA) và thời gian setup, hold so với datasheet, vì logic analyzer lấy mẫu với tốc độ cố định có thể bỏ sót xung nhiễu ngắn.</p></details></li>
+    </ol>
+  </details>
+</section>

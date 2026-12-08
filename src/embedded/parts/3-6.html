@@ -1,0 +1,177 @@
+<section class="topic" id="t-3-6">
+  <header class="t-head">
+    <p class="t-num">3.6</p>
+    <h3>Watchdog, chế độ ngủ và năng lượng</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: dùng watchdog đúng chỗ để thiết bị tự hồi phục, chọn chế độ ngủ của STM32 và tính tuổi thọ pin từ dòng trung bình.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Thiết bị nhúng chạy hàng năm mà không có ai ấn nút reset, nhiều cái chạy bằng pin. Watchdog biến một lần treo thành một lần khởi động lại; chế độ ngủ biến pin vài tháng thành vài năm. Cả hai là thứ phân biệt prototype với sản phẩm.</p>
+
+  <h4>Watchdog</h4>
+  <p>Watchdog (chó canh) là bộ đếm lùi chạy độc lập. Nếu firmware không "cho ăn" (refresh) kịp trước khi đếm về 0, chip tự reset. Mục đích: thoát khỏi vòng lặp vô tận, deadlock, hoặc trạng thái hỏng không lường trước. STM32F4 có hai loại:</p>
+  <dl class="terms">
+    <dt>IWDG (independent watchdog)</dt><dd>Chạy bằng clock LSI riêng (danh nghĩa 32 kHz, nhưng datasheet cho phép dao động rộng, khoảng 17 đến 47 kHz; hãy kiểm tra), nên vẫn sống khi clock chính hỏng. Đã bật thì phần mềm không tắt được. Thời gian tràn = (RLR + 1) × bộ chia / f<sub>LSI</sub>, trong đó RLR là thanh ghi reload 12 bit, bộ chia từ 4 tới 256. Ghi 0xCCCC vào <code>IWDG->KR</code> để khởi động, 0x5555 để mở khóa thanh ghi, 0xAAAA để nạp lại.</dd>
+    <dt>WWDG (window watchdog)</dt><dd>Lấy clock từ PCLK1, có thêm "cửa sổ": refresh quá sớm (ngoài cửa sổ) cũng bị reset, bắt được cả mã chạy vòng nhanh bất thường. Thời gian rất ngắn: bộ đếm 6 bit, T = 4096 / PCLK1 × bộ chia × (T[5:0] + 1) (xem RM0390); ở PCLK1 = 45 MHz, tối đa chỉ cỡ 5,8 ms. Có ngắt early wakeup (EWI) báo trước khi reset để ghi log. Dùng cho vòng điều khiển có chu kỳ cứng.</dd>
+  </dl>
+  <p>Ví dụ IWDG: bộ chia 32, RLR = 1999: 2000 × 32 / 32.000 Hz = 2,0 s danh nghĩa; nhưng nếu LSI thực chạy 47 kHz thì 1,36 s, nếu 17 kHz thì 3,76 s. Vì vậy đừng thiết kế chu kỳ refresh sát giới hạn; cho dư ít nhất gấp đôi.</p>
+  <p><b>Cho chó ăn ở đâu?</b> Đây là điểm sai nhiều nhất. Nếu refresh trong ngắt timer, ngắt vẫn chạy khi main đã treo, watchdog bị "qua mặt" và vô dụng. Quy tắc: refresh ở <em>một</em> chỗ trong vòng lặp chính, và chỉ sau khi mọi khối quan trọng báo rằng chúng còn sống trong chu kỳ này:</p>
+<pre><code>#include &lt;stdint.h&gt;
+
+#define TASK_SENSOR  (1u &lt;&lt; 0)
+#define TASK_COMM    (1u &lt;&lt; 1)
+#define TASK_CONTROL (1u &lt;&lt; 2)
+#define TASK_ALL     (TASK_SENSOR | TASK_COMM | TASK_CONTROL)
+
+static volatile uint32_t alive;          /* mỗi khối chính báo "tôi còn chạy" */
+
+static inline void wdg_checkin(uint32_t bit) { alive |= bit; }
+
+/* Gọi ở một chỗ duy nhất trong vòng lặp main, mỗi chu kỳ kiểm tra */
+static void wdg_service(void (*refresh)(void))
+{
+    if (alive == TASK_ALL) {
+        alive = 0;
+        refresh();                        /* HAL_IWDG_Refresh(&amp;hiwdg) */
+    }                                     /* thiếu một khối: không feed, chip sẽ reset */
+}</code></pre>
+  <p>Phiên bản này đã biên dịch và chạy thử: thiếu một khối thì không refresh, đủ ba khối thì refresh đúng một lần. Sau reset, đọc cờ nguyên nhân reset trong <code>RCC->CSR</code> (cờ IWDGRSTF) để biết thiết bị vừa bị watchdog reset, rồi ghi lại vào flash hoặc gửi lên server. Khi debug, đóng băng IWDG theo chân debugger (<code>__HAL_DBGMCU_FREEZE_IWDG()</code>) kẻo chip reset mỗi lần bạn dừng ở breakpoint:</p>
+<pre><code>/* LSI khoảng 32 kHz, chia 32 -&gt; khoảng 1 kHz; reload 1999 -&gt; khoảng 2,0 s */
+hiwdg.Instance       = IWDG;
+hiwdg.Init.Prescaler = IWDG_PRESCALER_32;
+hiwdg.Init.Reload    = 1999;
+if (HAL_IWDG_Init(&amp;hiwdg) != HAL_OK) Error_Handler();   /* từ đây không tắt được */
+
+/* ở một chỗ duy nhất trong main, sau khi kiểm tra các khối: */
+HAL_IWDG_Refresh(&amp;hiwdg);
+
+/* sau reset, đọc nguyên nhân (cờ trong RCC-&gt;CSR) và ghi lại */
+if (__HAL_RCC_GET_FLAG(RCC_FLAG_IWDGRST)) { log_event(EVT_WDG_RESET); }
+__HAL_RCC_CLEAR_RESET_FLAGS();</code></pre>
+
+  <h4>Chế độ ngủ</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Chế độ</th><th>Cái gì tắt</th><th>Giữ lại</th><th>Đánh thức</th></tr></thead>
+    <tbody>
+      <tr><td>Sleep</td><td>Chỉ clock CPU</td><td>Mọi thứ; ngoại vi vẫn chạy</td><td>Bất kỳ ngắt nào (kể cả SysTick)</td></tr>
+      <tr><td>Stop</td><td>Mọi clock miền 1,2 V, kể cả PLL và HSE</td><td>SRAM và thanh ghi</td><td>Ngắt ngoài EXTI, alarm RTC; chạy lại từ lệnh sau WFI bằng HSI</td></tr>
+      <tr><td>Standby</td><td>Cả miền 1,2 V, mất SRAM</td><td>Thanh ghi backup, RTC</td><td>Chân WKUP, alarm RTC, reset; khởi động lại từ đầu như reset</td></tr>
+    </tbody>
+  </table></div>
+  <p>Vào ngủ bằng lệnh <code>WFI</code> (chờ ngắt) hoặc <code>WFE</code> (chờ sự kiện). Dòng tiêu thụ từng chế độ phụ thuộc điện áp, nhiệt độ và tùy chọn bộ điều áp: xem bảng "Typical and maximum current consumption" trong datasheet STM32F446xx rồi <em>đo thật</em> trên board của bạn. Nguyên tắc chung: ngủ càng sâu thì dòng càng thấp nhưng thức dậy càng chậm và càng phải khôi phục nhiều (Stop: cấu hình lại clock; Standby: khởi động lại hoàn toàn).</p>
+  <p>Nguyên tắc tiết kiệm năng lượng thực tế:</p>
+  <ul>
+    <li><b>Duty cycling:</b> thức ngắn, làm nhanh, ngủ lâu. Dòng trung bình = tổng điện tích mỗi chu kỳ / chu kỳ.</li>
+    <li>Tắt clock ngoại vi không dùng (<code>RCC->...ENR</code>), đưa chân không dùng về analog, hạ HCLK khi không cần tốc độ.</li>
+    <li>Tắt nguồn cảm biến và module radio khi không dùng; cảm biến và LDO cũng có dòng ngủ riêng, đôi khi lớn hơn dòng ngủ của MCU.</li>
+    <li>Thời gian phát vô tuyến thường quyết định tất cả; xem bài toán dưới đây.</li>
+  </ul>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Biểu đồ dòng điện một chu kỳ 10 phút: ngủ 5 microampe gần như cả chu kỳ, đo 3 miliampe trong 50 ms, rồi phát LoRa 40 miliampe trong 1 giây, đoạn phát chiếm phần lớn điện tích">
+      <line class="axis" x1="70" y1="200" x2="690" y2="200"/>
+      <line class="axis" x1="70" y1="40" x2="70" y2="200"/>
+      <text x="20" y="48">Dòng I</text>
+      <rect class="bar" x="70" y="196" width="370" height="4"/>
+      <text class="tick" x="255" y="186" text-anchor="middle">Ngủ 5 µA, 598,95 s</text>
+      <rect class="bar" x="450" y="170" width="30" height="30"/>
+      <text class="tick" x="465" y="160" text-anchor="middle">Đo 3 mA, 50 ms</text>
+      <rect class="bar hl" x="520" y="80" width="60" height="120"/>
+      <text class="tick" x="550" y="70" text-anchor="middle">LoRa 40 mA, 1 s</text>
+      <rect class="bar" x="580" y="196" width="110" height="4"/>
+      <text class="tick" x="635" y="186" text-anchor="middle">ngủ tiếp</text>
+      <line class="axis" x1="70" y1="215" x2="70" y2="220"/>
+      <text class="tick" x="70" y="234" text-anchor="middle">t = 0</text>
+      <line class="axis" x1="580" y1="215" x2="580" y2="220"/>
+      <text class="tick" x="580" y="234" text-anchor="middle">t = 600 s</text>
+      <text class="tick" x="690" y="254" text-anchor="end">Không theo tỉ lệ thời gian và dòng điện</text>
+    </svg>
+    </div>
+    <figcaption>Chu kỳ 10 phút của thiết bị đo: ngủ gần như suốt chu kỳ, nhưng 1 giây phát LoRa tiêu hao áp đảo phần điện tích.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Thiết bị chạy 2 pin AA (khoảng 2.500 mAh), đo mỗi 10 phút. Ngủ 5 µA; đo 3 mA trong 50 ms; gửi LoRa 40 mA trong 1 s. Tính dòng trung bình và tuổi thọ lý thuyết, nêu các yếu tố làm thực tế ngắn hơn.</p>
+    <ol class="steps">
+      <li><b>Điện tích mỗi chu kỳ (600 s):</b> ngủ 5 µA × (600 − 0,05 − 1) s = 2.994,75 µC; đo 3.000 µA × 0,05 s = 150 µC; phát 40.000 µA × 1 s = 40.000 µC. Tổng 43.144,75 µC.</li>
+      <li><b>Dòng trung bình:</b> 43.144,75 µC / 600 s = 71,9 µA.</li>
+      <li><b>Tuổi thọ lý thuyết:</b> 2.500 mAh / 0,0719 mA = 34.767 giờ = 1.449 ngày, khoảng 3,97 năm.</li>
+      <li><b>Phân tích:</b> phát LoRa chiếm 40.000 / 43.145 = 92,7% điện tích, còn ngủ chỉ 6,9%. Tối ưu dòng ngủ từ 5 µA xuống 2 µA gần như không giúp; giảm thời gian phát (thấp hệ số trải phổ, gói ngắn) hoặc thưa lần gửi mới có tác dụng. Ví dụ phát chỉ 56,6 ms (xem <a href="#t-4-4">4.4 Kết nối không dây: BLE, Wi-Fi, LoRa</a>) thì dòng trung bình còn khoảng 9 µA, nhưng khi đó pin hết hạn vì tự xả trước khi hết dung lượng.</li>
+      <li><b>Vì sao thực tế ngắn hơn:</b> pin kiềm chỉ cho được một phần dung lượng danh định khi xả xung 40 mA và khi điện áp sụt dưới mức tối thiểu của MCU và module (hai pin AA từ khoảng 3,0 V xuống khoảng 2,0 V); nhiệt độ thấp làm giảm dung lượng; tự xả hằng năm; LDO hoặc buck có dòng nghỉ cỡ µA, ngang với dòng ngủ của MCU; thời gian khởi động dao động và kết nối radio dài hơn giả định; gói gửi lại khi lỗi. Lấy hệ số dư khoảng 0,6 đến 0,7 là hợp lý: khoảng 2,4 đến 2,8 năm.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> dòng trung bình 71,9 µA, khoảng 4 năm lý thuyết và khoảng 2,5 năm thực tế; phần phát vô tuyến là điểm cần tối ưu, không phải dòng ngủ.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-chip"/></svg>Thực hành</p>
+    <p>Cần: Nucleo-F446RE, STM32CubeIDE, đồng hồ vạn năng có thang đo mA, 2 dây cắm. Khoảng 40 phút.</p>
+    <ol>
+      <li>Trong CubeMX, giữ PC13 ở chế độ <code>GPIO_EXTI13</code> (mặc định trên project Nucleo), kiểu ngắt cạnh xuống, bật ngắt EXTI line [15:10] trong NVIC. Giữ cấu hình clock 180 MHz của <a href="#t-3-1">3.1</a> hoặc để mặc định.</li>
+      <li>Thêm vào <code>main.c</code>:
+<pre><code>/* Gọi khi muốn ngủ; B1 (PC13, EXTI13) đánh thức. */
+static void sleep_until_button(void)
+{
+    HAL_SuspendTick();                        /* SysTick không đánh thức mỗi 1 ms */
+    HAL_PWR_EnterSTOPMode(PWR_LOWPOWERREGULATOR_ON, PWR_STOPENTRY_WFI);
+    /* Tới đây chip đã thức dậy và đang chạy bằng HSI 16 MHz, PLL đã tắt */
+    SystemClock_Config();                     /* bật lại HSE và PLL (mục 3.1) */
+    HAL_ResumeTick();
+}
+
+/* trong main, sau khi khởi tạo: */
+for (;;) {
+    for (int i = 0; i &lt; 6; i++) { HAL_GPIO_TogglePin(LD2_GPIO_Port, LD2_Pin); HAL_Delay(100); }
+    sleep_until_button();
+}</code></pre></li>
+      <li>Build, nạp, đợi LD2 nháy 3 lần rồi tắt. Nhấn B1: chip thức dậy, nháy tiếp rồi ngủ lại.</li>
+      <li>Đo dòng: bỏ jumper JP6 (IDD) trên Nucleo, nối que đo vạn năng (thang mA) vào hai chân của JP6 để đo dòng MCU. Ngắt debugger hoặc nhấn reset rồi đo, vì kết nối debug làm dòng cao hơn. So sánh dòng lúc LD2 đang nháy (chạy) với lúc ngủ Stop. Chú ý thang đo µA của đồng hồ rẻ có thể sụt áp đủ để làm chip reset khi chuyển từ ngủ sang chạy; dùng thang mA nếu thấy chip khởi động lại.</li>
+      <li><b>Kết quả mong đợi:</b> dòng lúc chạy ở mức vài chục mA (tùy clock), dòng lúc Stop thấp hơn nhiều lần (nhiều bậc độ lớn); số cụ thể đối chiếu với bảng current consumption trong datasheet. Nhấn B1 đánh thức ngay.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Refresh watchdog trong ngắt timer hoặc trong một vòng lặp con: main treo mà chip vẫn không reset.</li>
+      <li>Quên cấu hình lại clock sau khi thức dậy từ Stop: chip chạy bằng HSI 16 MHz, baud rate UART và tần số PWM sai đi.</li>
+      <li>SysTick đánh thức chip mỗi 1 ms khi vào Sleep hoặc Stop: gọi <code>HAL_SuspendTick()</code> trước khi ngủ.</li>
+      <li>Chân GPIO thả nổi, tải kéo lên hoặc LED nguồn trên board làm dòng ngủ cao hơn nhiều so với datasheet; chip ngủ đúng nhưng board vẫn ngốn dòng.</li>
+      <li>Tính tuổi thọ pin bằng dung lượng danh định, bỏ qua tự xả và điện áp cắt: con số lạc quan quá mức.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Thiết bị cắm điện lưới và không cần tiết kiệm: bỏ qua Stop và Standby, chỉ giữ watchdog; ngủ sâu làm tăng độ phức tạp và rủi ro lỗi khi khôi phục.</li>
+      <li>Khi cần đáp ứng tức thời với độ trễ thấp: thức dậy từ Standby tương đương khởi động lại nên chậm; dùng Sleep hoặc giữ CPU chạy.</li>
+      <li>Watchdog không thay thế việc sửa lỗi gốc; nó chỉ là lưới an toàn. Nếu thiết bị reset liên tục, phải tìm nguyên nhân.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Watchdog chỉ có ích khi refresh ở một chỗ duy nhất trong vòng lặp chính, sau khi các khối quan trọng báo còn sống; không refresh trong ngắt timer.</li>
+      <li>IWDG dùng LSI (không chính xác): thời gian tràn chỉ danh nghĩa, thiết kế dư gấp đôi.</li>
+      <li>Sleep giữ mọi thứ, Stop giữ RAM và phải cấu hình lại clock, Standby như reset.</li>
+      <li>Dòng trung bình = tổng điện tích mỗi chu kỳ / chu kỳ; tuổi thọ = dung lượng / dòng trung bình, rồi nhân hệ số dư.</li>
+      <li>Thường thì phát vô tuyến, không phải dòng ngủ, quyết định tuổi thọ pin.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>IWDG bộ chia 64, reload 499, LSI danh nghĩa 32 kHz. Thời gian tràn danh nghĩa?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>(499 + 1) × 64 / 32.000 = 1,0 s.</p></details></li>
+      <li><p>Thiết bị chạy 3 V, ngủ 10 µA gần như cả thời gian, mỗi giờ thức 10 s ở 20 mA. Dòng trung bình?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Mỗi giờ (3600 s): ngủ 10 µA × 3590 s = 35.900 µC; thức 20.000 µA × 10 s = 200.000 µC; tổng 235.900 µC / 3600 s = 65,5 µA.</p></details></li>
+      <li><p>Pin 1.000 mAh với dòng trung bình 65,5 µA, tuổi thọ lý thuyết?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>1000 / 0,0655 = 15.267 giờ, khoảng 636 ngày, tức hơn 1,7 năm.</p></details></li>
+      <li><p>Phỏng vấn: vì sao không nên refresh watchdog trong ngắt timer?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Ngắt timer vẫn chạy khi main loop đã treo, nên watchdog luôn được refresh và không bao giờ phát hiện lỗi. Phải refresh ở vòng lặp chính (hoặc task giám sát) sau khi kiểm tra các phần chính còn sống.</p></details></li>
+    </ol>
+  </details>
+</section>

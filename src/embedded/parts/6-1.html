@@ -1,0 +1,239 @@
+<section class="topic" id="t-6-1">
+  <header class="t-head">
+    <p class="t-num">6.1</p>
+    <h3>Embedded Linux</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: biết khi nào chọn Linux thay cho MCU, mô tả chuỗi khởi động và vai trò của device tree, và điều khiển GPIO từ userspace bằng libgpiod trên Raspberry Pi.</p>
+    <p class="t-meta"><span class="pill">65 phút</span><span class="pill adv">Nâng cao</span></p>
+  </header>
+
+  <p class="why">Khi sản phẩm cần mạng đầy đủ, hệ tệp, màn hình, nhiều tiến trình hoặc chạy ứng dụng viết bằng ngôn ngữ cao cấp, MCU không còn đủ. Đó là chỗ của Linux. Với dev backend, đây là mảng embedded gần gũi nhất: bạn lại có shell, <code>systemd</code>, socket và SSH, chỉ khác là máy chạy nằm trong thiết bị.</p>
+
+  <h4>Khi nào cần Linux, khi nào MCU</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Tiêu chí</th><th>MCU (bare-metal, RTOS)</th><th>Embedded Linux</th></tr></thead>
+    <tbody>
+      <tr><td>Bộ xử lý</td><td>MCU, chạy trực tiếp từ flash, RAM tính bằng KB</td><td>MPU hoặc SoC có MMU, RAM ngoài tính bằng trăm MB trở lên</td></tr>
+      <tr><td>Thời gian thực cứng</td><td>Tốt, độ trễ ngắt cỡ micro giây</td><td>Không đảm bảo; có thể cải thiện bằng PREEMPT_RT, nhưng khó chứng minh</td></tr>
+      <tr><td>Khởi động</td><td>Mili giây</td><td>Vài giây đến vài chục giây (tối ưu được)</td></tr>
+      <tr><td>Điện năng</td><td>Micro ampe khi ngủ</td><td>Từ khoảng trăm mili ampe khi chạy</td></tr>
+      <tr><td>Phần mềm sẵn có</td><td>HAL, thư viện nhỏ</td><td>Mạng, TLS, SQLite, camera, hầu hết thư viện Linux</td></tr>
+      <tr><td>Cập nhật và an ninh</td><td>Tự lo bootloader và vá</td><td>Phải theo dõi lỗ hổng của kernel và hàng trăm gói</td></tr>
+    </tbody>
+  </table></div>
+  <p>Quy tắc thực dụng: cần đọc cảm biến với hạn chót chặt hoặc chạy bằng pin nhiều năm thì MCU. Cần mạng, lưu trữ, giao diện hoặc phần mềm bên thứ ba lớn thì Linux. Nhiều sản phẩm dùng cả hai: MCU lo thời gian thực, Linux lo mạng và giao diện, nói chuyện với nhau qua UART hoặc SPI.</p>
+
+  <h4>Các thành phần và chuỗi khởi động</h4>
+  <dl class="terms">
+    <dt>Bootloader (U-Boot)</dt><dd>Chương trình chạy đầu tiên sau mã ROM của SoC. Khởi tạo RAM, nạp kernel và device tree từ thẻ nhớ, eMMC hoặc mạng. Raspberry Pi dùng firmware riêng của board thay cho vai trò này.</dd>
+    <dt>Kernel</dt><dd>Nhân Linux, cấu hình và biên dịch cho đúng SoC, chứa driver.</dd>
+    <dt>Device tree</dt><dd>Tệp mô tả phần cứng không tự dò được: SoC có những ngoại vi nào ở địa chỉ nào, chân nào nối LED, cảm biến I2C ở địa chỉ nào. Nguồn là tệp <code>.dts</code>, biên dịch thành <code>.dtb</code> (device tree blob) và truyền cho kernel lúc khởi động. Cùng một kernel chạy được trên nhiều board nhờ khác nhau ở DTB. Raspberry Pi dùng thêm các <b>overlay</b> để thêm phần cứng mà không sửa DTB gốc.</dd>
+    <dt>Root filesystem</dt><dd>Thư mục gốc chứa thư viện, công cụ và ứng dụng. Trên thiết bị thường chỉ đọc (read-only) để chịu được mất điện đột ngột.</dd>
+    <dt>init</dt><dd>Tiến trình số 1: <code>systemd</code> (đầy đủ) hoặc init của BusyBox (gọn).</dd>
+  </dl>
+  <figure class="dg">
+<div class="scroll">
+<svg viewBox="0 0 720 170" role="img" aria-label="Chuỗi khởi động embedded Linux: ROM của SoC nạp bootloader U-Boot, U-Boot nạp kernel cùng device tree, kernel gắn root filesystem và chạy init rồi ứng dụng">
+<g class="n" transform="translate(20,40)">
+  <rect width="112" height="52" rx="10"/>
+  <use href="#i-chip" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">ROM SoC</text>
+</g>
+<g class="n" transform="translate(190,40)">
+  <rect width="105" height="52" rx="10"/>
+  <use href="#i-memory" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">U-Boot</text>
+</g>
+<g class="n hl" transform="translate(355,40)">
+  <rect width="150" height="52" rx="10"/>
+  <use href="#i-layers" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">Kernel + DTB</text>
+</g>
+<g class="n" transform="translate(565,40)">
+  <rect width="135" height="52" rx="10"/>
+  <use href="#i-service" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">init + app</text>
+</g>
+<path class="e" d="M132 66 H190" marker-end="url(#ah)"/>
+<path class="e" d="M295 66 H355" marker-end="url(#ah)"/>
+<path class="e" d="M505 66 H565" marker-end="url(#ah)"/>
+<text class="sub" x="20" y="120">đọc bootloader từ</text>
+<text class="sub" x="20" y="138">SD, eMMC, flash</text>
+<text class="sub" x="190" y="120">khởi tạo DRAM,</text>
+<text class="sub" x="190" y="138">nạp kernel và DTB</text>
+<text class="sub" x="355" y="120">DTB mô tả phần cứng;</text>
+<text class="sub" x="355" y="138">kernel nạp driver</text>
+<text class="sub" x="565" y="120">gắn rootfs, chạy</text>
+<text class="sub" x="565" y="138">dịch vụ và ứng dụng</text>
+</svg>
+</div>
+<figcaption>Chuỗi khởi động điển hình. Trên Raspberry Pi, bước đầu do firmware của board đảm nhiệm thay cho ROM và U-Boot, nhưng thứ tự không đổi.</figcaption>
+</figure>
+  <p>Ví dụ một nút trong device tree khai báo LED nối vào một chân GPIO bằng cú pháp chuẩn của <code>gpio-leds</code> (minh họa khái niệm; trên Raspberry Pi bạn đưa nó vào một overlay):</p>
+<pre><code>leds {
+    compatible = "gpio-leds";
+    status_led {
+        label = "status";
+        gpios = &lt;&amp;gpio 17 0&gt;;           /* GPIO17, 0 = active high */
+        linux,default-trigger = "heartbeat";
+    };
+};</code></pre>
+  <p>Kernel khớp <code>compatible</code> với driver tương ứng và tạo thiết bị mà không cần mã C riêng của bạn. Đây là khác biệt lớn nhất so với MCU, nơi chân và địa chỉ nằm cứng trong code.</p>
+
+  <h4>Tạo hệ thống: Buildroot và Yocto</h4>
+  <p>Dùng Ubuntu hay Raspberry Pi OS cho sản phẩm thường quá nặng và không tái lập được. Hai công cụ xây hệ thống tùy biến:</p>
+  <ul>
+    <li><b>Buildroot</b>: bộ Makefile cấu hình bằng <code>make menuconfig</code>, build toolchain, kernel, rootfs ra một ảnh nạp được. Đơn giản, build nhanh, hợp sản phẩm nhỏ và vừa.</li>
+    <li><b>Yocto Project</b>: hệ thống layer và recipe (BitBake), mạnh hơn cho dòng sản phẩm nhiều biến thể và quản lý lâu dài, đường học dốc hơn.</li>
+  </ul>
+  <p>Cả hai đều <b>cross-compile</b> (biên dịch trên máy x86 cho ARM). Ứng dụng đơn lẻ có thể cross-compile bằng toolchain như <code>aarch64-linux-gnu-gcc</code>.</p>
+
+  <h4>Điều khiển phần cứng từ userspace</h4>
+  <p>Linux đưa phần cứng ra dưới dạng tệp: <code>/dev/ttyAMA0</code> (UART), <code>/dev/spidev0.0</code> (SPI), <code>/dev/i2c-1</code> (I2C), <code>/dev/gpiochip0</code> (GPIO). Giao diện GPIO cũ dùng tệp trong <code>/sys/class/gpio</code> (sysfs) đã bị đánh dấu lỗi thời từ kernel 4.8; cách hiện hành là <b>GPIO character device</b> và thư viện <b>libgpiod</b> cùng các công cụ <code>gpiodetect</code>, <code>gpioinfo</code>, <code>gpioget</code>, <code>gpioset</code>, <code>gpiomon</code>. Giao diện C của libgpiod bản 2.x khác bản 1.x, và bản đóng gói theo bản phân phối khác nhau, nên hãy kiểm tra phiên bản (<code>gpiodetect --version</code>) và đối chiếu header <code>gpiod.h</code> cài trên máy.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Gateway thu dữ liệu từ 20 node CAN (mỗi node gửi một khung 8 byte mỗi giây) rồi đẩy lên cloud qua mạng di động. Chọn MCU hay Linux; thiết kế phần mềm.</p>
+    <ol class="steps">
+      <li><b>Tải CAN:</b> 20 khung/s, mỗi khung chuẩn 8 byte khoảng 111 bit (chưa tính bit stuffing; xem <a href="#t-4-3">4.3 CAN bus</a>): 20 × 111 = 2.220 bit/s, chỉ 0,44% của bus 500 kbit/s. Phần CAN dư sức cho một MCU.</li>
+      <li><b>Phần khó là đường lên:</b> cần TLS, MQTT hoặc HTTPS, quản lý kết nối di động, đệm khi mất mạng, cập nhật từ xa, nhật ký. Nếu mỗi mẫu JSON khoảng 60 byte: 20 × 60 = 1.200 byte/s, khoảng 3,1 GB mỗi tháng (1.200 × 86.400 × 30 ≈ 3,1 × 10<sup>9</sup>). Gộp lô và dùng CBOR khoảng 20 byte mỗi mẫu còn 400 byte/s, khoảng 1,0 GB mỗi tháng.</li>
+      <li><b>Chọn Linux</b> cho gateway (SoC như Raspberry Pi Compute Module hoặc board công nghiệp): đầy đủ ngăn xếp mạng, TLS, SQLite để đệm, SSH và cập nhật bằng gói. Giữ MCU ở node, nơi cần thời gian thực và pin.</li>
+      <li><b>Phần mềm:</b> SocketCAN nhận khung trên <code>can0</code> (<a href="#t-6-2">6.2</a>); tiến trình giải mã đặt khung thành mẫu đo theo bảng ID; mẫu ghi vào hàng đợi trên đĩa (SQLite), tiến trình gửi lấy lô ra, gửi MQTT qua TLS, xóa khi có xác nhận; <code>systemd</code> khởi động lại tiến trình nếu chết, bật watchdog phần cứng.</li>
+      <li><b>Mất mạng:</b> 1 giờ ở 1.200 byte/s là 4,3 MB, nhỏ so với thẻ nhớ; giới hạn dung lượng hàng đợi và có chính sách bỏ mẫu cũ khi đầy.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> Linux cho gateway vì lý do mạng và vận hành, không vì tốc độ CAN. Với tải CAN này, MCU vẫn đọc được; nếu đường lên chỉ là Wi-Fi gửi 20 mẫu mỗi giây thì ESP32 là lựa chọn đơn giản hơn.</p>
+  </div>
+  <figure class="dg">
+<div class="scroll">
+<svg viewBox="0 0 720 270" role="img" aria-label="Kiến trúc gateway: 20 node CAN gửi vào can0 của SocketCAN, chương trình giải mã khung thành mẫu đo, đưa vào hàng đợi đệm trên đĩa, rồi gửi lô qua MQTT với TLS lên cloud">
+<rect class="zone" x="215" y="14" width="390" height="236" rx="14"/>
+<text class="zl" x="231" y="38">Raspberry Pi (Linux)</text>
+<g class="n" transform="translate(20,50)">
+  <rect width="150" height="52" rx="10"/>
+  <use href="#i-bus" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">20 node CAN</text>
+</g>
+<g class="n" transform="translate(230,50)">
+  <rect width="140" height="52" rx="10"/>
+  <use href="#i-network" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">SocketCAN</text>
+</g>
+<g class="n hl" transform="translate(440,50)">
+  <rect width="140" height="52" rx="10"/>
+  <use href="#i-code" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">Bộ giải mã</text>
+</g>
+<g class="n" transform="translate(440,180)">
+  <rect width="150" height="52" rx="10"/>
+  <use href="#i-db" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">Hàng đợi đệm</text>
+</g>
+<g class="n" transform="translate(230,180)">
+  <rect width="140" height="52" rx="10"/>
+  <use href="#i-lock" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">MQTT + TLS</text>
+</g>
+<g class="n alt" transform="translate(20,180)">
+  <rect width="110" height="52" rx="10"/>
+  <use href="#i-cloud" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">Cloud</text>
+</g>
+<path class="e" d="M170 76 H230" marker-end="url(#ah)"/>
+<text class="el" x="200" y="68" text-anchor="middle">can0</text>
+<path class="e" d="M370 76 H440" marker-end="url(#ah)"/>
+<text class="el" x="405" y="68" text-anchor="middle">frame</text>
+<path class="e" d="M510 102 V180" marker-end="url(#ah)"/>
+<text class="el" x="520" y="146">mẫu đo</text>
+<path class="e" d="M440 206 H370" marker-end="url(#ah)"/>
+<text class="el" x="405" y="198" text-anchor="middle">lô</text>
+<path class="e" d="M230 206 H130" marker-end="url(#ah)"/>
+<text class="el" x="180" y="198" text-anchor="middle">TLS</text>
+</svg>
+</div>
+<figcaption>Gateway chạy trên Linux: đệm trên đĩa giữ dữ liệu khi mất mạng, tiến trình gửi lô lên cloud khi có kết nối.</figcaption>
+</figure>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-chip"/></svg>Thực hành</p>
+    <p>Cần: Raspberry Pi chạy Raspberry Pi OS (kết nối SSH), 1 LED, 1 điện trở 330 Ω (dòng khoảng (3,3 − 2,0) V / 330 Ω ≈ 3,9 mA), breadboard. Khoảng 45 phút. Phiên bản gói libgpiod phụ thuộc bản phân phối.</p>
+    <ol>
+      <li>Cài công cụ và header: <code>sudo apt install gpiod libgpiod-dev</code>. Chạy <code>gpiodetect --version</code> để biết bản 1.x hay 2.x, <code>gpiodetect</code> và <code>gpioinfo</code> để xem chip và các đường GPIO. Tìm chip chứa GPIO17 (Raspberry Pi 5 dùng chip khác các đời trước).</li>
+      <li>Nối anode LED qua điện trở 330 Ω vào GPIO17 (chân vật lý 11), catod xuống GND (chân vật lý 9).</li>
+      <li>Viết chương trình nháy LED theo API libgpiod 2.x:
+<pre><code>#define _POSIX_C_SOURCE 200809L
+#include &lt;gpiod.h&gt;
+#include &lt;unistd.h&gt;
+
+int main(void)
+{
+    const unsigned int offset = 17;                           /* GPIO17 */
+    struct gpiod_chip *chip = gpiod_chip_open("/dev/gpiochip0");
+    if (!chip) { return 1; }
+
+    struct gpiod_line_settings *ls = gpiod_line_settings_new();
+    gpiod_line_settings_set_direction(ls, GPIOD_LINE_DIRECTION_OUTPUT);
+    struct gpiod_line_config *lc = gpiod_line_config_new();
+    gpiod_line_config_add_line_settings(lc, &amp;offset, 1, ls);
+    struct gpiod_request_config *rc = gpiod_request_config_new();
+    gpiod_request_config_set_consumer(rc, "blink");
+
+    struct gpiod_line_request *req = gpiod_chip_request_lines(chip, rc, lc);
+    if (!req) { return 1; }
+    for (int i = 0; i &lt; 40; i++) {
+        gpiod_line_request_set_value(req, offset,
+            (i &amp; 1) ? GPIOD_LINE_VALUE_ACTIVE : GPIOD_LINE_VALUE_INACTIVE);
+        usleep(500000);
+    }
+    gpiod_line_request_release(req);
+    gpiod_chip_close(chip);
+    return 0;
+}</code></pre>
+      </li>
+      <li>Biên dịch và chạy: <code>gcc -std=c11 -Wall -Wextra blink.c -o blink -lgpiod &amp;&amp; ./blink</code>. Nếu trình biên dịch báo thiếu hàm, đối chiếu với <code>gpiod.h</code> (bản 1.x có API khác) và đổi <code>gpiochip0</code> cho đúng chip từ bước 1.</li>
+      <li>Trong lúc chạy, mở terminal khác và chạy <code>gpioinfo</code>: đường GPIO17 hiện ở trạng thái đã được dùng với consumer là <code>blink</code>. Chạy thử <code>man gpiomon</code> để xem cách theo dõi nút nhấn bằng ngắt.</li>
+      <li><b>Kết quả mong đợi:</b> LED đổi trạng thái mỗi 500 ms trong 20 giây; <code>gpioinfo</code> hiện consumer <code>blink</code>; khi chương trình dừng, đường GPIO được giải phóng.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Rút điện đột ngột làm hỏng hệ tệp ghi (ext4 trên thẻ SD). Dùng rootfs chỉ đọc kèm phân vùng dữ liệu riêng và đồng bộ có kiểm soát.</li>
+      <li>Giả định Linux đáp ứng được hạn chót cỡ micro giây. Nó không đảm bảo; việc đó giao cho MCU.</li>
+      <li>Dùng sysfs GPIO trong code mới, hoặc dùng API libgpiod 1.x theo ví dụ cũ trên mạng với thư viện 2.x (hai API khác nhau).</li>
+      <li>Quên cập nhật vá bảo mật cho kernel và các gói: thiết bị Linux ngoài thực địa là một máy chủ phải bảo trì.</li>
+      <li>Điện áp 3,3 V trên chân Raspberry Pi: không nối tín hiệu 5 V vào GPIO.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Nút cảm biến chạy pin nhiều năm, hoặc cần khởi động trong vài mili giây: MCU.</li>
+      <li>Điều khiển động cơ hoặc an toàn với hạn chót cứng: để MCU lo vòng điều khiển.</li>
+      <li>Sản phẩm giá rất thấp, sản lượng lớn mà chỉ cần vài chức năng: chi phí linh kiện (RAM ngoài, PMIC) và độ phức tạp của Linux không đáng.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Linux khi cần mạng, lưu trữ, giao diện, phần mềm lớn; MCU khi cần thời gian thực chặt và điện năng thấp.</li>
+      <li>Chuỗi khởi động: ROM, bootloader, kernel cùng device tree, init, ứng dụng.</li>
+      <li>Device tree mô tả phần cứng cho kernel nên cùng kernel chạy được trên nhiều board.</li>
+      <li>GPIO từ userspace dùng libgpiod, không dùng sysfs; kiểm tra phiên bản API.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Device tree dùng để làm gì và vì sao Linux cần còn MCU thường không?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Mô tả phần cứng không tự dò được để kernel dùng chung cho nhiều board. MCU biên dịch riêng cho một chip nên địa chỉ và chân nằm trong code hoặc linker script.</p></details></li>
+      <li><p>Gateway 20 node mỗi node 60 byte mỗi giây gửi lên cloud tốn bao nhiêu dữ liệu một ngày?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>20 × 60 = 1.200 byte/s; × 86.400 s = 103.680.000 byte, khoảng 104 MB mỗi ngày.</p></details></li>
+      <li><p>Vì sao nên dùng rootfs chỉ đọc cho thiết bị?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Mất điện đột ngột khi đang ghi có thể hỏng hệ tệp. Rootfs chỉ đọc không bị ghi nên luôn nhất quán; dữ liệu thay đổi để ở phân vùng riêng chịu được hỏng hoặc có cơ chế phục hồi.</p></details></li>
+      <li><p>Phỏng vấn: "Dự án này nên dùng Linux hay RTOS? Giải thích."</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Nêu tiêu chí: thời gian thực cứng, RAM, điện năng, thời gian khởi động, phần mềm sẵn có (mạng, TLS, giao diện), chi phí và công sức bảo trì. Có thể kết hợp: MCU lo thời gian thực, Linux lo mạng.</p></details></li>
+    </ol>
+  </details>
+</section>

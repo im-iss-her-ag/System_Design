@@ -1,0 +1,163 @@
+<section class="topic" id="t-6-5">
+  <header class="t-head">
+    <p class="t-num">6.5</p>
+    <h3>Từ prototype đến sản phẩm</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: thiết kế khối nguồn đúng (tính tổn hao LDO và buck), biết các lớp bảo vệ cần có, và hình dung đường từ board phát triển tới PCB riêng, chứng nhận và sản xuất.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill adv">Nâng cao</span></p>
+  </header>
+
+  <p class="why">Một prototype chạy được trên Nucleo mới đi được khoảng 20% đường. Phần còn lại là nguồn không nóng, chịu cắm ngược cực, qua kiểm tra bức xạ điện từ, sản xuất được hàng nghìn cái giống hệt nhau và test được trong vài chục giây. Đây là chỗ lỗi tốn tiền nhất, và phần mềm không sửa được.</p>
+
+  <h4>Từ board phát triển sang PCB riêng</h4>
+  <p>Board Nucleo có ST-LINK, nút, LED, header: thứ bạn không cần trong sản phẩm. PCB riêng chỉ giữ MCU, nguồn, bộ dao động, đầu nối giao tiếp, cổng nạp (SWD, 4 chân hoặc đầu nối pogo-pin) và những gì sản phẩm cần. Lấy schematic board ST làm tham khảo, và làm theo hướng dẫn thiết kế phần cứng của ST (ghi chú ứng dụng AN4488 cho dòng STM32F4) cho các chi tiết: mỗi cặp chân VDD/VSS có tụ 100 nF đặt sát chân; chân VCAP (nếu có) theo đúng giá trị tụ trong datasheet; chân BOOT0 kéo xuống bằng điện trở; chân NRST có tụ 100 nF; nguồn tương tự VDDA được lọc riêng.</p>
+  <p>Ví dụ tính tụ cho thạch anh: datasheet thạch anh cho tải C<sub>L</sub> (giả sử 20 pF) và bo mạch có điện dung ký sinh C<sub>stray</sub> khoảng 5 pF. Hai tụ C1 = C2 thỏa C<sub>L</sub> = C1·C2 / (C1 + C2) + C<sub>stray</sub> = C1/2 + C<sub>stray</sub>, nên C1 = 2 × (20 − 5) = 30 pF. Giá trị thực phải kiểm theo datasheet của thạch anh và hướng dẫn của ST.</p>
+
+  <h4>Thiết kế nguồn: LDO và buck</h4>
+  <p><b>LDO</b> (low-dropout regulator, bộ ổn áp tuyến tính) hạ áp bằng cách tiêu tán phần chênh lệch thành nhiệt: công suất tỏa ra <code>P = (V<sub>in</sub> − V<sub>out</sub>) × I</code>. Đơn giản, ít linh kiện, nhiễu rất thấp. <b>Buck</b> (bộ chuyển đổi xung giảm áp) đóng cắt dòng qua cuộn cảm với hàng trăm kHz, nên hiệu suất thường 85 đến 95% nhưng cần cuộn cảm, tụ và bố trí mạch cẩn thận vì sinh nhiễu. Nguyên tắc chọn: chênh lệch áp nhỏ hoặc dòng nhỏ thì LDO; chênh lệch lớn hoặc dòng lớn thì buck, có thể thêm một LDO sau buck cho nhánh cần sạch nhiễu (ví dụ ADC).</p>
+  <figure class="dg">
+<div class="scroll">
+<svg viewBox="0 0 720 170" role="img" aria-label="Các khối nguồn từ đầu vào 12 V tới MCU: bảo vệ đảo cực và xung quá áp, bộ giảm áp buck xuống 3,3 V, rồi tụ lọc gần chân nguồn của MCU">
+<g class="n" transform="translate(10,40)">
+  <rect width="135" height="52" rx="10"/>
+  <use href="#i-power" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">Nguồn 12 V</text>
+</g>
+<g class="n" transform="translate(195,40)">
+  <rect width="135" height="52" rx="10"/>
+  <use href="#i-shield" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="27">Bảo vệ</text>
+  <text class="sub" x="44" y="42">đảo cực, TVS</text>
+</g>
+<g class="n hl" transform="translate(380,40)">
+  <rect width="135" height="52" rx="10"/>
+  <use href="#i-power" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">Buck 3,3 V</text>
+</g>
+<g class="n" transform="translate(565,40)">
+  <rect width="125" height="52" rx="10"/>
+  <use href="#i-chip" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">MCU 3,3 V</text>
+</g>
+<path class="e hl" d="M145 66 H195" marker-end="url(#ah-hl)"/>
+<path class="e hl" d="M330 66 H380" marker-end="url(#ah-hl)"/>
+<path class="e hl" d="M515 66 H565" marker-end="url(#ah-hl)"/>
+<text class="sub" x="10" y="120">adapter hoặc</text>
+<text class="sub" x="10" y="138">ắc quy</text>
+<text class="sub" x="195" y="120">cầu chì hoặc PTC,</text>
+<text class="sub" x="195" y="138">diode chống ngược cực</text>
+<text class="sub" x="380" y="120">hiệu suất khoảng 85%,</text>
+<text class="sub" x="380" y="138">tụ lọc vào và ra</text>
+<text class="sub" x="565" y="120">100 nF mỗi chân VDD</text>
+<text class="sub" x="565" y="138">và tụ khối gần chip</text>
+</svg>
+</div>
+<figcaption>Chuỗi nguồn của thiết bị 12 V: bảo vệ trước, hạ áp có hiệu suất cao, lọc tại chân chip.</figcaption>
+</figure>
+
+  <h4>Bảo vệ</h4>
+  <dl class="terms">
+    <dt>Đảo cực</dt><dd>Người dùng cắm ngược nguồn. Giải pháp: diode nối tiếp (đơn giản, mất khoảng một phần mười đến nửa vôn và nóng thêm khi dòng lớn), hoặc MOSFET kênh P đặt đúng chiều (gần như không mất áp).</dd>
+    <dt>Quá áp, xung điện áp</dt><dd>Diode <b>TVS</b> (transient voltage suppressor) kẹp xung. Trong ô tô, xung "load dump" rất lớn; mức cần chịu nêu trong tiêu chuẩn của ngành, xem tiêu chuẩn xe áp dụng.</dd>
+    <dt>Quá dòng</dt><dd>Cầu chì dùng một lần hoặc PTC tự phục hồi trên đường vào.</dd>
+    <dt>ESD</dt><dd>Phóng tĩnh điện vào đầu nối (USB, nút, cổng cảm biến). Dùng diode ESD sát đầu nối; người dùng chạm vào được thì phải có.</dd>
+  </dl>
+
+  <h4>EMC, chứng nhận và sản xuất</h4>
+  <p><b>EMC/EMI</b> (tương thích điện từ) hỏi hai điều: thiết bị có phát nhiễu quá mức quy định không, và có hoạt động đúng khi bị nhiễu không. Lỗi phổ biến đến từ buck và bus xung nhịp nhanh: vòng dòng lớn, mặt đất bị cắt, cáp dài như anten. Cách giảm: mặt phẳng đất liền, tụ lọc sát chân, vòng dòng của buck nhỏ, hạn chế cáp dài ra ngoài.</p>
+  <p>Chứng nhận phụ thuộc thị trường: thiết bị có sóng vô tuyến bán tại Việt Nam cần hợp quy theo quy chuẩn kỹ thuật hiện hành; thị trường châu Âu cần dấu CE; Hoa Kỳ cần FCC. Quy định thay đổi, hãy kiểm tra nguồn chính thức trước khi thiết kế. Mẹo: dùng module vô tuyến đã được chứng nhận (ESP32, module BLE) giảm bớt công việc chứng nhận phần phát sóng.</p>
+  <p><b>Thiết kế cho sản xuất</b> (DFM): thêm điểm đo (test point) cho nguồn và tín hiệu chính, đầu nạp SWD, dấu căn (fiducial), thông số lắp ghép theo năng lực nhà máy. <b>Test sản xuất</b>: jig đinh (bed of nails) hoặc pogo-pin ép vào board, script nạp firmware, đo dòng và điện áp, chạy tự kiểm tra, ghi số serial và khóa riêng của thiết bị (<a href="#t-6-4">6.4</a>), bật RDP, rồi dán nhãn. Mục tiêu là vài chục giây mỗi board, không cần người đọc màn hình.</p>
+  <p><b>Chọn linh kiện</b>: hỏi tình trạng vòng đời (đang sản xuất, sắp ngừng), có linh kiện thay thế cùng chân không, thời gian giao hàng, và tránh phụ thuộc một nguồn cung duy nhất. Rủi ro khan hiếm chip đã làm nhiều sản phẩm phải thiết kế lại; chấp nhận một MCU phổ biến, nhiều nhà bán.</p>
+  <p><b>KiCad</b> là phần mềm thiết kế mạch nguồn mở: trình soạn schematic, trình vẽ PCB, kiểm tra quy tắc điện (ERC) và quy tắc thiết kế (DRC), xuất Gerber cho nhà sản xuất.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Thiết bị chạy từ nguồn 12 V, cần 3,3 V cấp 200 mA cho MCU, cảm biến và radio. Chọn LDO hay buck; so sánh công suất, nhiệt, và thời gian chạy bằng ắc quy 12 V 7 Ah.</p>
+    <ol class="steps">
+      <li><b>Tải:</b> P<sub>ra</sub> = 3,3 V × 0,2 A = 0,66 W.</li>
+      <li><b>LDO:</b> dòng vào xấp xỉ dòng ra (0,2 A, bỏ qua dòng tĩnh nhỏ, xem datasheet), công suất vào = 12 × 0,2 = 2,4 W; tỏa nhiệt = (12 − 3,3) × 0,2 = 1,74 W; hiệu suất = 0,66 / 2,4 = 27,5%.</li>
+      <li><b>Nhiệt của LDO:</b> giả sử gói có điện trở nhiệt θ<sub>JA</sub> = 60 °C/W (giá trị ví dụ, xem datasheet và diện tích đồng của PCB). Nhiệt độ mối nối tăng 1,74 × 60 ≈ 104 °C so với môi trường; ở 40 °C môi trường là khoảng 144 °C. Nếu giới hạn mối nối là 125 °C (xem datasheet), công suất tối đa cho phép là (125 − 40) / 60 ≈ 1,4 W: thấp hơn 1,74 W, LDO quá nóng.</li>
+      <li><b>Buck hiệu suất khoảng 85%:</b> công suất vào = 0,66 / 0,85 ≈ 0,776 W; tỏa nhiệt = 0,776 − 0,66 ≈ 0,116 W, ít hơn LDO khoảng 15 lần. Dòng từ nguồn: 0,776 / 12 ≈ 65 mA, so với 200 mA của LDO.</li>
+      <li><b>Thời gian chạy:</b> ắc quy 12 V × 7 Ah = 84 Wh. LDO tiêu thụ 2,4 W: 84 / 2,4 = 35 giờ (khoảng 1,5 ngày). Buck tiêu thụ 0,776 W: 84 / 0,776 ≈ 108 giờ (khoảng 4,5 ngày). Chưa tính suy giảm điện áp ắc quy theo mức xả.</li>
+      <li><b>Phương án lai:</b> buck 12 V xuống 5 V rồi LDO xuống 3,3 V: LDO tỏa (5 − 3,3) × 0,2 = 0,34 W, chấp nhận được nhiệt; hiệu suất tổng khoảng 0,66 / 1,18 ≈ 56% với buck 85%. Dùng khi cần 5 V cho phần khác của hệ thống.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> dùng buck cho thiết bị này (buck 12 V xuống 3,3 V trực tiếp, thêm LDO sau buck nếu radio hay ADC nhạy nhiễu). LDO chỉ hợp khi chênh lệch áp vài trăm mili vôn, ví dụ 5 V xuống 3,3 V ở dòng nhỏ.</p>
+  </div>
+  <figure class="dg">
+<div class="scroll">
+<svg viewBox="0 0 720 180" role="img" aria-label="So sánh công suất vào, ra và tỏa nhiệt giữa LDO và buck khi cấp 3,3 V 200 mA từ 12 V: LDO tỏa 1,74 W, buck khoảng 0,12 W">
+<text x="20" y="52">LDO</text>
+<rect class="bar" x="120" y="36" width="66" height="24" rx="2"/>
+<rect class="bar hl" x="186" y="36" width="174" height="24" rx="2"/>
+<text x="370.0" y="52">vào 2,40 W: ra 0,66 W, tỏa nhiệt 1,74 W</text>
+<text x="20" y="112">Buck 85%</text>
+<rect class="bar" x="120" y="96" width="66" height="24" rx="2"/>
+<rect class="bar hl" x="186" y="96" width="11.6" height="24" rx="2"/>
+<text x="207.60000000000002" y="112">vào 0,78 W: ra 0,66 W, tỏa 0,12 W</text>
+<line class="axis" x1="120" y1="140" x2="360.0" y2="140"/>
+<line class="axis" x1="120" y1="140" x2="120" y2="146"/>
+<text class="tick" x="120" y="162" text-anchor="middle">0 W</text>
+<line class="axis" x1="220" y1="140" x2="220" y2="146"/>
+<text class="tick" x="220" y="162" text-anchor="middle">1 W</text>
+<line class="axis" x1="320" y1="140" x2="320" y2="146"/>
+<text class="tick" x="320" y="162" text-anchor="middle">2 W</text>
+</svg>
+</div>
+<figcaption>Phần vàng là công suất biến thành nhiệt. Cùng tải 0,66 W, LDO tỏa nhiệt gấp khoảng 15 lần buck.</figcaption>
+</figure>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-chip"/></svg>Thực hành</p>
+    <p>Cần: KiCad (bản 7 trở lên) trên máy tính, không cần linh kiện thật. Khoảng 60 phút.</p>
+    <ol>
+      <li>Tạo project mới, mở trình soạn schematic. Đặt linh kiện bằng phím <code>A</code> (add symbol): <code>STM32F446RETx</code>, một LDO <code>AMS1117-3.3</code>, một LED, điện trở, nút nhấn, tụ.</li>
+      <li>Nối nguồn: đầu vào 5 V (đầu nối 2 chân) vào LDO, tụ 10 µF ở vào và ra theo datasheet LDO; ra 3,3 V đi tới các chân VDD và VDDA của MCU, mỗi chân kèm tụ 100 nF (đặt <code>P</code> cho ký hiệu nguồn, <code>W</code> để vẽ dây).</li>
+      <li>Nối LED vào PA5 với điện trở: R = (3,3 − 2,0) / 0,01 = 130 Ω, chọn giá trị chuẩn gần nhất là 150 Ω (khoảng 8,7 mA). Nút nhấn nối PC13 xuống GND. BOOT0 qua điện trở 10 kΩ xuống GND. NRST có tụ 100 nF xuống GND.</li>
+      <li>Thêm đầu nối SWD 4 chân (SWDIO, SWCLK, GND, 3,3 V; NRST nếu muốn) vào PA13 và PA14.</li>
+      <li>Chạy kiểm tra quy tắc điện: <b>Inspect &gt; Electrical Rules Checker</b>. Lỗi thường gặp: "Pin not driven" ở chân nguồn; thêm <code>PWR_FLAG</code> vào các mạng nguồn vào để sửa.</li>
+      <li><b>Kết quả mong đợi:</b> ERC báo 0 lỗi, các cảnh báo còn lại bạn đọc hiểu được. Bạn có một schematic đủ để tiếp tục sang bước chọn footprint và vẽ PCB.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Tính tổn hao LDO lúc cắm điện đầy tải mà quên nhiệt độ môi trường trong hộp kín: nóng hơn bàn thử nhiều.</li>
+      <li>Thiếu tụ nguồn hoặc đặt xa chân: MCU reset ngẫu nhiên khi tải nhảy.</li>
+      <li>Thiếu cổng SWD hoặc điểm đo: không nạp được, không debug được board đã hàn.</li>
+      <li>Chọn linh kiện chỉ theo giá một đợt hàng, không kiểm tra vòng đời và nguồn thay thế.</li>
+      <li>Để đến cuối mới nghĩ đến EMC: sửa lại layout rất tốn; ít nhất hãy theo hướng dẫn layout của ST và nhà sản xuất buck từ đầu.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>PCB riêng cho sản lượng vài chục chiếc: board phát triển hoặc module (ESP32, module STM32) kèm đế riêng thường đủ và nhanh hơn.</li>
+      <li>Buck cho phần analog nhạy hoặc RF mà không có lọc và layout tốt: dùng LDO sau buck.</li>
+      <li>LDO ở chênh lệch áp lớn với dòng lớn: nhiệt là vấn đề (bài toán ở trên).</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Tổn hao LDO = (V<sub>in</sub> − V<sub>out</sub>) × I; từ 12 V xuống 3,3 V ở 200 mA là 1,74 W: nóng.</li>
+      <li>Buck hiệu suất cao hơn nhiều nhưng cần bố trí cẩn thận vì nhiễu.</li>
+      <li>Thêm bảo vệ đảo cực, quá áp, ESD ngay từ bản thiết kế đầu.</li>
+      <li>Thiết kế cho sản xuất và test: cổng SWD, điểm đo, jig; chọn linh kiện có nguồn thay thế.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Tính công suất tỏa nhiệt của LDO khi cấp 3,3 V 100 mA từ 5 V.</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>(5 − 3,3) × 0,1 = 0,17 W; hiệu suất 3,3 / 5 = 66%.</p></details></li>
+      <li><p>Với buck hiệu suất 90%, tải 3,3 V 200 mA, dòng đầu vào từ 12 V là bao nhiêu?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>P<sub>ra</sub> = 0,66 W; P<sub>vào</sub> = 0,66 / 0,9 ≈ 0,733 W; I<sub>vào</sub> = 0,733 / 12 ≈ 61 mA.</p></details></li>
+      <li><p>Vì sao nên để một cổng SWD trên PCB sản phẩm?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Để nạp firmware trong sản xuất, debug khi lỗi và khôi phục thiết bị; thiếu nó thì board đã hàn không nạp hay debug được.</p></details></li>
+      <li><p>Phỏng vấn: "Từ prototype sang sản phẩm, bạn lo những rủi ro nào?"</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Nguồn và nhiệt, bảo vệ đảo cực, quá áp và ESD, EMC và chứng nhận, test sản xuất và cấp khóa, nguồn cung linh kiện và thay thế, nạp hàng loạt và cập nhật hiện trường.</p></details></li>
+    </ol>
+  </details>
+</section>

@@ -1,0 +1,212 @@
+<section class="topic" id="t-4-2">
+  <header class="t-head">
+    <p class="t-num">4.2</p>
+    <h3>I2C và SPI</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: đọc được giao dịch I2C và SPI trên logic analyzer, tính thời gian đọc cảm biến, chọn pull-up cho I2C, chọn mode SPI đúng và quyết định dùng bus nào.</p>
+    <p class="t-meta"><span class="pill">65 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Phần lớn cảm biến, màn hình, bộ nhớ ngoài và chip phụ trợ nói chuyện qua I2C hoặc SPI. Hai bus này đơn giản trên giấy nhưng sinh ra nhiều lỗi thực tế: địa chỉ lệch bit, pull-up sai, bus bị treo, nhầm mode.</p>
+
+  <h4>I2C</h4>
+  <p>I2C (inter-integrated circuit) dùng hai dây cho mọi thiết bị: SDA (dữ liệu) và SCL (clock). Cả hai là open-drain (chỉ kéo xuống thấp), nên cần điện trở kéo lên (pull-up) về 3,3 V; nhờ vậy nhiều thiết bị dùng chung dây mà không đoản mạch nhau. Master (thường là MCU) tạo clock; mỗi slave có địa chỉ 7 bit.</p>
+  <ul>
+    <li><b>Start:</b> SDA hạ xuống thấp khi SCL đang cao. <b>Stop:</b> SDA nâng lên cao khi SCL đang cao. Còn lại, SDA chỉ được đổi khi SCL thấp.</li>
+    <li><b>Byte:</b> 8 bit dữ liệu (MSB trước) rồi 1 bit ACK: bên nhận kéo SDA xuống thấp ở xung clock thứ 9 để báo đã nhận (ACK); để SDA cao là NACK (không có thiết bị, hoặc bên đọc báo "đủ rồi").</li>
+    <li><b>Byte địa chỉ:</b> 7 bit địa chỉ cộng bit R/W (0 ghi, 1 đọc). Địa chỉ 0x68 thành byte 0xD0 (ghi) hoặc 0xD1 (đọc).</li>
+    <li><b>Tốc độ:</b> Standard mode 100 kHz, Fast mode 400 kHz; I2C1–3 của F446 hỗ trợ tới 400 kHz (chế độ nhanh hơn xem RM0390).</li>
+    <li><b>Clock stretching:</b> slave đang bận có thể giữ SCL ở mức thấp để bắt master chờ; master phải đợi SCL lên cao.</li>
+  </ul>
+  <p>Đọc thanh ghi cảm biến là mẫu giao dịch phổ biến nhất: ghi địa chỉ thanh ghi, rồi start lặp (Sr) và đọc. Hàm <code>HAL_I2C_Mem_Read</code> làm đúng chuỗi này:</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 200" role="img" aria-label="Giao dịch I2C đọc thanh ghi: master gửi start, địa chỉ ghi, địa chỉ thanh ghi, start lặp, địa chỉ đọc; slave trả ACK rồi gửi dữ liệu; master ACK từng byte và NACK byte cuối rồi stop">
+      <text x="8" y="66">Master</text>
+      <text x="8" y="126">Slave</text>
+      <g class="n" transform="translate(80,40)"><rect width="30" height="44" rx="6"/><text x="15" y="27" text-anchor="middle">S</text></g>
+      <g class="n" transform="translate(110,40)"><rect width="70" height="44" rx="6"/><text x="35" y="27" text-anchor="middle">0x68+W</text></g>
+      <g class="n alt" transform="translate(180,100)"><rect width="30" height="44" rx="6"/><text x="15" y="27" text-anchor="middle">A</text></g>
+      <g class="n" transform="translate(210,40)"><rect width="70" height="44" rx="6"/><text x="35" y="27" text-anchor="middle">0x75</text></g>
+      <g class="n alt" transform="translate(280,100)"><rect width="30" height="44" rx="6"/><text x="15" y="27" text-anchor="middle">A</text></g>
+      <g class="n" transform="translate(310,40)"><rect width="30" height="44" rx="6"/><text x="15" y="27" text-anchor="middle">Sr</text></g>
+      <g class="n" transform="translate(340,40)"><rect width="70" height="44" rx="6"/><text x="35" y="27" text-anchor="middle">0x68+R</text></g>
+      <g class="n alt" transform="translate(410,100)"><rect width="30" height="44" rx="6"/><text x="15" y="27" text-anchor="middle">A</text></g>
+      <g class="n hl" transform="translate(440,100)"><rect width="70" height="44" rx="6"/><text x="35" y="27" text-anchor="middle">D1</text></g>
+      <g class="n" transform="translate(510,40)"><rect width="30" height="44" rx="6"/><text x="15" y="27" text-anchor="middle">A</text></g>
+      <g class="n alt" transform="translate(540,100)"><rect width="30" height="44" rx="6"/><text x="15" y="27" text-anchor="middle">…</text></g>
+      <g class="n hl" transform="translate(570,100)"><rect width="70" height="44" rx="6"/><text x="35" y="27" text-anchor="middle">D6</text></g>
+      <g class="n" transform="translate(640,40)"><rect width="30" height="44" rx="6"/><text x="15" y="27" text-anchor="middle">N</text></g>
+      <g class="n" transform="translate(670,40)"><rect width="30" height="44" rx="6"/><text x="15" y="27" text-anchor="middle">P</text></g>
+      <line class="axis" x1="80" y1="170" x2="700" y2="170"/>
+      <text class="tick" x="700" y="190" text-anchor="end">thời gian →</text>
+      <text class="tick" x="80" y="190">A = ACK (SDA thấp), N = NACK (SDA cao), S = start, Sr = start lặp, P = stop</text>
+    </svg>
+    </div>
+    <figcaption>Đọc 6 byte từ thanh ghi 0x75 của slave 0x68: các ô cùng hàng do cùng bên điều khiển SDA; các ô ACK nằm ở hàng của bên nhận.</figcaption>
+  </figure>
+
+  <h4>Điện trở kéo lên và tốc độ</h4>
+  <p>Cạnh lên của SDA/SCL do điện trở kéo lên nạp điện dung của bus (C<sub>b</sub>, gồm dây và chân thiết bị), nên có độ dốc chậm. Quy định của I2C: thời gian lên t<sub>r</sub> tối đa 1000 ns ở 100 kHz và 300 ns ở 400 kHz; R<sub>p</sub> tối đa = t<sub>r</sub> / (0,8473 × C<sub>b</sub>). Chặn dưới: dòng kéo xuống 3 mA nên R<sub>p</sub> tối thiểu = (3,3 − 0,4) V / 3 mA ≈ 970 Ω. Với C<sub>b</sub> = 100 pF ở 400 kHz: R<sub>p</sub> ≤ 300 ns / (0,8473 × 100 pF) = 3,5 kΩ; chọn 2,2 kΩ cho t<sub>r</sub> ≈ 186 ns. Chọn 4,7 kΩ thì t<sub>r</sub> ≈ 398 ns: ổn ở 100 kHz, quá chậm ở 400 kHz. Pull-up nội của chip (cỡ hàng chục kΩ) thường quá yếu; dùng điện trở ngoài.</p>
+  <p>Treo bus: nếu MCU reset giữa chừng một byte, slave vẫn có thể đang giữ SDA ở mức thấp chờ clock. Cách gỡ: chuyển SCL thành GPIO, phát tối đa 9 xung clock cho đến khi SDA nhả lên cao, tạo điều kiện stop, rồi khởi tạo lại ngoại vi I2C.</p>
+
+  <h4>SPI</h4>
+  <p>SPI (serial peripheral interface) dùng bốn dây: SCK (clock từ master), MOSI (master ra, slave vào), MISO (slave ra, master vào) và CS (chip select, mức thấp để chọn slave; mỗi slave một dây CS). Song công toàn phần: mỗi xung clock vừa gửi một bit vừa nhận một bit. Không có địa chỉ, không có ACK, và nhanh hơn I2C nhiều vì đường tín hiệu là push-pull chứ không phụ thuộc điện trở kéo lên.</p>
+  <p>Hai tham số quyết định cạnh clock nào lấy mẫu: CPOL (mức nghỉ của SCK) và CPHA (0: lấy mẫu ở cạnh đầu tiên, 1: ở cạnh thứ hai). Sai mode là lỗi SPI số một: dữ liệu bị lệch một bit hoặc ra toàn 0 hoặc toàn 0xFF.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Mode</th><th>CPOL</th><th>CPHA</th><th>SCK nghỉ</th><th>Lấy mẫu ở</th></tr></thead>
+    <tbody>
+      <tr><td>0</td><td>0</td><td>0</td><td>Thấp</td><td>Cạnh lên</td></tr>
+      <tr><td>1</td><td>0</td><td>1</td><td>Thấp</td><td>Cạnh xuống</td></tr>
+      <tr><td>2</td><td>1</td><td>0</td><td>Cao</td><td>Cạnh xuống</td></tr>
+      <tr><td>3</td><td>1</td><td>1</td><td>Cao</td><td>Cạnh lên</td></tr>
+    </tbody>
+  </table></div>
+  <p>Tốc độ SPI = clock bus / bộ chia (2 đến 256). SPI1 nằm trên APB2 (90 MHz) nên bộ chia 8 cho 11,25 MHz; SPI2 và SPI3 trên APB1 (45 MHz). Giới hạn trên là tốc độ tối đa trong datasheet của slave.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 300" role="img" aria-label="Dạng sóng SPI mode 0 truyền một byte: CS xuống thấp, SCK nghỉ thấp, MOSI gửi 0xA5 và MISO trả 0x3C, mỗi bit lấy mẫu ở cạnh lên của SCK">
+      <text x="20" y="68">CS (mức thấp = chọn)</text>
+      <polyline class="line" points="130,48 150,48 150,76 638,76 638,48 678,48"/>
+      <text x="20" y="124">SCK (CPOL=0)</text>
+      <polyline class="line" points="130,132 198,132 198,104 226,104 226,132 254,132 254,104 282,104 282,132 310,132 310,104 338,104 338,132 366,132 366,104 394,104 394,132 422,132 422,104 450,104 450,132 478,132 478,104 506,104 506,132 534,132 534,104 562,104 562,132 590,132 590,104 618,104 618,132 678,132"/>
+      <text x="20" y="180">MOSI</text>
+      <polyline class="line hl" points="130,188 170,188 170,160 226,160 226,188 282,188 282,160 338,160 338,188 394,188 450,188 450,160 506,160 506,188 562,188 562,160 618,160 618,188 678,188"/>
+      <text x="20" y="236">MISO</text>
+      <polyline class="line" points="130,244 170,244 226,244 282,244 282,216 338,216 394,216 450,216 506,216 506,244 562,244 618,244 678,244"/>
+      <text class="tick" x="198" y="28" text-anchor="middle">b7</text>
+      <path class="e dash" d="M198 100 L198 248"/>
+      <text class="tick" x="254" y="28" text-anchor="middle">b6</text>
+      <path class="e dash" d="M254 100 L254 248"/>
+      <text class="tick" x="310" y="28" text-anchor="middle">b5</text>
+      <path class="e dash" d="M310 100 L310 248"/>
+      <text class="tick" x="366" y="28" text-anchor="middle">b4</text>
+      <path class="e dash" d="M366 100 L366 248"/>
+      <text class="tick" x="422" y="28" text-anchor="middle">b3</text>
+      <path class="e dash" d="M422 100 L422 248"/>
+      <text class="tick" x="478" y="28" text-anchor="middle">b2</text>
+      <path class="e dash" d="M478 100 L478 248"/>
+      <text class="tick" x="534" y="28" text-anchor="middle">b1</text>
+      <path class="e dash" d="M534 100 L534 248"/>
+      <text class="tick" x="590" y="28" text-anchor="middle">b0</text>
+      <path class="e dash" d="M590 100 L590 248"/>
+      <line class="axis" x1="130" y1="268" x2="678" y2="268"/>
+      <text class="tick" x="394" y="288" text-anchor="middle">lấy mẫu ở cạnh lên (đường nét đứt); đổi dữ liệu ở cạnh xuống</text>
+    </svg>
+    </div>
+    <figcaption>SPI mode 0, một byte: MOSI gửi 0xA5 (1010 0101) và MISO trả 0x3C (0011 1100), MSB trước; dữ liệu đổi ở cạnh xuống và được lấy mẫu ở cạnh lên.</figcaption>
+  </figure>
+<pre><code>/* Đọc n byte từ thanh ghi reg của thiết bị SPI (bit 7 = 1 nghĩa là đọc, quy ước của nhiều chip) */
+HAL_StatusTypeDef spi_read_reg(uint8_t reg, uint8_t *dst, uint16_t n)
+{
+    uint8_t tx[1 + 6] = { (uint8_t)(reg | 0x80u) };    /* n tối đa 6 trong ví dụ này */
+    uint8_t rx[1 + 6];
+    HAL_GPIO_WritePin(CS_GPIO_Port, CS_Pin, GPIO_PIN_RESET);   /* chọn chip */
+    HAL_StatusTypeDef st = HAL_SPI_TransmitReceive(&amp;hspi1, tx, rx, (uint16_t)(1u + n), 10);
+    HAL_GPIO_WritePin(CS_GPIO_Port, CS_Pin, GPIO_PIN_SET);     /* nhả chip */
+    if (st == HAL_OK) memcpy(dst, &amp;rx[1], n);                  /* byte đầu của rx là rác */
+    return st;
+}</code></pre>
+
+  <h4>Chọn bus nào</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Tiêu chí</th><th>I2C</th><th>SPI</th><th>UART</th></tr></thead>
+    <tbody>
+      <tr><td>Số dây</td><td>2 cho cả bus</td><td>3 + 1 CS mỗi slave</td><td>2 cho mỗi cặp</td></tr>
+      <tr><td>Tốc độ thường gặp</td><td>100 hoặc 400 kHz</td><td>Hàng MHz đến chục MHz</td><td>Hàng chục đến trăm kbit/s</td></tr>
+      <tr><td>Nhiều thiết bị</td><td>Có, theo địa chỉ</td><td>Có, theo dây CS</td><td>Không (trừ RS-485)</td></tr>
+      <tr><td>Xác nhận</td><td>ACK từng byte</td><td>Không</td><td>Không</td></tr>
+      <tr><td>Dùng khi</td><td>Cảm biến, EEPROM, RTC tốc độ thấp</td><td>Màn hình, flash, ADC nhanh, thẻ nhớ</td><td>Module GPS, debug, modem</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Có 4 cảm biến I2C cùng địa chỉ. Nêu các cách giải. Tính thời gian đọc 6 byte từ một thanh ghi ở 400 kHz, kể cả byte địa chỉ và bit ACK.</p>
+    <ol class="steps">
+      <li><b>Các cách giải:</b> (1) chân chọn địa chỉ (ADDR hoặc AD0) trên cảm biến: thường chỉ cho 2 địa chỉ, đủ cho 2 cảm biến; (2) bộ dồn kênh I2C như TCA9548A (8 kênh, địa chỉ 0x70 đến 0x77): ghi một byte chọn kênh rồi giao tiếp như thường; (3) dùng nhiều ngoại vi I2C của MCU, mỗi cái một cảm biến; (4) đổi sang cảm biến SPI, mỗi con một dây CS.</li>
+      <li><b>Đếm xung clock:</b> start + byte địa chỉ ghi (8 bit + ACK) = 9; byte địa chỉ thanh ghi = 9; start lặp + byte địa chỉ đọc = 9; 6 byte dữ liệu × 9 = 54. Tổng 81 xung, cộng thêm khoảng 3 xung cho điều kiện S, Sr và P: khoảng 84.</li>
+      <li><b>Thời gian:</b> 84 / 400.000 Hz = 210 µs (ở 100 kHz là 840 µs). Chưa tính thời gian đo của cảm biến và overhead phần mềm.</li>
+      <li><b>Qua bộ dồn kênh:</b> thêm một giao dịch chọn kênh (start, địa chỉ + ACK, 1 byte + ACK, stop) = 18 xung cộng điều kiện, khoảng 20 xung = 50 µs. Mỗi cảm biến 260 µs, bốn cảm biến 1,04 ms.</li>
+      <li><b>So với SPI:</b> đọc 1 byte lệnh + 6 byte dữ liệu = 56 xung. Ở 11,25 MHz: 56 / 11.250.000 = 4,98 µs, nhanh hơn I2C khoảng 42 lần.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> với 4 cảm biến cùng địa chỉ, mux TCA9548A là cách gọn nhất (khoảng 1,04 ms mỗi vòng đọc ở 400 kHz); nếu cần tốc độ cao thì chọn cảm biến SPI.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-chip"/></svg>Thực hành</p>
+    <p>Cần: Nucleo-F446RE, module cảm biến I2C có thanh ghi (ví dụ MPU-6050 GY-521; chip khác dùng bảng thanh ghi của nó), 4 dây cắm, logic analyzer và PulseView (tùy chọn), điện trở 4,7 kΩ nếu module không có sẵn pull-up. Khoảng 50 phút.</p>
+    <ol>
+      <li>Nối: VCC module vào 3V3, GND vào GND, SDA vào PB9 (D14), SCL vào PB8 (D15). Nếu có logic analyzer, nối thêm 2 kênh vào SDA, SCL và GND chung.</li>
+      <li>Trong CubeMX bật I2C1 Fast Mode 400 kHz (chân PB8, PB9 chế độ open-drain, AF4), giữ USART2 để in log (<a href="#t-4-1">4.1</a>). Bật linker flag <code>-u _printf_float</code> nếu muốn in số thực.</li>
+      <li>Chép đoạn sau vào <code>main()</code> sau khi khởi tạo:
+<pre><code>/* I2C1 (PB8 SCL, PB9 SDA), Fast mode 400 kHz, tạo bằng CubeMX. printf ra UART như mục 4.1 */
+#define MPU 0x68U                               /* địa chỉ 7 bit */
+
+for (uint8_t a = 1; a &lt; 127; a++)              /* quét bus */
+    if (HAL_I2C_IsDeviceReady(&amp;hi2c1, (uint16_t)(a &lt;&lt; 1), 2, 10) == HAL_OK)
+        printf("thay thiet bi o 0x%02X\r\n", a);
+
+uint8_t who = 0, zero = 0, raw[6];
+HAL_I2C_Mem_Read(&amp;hi2c1, MPU &lt;&lt; 1, 0x75, I2C_MEMADD_SIZE_8BIT, &amp;who, 1, 100);
+printf("WHO_AM_I = 0x%02X\r\n", who);           /* MPU-6050 trả 0x68 */
+
+HAL_I2C_Mem_Write(&amp;hi2c1, MPU &lt;&lt; 1, 0x6B, I2C_MEMADD_SIZE_8BIT, &amp;zero, 1, 100); /* PWR_MGMT_1 = 0: đánh thức */
+for (;;) {
+    HAL_I2C_Mem_Read(&amp;hi2c1, MPU &lt;&lt; 1, 0x3B, I2C_MEMADD_SIZE_8BIT, raw, 6, 100); /* ACCEL_XOUT_H... */
+    int16_t ax = (int16_t)((raw[0] &lt;&lt; 8) | raw[1]);     /* big-endian */
+    int16_t ay = (int16_t)((raw[2] &lt;&lt; 8) | raw[3]);
+    int16_t az = (int16_t)((raw[4] &lt;&lt; 8) | raw[5]);
+    printf("a = %.2f %.2f %.2f g\r\n", ax / 16384.0f, ay / 16384.0f, az / 16384.0f);
+    HAL_Delay(200);
+}</code></pre></li>
+      <li>Chạy và mở logic analyzer ở tốc độ lấy mẫu từ 4 MHz trở lên (10 lần clock bus là tốt), bắt một lần đọc rồi thêm bộ giải mã I2C trong PulseView.</li>
+      <li><b>Kết quả mong đợi:</b> chương trình quét thấy 0x68, WHO_AM_I = 0x68 (clone hoặc chip khác có thể trả giá trị khác), gia tốc khoảng (0, 0, 1) g khi đặt module nằm yên. Trên logic analyzer thấy chuỗi Start, 0x68 Write, 0x75, Start lặp, 0x68 Read, dữ liệu kèm ACK và NACK ở byte cuối, Stop, giống hình trên.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>HAL I2C nhận địa chỉ đã dịch trái 1 bit: viết <code>0x68 &lt;&lt; 1</code>, không phải 0x68. Nhầm bit này làm quét ra "không thấy gì".</li>
+      <li>Datasheet ghi địa chỉ 8 bit (ví dụ 0xD0) trong khi thư viện khác dùng 7 bit (0x68): xem kỹ bạn đang dùng cái nào.</li>
+      <li>Thiếu hoặc sai pull-up: cạnh lên chậm, lỗi ngẫu nhiên khi tăng tốc lên 400 kHz hoặc thêm dây dài.</li>
+      <li>SPI: CS không được nhả giữa các byte của một giao dịch; CS phải ở mức cao khi không dùng, và mọi slave khác trên cùng bus phải thả MISO ở trạng thái cao trở kháng.</li>
+      <li>Giá trị nhiều byte là big-endian trên nhiều cảm biến (như trên), nên ghép byte đúng thứ tự (xem <a href="#t-1-5">1.5 Số học máy</a>).</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>I2C cho dữ liệu lớn hoặc nhanh (màn hình đồ họa, ảnh): quá chậm, dùng SPI.</li>
+      <li>Bus I2C dài hơn khoảng một mét hoặc đi qua môi trường nhiễu: điện dung và nhiễu làm hỏng; dùng RS-485 hoặc CAN (<a href="#t-4-3">4.3 CAN bus</a>), hoặc bộ khuếch đại bus chuyên dụng.</li>
+      <li>SPI khi số chân hạn chế và có nhiều thiết bị: mỗi slave tốn một chân CS; I2C tiết kiệm chân hơn.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>I2C: SDA, SCL open-drain với pull-up, địa chỉ 7 bit, ACK ở xung thứ 9; đọc thanh ghi là ghi địa chỉ, start lặp, rồi đọc.</li>
+      <li>Đọc 6 byte thanh ghi ở 400 kHz mất khoảng 84 xung = 210 µs.</li>
+      <li>R<sub>p</sub> max = t<sub>r</sub> / (0,8473 × C<sub>b</sub>); 2,2 kΩ phù hợp 400 kHz với C<sub>b</sub> cỡ 100 pF.</li>
+      <li>SPI: bốn dây, song công, mode 0 đến 3 theo CPOL và CPHA; nhanh hơn I2C hàng chục lần nhưng tốn một chân CS mỗi slave.</li>
+      <li>Địa chỉ HAL I2C là địa chỉ 7 bit dịch trái 1.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Một cảm biến có địa chỉ 7 bit 0x44. Byte địa chỉ gửi trên dây khi đọc là gì?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>(0x44 &lt;&lt; 1) | 1 = 0x89. Khi ghi là 0x88.</p></details></li>
+      <li><p>Ghi 2 byte vào một slave I2C ở 100 kHz (start, địa chỉ, 2 byte, stop). Mất khoảng bao nhiêu?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>9 + 9 + 9 = 27 xung cộng khoảng 2 cho start và stop, khoảng 29 xung; 29 / 100.000 = 290 µs.</p></details></li>
+      <li><p>Một thiết bị SPI cho dữ liệu lệch một bit so với mong đợi. Nguyên nhân hay gặp?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Sai CPHA (lấy mẫu ở cạnh sai), hoặc sai thứ tự bit (MSB/LSB trước). Đối chiếu mode trong datasheet slave và xem sóng trên logic analyzer.</p></details></li>
+      <li><p>Phỏng vấn: vì sao I2C dùng open-drain và điện trở kéo lên mà không dùng push-pull?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Nhiều thiết bị cùng nối vào hai dây; nếu dùng push-pull, một thiết bị kéo lên cao trong khi thiết bị khác kéo xuống thấp sẽ gây đoản mạch. Open-drain chỉ kéo xuống, mức cao do điện trở tạo ra, nên mức thấp luôn thắng (wired-AND): đủ để làm ACK, phân xử và clock stretching. Giá phải trả là cạnh lên chậm, hạn chế tốc độ.</p></details></li>
+    </ol>
+  </details>
+</section>

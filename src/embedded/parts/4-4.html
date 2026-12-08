@@ -1,0 +1,207 @@
+<section class="topic" id="t-4-4">
+  <header class="t-head">
+    <p class="t-num">4.4</p>
+    <h3>Kết nối không dây: BLE, Wi-Fi, LoRa</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: so sánh BLE, Wi-Fi, LoRa và mạng di động cho IoT theo tầm xa, tốc độ và năng lượng, và dùng ESP32 kết nối Wi-Fi gửi HTTP POST.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Chọn sai công nghệ không dây là lỗi thiết kế đắt nhất của sản phẩm IoT: pin cạn sau ba tháng, hoặc thiết bị đặt ngoài đồng không bao giờ bắt được sóng. Quyết định này phải làm từ đầu, vì nó định hình cả phần cứng lẫn phần mềm.</p>
+
+  <h4>Ba trục đánh đổi</h4>
+  <p>Không có công nghệ nào thắng cả ba trục: <b>tầm xa</b>, <b>tốc độ dữ liệu</b> và <b>năng lượng</b>. Tăng tầm xa thì phải hạ tốc độ (tín hiệu chậm dễ phân biệt khỏi nhiễu hơn), và phát lâu hơn thì tốn pin hơn. Bảng dưới là các con số cỡ lớn để chọn hướng; số chính xác nằm trong datasheet của từng chip và quy định của từng khu vực.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Công nghệ</th><th>Tầm xa (khoảng)</th><th>Tốc độ</th><th>Năng lượng</th><th>Hạ tầng cần</th></tr></thead>
+    <tbody>
+      <tr><td>BLE</td><td>Chục mét</td><td>Khoảng 1 Mbit/s ở lớp vật lý cơ bản</td><td>Thấp, nhấp nháy ngắn</td><td>Điện thoại hoặc gateway BLE</td></tr>
+      <tr><td>Wi-Fi (ESP32, 2,4 GHz)</td><td>Chục mét trong nhà</td><td>Tới hàng chục Mbit/s</td><td>Cao: đỉnh dòng hàng trăm mA khi phát</td><td>Access point có sẵn</td></tr>
+      <tr><td>LoRa, LoRaWAN</td><td>Hàng km ngoài trời</td><td>Vài trăm bit/s đến khoảng 5,5 kbit/s</td><td>Rất thấp mỗi gói, nhưng phát lâu</td><td>Gateway LoRaWAN</td></tr>
+      <tr><td>NB-IoT, LTE-M</td><td>Theo vùng phủ nhà mạng</td><td>Chục kbit/s trở lên, tùy chế độ</td><td>Thấp khi dùng chế độ tiết kiệm</td><td>SIM và vùng phủ sóng</td></tr>
+    </tbody>
+  </table></div>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 300" role="img" aria-label="Các công nghệ không dây đặt trên trục tầm xa và tốc độ: Wi-Fi và BLE ở gần với tốc độ cao, NB-IoT và LTE-M ở xa với tốc độ trung bình thấp, LoRa ở xa nhất với tốc độ thấp nhất">
+      <line class="axis" x1="70" y1="270" x2="700" y2="270"/>
+      <line class="axis" x1="70" y1="40" x2="70" y2="270"/>
+      <text x="10" y="24">Tốc độ dữ liệu</text>
+      <text class="tick" x="62" y="60" text-anchor="end">cao</text>
+      <text class="tick" x="62" y="262" text-anchor="end">thấp</text>
+      <text class="tick" x="70" y="290">gần</text>
+      <text class="tick" x="700" y="290" text-anchor="end">xa (km)</text>
+      <g class="n" transform="translate(240,40)"><rect width="170" height="52" rx="10"/><use href="#i-antenna" x="12" y="14" width="24" height="24"/><text x="44" y="27">Wi-Fi</text><text class="sub" x="44" y="42">chục m, Mbit/s</text></g>
+      <g class="n" transform="translate(90,120)"><rect width="170" height="52" rx="10"/><use href="#i-antenna" x="12" y="14" width="24" height="24"/><text x="44" y="27">BLE</text><text class="sub" x="44" y="42">chục m, ~1 Mbit/s</text></g>
+      <g class="n alt" transform="translate(410,120)"><rect width="190" height="52" rx="10"/><use href="#i-cloud" x="12" y="14" width="24" height="24"/><text x="44" y="27">NB-IoT / LTE-M</text><text class="sub" x="44" y="42">nhà mạng, SIM</text></g>
+      <g class="n hl" transform="translate(500,200)"><rect width="190" height="52" rx="10"/><use href="#i-antenna" x="12" y="14" width="24" height="24"/><text x="44" y="27">LoRa / LoRaWAN</text><text class="sub" x="44" y="42">km, hàng trăm bit/s</text></g>
+    </svg>
+    </div>
+    <figcaption>Càng đi xa tốc độ càng thấp: Wi-Fi và BLE phục vụ gần, LoRa phục vụ xa với tốc độ thấp, mạng di động nằm ở giữa nhưng cần SIM.</figcaption>
+  </figure>
+
+  <h4>BLE</h4>
+  <p>BLE (Bluetooth Low Energy) hợp với thiết bị đeo, cảm biến gần điện thoại, cấu hình thiết bị lần đầu. Hoạt động theo hai pha. <b>Advertising</b> (quảng bá): thiết bị phát gói nhỏ định kỳ trên ba kênh 37, 38, 39; gói quảng bá cổ điển chứa tối đa 31 byte, đủ cho tên và vài dữ liệu cảm biến, để điện thoại thấy mà không cần kết nối. <b>Kết nối:</b> khi điện thoại (central) kết nối, hai bên trao đổi dữ liệu theo từng khoảng (connection interval, từ 7,5 ms tới vài giây; khoảng dài thì tiết kiệm pin nhưng trễ).</p>
+  <p>Dữ liệu tổ chức theo <b>GATT</b>: thiết bị có các <i>service</i> (nhóm chức năng), mỗi service có các <i>characteristic</i> (một giá trị đọc, ghi hoặc nhận thông báo notify). Mỗi cái có UUID. Bluetooth SIG đặt sẵn UUID chuẩn: service Environmental Sensing 0x181A, characteristic Temperature 0x2A6E (số nguyên có dấu 16 bit, đơn vị 0,01 °C), service Battery 0x180F. Dùng UUID chuẩn thì ứng dụng điện thoại chung đọc được; dữ liệu riêng dùng UUID 128 bit tự sinh.</p>
+
+  <h4>Wi-Fi trên ESP32</h4>
+  <p>ESP32 hỗ trợ Wi-Fi 2,4 GHz (802.11 b/g/n), không có 5 GHz. Chế độ <b>station</b> (STA): thiết bị là client nối vào router. Chế độ <b>access point</b> (AP): thiết bị tự phát Wi-Fi, thường dùng tạm để người dùng nhập thông tin. <b>Provisioning</b> (cấp thông tin mạng) là bài toán: thiết bị xuất xưởng chưa biết SSID và mật khẩu nhà khách; giải pháp phổ biến là bật AP tạm hoặc dùng BLE để điện thoại gửi SSID và mật khẩu, rồi lưu vào flash (NVS). Đừng nhúng mật khẩu Wi-Fi cứng vào firmware ngoài bài thử. Wi-Fi tốn pin vì mỗi lần dậy phải quét, xác thực và lấy IP; xem <a href="#t-7-1">7.1 Dự án: Trạm đo nhiệt độ độ ẩm gửi MQTT</a> để biết cách giảm chi phí đó.</p>
+
+  <h4>LoRa và LoRaWAN</h4>
+  <p><b>LoRa</b> là kiểu điều chế sóng vô tuyến dưới 1 GHz (chirp spread spectrum, trải phổ chirp), thu được tín hiệu rất yếu ở khoảng cách xa. <b>LoRaWAN</b> là giao thức mạng trên nền LoRa: thiết bị phát lên gateway, gateway chuyển lên network server qua Internet (hình sao). Thiết bị Class A chỉ mở hai cửa sổ nhận ngắn sau mỗi lần phát nên nhận lệnh rất hạn chế, đổi lại tiết kiệm pin.</p>
+  <p>Hệ số trải phổ SF (spreading factor, từ 7 đến 12) là núm chỉnh chính: SF cao thì đi xa hơn nhưng chậm hơn và phát lâu hơn. Với băng thông 125 kHz và mã hóa 4/5, tốc độ bit = SF × (BW / 2<sup>SF</sup>) × 0,8, và thời gian phát một gói (airtime) tính bằng công thức trong tài liệu của Semtech. Với gói 17 byte (4 byte dữ liệu cộng 13 byte tiêu đề LoRaWAN), preamble 8 ký hiệu, có header và CRC:</p>
+  <div class="scroll"><table>
+    <thead><tr><th>SF</th><th>Tốc độ bit</th><th>Airtime gói 17 byte</th></tr></thead>
+    <tbody>
+      <tr><td>7</td><td>5,47 kbit/s</td><td>khoảng 51,5 ms</td></tr>
+      <tr><td>9</td><td>1,76 kbit/s</td><td>khoảng 165 ms</td></tr>
+      <tr><td>12</td><td>293 bit/s</td><td>khoảng 1,32 s</td></tr>
+    </tbody>
+  </table></div>
+  <p>Hai ràng buộc quy định: giới hạn thời gian phát (duty cycle hoặc nghe trước khi nói tùy khu vực) và công suất phát. Ví dụ ở châu Âu băng 868 MHz thường giới hạn 1% thời gian. Khu vực châu Á dùng kế hoạch tần số <b>AS923</b> (khoảng 915 đến 928 MHz theo LoRaWAN Regional Parameters, kênh mặc định quanh 923 MHz) và Việt Nam dùng biến thể AS923-2 (khoảng 920 đến 923 MHz) theo bảng quốc gia trong LoRaWAN Regional Parameters. Tần số, công suất và chu kỳ làm việc cho phép do cơ quan quản lý quy định và có thể thay đổi: hãy kiểm tra quy định hiện hành trước khi triển khai.</p>
+
+  <h4>NB-IoT và LTE-M</h4>
+  <p>Hai chuẩn IoT trên mạng di động, dùng SIM và băng tần có cấp phép, phủ sóng theo nhà mạng. LTE-M có tốc độ cao hơn và hỗ trợ di chuyển tốt hơn; NB-IoT tối ưu cho thiết bị đứng yên, ít dữ liệu, vùng phủ sâu (tầng hầm). Cả hai có chế độ ngủ sâu (PSM, eDRX) để chạy pin lâu. Đổi lại: mỗi thiết bị cần SIM và gói cước, và hoàn toàn phụ thuộc vùng phủ sóng thực tế của nhà mạng nơi triển khai.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Cảm biến độ ẩm đất cho vườn 5 ha, không có Wi-Fi, chạy pin, đo mỗi 15 phút. Chọn công nghệ và giải thích.</p>
+    <ol class="steps">
+      <li><b>Làm rõ yêu cầu:</b> 5 ha = 50.000 m², tức khoảng 224 m × 224 m (hoặc dải 500 m × 100 m). Mỗi lần gửi vài byte (độ ẩm, nhiệt độ đất, điện áp pin). 96 lần mỗi ngày. Pin phải chạy nhiều năm vì ra vườn thay pin rất tốn công.</li>
+      <li><b>Loại trừ:</b> Wi-Fi tầm vài chục mét, phải kéo nguồn và router ra vườn, dòng đỉnh cao. BLE tầm quá ngắn, cần gateway khắp nơi.</li>
+      <li><b>Còn lại:</b> LoRaWAN và NB-IoT. Với LoRaWAN, một gateway đặt giữa vườn (nối Internet qua 4G hoặc cáp) phủ cả 5 ha: khoảng cách từ giữa tới góc xa nhất của vườn vuông 224 m chỉ khoảng 160 m, thừa cho LoRa dù lá cây hấp thụ sóng. Mỗi node chỉ là MCU, chip LoRa và pin. NB-IoT thì mỗi node cần một SIM và dựa vào sóng của nhà mạng ngay tại vườn.</li>
+      <li><b>Tính phát:</b> ở SF9 mỗi gói 17 byte khoảng 165 ms. 96 gói/ngày × 0,165 s = 15,8 s mỗi ngày, tức 0,018% thời gian: thấp hơn nhiều mức giới hạn kiểu 1%. Điện tích phát: 40 mA × 0,165 s = 6,6 mC mỗi gói; trung bình ngày 96 × 6,6 mC / 86.400 s ≈ 7,3 µA. Cộng dòng ngủ cỡ 5 µA ra cỡ 12 µA: tính theo cách của <a href="#t-3-6">3.6 Watchdog, chế độ ngủ và năng lượng</a>, pin 2 × AA đủ vài năm, và giới hạn thật nằm ở tự xả và nhiệt độ chứ không ở dòng tiêu thụ.</li>
+      <li><b>Đánh đổi:</b> LoRaWAN Class A không điều khiển ngược tức thời (chỉ nhận lệnh sau lần gửi kế tiếp), tốc độ thấp nên không cập nhật firmware lớn qua sóng. Với tưới theo độ ẩm đất chu kỳ vài chục phút thì không thành vấn đề.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> LoRaWAN với một gateway đặt giữa vườn, SF khoảng 9, gửi mỗi 15 phút. NB-IoT là phương án thay thế nếu vùng đó phủ sóng tốt và chấp nhận SIM cho từng node.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-chip"/></svg>Thực hành</p>
+    <p>Cần: ESP32 DevKit, cáp USB, ESP-IDF 5.x đã cài (lệnh <code>idf.py</code>), Wi-Fi 2,4 GHz, máy tính cùng mạng với Python 3. Khoảng 50 phút.</p>
+    <ol>
+      <li>Trên máy tính, tạo <code>server.py</code> nhận POST, chạy bằng <code>python3 server.py</code>, và tra IP máy tính (<code>ip addr</code> hoặc <code>ipconfig</code>):
+<pre><code>from http.server import BaseHTTPRequestHandler, HTTPServer
+
+class H(BaseHTTPRequestHandler):
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length", 0))
+        print(self.client_address[0], self.rfile.read(n).decode())
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b"ok")
+
+HTTPServer(("0.0.0.0", 8000), H).serve_forever()</code></pre></li>
+      <li>Tạo project: <code>idf.py create-project wifi_post</code>, vào thư mục, chạy <code>idf.py set-target esp32</code>. Trong <code>main/wifi_post.c</code> khai báo các include:
+<pre><code>#include &lt;string.h&gt;
+#include "esp_wifi.h"
+#include "esp_event.h"
+#include "esp_log.h"
+#include "esp_http_client.h"
+#include "nvs_flash.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/event_groups.h"</code></pre>
+      rồi thêm phần kết nối Wi-Fi station (đổi SSID, mật khẩu):
+<pre><code>static EventGroupHandle_t s_ev;
+#define GOT_IP BIT0
+
+static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
+{
+    if (base == WIFI_EVENT &amp;&amp; (id == WIFI_EVENT_STA_START || id == WIFI_EVENT_STA_DISCONNECTED))
+        esp_wifi_connect();                              /* kết nối, và thử lại khi rớt */
+    else if (base == IP_EVENT &amp;&amp; id == IP_EVENT_STA_GOT_IP)
+        xEventGroupSetBits(s_ev, GOT_IP);
+}
+
+static void wifi_start(void)
+{
+    s_ev = xEventGroupCreate();
+    ESP_ERROR_CHECK(esp_netif_init());
+    ESP_ERROR_CHECK(esp_event_loop_create_default());
+    esp_netif_create_default_wifi_sta();
+    wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
+    ESP_ERROR_CHECK(esp_wifi_init(&amp;cfg));
+    ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_event, NULL));
+    ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_event, NULL));
+    wifi_config_t wc = { .sta = { .ssid = "TEN_WIFI", .password = "MAT_KHAU" } };
+    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
+    ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &amp;wc));
+    ESP_ERROR_CHECK(esp_wifi_start());
+    xEventGroupWaitBits(s_ev, GOT_IP, pdFALSE, pdTRUE, portMAX_DELAY);   /* chờ có IP */
+}</code></pre></li>
+      <li>Thêm phần gửi POST và <code>app_main</code> (đổi IP trong <code>url</code> thành IP máy tính của bạn):
+<pre><code>static void post_reading(void)
+{
+    esp_http_client_config_t cfg = {
+        .url = "http://192.168.1.10:8000/data",       /* IP máy tính chạy server.py */
+        .method = HTTP_METHOD_POST,
+    };
+    esp_http_client_handle_t c = esp_http_client_init(&amp;cfg);
+    const char *body = "{\"temp\":27.5,\"hum\":61.2}";
+    esp_http_client_set_header(c, "Content-Type", "application/json");
+    esp_http_client_set_post_field(c, body, strlen(body));
+    esp_err_t err = esp_http_client_perform(c);
+    if (err == ESP_OK) ESP_LOGI("post", "HTTP %d", esp_http_client_get_status_code(c));
+    else               ESP_LOGE("post", "loi: %s", esp_err_to_name(err));
+    esp_http_client_cleanup(c);
+}
+
+void app_main(void)
+{
+    esp_err_t r = nvs_flash_init();                   /* Wi-Fi cần NVS */
+    if (r == ESP_ERR_NVS_NO_FREE_PAGES || r == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+        ESP_ERROR_CHECK(nvs_flash_erase());
+        r = nvs_flash_init();
+    }
+    ESP_ERROR_CHECK(r);
+    wifi_start();
+    post_reading();
+}</code></pre></li>
+      <li>Build, nạp và mở monitor: <code>idf.py -p /dev/ttyUSB0 build flash monitor</code> (Windows dùng <code>COM3</code> hoặc cổng tương ứng). Thoát monitor bằng Ctrl+].</li>
+      <li><b>Kết quả mong đợi:</b> monitor in dòng <code>HTTP 200</code>; cửa sổ <code>server.py</code> in IP của ESP32 kèm <code>{"temp":27.5,"hum":61.2}</code>. Nếu sai SSID hoặc mật khẩu, ESP32 thử kết nối lại mãi và không bao giờ tới bước POST.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>ESP32 không bắt được Wi-Fi 5 GHz; router chỉ phát 5 GHz hoặc tên mạng tách riêng sẽ khiến thiết bị không kết nối.</li>
+      <li>Thử LoRa ở bàn làm việc mà không gắn ăng-ten: phát không ăng-ten có thể hỏng tầng công suất của chip RF. Luôn gắn ăng-ten đúng băng tần trước khi phát.</li>
+      <li>Tính tuổi thọ pin bằng dòng ngủ mà quên dòng phát và thời gian phát: sai hàng chục lần (xem bài toán ở 3.6).</li>
+      <li>Quên giới hạn thời gian phát và công suất của quy định địa phương khi thử nghiệm ngoài trời.</li>
+      <li>Hardcode mật khẩu Wi-Fi hoặc khóa vào firmware rồi đẩy lên kho mã: lộ khóa.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>LoRaWAN: cho thiết bị cần dữ liệu liên tục tốc độ cao (camera, âm thanh) hoặc cần phản hồi tức thời (điều khiển thời gian thực).</li>
+      <li>Wi-Fi: cho cảm biến chạy pin nhiều năm nếu mỗi lần đo phải kết nối lại từ đầu.</li>
+      <li>NB-IoT, LTE-M: khi chưa kiểm tra vùng phủ của nhà mạng ở đúng vị trí đặt thiết bị.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Ba trục tầm xa, tốc độ, năng lượng không thể cùng tối đa; chọn theo bài toán trước, chip sau.</li>
+      <li>BLE gần và rẻ pin, dùng GATT với service và characteristic; Wi-Fi nhanh nhưng tốn pin; LoRa xa nhưng chậm.</li>
+      <li>SF cao thì xa hơn và airtime dài hơn: gói 17 byte mất khoảng 51 ms ở SF7 và 1,32 s ở SF12.</li>
+      <li>AS923 thường dùng ở Việt Nam; luôn kiểm tra quy định tần số, công suất và chu kỳ phát hiện hành.</li>
+      <li>Provisioning (cấp thông tin mạng cho thiết bị) là bài toán riêng, không hardcode mật khẩu.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Một thiết bị gửi gói LoRa 165 ms mỗi 15 phút. Chiếm bao nhiêu phần trăm thời gian?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>0,165 / 900 = 0,018%.</p></details></li>
+      <li><p>Tốc độ bit của LoRa SF10, BW 125 kHz, mã hóa 4/5?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>10 × (125.000 / 1024) × 0,8 = 976,6 bit/s.</p></details></li>
+      <li><p>BLE advertising khác kết nối ở điểm nào?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Advertising là phát quảng bá gói nhỏ cho bất kỳ ai nghe, không cần ghép nối, một chiều, tối đa 31 byte ở dạng cổ điển. Kết nối là kênh hai chiều giữa hai thiết bị với khoảng trao đổi thỏa thuận trước, dùng GATT để đọc ghi dữ liệu.</p></details></li>
+      <li><p>Phỏng vấn: cần thiết bị chạy pin 5 năm, gửi vài byte mỗi giờ từ ngoài đồng. Bạn chọn gì và vì sao?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>LoRaWAN (hoặc NB-IoT nếu có vùng phủ tốt): phát rất ngắn và hiếm nên dòng trung bình ở mức vài µA đến chục µA; tầm xa hàng km nên chỉ cần một gateway. Wi-Fi tốn quá nhiều năng lượng mỗi lần kết nối và phạm vi ngắn; BLE tầm ngắn. Cần tính dòng trung bình, hệ số dư cho pin và kiểm tra quy định tần số.</p></details></li>
+    </ol>
+  </details>
+</section>

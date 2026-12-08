@@ -1,0 +1,294 @@
+<section class="topic" id="t-3-1">
+  <header class="t-head">
+    <p class="t-num">3.1</p>
+    <h3>Bên trong vi điều khiển ARM Cortex-M</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: vẽ được sơ đồ khối của STM32F446, đọc được cây clock và tự tính cấu hình PLL lên 180 MHz với các bộ chia bus đúng giới hạn.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Mọi ngoại vi ở các mục sau (timer, UART, ADC) đều chạy theo một cây clock và nằm trên một bus nhất định. Không hiểu chúng thì bạn không tính được baud rate hay tần số PWM, và sẽ đoán mò khi gặp lỗi.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <p>Một vi điều khiển (MCU) là một con chip chứa CPU, flash, RAM và các ngoại vi (GPIO, timer, UART...) nối với nhau bằng bus. STM32F446RE trên board Nucleo dùng lõi ARM Cortex-M4 có FPU (đơn vị tính số thực dấu phẩy động 32 bit), chạy tối đa 180 MHz, với 512 KB flash và 128 KB SRAM.</p>
+  <dl class="terms">
+    <dt>Thanh ghi lõi</dt><dd>R0–R12 dùng chung, SP (con trỏ stack, có hai bản MSP và PSP), LR (địa chỉ quay về), PC (địa chỉ lệnh) và xPSR (cờ trạng thái). Đây là thứ trình biên dịch dùng; bạn chỉ chạm vào khi viết assembly hoặc đọc HardFault (<a href="#t-2-3">2.3 Toolchain, build và debug</a>).</dd>
+    <dt>Thread và Handler mode</dt><dd>Code chương trình chạy ở Thread mode. Khi có ngắt hoặc exception, CPU chuyển sang Handler mode và quay lại khi xong. Handler mode luôn dùng MSP.</dd>
+    <dt>Bus matrix, AHB, APB</dt><dd>AHB là bus nhanh nối CPU, DMA, flash, SRAM và một số ngoại vi (GPIO, DMA, RCC). APB là bus chậm hơn, nối qua cầu (bridge) từ AHB, dành cho đa số ngoại vi: APB1 tối đa 45 MHz, APB2 tối đa 90 MHz trên F446.</dd>
+    <dt>Vector table</dt><dd>Bảng địa chỉ: từ đầu tiên là giá trị MSP ban đầu, từ thứ hai là địa chỉ reset handler, sau đó là địa chỉ các handler ngắt.</dd>
+  </dl>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 400" role="img" aria-label="Sơ đồ khối STM32F446: CPU và DMA nối bus matrix AHB, bus matrix nối flash, SRAM, cầu APB1 và APB2 kèm danh sách ngoại vi">
+      <g class="n hl" transform="translate(100,20)">
+        <rect width="200" height="52" rx="10"/>
+        <use href="#i-chip" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Cortex-M4</text>
+        <text class="sub" x="44" y="42">180 MHz, FPU</text>
+      </g>
+      <g class="n" transform="translate(420,20)">
+        <rect width="180" height="52" rx="10"/>
+        <use href="#i-bus" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">DMA1, DMA2</text>
+      </g>
+      <g class="n alt" transform="translate(20,110)">
+        <rect width="680" height="36" rx="10"/>
+        <text x="340" y="23" text-anchor="middle">Bus matrix và AHB (HCLK tối đa 180 MHz)</text>
+      </g>
+      <g class="n" transform="translate(20,180)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-memory" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Flash 512 KB</text>
+        <text class="sub" x="44" y="42">có ART</text>
+      </g>
+      <g class="n" transform="translate(185,180)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-memory" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">SRAM 128 KB</text>
+      </g>
+      <g class="n" transform="translate(350,180)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-bus" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">APB1 ≤ 45 MHz</text>
+      </g>
+      <g class="n" transform="translate(535,180)">
+        <rect width="165" height="52" rx="10"/>
+        <use href="#i-bus" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">APB2 ≤ 90 MHz</text>
+      </g>
+      <g class="n alt" transform="translate(350,262)">
+        <rect width="170" height="126" rx="10"/>
+        <text x="12" y="26">TIM2–7, TIM12–14</text>
+        <text x="12" y="48">USART2–3, UART4–5</text>
+        <text x="12" y="70">I2C, SPI2–3</text>
+        <text x="12" y="92">CAN1–2, DAC</text>
+        <text x="12" y="114">IWDG, WWDG, RTC</text>
+      </g>
+      <g class="n alt" transform="translate(535,262)">
+        <rect width="165" height="126" rx="10"/>
+        <text x="12" y="26">TIM1, TIM8–11</text>
+        <text x="12" y="48">USART1, USART6</text>
+        <text x="12" y="70">SPI1, SPI4</text>
+        <text x="12" y="92">ADC1–3</text>
+        <text x="12" y="114">SYSCFG, EXTI</text>
+      </g>
+
+      <path class="e hl" d="M200 72 V110" marker-start="url(#ah-s)" marker-end="url(#ah-hl)"/>
+      <path class="e" d="M510 72 V110" marker-start="url(#ah-s)" marker-end="url(#ah)"/>
+      <path class="e" d="M95 146 V180" marker-start="url(#ah-s)" marker-end="url(#ah)"/>
+      <path class="e" d="M260 146 V180" marker-start="url(#ah-s)" marker-end="url(#ah)"/>
+      <path class="e" d="M435 146 V180" marker-start="url(#ah-s)" marker-end="url(#ah)"/>
+      <path class="e" d="M617 146 V180" marker-start="url(#ah-s)" marker-end="url(#ah)"/>
+      <path class="e" d="M435 232 V262" marker-start="url(#ah-s)" marker-end="url(#ah)"/>
+      <path class="e" d="M617 232 V262" marker-start="url(#ah-s)" marker-end="url(#ah)"/>
+      <text x="20" y="290">GPIO A–H, RCC và DMA</text>
+      <text x="20" y="312">nằm trực tiếp trên AHB1,</text>
+      <text x="20" y="334">không qua cầu APB.</text>
+    </svg>
+    </div>
+    <figcaption>Sơ đồ khối đơn giản hóa của STM32F446: CPU và DMA là hai bên có quyền chủ động truy cập; flash, SRAM và hai cầu APB là phía bị truy cập.</figcaption>
+  </figure>
+
+  <h4>Bản đồ địa chỉ</h4>
+  <p>Cortex-M dùng một không gian địa chỉ 32 bit chung. Với STM32F4, flash bắt đầu ở <code>0x0800 0000</code>, SRAM ở <code>0x2000 0000</code>, ngoại vi APB1 ở <code>0x4000 0000</code>, APB2 ở <code>0x4001 0000</code>, AHB1 (có GPIOA) ở <code>0x4002 0000</code>. Ghi vào một địa chỉ ngoại vi chính là cấu hình ngoại vi đó (memory-mapped I/O, xem <a href="#t-2-4">2.4 Thanh ghi, CMSIS và HAL</a>). Địa chỉ chính xác của từng ngoại vi nằm trong bảng memory map của RM0390.</p>
+
+  <h4>Khởi động và reset</h4>
+  <p>Sau reset, CPU đọc từ đầu bộ nhớ ở địa chỉ 0: từ đầu tiên nạp vào MSP, từ thứ hai nạp vào PC, và nhảy vào reset handler. Địa chỉ 0 là bí danh (alias) của vùng nào phụ thuộc chân BOOT0: mức thấp thì là flash (chương trình của bạn), mức cao thì là system memory chứa bootloader của ST (nạp qua UART, USB DFU...). Xem bảng boot configuration trong RM0390. Reset handler copy <code>.data</code>, xóa <code>.bss</code>, gọi <code>SystemInit()</code> rồi <code>main()</code> (chi tiết ở <a href="#t-2-2">2.2 Bộ nhớ và linker</a>). Sau reset chip chạy bằng HSI 16 MHz chứ chưa phải 180 MHz; bạn phải tự cấu hình cây clock.</p>
+
+  <h4>Cây clock</h4>
+  <p>Clock có các nguồn sau. HSI là dao động RC nội 16 MHz, sai số cỡ vài phần trăm, không cần linh kiện ngoài. HSE là nguồn ngoài (thạch anh hoặc clock cấp vào), chính xác hơn; trên Nucleo là 8 MHz lấy từ chân MCO của ST-LINK nên cấu hình ở chế độ bypass. LSI (khoảng 32 kHz, kém chính xác) cấp cho IWDG, LSE (32,768 kHz) cấp cho RTC. PLL nhân tần số lên theo công thức:</p>
+  <ul>
+    <li>f<sub>VCO vào</sub> = f<sub>nguồn</sub> / M (nên là 1–2 MHz, tốt nhất 2 MHz để giảm jitter)</li>
+    <li>f<sub>VCO</sub> = f<sub>VCO vào</sub> × N (phải nằm trong khoảng datasheet cho phép)</li>
+    <li>SYSCLK = f<sub>VCO</sub> / P</li>
+  </ul>
+  <p>SYSCLK đi qua bộ chia AHB thành HCLK (cấp cho CPU, bus AHB, SysTick), rồi HCLK qua bộ chia APB1 và APB2 thành PCLK1, PCLK2. Riêng timer có quy tắc nhân đôi: khi bộ chia APB khác 1, clock cấp cho timer trên bus đó bằng 2 × PCLK (mặc định trên F446).</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 440" role="img" aria-label="Cây clock STM32F446 cấu hình 180 MHz: HSE 8 MHz qua chia M, nhân N, chia P thành SYSCLK, rồi HCLK, PCLK1 45 MHz, PCLK2 90 MHz và clock timer 90 và 180 MHz">
+      <g class="n" transform="translate(20,30)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-wave" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">HSE</text>
+        <text class="sub" x="44" y="42">8 MHz bypass</text>
+      </g>
+      <g class="n hl" transform="translate(250,30)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-clock" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">PLL</text>
+        <text class="sub" x="44" y="42">VCO 360 MHz</text>
+      </g>
+      <g class="n" transform="translate(500,30)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-chip" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">SYSCLK</text>
+        <text class="sub" x="44" y="42">180 MHz</text>
+      </g>
+      <g class="n alt" transform="translate(20,110)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-wave" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">HSI</text>
+        <text class="sub" x="44" y="42">16 MHz nội</text>
+      </g>
+      <g class="n" transform="translate(470,180)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-bus" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">HCLK</text>
+        <text class="sub" x="44" y="42">180 MHz</text>
+      </g>
+      <g class="n" transform="translate(250,270)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-bus" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">PCLK1</text>
+        <text class="sub" x="44" y="42">45 MHz</text>
+      </g>
+      <g class="n" transform="translate(490,270)">
+        <rect width="190" height="52" rx="10"/>
+        <use href="#i-bus" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">PCLK2</text>
+        <text class="sub" x="44" y="42">90 MHz</text>
+      </g>
+      <g class="n hl" transform="translate(240,360)">
+        <rect width="210" height="52" rx="10"/>
+        <use href="#i-clock" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Timer trên APB1</text>
+        <text class="sub" x="44" y="42">90 MHz</text>
+      </g>
+      <g class="n hl" transform="translate(480,360)">
+        <rect width="210" height="52" rx="10"/>
+        <use href="#i-clock" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Timer trên APB2</text>
+        <text class="sub" x="44" y="42">180 MHz</text>
+      </g>
+
+      <path class="e" d="M170 56 H250" marker-end="url(#ah)"/>
+      <text class="el" x="210" y="48" text-anchor="middle">/M = 4</text>
+      <path class="e hl" d="M420 56 H500" marker-end="url(#ah-hl)"/>
+      <text class="el" x="460" y="48" text-anchor="middle">/P = 2</text>
+      <path class="e dash" d="M170 136 H540 V82" marker-end="url(#ah)"/>
+      <text class="el" x="250" y="128">mặc định sau reset</text>
+      <path class="e" d="M640 82 V180" marker-end="url(#ah)"/>
+      <text class="el" x="650" y="136">AHB /1</text>
+      <path class="e" d="M520 232 V252 H345 V270" marker-end="url(#ah)"/>
+      <text class="el" x="430" y="246" text-anchor="middle">/4</text>
+      <path class="e" d="M610 232 V270" marker-end="url(#ah)"/>
+      <text class="el" x="620" y="256">/2</text>
+      <path class="e hl" d="M345 322 V360" marker-end="url(#ah-hl)"/>
+      <text class="el" x="355" y="346">× 2</text>
+      <path class="e hl" d="M585 322 V360" marker-end="url(#ah-hl)"/>
+      <text class="el" x="595" y="346">× 2</text>
+      <text x="20" y="220">Giới hạn F446:</text>
+      <text x="20" y="242">HCLK ≤ 180 MHz</text>
+      <text x="20" y="264">APB1 ≤ 45, APB2 ≤ 90 MHz</text>
+      <text x="20" y="286">Cần over-drive</text>
+      <text x="20" y="308">và 5 wait state flash</text>
+    </svg>
+    </div>
+    <figcaption>Cây clock của cấu hình 180 MHz: M, N, P đặt PLL; bộ chia APB giữ bus trong giới hạn; timer nhận gấp đôi PCLK.</figcaption>
+  </figure>
+
+  <h4>SysTick</h4>
+  <p>SysTick là bộ đếm xuống 24 bit nằm ngay trong lõi Cortex-M, chạy theo HCLK, sinh ngắt định kỳ. HAL dùng nó làm nhịp 1 ms cho <code>HAL_GetTick()</code> và <code>HAL_Delay()</code>. Giá trị nạp là HCLK / 1000 − 1 = 180.000.000 / 1000 − 1 = 179.999, nhỏ hơn giới hạn 24 bit (16.777.215). CMSIS có sẵn <code>SysTick_Config(SystemCoreClock / 1000)</code>.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Cấu hình PLL từ HSE 8 MHz (lấy từ MCO của ST-LINK trên Nucleo) lên 180 MHz, sao cho PCLK1 và PCLK2 không vượt giới hạn.</p>
+    <ol class="steps">
+      <li><b>Đầu vào VCO:</b> chọn M = 4 thì 8 MHz / 4 = 2 MHz, đúng mức khuyến nghị.</li>
+      <li><b>VCO:</b> chọn N = 180 thì 2 MHz × 180 = 360 MHz.</li>
+      <li><b>SYSCLK:</b> chọn P = 2 thì 360 MHz / 2 = 180 MHz, đúng mức tối đa của F446.</li>
+      <li><b>Bus:</b> AHB chia 1 nên HCLK = 180 MHz. APB1 tối đa 45 MHz nên chia 4: 180 / 4 = 45 MHz. APB2 tối đa 90 MHz nên chia 2: 180 / 2 = 90 MHz.</li>
+      <li><b>Timer:</b> bộ chia khác 1 nên timer APB1 = 2 × 45 = 90 MHz, timer APB2 = 2 × 90 = 180 MHz.</li>
+      <li><b>Điều kiện kèm theo:</b> ở 180 MHz phải bật chế độ over-drive của bộ điều áp và đặt số wait state của flash (với nguồn 3,3 V thường là 5; kiểm tra bảng latency trong RM0390). Flash không theo kịp CPU nếu bạn quên bước này, chip sẽ treo hoặc chạy sai.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> M = 4, N = 180, P = 2, AHB /1, APB1 /4, APB2 /2. HAL thực hiện đúng bấy nhiêu:</p>
+  </div>
+
+<pre><code>void SystemClock_Config(void)
+{
+    RCC_OscInitTypeDef osc = {0};
+    RCC_ClkInitTypeDef clk = {0};
+
+    __HAL_RCC_PWR_CLK_ENABLE();
+    __HAL_PWR_VOLTAGESCALING_CONFIG(PWR_REGULATOR_VOLTAGE_SCALE1);
+
+    osc.OscillatorType = RCC_OSCILLATORTYPE_HSE;
+    osc.HSEState       = RCC_HSE_BYPASS;      /* 8 MHz từ MCO của ST-LINK */
+    osc.PLL.PLLState   = RCC_PLL_ON;
+    osc.PLL.PLLSource  = RCC_PLLSOURCE_HSE;
+    osc.PLL.PLLM = 4;                          /* 8 / 4   = 2 MHz   */
+    osc.PLL.PLLN = 180;                        /* 2 x 180 = 360 MHz */
+    osc.PLL.PLLP = RCC_PLLP_DIV2;              /* 360 / 2 = 180 MHz */
+    osc.PLL.PLLQ = 8;                          /* không dùng tới    */
+    osc.PLL.PLLR = 2;
+    if (HAL_RCC_OscConfig(&amp;osc) != HAL_OK) Error_Handler();
+    if (HAL_PWREx_EnableOverDrive() != HAL_OK) Error_Handler();
+
+    clk.ClockType = RCC_CLOCKTYPE_HCLK | RCC_CLOCKTYPE_SYSCLK |
+                    RCC_CLOCKTYPE_PCLK1 | RCC_CLOCKTYPE_PCLK2;
+    clk.SYSCLKSource   = RCC_SYSCLKSOURCE_PLLCLK;
+    clk.AHBCLKDivider  = RCC_SYSCLK_DIV1;      /* HCLK  = 180 MHz */
+    clk.APB1CLKDivider = RCC_HCLK_DIV4;        /* PCLK1 =  45 MHz */
+    clk.APB2CLKDivider = RCC_HCLK_DIV2;        /* PCLK2 =  90 MHz */
+    if (HAL_RCC_ClockConfig(&amp;clk, FLASH_LATENCY_5) != HAL_OK) Error_Handler();
+}</code></pre>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-chip"/></svg>Thực hành</p>
+    <p>Cần: board Nucleo-F446RE, cáp USB, STM32CubeIDE (có CubeMX), phần mềm terminal (picocom, PuTTY hoặc screen). Khoảng 40 phút.</p>
+    <ol>
+      <li>Tạo project mới cho board NUCLEO-F446RE trong CubeIDE. Mở file <code>.ioc</code>, tab Clock Configuration.</li>
+      <li>Ở Pinout, mục RCC, đặt High Speed Clock (HSE) là <b>BYPASS Clock Source</b>. Quay lại tab Clock Configuration: chọn nguồn PLL là HSE, nhập /M = 4, ×N = 180, /P = 2, chọn SYSCLK là PLLCLK, APB1 prescaler /4, APB2 prescaler /2. Ô HCLK hiện 180, APB1 hiện 45, APB1 timer 90, APB2 timer 180.</li>
+      <li>Bật USART2 (Asynchronous, 115200 8N1) và trong code gửi chuỗi mỗi giây:
+<pre><code>char msg[] = "clock ok\r\n";
+HAL_UART_Transmit(&amp;huart2, (uint8_t *)msg, sizeof msg - 1, 100);
+HAL_Delay(1000);</code></pre></li>
+      <li>Sinh code, đối chiếu <code>SystemClock_Config()</code> với đoạn ở trên, build và nạp. Mở terminal ở cổng COM ảo của ST-LINK (Linux: <code>picocom -b 115200 /dev/ttyACM0</code>).</li>
+      <li>Đặt breakpoint ở <code>main()</code>, thêm <code>SystemCoreClock</code> và <code>HAL_RCC_GetPCLK1Freq()</code> vào cửa sổ Expressions.</li>
+      <li><b>Kết quả mong đợi:</b> terminal in "clock ok" mỗi giây (đọc được chữ chứng tỏ baud rate khớp, tức PCLK1 thực sự là 45 MHz); <code>SystemCoreClock</code> = 180000000, <code>HAL_RCC_GetPCLK1Freq()</code> = 45000000. Thử đổi N thành 160 và quan sát terminal thành rác.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Quên bật over-drive hoặc đặt thiếu wait state flash khi chạy 180 MHz: chip treo ngẫu nhiên hoặc HardFault.</li>
+      <li>Để HSE ở chế độ thạch anh (không bypass) trong khi board cấp clock từ ST-LINK: PLL không khóa, <code>HAL_RCC_OscConfig</code> báo lỗi hoặc chip kẹt ở HSI.</li>
+      <li>Quên quy tắc nhân đôi của timer: tính PSC theo 45 MHz trong khi timer thực chạy 90 MHz, tần số PWM sai gấp đôi.</li>
+      <li>Giả định mọi thứ chạy 180 MHz: baud rate của UART, ADC và I2C đều tính từ PCLK, không phải HCLK.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên chạy 180 MHz</p>
+    <ul>
+      <li>Thiết bị chạy pin: dòng tiêu thụ tăng theo tần số. Nếu CPU chỉ cần vài MHz thì để HSI hoặc hạ HCLK, rồi cho ngủ nhiều (xem <a href="#t-3-6">3.6 Watchdog, chế độ ngủ và năng lượng</a>).</li>
+      <li>Ứng dụng đòi hỏi độ chính xác thời gian cao nhưng dùng HSI: sai số RC cỡ vài phần trăm; dùng HSE hoặc nguồn chính xác hơn.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>CPU, DMA là bên chủ động; flash, SRAM, ngoại vi là bên bị truy cập qua bus matrix; ngoại vi chia ra AHB, APB1 (≤ 45 MHz) và APB2 (≤ 90 MHz).</li>
+      <li>SYSCLK = (nguồn / M) × N / P; với 8 MHz, M = 4, N = 180, P = 2 cho 180 MHz.</li>
+      <li>Timer chạy 2 × PCLK khi bộ chia APB khác 1: 90 MHz và 180 MHz trong cấu hình này.</li>
+      <li>Sau reset chip chạy HSI 16 MHz; 180 MHz cần over-drive và 5 wait state flash.</li>
+      <li>Boot: đọc MSP và reset handler từ vector table; BOOT0 chọn flash hay bootloader của ST.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Với HSE 8 MHz, M = 8, N = 336, P = 2 thì SYSCLK bằng bao nhiêu và VCO vào bao nhiêu?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>VCO vào = 8 / 8 = 1 MHz; VCO = 1 × 336 = 336 MHz; SYSCLK = 336 / 2 = 168 MHz (cấu hình quen thuộc của dòng F407). VCO vào 1 MHz vẫn hợp lệ nhưng jitter lớn hơn mức 2 MHz.</p></details></li>
+      <li><p>Vì sao APB1 phải chia 4 chứ không chia 2 ở 180 MHz?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>APB1 tối đa 45 MHz. Chia 2 cho 90 MHz, vượt giới hạn; chia 4 cho đúng 45 MHz.</p></details></li>
+      <li><p>Timer TIM2 nằm trên APB1 (45 MHz). Clock đếm của nó là bao nhiêu và vì sao?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>90 MHz, vì bộ chia APB1 là 4 (khác 1) nên clock timer bằng 2 × PCLK1.</p></details></li>
+      <li><p>Phỏng vấn: mô tả điều gì xảy ra từ lúc cấp nguồn tới khi vào <code>main()</code> trên Cortex-M.</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>CPU đọc vector table ở địa chỉ 0 (alias của flash khi BOOT0 thấp): nạp từ đầu vào MSP, từ thứ hai vào PC. Reset handler chạy: copy <code>.data</code> từ flash sang RAM, xóa <code>.bss</code>, gọi <code>SystemInit()</code> (khởi tạo FPU, vector table, clock cơ bản), gọi các hàm khởi tạo C rồi <code>main()</code>. Lúc này chip chạy HSI 16 MHz cho tới khi code cấu hình PLL.</p></details></li>
+    </ol>
+  </details>
+</section>

@@ -1,0 +1,192 @@
+<section class="topic" id="t-2-4">
+  <header class="t-head">
+    <p class="t-num">2.4</p>
+    <h3>Thanh ghi, CMSIS và HAL</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: hiểu memory-mapped I/O, bật clock và cấu hình GPIO bằng thanh ghi, biết vì sao ghi BSRR là nguyên tử, và chọn giữa register, LL, HAL cho từng tình huống.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">HAL giúp bạn chạy nhanh, nhưng khi có lỗi bạn phải biết nó thật sự ghi gì vào phần cứng. Hiểu thanh ghi là nền tảng để đọc reference manual, debug và viết driver nhỏ gọn khi HAL quá nặng.</p>
+
+  <h4>Memory-mapped I/O</h4>
+  <p>Ngoại vi của STM32 không có lệnh riêng. Mỗi thanh ghi của ngoại vi được gán một địa chỉ trong cùng không gian địa chỉ với RAM. Ghi vào địa chỉ đó là ra lệnh cho phần cứng; đọc là hỏi trạng thái. Vùng ngoại vi bắt đầu từ 0x4000 0000. Mỗi ngoại vi có một địa chỉ cơ sở (ví dụ GPIOA ở 0x4002 0000) và mỗi thanh ghi nằm ở một offset từ đó; số liệu chính xác nằm trong bảng register boundary addresses và register map của RM0390 (<a href="#t-1-3">1.3 Đọc datasheet, reference manual và schematic</a>). Vì mọi truy cập ngoại vi đều qua con trỏ, thanh ghi phải khai báo <code>volatile</code>, xem <a href="#t-2-1">2.1 C cho embedded</a>.</p>
+
+  <h4>Phải bật clock trước khi dùng</h4>
+  <p>Để tiết kiệm điện, mỗi ngoại vi mặc định không có clock. Thanh ghi của nó nằm đó, nhưng ghi vào không có tác dụng và đọc ra thường là 0. Việc đầu tiên khi dùng một ngoại vi là bật clock trong khối RCC (reset and clock control). GPIOA nằm trên bus AHB1 nên dùng thanh ghi <code>RCC-&gt;AHB1ENR</code>, bit <code>RCC_AHB1ENR_GPIOAEN</code>. Quên bước này là lỗi "code đúng mà LED không sáng" phổ biến nhất của người mới. Errata của dòng F4 khuyến cáo chờ một nhịp sau khi bật clock, vì vậy thường đọc lại thanh ghi ngay sau khi bật.</p>
+
+  <h4>Các thanh ghi của GPIO</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Thanh ghi</th><th>Vai trò</th><th>Độ rộng trường</th></tr></thead>
+    <tbody>
+      <tr><td>MODER</td><td>Chế độ chân: 00 input, 01 output, 10 alternate function, 11 analog</td><td>2 bit mỗi chân</td></tr>
+      <tr><td>OTYPER</td><td>Kiểu output: 0 push-pull, 1 open-drain</td><td>1 bit mỗi chân</td></tr>
+      <tr><td>OSPEEDR</td><td>Tốc độ chuyển mức của output</td><td>2 bit mỗi chân</td></tr>
+      <tr><td>PUPDR</td><td>Điện trở kéo nội: không, pull-up, pull-down</td><td>2 bit mỗi chân</td></tr>
+      <tr><td>IDR</td><td>Mức hiện tại ở chân (chỉ đọc)</td><td>1 bit mỗi chân</td></tr>
+      <tr><td>ODR</td><td>Mức output</td><td>1 bit mỗi chân</td></tr>
+      <tr><td>BSRR</td><td>Đặt hoặc xóa từng bit ODR một cách nguyên tử (chỉ ghi)</td><td>Bit 0 đến 15 đặt, bit 16 đến 31 xóa</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Vì sao có BSRR</h4>
+  <p>Đổi một bit của ODR bằng <code>GPIOA-&gt;ODR |= (1u &lt;&lt; 5)</code> là ba bước: đọc ODR, OR bit, ghi lại. Nếu một ngắt xảy ra giữa chừng và sửa một chân khác của cùng cổng, bản ghi của chương trình chính sẽ ghi đè lên thay đổi của ngắt (mất cập nhật). BSRR (bit set reset register) giải quyết: ghi một giá trị với bit 5 bằng 1 sẽ đặt chân PA5 lên cao, ghi bit 21 (5 + 16) bằng 1 sẽ đưa PA5 xuống thấp; các bit bằng 0 không ảnh hưởng chân nào. Vì đó là một lệnh ghi duy nhất nên không thể bị ngắt giữa chừng. Nếu cả bit đặt và bit xóa của cùng chân cùng bằng 1 thì lệnh đặt thắng.</p>
+
+  <h4>CMSIS, HAL và LL</h4>
+  <dl class="terms">
+    <dt>CMSIS (Cortex Microcontroller Software Interface Standard)</dt><dd>Chuẩn của ARM. Gồm CMSIS-Core (truy cập lõi: NVIC, SysTick, các lệnh như <code>__disable_irq()</code>) và file header riêng cho từng chip, ở đây là <code>stm32f446xx.h</code>, định nghĩa struct thanh ghi và các macro mask. Nhờ vậy bạn viết <code>GPIOA-&gt;ODR</code> thay vì địa chỉ số.</dd>
+    <dt>HAL (hardware abstraction layer)</dt><dd>Thư viện cấp cao của ST: <code>HAL_GPIO_Init</code>, <code>HAL_UART_Transmit</code>... Dễ dùng, đồng nhất giữa các chip STM32, được CubeMX sinh code sẵn. Đổi lại: nhiều lớp, nhiều mã, đôi khi chậm hơn.</dd>
+    <dt>LL (low-layer)</dt><dd>Lớp mỏng hơn HAL của ST: các hàm inline gần như một lệnh thanh ghi (ví dụ <code>LL_GPIO_SetOutputPin</code>). Nhanh, nhỏ, vẫn dùng tên dễ đọc.</dd>
+    <dt>Zephyr, Arduino</dt><dd>Các lớp trừu tượng độc lập với nhà sản xuất: cùng một API (<code>gpio_pin_toggle_dt</code> trong Zephyr, <code>digitalWrite</code> trong Arduino) chạy trên nhiều chip. Bên dưới, chúng thường gọi tới HAL hoặc thanh ghi của chip.</dd>
+  </dl>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 340" role="img" aria-label="Các lớp trừu tượng từ ứng dụng xuống thanh ghi: ứng dụng, lớp Zephyr hoặc Arduino tùy chọn, HAL hoặc LL, header CMSIS, và thanh ghi phần cứng">
+      <g class="n" transform="translate(20,20)">
+        <rect width="330" height="44" rx="10"/>
+        <text x="165" y="27" text-anchor="middle">Ứng dụng của bạn</text>
+      </g>
+      <g class="n alt" transform="translate(20,84)">
+        <rect width="330" height="44" rx="10"/>
+        <text x="165" y="27" text-anchor="middle">Zephyr, Arduino API (tùy chọn)</text>
+      </g>
+      <g class="n" transform="translate(20,148)">
+        <rect width="330" height="44" rx="10"/>
+        <text x="165" y="27" text-anchor="middle">HAL hoặc LL của ST</text>
+      </g>
+      <g class="n hl" transform="translate(20,212)">
+        <rect width="330" height="44" rx="10"/>
+        <text x="165" y="27" text-anchor="middle">Header CMSIS: GPIOA-&gt;ODR</text>
+      </g>
+      <g class="n" transform="translate(20,276)">
+        <rect width="330" height="44" rx="10"/>
+        <text x="165" y="27" text-anchor="middle">Thanh ghi phần cứng</text>
+      </g>
+      <path class="e" d="M185 64 V84" marker-end="url(#ah)"/>
+      <path class="e" d="M185 128 V148" marker-end="url(#ah)"/>
+      <path class="e" d="M185 192 V212" marker-end="url(#ah)"/>
+      <path class="e" d="M185 256 V276" marker-end="url(#ah)"/>
+
+      <text x="400" y="111">Cùng API cho nhiều chip</text>
+      <text x="400" y="175">Dễ dùng; nhiều lớp, mã lớn hơn</text>
+      <text x="400" y="239">Gần phần cứng; tự đọc RM0390</text>
+      <text x="400" y="303">Địa chỉ cố định trong bản đồ bộ nhớ</text>
+    </svg>
+    </div>
+    <figcaption>Mỗi lớp che bớt chi tiết của lớp dưới; đi xuống thấp hơn thì kiểm soát nhiều hơn nhưng phải tự biết nhiều hơn.</figcaption>
+  </figure>
+
+  <h4>Khi nào dùng cái nào</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Cách</th><th>Dùng khi</th><th>Đánh đổi</th></tr></thead>
+    <tbody>
+      <tr><td>HAL (qua CubeMX)</td><td>Cấu hình ngoại vi phức tạp (USB, Ethernet, clock tree), làm prototype nhanh, code dễ chuyển giữa các chip STM32</td><td>Mã lớn, mỗi lần gọi qua nhiều lớp, khó theo dõi chính xác chuyện gì xảy ra trên thanh ghi</td></tr>
+      <tr><td>LL</td><td>Cần hiệu năng và kích thước tốt hơn HAL, vẫn muốn tên dễ đọc</td><td>Phải tự thiết lập nhiều bước hơn; ít tài liệu và ví dụ hơn HAL</td></tr>
+      <tr><td>Thanh ghi trực tiếp (CMSIS)</td><td>Đường tới hạn thời gian, driver nhỏ, học bản chất, debug lỗi HAL</td><td>Phải đọc reference manual kỹ, dễ sai bit; code gắn với dòng chip</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Viết chương trình blink LD2 (PA5) chu kỳ 1 giây bằng thanh ghi trực tiếp, không dùng HAL. So sánh với bản HAL về độ dễ đọc và kích thước.</p>
+    <ol class="steps">
+      <li><b>Bản thanh ghi:</b> sau reset MCU chạy bằng HSI 16 MHz; ta dùng SysTick làm đồng hồ ms.
+<pre><code>#include "stm32f4xx.h"
+
+static void delay_ms(uint32_t ms)
+{
+    while (ms--) {
+        while ((SysTick-&gt;CTRL &amp; SysTick_CTRL_COUNTFLAG_Msk) == 0u) { }
+    }
+}
+
+int main(void)
+{
+    RCC-&gt;AHB1ENR |= RCC_AHB1ENR_GPIOAEN;          /* bật clock cho GPIOA */
+    (void)RCC-&gt;AHB1ENR;                           /* đọc lại để chờ clock ổn định */
+    GPIOA-&gt;MODER = (GPIOA-&gt;MODER &amp; ~GPIO_MODER_MODER5_Msk)
+                 | GPIO_MODER_MODER5_0;           /* PA5 = output (01) */
+
+    SysTick-&gt;LOAD = 16000u - 1u;                  /* 1 ms ở HSI 16 MHz */
+    SysTick-&gt;VAL  = 0u;
+    SysTick-&gt;CTRL = SysTick_CTRL_CLKSOURCE_Msk | SysTick_CTRL_ENABLE_Msk;
+
+    for (;;) {
+        GPIOA-&gt;BSRR = GPIO_BSRR_BS5;              /* LD2 sáng */
+        delay_ms(500u);
+        GPIOA-&gt;BSRR = GPIO_BSRR_BR5;              /* LD2 tắt */
+        delay_ms(500u);
+    }
+}</code></pre></li>
+      <li><b>Tính thời gian:</b> SysTick đếm xuống từ LOAD tới 0 rồi nạp lại, nên một chu kỳ đếm có LOAD + 1 = 16.000 xung clock. Ở 16 MHz, 16.000 / 16.000.000 = 0,001 s = 1 ms. Cờ COUNTFLAG bật mỗi 1 ms và tự xóa khi đọc CTRL. 500 lần chờ cờ cho khoảng 500 ms; chu kỳ sáng-tắt khoảng 1 s. HSI là dao động RC bên trong nên sai số lớn hơn thạch anh (xem datasheet).</li>
+      <li><b>Bản HAL tương đương:</b>
+<pre><code>__HAL_RCC_GPIOA_CLK_ENABLE();
+GPIO_InitTypeDef gpio = {0};
+gpio.Pin   = GPIO_PIN_5;
+gpio.Mode  = GPIO_MODE_OUTPUT_PP;
+gpio.Pull  = GPIO_NOPULL;
+gpio.Speed = GPIO_SPEED_FREQ_LOW;
+HAL_GPIO_Init(GPIOA, &amp;gpio);
+for (;;) {
+    HAL_GPIO_TogglePin(GPIOA, GPIO_PIN_5);
+    HAL_Delay(500);
+}</code></pre>
+      (cần thêm <code>HAL_Init()</code> và cấu hình clock như CubeMX sinh sẵn).</li>
+      <li><b>So sánh:</b> bản HAL ngắn hơn ở chỗ cấu hình và không cần tính SysTick, nhưng kéo theo các hàm HAL_Init, SysTick ngắt, hàm cấu hình clock; bản thanh ghi chỉ chứa đúng những gì chạy. Hãy đo bằng <code>arm-none-eabi-size</code> ở cả hai bản thay vì tin vào con số ai đó nêu: thường chênh lệch từ vài trăm byte tới vài KB.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> viết bằng thanh ghi tốn thêm công đọc RM0390 nhưng cho kiểm soát từng chu kỳ và mã nhỏ; HAL tiết kiệm công ở ngoại vi phức tạp. Biết cả hai là bắt buộc để debug.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-chip"/></svg>Thực hành</p>
+    <p>Cần: Nucleo-F446RE, STM32CubeIDE, project mới. Khoảng 40 phút. Tùy chọn: logic analyzer để đo chu kỳ.</p>
+    <ol>
+      <li>Tạo STM32 Project, chọn MCU <code>STM32F446RETx</code>, ở bước Project Setup chọn Targeted Project Type là <code>Empty</code> (không sinh code HAL). IDE vẫn tạo startup, linker script và header CMSIS.</li>
+      <li>Thay nội dung <code>main.c</code> bằng đoạn code thanh ghi ở trên. Nếu bản CMSIS của bạn dùng tên macro khác cho BSRR (ví dụ <code>GPIO_BSRR_BS_5</code>), mở <code>stm32f446xx.h</code>, tìm <code>GPIO_BSRR_BS</code> và dùng đúng tên trong file đó.</li>
+      <li>Build rồi chạy (Run). Nếu LED không nháy, kiểm tra từng bước: debug, đặt breakpoint sau dòng bật clock, xem <code>RCC-&gt;AHB1ENR</code> bit 0 đã lên 1 chưa; xem <code>GPIOA-&gt;MODER</code> bit 11:10 đã là 01 chưa.</li>
+      <li>Trong chế độ debug, mở cửa sổ Registers hoặc Expressions, gõ <code>RCC-&gt;CFGR</code> và xác nhận trường SWS (bit 3:2) bằng 00, tức hệ thống đang chạy bằng HSI.</li>
+      <li>Thử: đổi <code>BSRR</code> thành <code>ODR ^= (1u &lt;&lt; 5)</code> để toggle và chạy lại; đổi <code>LOAD</code> thành <code>16000u * 10u - 1u</code> để thấy mỗi "ms" thành 10 ms.</li>
+      <li><b>Kết quả mong đợi:</b> LD2 sáng 0,5 giây, tắt 0,5 giây (1 Hz) không dùng một hàm HAL nào. Nếu có logic analyzer nối PA5 (D13), chu kỳ đo được khoảng 1 s, lệch vài phần trăm tùy sai số HSI.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Quên bật clock của ngoại vi: ghi thanh ghi không có tác dụng.</li>
+      <li>Dùng <code>=</code> thay vì <code>|=</code> hoặc đặt mask sai, vô tình xóa các trường khác trong thanh ghi.</li>
+      <li>Tên macro CMSIS thay đổi giữa các bản (ví dụ <code>GPIO_BSRR_BS5</code> hay <code>GPIO_BSRR_BS_5</code>); kiểm tra trong header của bản bạn dùng.</li>
+      <li>Đổi một bit ODR bằng <code>|=</code> hoặc <code>&amp;=</code> khi ISR cũng ghi cùng cổng: mất cập nhật; dùng BSRR.</li>
+      <li>Dùng vòng lặp trống <code>for (i = 0; i &lt; N; i++) {}</code> để tạo trễ: tối ưu hóa có thể xóa mất hoặc thời gian thay đổi theo cờ biên dịch. Dùng timer hoặc SysTick.</li>
+      <li>Sửa file do CubeMX sinh ngoài vùng <code>USER CODE</code>: lần tạo lại code sẽ ghi đè.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không viết thanh ghi trực tiếp cho ngoại vi rất phức tạp (USB, Ethernet, SDMMC) khi không có lý do đặc biệt: HAL và middleware của ST tiết kiệm hàng tuần công.</li>
+      <li>Không dùng HAL trong đường xử lý ngắt cực nhanh (ví dụ vài trăm ns); dùng LL hoặc thanh ghi.</li>
+      <li>Không trộn bừa HAL và truy cập thanh ghi trên cùng một ngoại vi: HAL giữ trạng thái riêng và sẽ không biết bạn đã đổi gì.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Ngoại vi là các địa chỉ trong bản đồ bộ nhớ; thanh ghi phải là volatile.</li>
+      <li>Luôn bật clock ngoại vi trong RCC trước khi cấu hình.</li>
+      <li>Đổi một trường: xóa bằng mask rồi OR giá trị mới; đổi một chân output: dùng BSRR.</li>
+      <li>HAL cho tốc độ phát triển, LL và thanh ghi cho kiểm soát; biết cả ba.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Để đưa PA5 xuống thấp bằng BSRR, bạn ghi giá trị nào?</p><details class="ans"><summary>Xem đáp án</summary><p>Bit 21 (5 + 16): <code>1u &lt;&lt; 21</code> = 0x00200000, tương ứng macro <code>GPIO_BSRR_BR5</code>.</p></details></li>
+      <li><p>Viết đoạn đặt PB3 thành output mà không đổi các chân khác (MODER).</p><details class="ans"><summary>Xem đáp án</summary><p>Bật clock GPIOB (<code>RCC-&gt;AHB1ENR |= RCC_AHB1ENR_GPIOBEN</code>), rồi <code>GPIOB-&gt;MODER = (GPIOB-&gt;MODER &amp; ~(3u &lt;&lt; 6)) | (1u &lt;&lt; 6);</code>. Trường của chân 3 nằm ở bit 7:6.</p></details></li>
+      <li><p>Vì sao ghi thanh ghi GPIO ngay sau reset mà không bật clock thì không có tác dụng?</p><details class="ans"><summary>Xem đáp án</summary><p>Ngoại vi bị cắt clock để tiết kiệm điện; khi không có clock, khối GPIO không hoạt động nên giá trị ghi không được áp dụng. Phải đặt bit enable tương ứng trong RCC.</p></details></li>
+      <li><p>Phỏng vấn: <code>ODR |= bit</code> khác gì ghi <code>BSRR</code>, khi nào sự khác biệt gây lỗi?</p><details class="ans"><summary>Xem đáp án</summary><p><code>ODR |= bit</code> là đọc, sửa, ghi ba bước; nếu ISR sửa chân khác của cùng cổng ở giữa, thay đổi của ISR bị ghi đè. BSRR là một lệnh ghi duy nhất, chỉ ảnh hưởng chân có bit bằng 1, nên nguyên tử. Lỗi lộ ra khi ISR và chương trình chính cùng điều khiển các chân của một cổng.</p></details></li>
+    </ol>
+  </details>
+</section>

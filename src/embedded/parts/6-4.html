@@ -1,0 +1,156 @@
+<section class="topic" id="t-6-4">
+  <header class="t-head">
+    <p class="t-num">6.4</p>
+    <h3>Bảo mật thiết bị nhúng</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: liệt kê các mối đe dọa chính với thiết bị nhúng, dùng khóa đọc flash (RDP) của STM32 đúng cách, dựng chuỗi tin cậy bằng secure boot và cập nhật có ký, và vá được một đội thiết bị đã bán ra.</p>
+    <p class="t-meta"><span class="pill">65 phút</span><span class="pill adv">Nâng cao</span></p>
+  </header>
+
+  <p class="why">Thiết bị IoT nằm ở nơi kẻ tấn công cầm trực tiếp được trong tay, sống nhiều năm và hiếm khi được vá. Một mật khẩu mặc định dùng chung trên mọi thiết bị đã từng đủ để biến hàng trăm nghìn camera thành botnet. Bảo mật phải được thiết kế từ đầu, vì sửa sau khi đã bán là rất đắt.</p>
+
+  <h4>Các mối đe dọa</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Mối đe dọa</th><th>Ví dụ</th><th>Biện pháp</th></tr></thead>
+    <tbody>
+      <tr><td>Đọc firmware</td><td>Nối SWD, đọc flash, lấy khóa và logic</td><td>Khóa đọc (RDP), không nhúng bí mật dùng chung</td></tr>
+      <tr><td>Sửa firmware</td><td>Nạp bản có cửa hậu</td><td>Secure boot, cập nhật có chữ ký</td></tr>
+      <tr><td>Nghe lén và giả mạo giao tiếp</td><td>Bắt gói MQTT, giả máy chủ</td><td>TLS, kiểm tra chứng chỉ máy chủ, xác thực thiết bị</td></tr>
+      <tr><td>Mật khẩu mặc định chung</td><td>Cùng một khóa trên mọi máy, lộ một là lộ tất</td><td>Khóa và chứng chỉ riêng từng thiết bị</td></tr>
+      <tr><td>Giả mạo và nhái</td><td>Sao chép firmware sang phần cứng khác</td><td>Gắn firmware với định danh chip, secure element</td></tr>
+    </tbody>
+  </table></div>
+  <p>Nguyên tắc nền tảng của bảo mật mật mã (băm, chữ ký, trao đổi khóa) xem <a href="../security/index.html#t-1-4">Security 1.4 Mật mã học ứng dụng</a>; mục này áp dụng vào MCU.</p>
+
+  <h4>Khóa đọc flash trên STM32: RDP</h4>
+  <p>STM32F4 có <b>Read Protection</b> (RDP) trong option bytes, ba mức:</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Mức</th><th>Giá trị byte</th><th>Hiệu lực</th><th>Đảo ngược?</th></tr></thead>
+    <tbody>
+      <tr><td>Level 0</td><td><code>0xAA</code></td><td>Không bảo vệ, debug đọc được flash</td><td>-</td></tr>
+      <tr><td>Level 1</td><td><code>0xBB</code> (mọi giá trị khác 0xAA và 0xCC)</td><td>Debugger và bootloader ROM không đọc được flash; code vẫn chạy bình thường</td><td>Được: về Level 0 sẽ <b>xóa toàn bộ flash</b> (mass erase)</td></tr>
+      <tr><td>Level 2</td><td><code>0xCC</code></td><td>Tắt hẳn debug và cấm boot từ RAM hoặc bootloader ROM; option bytes bị khóa</td><td><b>Không bao giờ</b>, chip vĩnh viễn không nạp lại được</td></tr>
+    </tbody>
+  </table></div>
+  <p>RDP bảo vệ khỏi kẻ tấn công cắm debugger, nhưng không phải bất khả xâm phạm: kỹ thuật tấn công phần cứng (làm nhiễu nguồn hoặc xung nhịp, đọc trực tiếp bộ nhớ) vẫn có thể vượt Level 1 trên nhiều dòng chip. Chi tiết và các tính năng liên quan (bảo vệ ghi WRP, vùng chỉ thực thi) xem mục Readout protection trong RM0390. RDP không thay cho secure boot và không làm cho việc nhúng khóa dùng chung trở nên an toàn.</p>
+
+  <h4>Secure boot và chuỗi tin cậy</h4>
+  <p><b>Secure boot</b>: mỗi giai đoạn chỉ chạy giai đoạn sau nếu xác minh được chữ ký của nó. Bootloader (bất biến, được bảo vệ ghi) chứa <b>khóa công khai</b>; bản cập nhật được ký bằng <b>khóa riêng</b> mà chỉ nhà sản xuất giữ (tốt nhất trong HSM hoặc dịch vụ ký, không để trong kho mã). Bootloader tính băm (ví dụ SHA-256) của ảnh, kiểm tra chữ ký (ECDSA P-256 hoặc Ed25519 nhẹ hơn RSA trên MCU), và chỉ nhảy sang ứng dụng khi chữ ký đúng. Thêm <b>số phiên bản chống lùi</b> (anti-rollback): không chấp nhận ảnh có phiên bản nhỏ hơn bản đang chạy, để kẻ tấn công không cài lại bản cũ có lỗi.</p>
+  <figure class="dg">
+<div class="scroll">
+<svg viewBox="0 0 720 200" role="img" aria-label="Chuỗi tin cậy khi khởi động: bootloader giữ khóa công khai và xác minh chữ ký ứng dụng, ứng dụng dùng chứng chỉ riêng của thiết bị để dựng TLS hai chiều tới cloud">
+<g class="n hl" transform="translate(10,40)">
+  <rect width="150" height="52" rx="10"/>
+  <use href="#i-chip" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="27">Bootloader</text>
+  <text class="sub" x="44" y="42">khóa công khai</text>
+</g>
+<g class="n" transform="translate(215,40)">
+  <rect width="135" height="52" rx="10"/>
+  <use href="#i-code" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="27">Ứng dụng</text>
+  <text class="sub" x="44" y="42">chữ ký ECDSA</text>
+</g>
+<g class="n" transform="translate(410,40)">
+  <rect width="150" height="52" rx="10"/>
+  <use href="#i-lock" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="27">TLS thiết bị</text>
+  <text class="sub" x="44" y="42">cert riêng</text>
+</g>
+<g class="n alt" transform="translate(620,40)">
+  <rect width="95" height="52" rx="10"/>
+  <use href="#i-cloud" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">Cloud</text>
+</g>
+<path class="e" d="M160 66 H215" marker-end="url(#ah)"/>
+<text class="el" x="188" y="58" text-anchor="middle">xác minh</text>
+<path class="e" d="M350 66 H410" marker-end="url(#ah)"/>
+<text class="el" x="380" y="58" text-anchor="middle">dùng</text>
+<path class="e" d="M560 66 H620" marker-end="url(#ah)"/>
+<text class="el" x="590" y="58" text-anchor="middle">mTLS</text>
+<text x="10" y="130">Bootloader nằm ở vùng được bảo vệ ghi và đọc (RDP, WRP); khóa công khai của nó là gốc tin cậy.</text>
+<text x="10" y="152">Mỗi bản cập nhật phải qua kiểm tra chữ ký trước khi được ghi, và số phiên bản không được lùi.</text>
+<text x="10" y="174">Ứng dụng dùng khóa riêng của từng thiết bị để dựng kết nối TLS hai chiều.</text>
+</svg>
+</div>
+<figcaption>Mỗi mắt xích chỉ chạy khi mắt xích trước đã xác minh nó: một bản firmware lạ không qua được bootloader.</figcaption>
+</figure>
+  <p>STM32F446 không có khối mã hóa phần cứng đầy đủ như một số dòng khác (xem datasheet STM32F446xx), nên mật mã chạy bằng phần mềm (mbedTLS, hoặc các thư viện gọn hơn như micro-ecc). Dòng chip có TrustZone hoặc bộ khởi động an toàn của ST hỗ trợ sẵn nhiều việc này hơn; xem tài liệu của từng dòng.</p>
+
+  <h4>Cập nhật, khóa từng thiết bị và secure element</h4>
+  <ul>
+    <li><b>Ký</b> để đảm bảo nguồn gốc và toàn vẹn; <b>mã hóa</b> (ví dụ AES-GCM) bổ sung bí mật cho thuật toán hoặc dữ liệu trong ảnh. Cả hai là hai việc khác nhau: ký là bắt buộc, mã hóa tùy yêu cầu.</li>
+    <li><b>Khóa riêng cho từng thiết bị</b>: khi sản xuất, mỗi máy được cấp một khóa hoặc chứng chỉ riêng (từ jig test sản xuất, <a href="#t-6-5">6.5</a>). Một máy bị phá thì chỉ máy đó bị lộ. Định danh duy nhất của chip (96 bit, đọc từ vùng ID duy nhất, xem RM0390) giúp ghép cặp.</li>
+    <li><b>Secure element</b> (ví dụ dòng ATECC608 hoặc tương đương): chip nhỏ cất khóa riêng và ký bên trong, khóa không bao giờ ra ngoài. Thêm chi phí và một chip, nhưng là cách tốt nhất giữ khóa trước kẻ tấn công vật lý.</li>
+    <li><b>TLS</b> trên MCU thường dùng mbedTLS. Ưu tiên ECC thay vì RSA (nhanh hơn, ít RAM). Phải xác minh chứng chỉ máy chủ (cần đồng hồ đúng và kho chứng chỉ gốc), chứng chỉ phải có hạn có thể đổi. Bắt tay TLS tốn thời gian và RAM đáng kể trên MCU: đo trên chip thật.</li>
+  </ul>
+  <p>Về tiêu chuẩn, <b>ETSI EN 303 645</b> là bộ yêu cầu cơ bản cho IoT tiêu dùng, gồm khoảng mười ba nhóm: không dùng mật khẩu mặc định chung, có chính sách tiếp nhận báo lỗ hổng, cập nhật phần mềm, lưu trữ bí mật an toàn, giao tiếp an toàn, giảm bề mặt tấn công, bảo đảm toàn vẹn phần mềm. Đọc nó như danh sách kiểm tra khi thiết kế.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Đã bán 5.000 thiết bị dùng chung một mật khẩu Wi-Fi AP (chế độ cài đặt) và một khóa MQTT. Khóa MQTT đã bị lộ trên mạng. Lập kế hoạch khắc phục qua OTA.</p>
+    <ol class="steps">
+      <li><b>Cô lập thiệt hại ngay:</b> trên broker, giới hạn khóa chung chỉ được dùng cho một topic đăng ký thiết bị (ACL), không còn đọc hay ghi dữ liệu; theo dõi và cảnh báo khi một khóa dùng từ nhiều địa chỉ lạ.</li>
+      <li><b>Kiểm tra kênh OTA:</b> OTA hiện tại có kiểm tra chữ ký không? Nếu chỉ có CRC, kẻ tấn công biết khóa MQTT có thể đẩy firmware giả. Bản vá đầu tiên phải thêm kiểm tra chữ ký; nếu OTA hiện chưa an toàn, phải triển khai bản này qua kênh có kiểm soát (ví dụ chỉ khi thiết bị ở mạng tin cậy) và cân nhắc rủi ro.</li>
+      <li><b>Bản vá firmware:</b> thêm khóa công khai ký bản cập nhật; thêm quy trình đăng ký (enrollment): thiết bị tạo cặp khóa trong lần khởi động đầu, gửi yêu cầu cấp chứng chỉ cùng ID chip qua topic đăng ký; máy chủ chỉ cấp một lần cho mỗi ID và cần người dùng xác nhận trong ứng dụng (vì khóa chung không còn là bằng chứng). Mật khẩu AP đổi thành mật khẩu riêng từng máy, in trên nhãn hoặc hiển thị trong ứng dụng.</li>
+      <li><b>Triển khai theo đợt:</b> 1% (50 máy), 10% (500 máy), rồi toàn bộ; theo dõi tỉ lệ cập nhật thành công và thiết bị online. Ảnh 500 KB gửi cho 5.000 máy là 500 × 5.000 = 2.500.000 KB, khoảng 2,4 GB (2.500.000 / 1.024 / 1.024 ≈ 2,38). Dùng phân vùng A/B để hoàn tác nếu ảnh mới không kết nối được.</li>
+      <li><b>Thu hồi khóa chung:</b> sau hạn chót, từ chối hoàn toàn khóa cũ; các thiết bị chưa vá sẽ rớt mạng, báo cho khách hàng và có đường cập nhật thủ công.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> OTA chữa được việc này vì thiết bị đã có bootloader biết nhận ảnh. Nếu không có OTA, đội thiết bị coi như không thể vá. Bài học thiết kế: cấp khóa riêng từng máy từ nhà máy, ngay từ đầu.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-chip"/></svg>Thực hành</p>
+    <p>Cần: Nucleo-F446RE đang chạy một chương trình blink, STM32CubeProgrammer (có công cụ dòng lệnh <code>STM32_Programmer_CLI</code>). Khoảng 30 phút. <b>Chỉ làm trên board thử của bạn. Tuyệt đối không đặt RDP Level 2 (0xCC): board sẽ không bao giờ nạp lại được.</b></p>
+    <ol>
+      <li>Kết nối board qua ST-LINK. Đọc option bytes hiện tại: <code>STM32_Programmer_CLI -c port=SWD -ob displ</code> và kiểm tra RDP đang là <code>0xAA</code> (Level 0). Đọc thử 16 byte đầu flash: <code>STM32_Programmer_CLI -c port=SWD -r32 0x08000000 16</code>; kết quả đọc được.</li>
+      <li>Đặt Level 1: <code>STM32_Programmer_CLI -c port=SWD -ob RDP=0xBB</code>. Rút và cắm lại nguồn board.</li>
+      <li>Thử lại lệnh đọc flash ở bước 1 (và thử kết nối bằng GDB hoặc CubeProgrammer): lệnh đọc flash phải thất bại hoặc báo lỗi bảo vệ. Chương trình blink vẫn chạy bình thường khi không có debugger.</li>
+      <li>Hạ về Level 0: <code>STM32_Programmer_CLI -c port=SWD -ob RDP=0xAA</code>. Việc này kích hoạt xóa toàn bộ flash.</li>
+      <li>Đọc lại 16 byte đầu flash: phải toàn <code>0xFFFFFFFF</code> (flash đã xóa) và LED không còn nháy. Nạp lại chương trình blink.</li>
+      <li><b>Kết quả mong đợi:</b> thấy tận mắt rằng Level 1 chặn đọc flash, còn quay lại Level 0 xóa sạch firmware, không có đường lấy mã ra rồi mới hạ. Ghi lại nó trong tài liệu sản xuất của bạn: bật RDP là bước cuối sau khi nạp xong.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Bật RDP rồi nghĩ đã bảo mật: bí mật chung nhúng trong firmware vẫn nằm trong mọi máy, chỉ cần một máy bị phá.</li>
+      <li>Khóa ký ở trong kho Git hoặc máy build: lộ khóa là kẻ tấn công ký được firmware hợp lệ.</li>
+      <li>Tắt kiểm tra chứng chỉ TLS "cho dễ thử" rồi quên bật lại: kết nối vẫn mã hóa nhưng không xác thực ai.</li>
+      <li>Tạo khóa bằng số ngẫu nhiên yếu (chỉ <code>rand()</code> hoặc thời gian chạy): trên MCU không có nguồn entropy tốt thì khóa dễ đoán; dùng bộ tạo số ngẫu nhiên thật (xem datasheet có khối RNG không) hoặc cấp khóa từ nhà máy.</li>
+      <li>Không có cơ chế phát hiện và báo lỗi cập nhật: thiết bị hỏng sau OTA không tự quay lại bản cũ.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>RDP Level 2 trong phát triển hoặc sản phẩm cần bảo trì: không đảo ngược được nên hầu như không đáng.</li>
+      <li>Secure element cho đồ chơi, thiết bị không có giá trị dữ liệu: phần cứng thêm là chi phí không cần thiết, làm tốt khóa riêng từng máy và TLS là đủ.</li>
+      <li>Tự viết mật mã (thuật toán, giao thức): chỉ dùng thư viện đã được kiểm chứng.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>RDP Level 1 chặn đọc flash qua debug nhưng hạ về Level 0 xóa sạch flash; Level 2 là vĩnh viễn.</li>
+      <li>Secure boot: bootloader giữ khóa công khai, chỉ chạy ảnh có chữ ký đúng và phiên bản không lùi.</li>
+      <li>Mỗi thiết bị một khóa hoặc chứng chỉ riêng; không bao giờ một khóa chung cho cả đội.</li>
+      <li>Bảo mật là quy trình: khóa ký cất ở nơi an toàn, OTA có phân đợt và hoàn tác, có chính sách nhận báo lỗ hổng.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Hạ RDP từ Level 1 về Level 0 xảy ra điều gì với firmware?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Toàn bộ flash bị xóa (mass erase), nên kẻ tấn công không lấy được mã bằng cách hạ mức; bạn cần nạp lại firmware.</p></details></li>
+      <li><p>Ký bản cập nhật khác mã hóa bản cập nhật thế nào?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Ký chứng minh bản cập nhật do nhà sản xuất tạo và không bị sửa (toàn vẹn, xác thực nguồn). Mã hóa giấu nội dung khỏi người đọc. Có thể có ký mà không mã hóa; mã hóa mà không ký thì không bảo vệ khỏi firmware giả.</p></details></li>
+      <li><p>Anti-rollback để chống điều gì?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Kẻ tấn công cài lại một bản firmware cũ nhưng có chữ ký hợp lệ chứa lỗ hổng đã biết. Bootloader từ chối ảnh có phiên bản thấp hơn bộ đếm đã lưu.</p></details></li>
+      <li><p>Phỏng vấn: "Thiết bị của bạn dùng chung một khóa trên toàn bộ đội máy. Rủi ro là gì và sửa thế nào?"</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Rủi ro: lộ khóa từ một máy là lộ cả đội, kẻ tấn công giả mạo bất kỳ thiết bị nào hoặc nghe lén. Sửa: khóa hoặc chứng chỉ riêng từng máy cấp ở nhà máy hoặc lúc đăng ký, thu hồi được từng máy, và nếu đã bán thì vá bằng OTA có ký theo đợt kèm hạn chót thu hồi khóa chung.</p></details></li>
+    </ol>
+  </details>
+</section>

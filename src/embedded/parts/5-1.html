@@ -1,0 +1,230 @@
+<section class="topic" id="t-5-1">
+  <header class="t-head">
+    <p class="t-num">5.1</p>
+    <h3>Super loop, máy trạng thái và kiến trúc firmware</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: viết firmware không chặn bằng máy trạng thái, tổ chức code thành các lớp tách được khỏi phần cứng, và biết khi nào super loop hết đủ dùng.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Phần lớn firmware hỏng không phải vì thuật toán sai mà vì cấu trúc: một đống <code>HAL_Delay()</code> và cờ rải khắp nơi, không ai đoán được thiết bị đang ở trạng thái nào. Máy trạng thái và vòng lặp không chặn là công cụ rẻ nhất để giữ firmware dễ hiểu, dễ test, trước khi bạn cần đến RTOS.</p>
+
+  <h4>Super loop và giới hạn của nó</h4>
+  <p><b>Super loop</b> (vòng lặp vô hạn trong <code>main</code>) là kiến trúc đơn giản nhất: khởi tạo xong thì lặp mãi, mỗi vòng gọi lần lượt các hàm đọc cảm biến, xử lý, cập nhật đầu ra. Ngắt chạy bên cạnh để bắt các việc gấp. Với thiết bị vài chức năng, đây là lựa chọn đúng: không tốn RAM cho stack riêng từng task, không có race condition giữa các task, hành vi dễ dự đoán.</p>
+  <p>Giới hạn xuất hiện khi một hàm trong vòng lặp <b>chặn</b>. Ví dụ <code>HAL_Delay(2000)</code> để chờ đèn đỏ: trong 2 giây đó CPU không làm gì khác, nút bấm không được quét, UART có thể tràn bộ đệm. Độ trễ phản hồi của cả hệ thống bằng thời gian một vòng lặp dài nhất. Quy tắc: <b>không hàm nào trong vòng lặp được chờ</b>. Muốn chờ thì ghi lại mốc thời gian rồi quay lại sau.</p>
+  <p>Mẫu chuẩn là so sánh với <code>HAL_GetTick()</code> (đếm mili giây từ lúc khởi động, kiểu <code>uint32_t</code>). Viết <code>(uint32_t)(now - t0) &gt;= timeout</code> thay vì <code>now &gt;= t0 + timeout</code>: phép trừ số không dấu vẫn đúng khi bộ đếm tràn sau khoảng 49,7 ngày (2<sup>32</sup> ms).</p>
+
+  <h4>Máy trạng thái hữu hạn</h4>
+  <p>Một <b>finite state machine</b> (FSM, máy trạng thái hữu hạn) gồm tập trạng thái, tập sự kiện, và quy tắc: ở trạng thái S nhận sự kiện E thì thực hiện hành động A và sang trạng thái S'. Thay vì rải cờ <code>is_paying</code>, <code>is_dispensing</code>, bạn có đúng một biến <code>state</code>, nên không thể ở hai trạng thái mâu thuẫn cùng lúc.</p>
+  <dl class="terms">
+    <dt>switch-case lồng nhau</dt><dd>Cách dễ viết nhất: <code>switch (state)</code> rồi bên trong <code>switch (event)</code>. Hợp với 3–5 trạng thái, nhưng dễ quên một tổ hợp.</dd>
+    <dt>Bảng chuyển trạng thái</dt><dd>Mảng hai chiều <code>table[state][event]</code> chứa trạng thái kế và con trỏ hàm hành động. Mọi tổ hợp đều phải điền (ô trống là một quyết định có chủ ý), nên dễ rà soát và dễ sinh từ tài liệu thiết kế. Đánh đổi: tốn vài chục byte flash, khó đặt điều kiện phụ (guard) hơn <code>switch</code>.</dd>
+  </dl>
+
+  <figure class="dg">
+<div class="scroll">
+<svg viewBox="0 0 720 300" role="img" aria-label="Máy trạng thái máy bán nước: IDLE sang CREDIT khi có tiền, sang DISPENSE khi chọn món, về IDLE khi xong; lỗi từ CREDIT hoặc DISPENSE sang FAULT, reset về IDLE">
+<g class="n" transform="translate(30,100)">
+  <rect width="110" height="52" rx="10"/>
+  <text x="55" y="31" text-anchor="middle">IDLE</text>
+</g>
+<g class="n" transform="translate(250,100)">
+  <rect width="130" height="52" rx="10"/>
+  <text x="65" y="31" text-anchor="middle">CREDIT</text>
+</g>
+<g class="n hl" transform="translate(500,100)">
+  <rect width="150" height="52" rx="10"/>
+  <text x="75" y="31" text-anchor="middle">DISPENSE</text>
+</g>
+<g class="n bad" transform="translate(300,230)">
+  <rect width="130" height="52" rx="10"/>
+  <text x="65" y="31" text-anchor="middle">FAULT</text>
+</g>
+<path class="e" d="M140 126 H250" marker-end="url(#ah)"/>
+<text class="el" x="195" y="118" text-anchor="middle">coin</text>
+<path class="e" d="M380 126 H500" marker-end="url(#ah)"/>
+<text class="el" x="440" y="118" text-anchor="middle">select</text>
+<path class="e" d="M575 100 V50 H85 V100" marker-end="url(#ah)"/>
+<text class="el" x="330" y="42" text-anchor="middle">done: motor OFF</text>
+<path class="e bad" d="M315 152 V230" marker-end="url(#ah-bad)"/>
+<text class="el" x="325" y="196">fault</text>
+<path class="e bad" d="M575 152 V256 H430" marker-end="url(#ah-bad)"/>
+<text class="el" x="585" y="206">fault</text>
+<path class="e" d="M300 256 H85 V152" marker-end="url(#ah)"/>
+<text class="el" x="190" y="248" text-anchor="middle">reset</text>
+<text class="el" x="30" y="186">CREDIT + coin: cộng thêm tiền, ở lại CREDIT</text>
+</svg>
+</div>
+<figcaption>Bốn trạng thái và các sự kiện chuyển. Mỗi mũi tên là một ô của bảng chuyển trạng thái.</figcaption>
+</figure>
+
+  <p>Bảng cho máy bán nước ở sơ đồ trên viết bằng C11 dùng designated initializer. Ô nào không có hành động thì để con trỏ <code>0</code>:</p>
+<pre><code>typedef enum { ST_IDLE, ST_CREDIT, ST_DISPENSE, ST_FAULT, ST_N } state_t;
+typedef enum { EV_COIN, EV_SELECT, EV_DONE, EV_FAULT, EV_RESET, EV_N } event_t;
+typedef struct { state_t next; void (*act)(void); } cell_t;
+
+static unsigned credit_vnd;
+static void add_credit(void)  { credit_vnd += 5000u; }
+static void start_motor(void) { printf("motor ON, tru %u VND\n", credit_vnd); credit_vnd = 0; }
+static void refund(void)      { printf("hoan %u VND\n", credit_vnd); credit_vnd = 0; }
+static void motor_off(void)   { printf("motor OFF\n"); }
+
+static const cell_t T[ST_N][EV_N] = {
+  /*             COIN                    SELECT                  DONE               FAULT              RESET */
+  [ST_IDLE]     = {{ST_CREDIT, add_credit}, {ST_IDLE, 0},          {ST_IDLE, 0},     {ST_FAULT, 0},          {ST_IDLE, 0}},
+  [ST_CREDIT]   = {{ST_CREDIT, add_credit}, {ST_DISPENSE, start_motor}, {ST_CREDIT, 0}, {ST_FAULT, refund},   {ST_IDLE, refund}},
+  [ST_DISPENSE] = {{ST_DISPENSE, 0},        {ST_DISPENSE, 0},        {ST_IDLE, motor_off}, {ST_FAULT, motor_off}, {ST_DISPENSE, 0}},
+  [ST_FAULT]    = {{ST_FAULT, 0},           {ST_FAULT, 0},           {ST_FAULT, 0},    {ST_FAULT, 0},          {ST_IDLE, 0}},
+};
+
+static state_t cur = ST_IDLE;
+static void dispatch(event_t ev)
+{
+    const cell_t *c = &amp;T[cur][ev];
+    if (c-&gt;act) { c-&gt;act(); }
+    cur = c-&gt;next;
+}</code></pre>
+  <p>Hàm <code>dispatch()</code> chỉ ba dòng nên không có chỗ cho lỗi logic; mọi sự phức tạp nằm ở bảng. Đoạn mã này chạy được trên máy tính (biên dịch bằng <code>gcc -std=c11 -Wall -Wextra</code> kèm <code>main</code> đưa vào chuỗi sự kiện), vì không dùng một dòng HAL nào. Đó là điểm mấu chốt của mục 6.3 về <a href="#t-6-3">test firmware</a>.</p>
+
+  <h4>Kiến trúc hướng sự kiện</h4>
+  <p>Máy trạng thái cần ai đó cấp sự kiện. Cách phổ biến: ISR hoặc timer không xử lý gì mà chỉ <b>đẩy một sự kiện</b> (một số nguyên, kèm tham số nhỏ nếu cần) vào hàng đợi; vòng lặp main lấy ra và gọi <code>dispatch()</code>. Hàng đợi là ring buffer (xem <a href="#t-2-1">2.1 C cho embedded</a>), và biến đầu, cuối của nó phải được bảo vệ khỏi truy cập đồng thời giữa ISR và main (một bên chỉ ghi đầu, bên kia chỉ ghi đuôi thì an toàn trên Cortex-M với biến 32 bit).</p>
+
+  <figure class="dg">
+<div class="scroll">
+<svg viewBox="0 0 720 230" role="img" aria-label="Kiến trúc hướng sự kiện: ngắt đẩy sự kiện vào hàng đợi, vòng lặp main lấy ra và đưa vào máy trạng thái, máy trạng thái gọi driver">
+<rect class="zone" x="10" y="20" width="160" height="100" rx="14"/>
+<text class="zl" x="26" y="44">Ngữ cảnh ngắt</text>
+<rect class="zone" x="200" y="20" width="500" height="100" rx="14"/>
+<text class="zl" x="216" y="44">Vòng lặp main</text>
+<g class="n" transform="translate(22,50)">
+  <rect width="132" height="52" rx="10"/>
+  <use href="#i-event" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">ISR, timer</text>
+</g>
+<g class="n" transform="translate(210,50)">
+  <rect width="130" height="52" rx="10"/>
+  <use href="#i-queue" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">Hàng đợi</text>
+</g>
+<g class="n hl" transform="translate(380,50)">
+  <rect width="170" height="52" rx="10"/>
+  <use href="#i-layers" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">Máy trạng thái</text>
+</g>
+<g class="n" transform="translate(580,50)">
+  <rect width="112" height="52" rx="10"/>
+  <use href="#i-chip" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">Driver</text>
+</g>
+<path class="e" d="M154 76 H210" marker-end="url(#ah)"/>
+<path class="e" d="M340 76 H380" marker-end="url(#ah)"/>
+<path class="e" d="M550 76 H580" marker-end="url(#ah)"/>
+<text x="10" y="160">ISR chỉ ghi một sự kiện (số nguyên nhỏ) vào hàng đợi rồi thoát.</text>
+<text x="10" y="184">main lấy từng sự kiện ra, đưa vào máy trạng thái. Không có hàm nào chờ.</text>
+<text x="10" y="208">Hành động của trạng thái gọi driver; driver chỉ đặt lệnh cho phần cứng.</text>
+</svg>
+</div>
+<figcaption>Ngắt chỉ báo sự kiện, main xử lý theo thứ tự. Mọi logic nằm trong máy trạng thái nên chạy được trên máy tính.</figcaption>
+</figure>
+
+  <p>Khi hàng đợi rỗng, main có thể gọi <code>__WFI()</code> (chờ ngắt, lõi ngừng chạy) để tiết kiệm điện, rồi thức dậy ở ngắt kế tiếp. Xem thêm <a href="#t-3-6">3.6 Chế độ ngủ</a>.</p>
+
+  <h4>Phân lớp để tách phần cứng</h4>
+  <p>Chia code thành ba lớp, chỉ gọi xuống dưới:</p>
+  <ul>
+    <li><b>Ứng dụng</b>: máy trạng thái, luật nghiệp vụ. Không include header của HAL.</li>
+    <li><b>Driver</b>: <code>led_set(bool)</code>, <code>motor_start()</code>, <code>coin_read()</code>. Che giấu chân và thanh ghi.</li>
+    <li><b>HAL hoặc thanh ghi</b>: <code>HAL_GPIO_WritePin</code>, <code>HAL_UART_Transmit</code>.</li>
+  </ul>
+  <p>Lớp ứng dụng chỉ biết driver qua file header. Trên máy tính, bạn thay driver bằng bản giả ghi lại lời gọi; trên board, bạn dùng driver thật. Đây là cách kiểm thử logic mà không cần phần cứng.</p>
+
+  <h4>Khi nào chuyển sang RTOS</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Tiêu chí</th><th>Super loop + FSM</th><th>RTOS</th></tr></thead>
+    <tbody>
+      <tr><td>Số việc song song, thời hạn khác nhau</td><td>Vài việc, thời hạn cỡ vài ms trở lên</td><td>Nhiều việc, có việc gấp bị việc dài chặn</td></tr>
+      <tr><td>RAM</td><td>Một stack chung</td><td>Mỗi task một stack riêng</td></tr>
+      <tr><td>Độ khó debug</td><td>Tuần tự, dễ theo dõi</td><td>Race condition, đảo ưu tiên</td></tr>
+      <tr><td>Đáp ứng ngắt</td><td>Chỉ tốt khi ISR ngắn</td><td>Tách việc dài ra task</td></tr>
+    </tbody>
+  </table></div>
+  <p>Dấu hiệu nên chuyển: bạn phải cắt nhỏ một hàm dài thành nhiều bước chỉ để vòng lặp kịp đáp ứng việc gấp, hoặc thời gian vòng lặp xấu nhất vượt hạn chót của việc gấp nhất. Xem <a href="#t-5-2">5.2 RTOS và FreeRTOS</a>.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Máy bán nước tự động nhận tiền, cho chọn món, trả hàng; có thể hết hàng hoặc gặp lỗi (kẹt motor). Thiết kế máy trạng thái và bảng chuyển.</p>
+    <ol class="steps">
+      <li><b>Liệt kê sự kiện:</b> <code>COIN</code> (cảm biến tiền xu), <code>SELECT</code> (nút chọn), <code>DONE</code> (motor quay đủ vòng, báo bằng timer), <code>FAULT</code>, <code>RESET</code>. Năm sự kiện, mỗi cái do một nguồn riêng đẩy vào hàng đợi.</li>
+      <li><b>Liệt kê trạng thái:</b> <code>IDLE</code>, <code>CREDIT</code> (đã có tiền), <code>DISPENSE</code> (đang trả hàng), <code>FAULT</code>. Bốn trạng thái nhân năm sự kiện là 20 ô; mỗi ô phải có đáp án rõ ràng.</li>
+      <li><b>Điền các ô khó:</b> nhận <code>COIN</code> khi đang <code>DISPENSE</code>: bỏ qua (hoặc hoàn tiền) để không cộng tiền giữa lúc motor chạy. <code>FAULT</code> khi <code>CREDIT</code>: hoàn tiền rồi sang <code>FAULT</code>. <code>FAULT</code> khi <code>DISPENSE</code>: tắt motor trước, vì đây là hành động an toàn.</li>
+      <li><b>Hết hàng:</b> không cần thêm sự kiện. Biến <code>stock</code> kiểm tra ngay trong hành động của <code>SELECT</code>; nếu hết, hoàn tiền và ở lại <code>IDLE</code>.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> 20 ô của bảng là danh sách ca kiểm thử sẵn có: mỗi ô một test chạy trên máy tính, không cần board. Thêm một trạng thái chỉ thêm một hàng và buộc bạn nghĩ đến mọi sự kiện cho hàng đó.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-chip"/></svg>Thực hành</p>
+    <p>Cần: Nucleo-F446RE, STM32CubeIDE, 3 LED (đỏ, vàng, xanh), 3 điện trở 330 Ω, breadboard, dây. Khoảng 45 phút. Dòng mỗi LED khoảng (3,3 − 2,0) V / 330 Ω ≈ 3,9 mA, nằm trong giới hạn của chân GPIO (xem datasheet STM32F446xx).</p>
+    <ol>
+      <li>Nối anode mỗi LED qua điện trở 330 Ω vào PB0 (đỏ), PB1 (vàng), PB2 (xanh), catod xuống GND. Kiểm tra chân nào ra header trong UM1724. Trong CubeMX đặt ba chân này là GPIO_Output.</li>
+      <li>Viết máy trạng thái đèn giao thông, thời gian lấy từ <code>HAL_GetTick()</code>, không có <code>HAL_Delay</code> nào:
+<pre><code>typedef enum { TL_GREEN, TL_YELLOW, TL_RED } tl_state_t;
+typedef struct { tl_state_t state; uint32_t entered_ms; } tl_t;
+static const uint32_t DUR_MS[] = { 5000u, 1500u, 4000u };
+static const tl_state_t NEXT[] = { TL_YELLOW, TL_RED, TL_GREEN };
+
+void tl_step(tl_t *t, uint32_t now_ms)
+{
+    if ((uint32_t)(now_ms - t-&gt;entered_ms) &gt;= DUR_MS[t-&gt;state]) {
+        t-&gt;state = NEXT[t-&gt;state];
+        t-&gt;entered_ms = now_ms;
+    }
+}</code></pre>
+      </li>
+      <li>Đoạn này chạy được trên máy tính trước. Thử trên máy tính: gọi <code>tl_step</code> với <code>now_ms</code> tăng dần và in ra thời điểm đổi trạng thái; kiểm tra thêm khi <code>now_ms</code> đi qua giá trị tràn 32 bit (khởi tạo <code>entered_ms</code> gần <code>0xFFFFFFFF</code>).</li>
+      <li>Trong <code>main</code>, sau khi khởi tạo, vòng lặp gọi <code>tl_step(&amp;t, HAL_GetTick())</code> rồi ghi ba LED theo <code>t.state</code> bằng <code>HAL_GPIO_WritePin</code>. Thêm nút B1: bấm thì LED nháy vàng, và chứng minh nút phản hồi tức thì ngay cả khi đèn đang đỏ (vì không có chỗ nào chặn).</li>
+      <li><b>Kết quả mong đợi:</b> chu kỳ xanh 5 s, vàng 1,5 s, đỏ 4 s lặp lại; nút B1 phản hồi dưới 1 ms. Nếu đổi sang <code>HAL_Delay</code> bạn sẽ thấy nút chỉ phản hồi khi hết thời gian chờ.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Xử lý nặng trong ISR (in log, tính toán). Gọi <code>HAL_Delay</code> trong ISR còn nguy hiểm hơn: nếu ISR có ưu tiên cao hơn SysTick thì bộ đếm tick không tăng và hàm treo vĩnh viễn. ISR chỉ đẩy sự kiện.</li>
+      <li>Trạng thái "tạm" bằng cờ rời rạc bên cạnh <code>state</code>: sau vài tháng không ai dám sửa. Cần thêm thông tin thì thêm trạng thái.</li>
+      <li>Máy trạng thái không có nhánh cho sự kiện bất ngờ. Ô trống phải là lựa chọn có ghi chú (bỏ qua, ghi log, về lỗi), không phải quên.</li>
+      <li>So sánh thời gian bằng <code>now &gt; deadline</code> thay vì phép trừ không dấu: sai khi bộ đếm tràn.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Bảng chuyển trạng thái cho logic chỉ có hai trạng thái (bật, tắt): một <code>if</code> là đủ.</li>
+      <li>Super loop khi có nhiều việc độc lập với hạn chót khác nhau và một việc dài (nén ảnh, TLS handshake) có thể chặn việc gấp: lúc đó dùng <a href="#t-5-2">RTOS</a>.</li>
+      <li>Máy trạng thái phẳng cho giao thức rất phức tạp (hàng chục trạng thái, nhiều tầng): cân nhắc máy trạng thái phân cấp hoặc thư viện sinh code, vì bảng phẳng sẽ bùng nổ.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Không hàm nào trong vòng lặp được chờ; muốn chờ thì lưu mốc thời gian và so sánh bằng phép trừ không dấu.</li>
+      <li>Một biến <code>state</code> thay cho nhiều cờ; mỗi ô của bảng chuyển phải được quyết định.</li>
+      <li>ISR chỉ đẩy sự kiện vào hàng đợi; main xử lý.</li>
+      <li>Lớp ứng dụng không include HAL thì chạy và test được trên máy tính.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Vì sao <code>(uint32_t)(now - t0) &gt;= timeout</code> đúng còn <code>now &gt;= t0 + timeout</code> có thể sai?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Khi <code>t0 + timeout</code> vượt 2<sup>32</sup> thì phép cộng tràn về số nhỏ và điều kiện đúng ngay lập tức. Phép trừ số không dấu cho hiệu đúng theo modulo 2<sup>32</sup> miễn khoảng thời gian thật nhỏ hơn 2<sup>31</sup> ms.</p></details></li>
+      <li><p>Bảng chuyển trạng thái hơn <code>switch</code> ở điểm nào, và kém ở điểm nào?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Hơn: dễ rà soát đủ tổ hợp, dữ liệu hóa nên dễ sinh và test. Kém: tốn flash, khó diễn đạt điều kiện phụ (guard) và hành động có tham số.</p></details></li>
+      <li><p>Máy bán nước đang <code>DISPENSE</code> thì nhận <code>FAULT</code>. Hành động nào phải làm trước tiên?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Tắt motor (đưa đầu ra về trạng thái an toàn), rồi mới ghi log và chuyển sang <code>FAULT</code>.</p></details></li>
+      <li><p>Phỏng vấn: "Khi nào bạn dùng super loop và khi nào dùng RTOS?"</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Super loop khi ít việc, hạn chót lỏng, ISR ngắn, cần đơn giản và ít RAM. RTOS khi có nhiều việc độc lập với hạn chót khác nhau hoặc có việc dài chặn việc gấp. Nêu thêm cái giá của RTOS: stack mỗi task và các lỗi đồng bộ.</p></details></li>
+    </ol>
+  </details>
+</section>

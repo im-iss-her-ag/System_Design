@@ -1,0 +1,205 @@
+<section class="topic" id="t-4-5">
+  <header class="t-head">
+    <p class="t-num">4.5</p>
+    <h3>Giao thức IoT và cập nhật từ xa</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: dùng MQTT đúng (topic, QoS, retained, last will), chọn định dạng dữ liệu, bảo mật kết nối bằng TLS và thiết kế cập nhật OTA có rollback cho cả đội thiết bị.</p>
+    <p class="t-meta"><span class="pill">65 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Một thiết bị gửi được dữ liệu lên mạng mới chỉ là bắt đầu. Sản phẩm IoT thật phải chịu được mạng chập chờn, hàng nghìn thiết bị cùng kết nối, và quan trọng nhất là cập nhật được firmware từ xa mà không biến thiết bị thành cục chặn giấy.</p>
+
+  <h4>MQTT</h4>
+  <p>MQTT là giao thức publish/subscribe (xuất bản và đăng ký) nhẹ chạy trên TCP. Thiết bị không nói thẳng với backend; mọi bên kết nối tới một <b>broker</b> (máy chủ trung gian như Mosquitto). Bên gửi publish vào một <b>topic</b> (chuỗi phân cấp như <code>sensors/farm1/dev42/telemetry</code>), broker chuyển tới mọi bên đã subscribe topic đó. Nhờ vậy thiết bị và backend không cần biết nhau, và thêm bên nhận mới không đụng tới thiết bị. Cùng ý tưởng với message queue ở backend (xem <a href="../system-design/index.html#t-3-3">System Design 3.3 Message queue và event streaming</a>), nhưng gọn cho thiết bị nhỏ.</p>
+  <dl class="terms">
+    <dt>Topic và wildcard</dt><dd>Phân cấp bằng dấu <code>/</code>. Khi subscribe, <code>+</code> thay đúng một cấp, <code>#</code> thay mọi cấp còn lại (chỉ ở cuối). Ví dụ <code>sensors/+/+/telemetry</code> nhận telemetry của mọi thiết bị.</dd>
+    <dt>QoS (chất lượng giao)</dt><dd>QoS 0: tối đa một lần, gửi rồi quên, có thể mất. QoS 1: ít nhất một lần, có xác nhận PUBACK, có thể trùng. QoS 2: đúng một lần, bắt tay bốn gói, tốn nhất. QoS thực tế của chặng broker tới bên nhận là mức thấp hơn trong hai mức (bên gửi và bên đăng ký). Telemetry thường chọn QoS 0 hoặc 1; phía backend phải chịu được bản tin trùng của QoS 1 (idempotent).</dd>
+    <dt>Retained message</dt><dd>Broker giữ bản tin cuối của topic và gửi ngay cho bên mới subscribe. Dùng cho trạng thái hiện tại (<code>online</code>, cấu hình), không dùng cho chuỗi dữ liệu.</dd>
+    <dt>Last will and testament</dt><dd>Khi kết nối (CONNECT), thiết bị đăng ký sẵn một bản tin "di chúc"; nếu thiết bị biến mất không báo (mất mạng, hết pin), broker tự publish bản tin đó, ví dụ <code>offline</code> vào topic status.</dd>
+    <dt>Keep-alive</dt><dd>Thiết bị cam kết có ít nhất một gói mỗi khoảng keep-alive giây (không có dữ liệu thì gửi PINGREQ). Quá khoảng khoảng 1,5 lần mà im lặng thì broker coi là đã chết và phát last will.</dd>
+  </dl>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 340" role="img" aria-label="Nhiều thiết bị ESP32 publish lên MQTT broker, backend và dashboard subscribe các topic; cây topic dưới sơ đồ gồm telemetry, status và cmd">
+      <g class="n" transform="translate(20,30)"><rect width="170" height="52" rx="10"/><use href="#i-chip" x="12" y="14" width="24" height="24"/><text x="44" y="31">ESP32 #0001</text></g>
+      <g class="n" transform="translate(20,110)"><rect width="170" height="52" rx="10"/><use href="#i-chip" x="12" y="14" width="24" height="24"/><text x="44" y="31">ESP32 #0002</text></g>
+      <g class="n" transform="translate(20,190)"><rect width="170" height="52" rx="10"/><use href="#i-chip" x="12" y="14" width="24" height="24"/><text x="44" y="31">ESP32 #2000</text></g>
+      <g class="n hl" transform="translate(270,105)"><rect width="180" height="52" rx="10"/><use href="#i-event" x="12" y="14" width="24" height="24"/><text x="44" y="27">MQTT broker</text><text class="sub" x="44" y="42">topic, QoS, retained</text></g>
+      <g class="n" transform="translate(530,60)"><rect width="170" height="52" rx="10"/><use href="#i-server" x="12" y="14" width="24" height="24"/><text x="44" y="27">Backend</text><text class="sub" x="44" y="42">subscriber</text></g>
+      <g class="n" transform="translate(530,150)"><rect width="170" height="52" rx="10"/><use href="#i-chart" x="12" y="14" width="24" height="24"/><text x="44" y="27">Dashboard</text><text class="sub" x="44" y="42">Grafana, Node-RED</text></g>
+      <path class="e hl" d="M190 56 L270 120" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M190 136 L270 131" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M190 216 L270 142" marker-end="url(#ah-hl)"/>
+      <text class="el" x="230" y="162" text-anchor="middle">publish</text>
+      <path class="e" d="M450 125 L530 86" marker-end="url(#ah)"/>
+      <path class="e" d="M450 137 L530 176" marker-end="url(#ah)"/>
+      <text class="el" x="470" y="100">subscribe</text>
+      <text x="20" y="276">sensors/{site}/{id}/telemetry: dữ liệu, QoS 1</text>
+      <text x="20" y="298">sensors/{site}/{id}/status: online hoặc offline, retained, last will</text>
+      <text x="20" y="320">sensors/{site}/{id}/cmd/#: backend gửi lệnh và thông báo OTA</text>
+    </svg>
+    </div>
+    <figcaption>Thiết bị chỉ biết broker; backend và dashboard cùng subscribe, và cây topic tách dữ liệu, trạng thái và lệnh.</figcaption>
+  </figure>
+
+  <h4>CoAP, HTTP và định dạng dữ liệu</h4>
+  <ul>
+    <li><b>CoAP:</b> kiểu REST (GET, PUT, POST) chạy trên UDP, tiêu đề chỉ vài byte, hợp thiết bị rất hẹp tài nguyên hoặc mạng di động tiết kiệm. Ở mức khái niệm: biết nó tồn tại và khi nào hợp (NB-IoT, mạng lưới cục bộ).</li>
+    <li><b>HTTP:</b> đơn giản, ai cũng có, nhưng tiêu đề lớn và mỗi lần hỏi đáp là một chuyến. Hợp khi thiết bị chỉ gửi thưa (vài lần mỗi giờ) hoặc tải firmware.</li>
+    <li><b>JSON:</b> dễ đọc, dễ debug, nhưng lớn: số lưu dạng chữ, tên trường lặp lại. <b>CBOR:</b> kiểu "JSON nhị phân" không cần schema, nhỏ hơn nhiều. <b>Protobuf:</b> cần schema chung và quy tắc tương thích phiên bản, nhỏ nhất, nhưng phải quản lý file định nghĩa. Với hàng nghìn thiết bị trên mạng trả tiền theo dữ liệu thì định dạng nhị phân đáng cân nhắc; với vài chục thiết bị thì JSON là đủ.</li>
+  </ul>
+
+  <h4>Bảo mật kết nối</h4>
+  <p>Chạy MQTT qua TLS (cổng 8883) để mã hóa và xác thực. Thiết bị phải kiểm tra chứng chỉ của broker bằng chứng chỉ CA lưu sẵn trong firmware; bỏ bước kiểm tra thì kẻ giả broker đọc được hết. Phía broker nhận ra thiết bị bằng <b>chứng chỉ riêng cho từng thiết bị</b> (mutual TLS) hoặc user và token riêng; đừng bao giờ dùng chung một khóa cho cả đội máy, vì lộ một thiết bị là lộ tất cả (xem <a href="#t-6-4">6.4 Bảo mật thiết bị nhúng</a>). Kèm theo là danh sách quyền (ACL): thiết bị 42 chỉ được publish vào <code>sensors/farm1/dev42/#</code>. Hai chi tiết hay bị quên: chứng chỉ có ngày hết hạn, nên thiết bị cần đồng hồ đúng (đồng bộ SNTP trước khi bắt tay TLS) và cần kế hoạch gia hạn; và TLS với RSA tốn thời gian và RAM trên MCU, đường cong elliptic (ECDSA P-256) nhẹ hơn.</p>
+
+  <h4>OTA (cập nhật firmware qua sóng)</h4>
+  <p>OTA (over-the-air) là thứ phân biệt sản phẩm với thí nghiệm: nếu không cập nhật được, mọi lỗi bảo mật đều là vĩnh viễn. Quy tắc: không bao giờ ghi đè bản đang chạy. ESP-IDF chia flash thành hai phân vùng ứng dụng <code>ota_0</code> và <code>ota_1</code> cùng phân vùng <code>otadata</code> ghi nhớ bản nào sẽ chạy. Bản mới tải vào phân vùng đang rảnh; chỉ khi tải xong và kiểm tra hợp lệ mới đổi <code>otadata</code> và khởi động lại. Nếu bản mới hỏng, bootloader quay về bản cũ (rollback).</p>
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 290" role="img" aria-label="Bản đồ flash có bootloader, bảng phân vùng, otadata và hai phân vùng ota_0 đang chạy, ota_1 nhận bản mới; bốn bước cập nhật từ tải về, kiểm tra chữ ký, đổi otadata đến đánh dấu hợp lệ hoặc rollback">
+      <g class="n" transform="translate(20,50)"><rect width="100" height="52" rx="6"/><text x="50" y="31" text-anchor="middle">Bootloader</text></g>
+      <g class="n" transform="translate(120,50)"><rect width="90" height="52" rx="6"/><text x="45" y="23" text-anchor="middle">Partition</text><text class="sub" x="45" y="40" text-anchor="middle">table</text></g>
+      <g class="n alt" transform="translate(210,50)"><rect width="90" height="52" rx="6"/><text x="45" y="23" text-anchor="middle">otadata</text><text class="sub" x="45" y="40" text-anchor="middle">bản chạy</text></g>
+      <g class="n hl" transform="translate(300,50)"><rect width="200" height="52" rx="6"/><text x="100" y="23" text-anchor="middle">ota_0</text><text class="sub" x="100" y="40" text-anchor="middle">v1.0 đang chạy</text></g>
+      <g class="n" transform="translate(500,50)"><rect width="200" height="52" rx="6"/><text x="100" y="23" text-anchor="middle">ota_1</text><text class="sub" x="100" y="40" text-anchor="middle">v1.1 mới tải, chưa chạy</text></g>
+      <path class="e dash" d="M255 102 V130 H600 V102" marker-end="url(#ah)"/>
+      <text class="el" x="430" y="124" text-anchor="middle">sau bước 3, otadata trỏ tới ota_1</text>
+      <g class="badge" transform="translate(32,176)"><circle r="11"/><text y="4">1</text></g>
+      <text x="52" y="180">Đang chạy ota_0; tải bản mới vào ota_1, không đụng tới ota_0.</text>
+      <g class="badge" transform="translate(32,206)"><circle r="11"/><text y="4">2</text></g>
+      <text x="52" y="210">Kiểm tra băm và chữ ký của bản mới; sai thì bỏ, ota_0 vẫn chạy.</text>
+      <g class="badge" transform="translate(32,236)"><circle r="11"/><text y="4">3</text></g>
+      <text x="52" y="240">Ghi otadata trỏ tới ota_1 rồi khởi động lại.</text>
+      <g class="badge" transform="translate(32,266)"><circle r="11"/><text y="4">4</text></g>
+      <text x="52" y="270">Bản mới tự kiểm tra và đánh dấu hợp lệ; treo hoặc không đánh dấu thì bootloader quay về ota_0.</text>
+    </svg>
+    </div>
+    <figcaption>Cập nhật A/B: bản đang chạy không bị động tới cho đến khi bản mới được xác nhận chạy tốt.</figcaption>
+  </figure>
+  <ul>
+    <li>Tải qua HTTPS bằng <code>esp_https_ota</code>; lưu ý quan trọng hơn là <b>ký firmware</b>: thiết bị chỉ nhận bản có chữ ký hợp lệ (xem secure boot ở tài liệu ESP-IDF), nếu không thì ai kiểm soát được máy chủ cũng thay được firmware.</li>
+    <li>Bật tùy chọn rollback của bootloader (<code>CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE</code>); sau khi khởi động, bản mới phải tự kiểm tra (nối được Wi-Fi, nối được broker) rồi gọi <code>esp_ota_mark_app_valid_cancel_rollback()</code>. Không gọi thì lần reset sau thiết bị quay về bản cũ.</li>
+    <li>Điều kiện trước khi cập nhật: đủ pin, còn đủ chỗ, mạng ổn. Mất điện giữa chừng thì ota_0 còn nguyên nên thiết bị vẫn sống.</li>
+    <li>Triển khai theo đợt: 1% thiết bị, quan sát, 10%, rồi toàn bộ. Báo phiên bản đang chạy trong mỗi bản tin để thấy đợt nào đang ở bản nào. Với STM32 tự viết bootloader thì xem <a href="#t-5-4">5.4 Bootloader và cập nhật firmware</a>.</li>
+  </ul>
+
+  <h4>Quản lý đội thiết bị</h4>
+  <p>Khi có hàng nghìn thiết bị, phải trả lời được: thiết bị nào còn sống (last seen, trạng thái từ last will), đang chạy phiên bản nào, cấu hình mong muốn so với thực tế (desired và reported state), chứng chỉ nào sắp hết hạn, và thu hồi thiết bị bị mất ra sao. Nên có sổ đăng ký thiết bị (device registry) với ID duy nhất, cấp chứng chỉ riêng lúc sản xuất, và nhóm thiết bị để thả OTA theo đợt. Nền tảng IoT của các nhà cung cấp cloud làm sẵn nhiều việc này; nhưng nguyên lý là những gì ở trên.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">2.000 thiết bị, mỗi thiết bị gửi một bản tin mỗi 30 giây. Tính số message mỗi giây, băng thông với JSON 200 byte và CBOR 60 byte, và thiết kế cây topic.</p>
+    <ol class="steps">
+      <li><b>Số message:</b> 2000 / 30 s = 66,7 message/giây. Mỗi thiết bị: 86.400 / 30 = 2880 message mỗi ngày.</li>
+      <li><b>Băng thông tải trọng:</b> JSON: 66,7 × 200 = 13.333 byte/s, khoảng 13,3 kB/s = 106,7 kbit/s, hay khoảng 1,15 GB mỗi ngày. CBOR: 66,7 × 60 = 4000 byte/s = 32 kbit/s, khoảng 346 MB mỗi ngày. Giảm 3,3 lần.</li>
+      <li><b>Mỗi thiết bị mỗi tháng:</b> 2880 × 30 = 86.400 bản tin: JSON 17,3 MB, CBOR 5,2 MB. Con số này quyết định gói cước nếu dùng mạng di động.</li>
+      <li><b>Chi phí ẩn:</b> mỗi bản tin còn kèm tiêu đề MQTT (khoảng 40 byte với topic 32 ký tự) và tiêu đề TCP/IP (khoảng 40 byte mỗi gói), cộng gói xác nhận chiều ngược lại. Tổng thực khoảng 280 byte (JSON) và 140 byte (CBOR) mỗi bản tin: tiết kiệm thực chỉ cỡ 2 lần, không phải 3,3 lần. Gộp nhiều mẫu vào một bản tin giúp hơn nhiều.</li>
+      <li><b>Tải broker:</b> 66,7 bản tin/giây và 2000 kết nối TCP bền vững là mức thường thấy với một broker như Mosquitto trên máy nhỏ; cái cần để ý là bộ nhớ cho 2000 kết nối và số kết nối lại cùng lúc sau sự cố (tránh để 2000 thiết bị reconnect cùng một giây, thêm độ trễ ngẫu nhiên).</li>
+      <li><b>Cây topic:</b> <code>sensors/{site}/{device_id}/telemetry</code> (dữ liệu), <code>sensors/{site}/{device_id}/status</code> (retained, last will), <code>sensors/{site}/{device_id}/cmd/{lệnh}</code> (backend gửi xuống), <code>sensors/{site}/{device_id}/ota</code> (retained: URL, phiên bản và chữ ký của bản mới). Backend subscribe <code>sensors/+/+/telemetry</code>; ACL giới hạn mỗi thiết bị vào thư mục của nó.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> khoảng 67 bản tin/giây; 13,3 kB/s (JSON) so với 4 kB/s (CBOR) tải trọng, thực tế gấp đôi sau tiêu đề; cây topic tách dữ liệu, trạng thái, lệnh và OTA.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-chip"/></svg>Thực hành</p>
+    <p>Cần: ESP32 DevKit, ESP-IDF 5.x, dự án Wi-Fi ở <a href="#t-4-4">4.4</a> chạy được, Docker, máy tính cùng mạng. Khoảng 50 phút.</p>
+    <ol>
+      <li>Tạo <code>mosquitto.conf</code> (chỉ để thử trong mạng nội bộ, vì cho phép không cần đăng nhập):
+<pre><code>listener 1883
+allow_anonymous true</code></pre>
+      rồi chạy broker, và bật cửa sổ thứ hai để theo dõi mọi bản tin:
+<pre><code>docker run -d --name mq -p 1883:1883 -v "$PWD/mosquitto.conf:/mosquitto/config/mosquitto.conf" eclipse-mosquitto:2
+docker exec -it mq mosquitto_sub -t 'sensors/#' -v</code></pre></li>
+      <li>Trong dự án ESP32 thêm <code>#include "mqtt_client.h"</code> và vào <code>main/CMakeLists.txt</code> thêm <code>mqtt</code> vào <code>REQUIRES</code> (cùng <code>esp_wifi</code>, <code>esp_http_client</code>, <code>nvs_flash</code> nếu chưa có). Chép đoạn code sau và đổi IP broker:
+<pre><code>static void mqtt_event(void *arg, esp_event_base_t base, int32_t id, void *data)
+{
+    esp_mqtt_event_handle_t ev = data;
+    switch ((esp_mqtt_event_id_t)id) {
+    case MQTT_EVENT_CONNECTED:
+        /* status giữ lại (retained) để ai đăng ký sau cũng thấy trạng thái hiện tại */
+        esp_mqtt_client_publish(ev-&gt;client, "sensors/lab/esp32-01/status", "online", 0, 1, 1);
+        break;
+    case MQTT_EVENT_DISCONNECTED:
+        ESP_LOGW("mqtt", "mat ket noi, client se tu noi lai");
+        break;
+    default:
+        break;
+    }
+}
+
+static esp_mqtt_client_handle_t mqtt_start(void)
+{
+    esp_mqtt_client_config_t cfg = {
+        .broker.address.uri     = "mqtt://192.168.1.10:1883",   /* IP máy chạy Mosquitto */
+        .credentials.client_id  = "esp32-01",
+        .session.keepalive      = 15,
+        .session.last_will = {
+            .topic = "sensors/lab/esp32-01/status",
+            .msg = "offline", .qos = 1, .retain = 1,           /* broker phát khi mất kết nối đột ngột */
+        },
+    };
+    esp_mqtt_client_handle_t c = esp_mqtt_client_init(&amp;cfg);
+    esp_mqtt_client_register_event(c, ESP_EVENT_ANY_ID, mqtt_event, NULL);
+    esp_mqtt_client_start(c);
+    return c;
+}
+
+/* trong app_main, sau wifi_start(): */
+esp_mqtt_client_handle_t c = mqtt_start();
+for (int n = 0;; n++) {
+    char buf[64];
+    snprintf(buf, sizeof buf, "{\"n\":%d,\"t\":%.1f}", n, 25.0f + (n % 10) * 0.1f);
+    esp_mqtt_client_publish(c, "sensors/lab/esp32-01/telemetry", buf, 0, 1, 0);   /* QoS 1 */
+    vTaskDelay(pdMS_TO_TICKS(5000));
+}</code></pre></li>
+      <li>Build, nạp, mở monitor. Xem cửa sổ <code>mosquitto_sub</code>.</li>
+      <li>Thử last will: giữ ESP32 chạy rồi rút cáp USB (hoặc nhấn EN để reset). Do keep-alive 15 s, khoảng 20 đến 25 giây sau broker phát <code>offline</code> vào topic status.</li>
+      <li>Mở cửa sổ mới: <code>docker exec mq mosquitto_sub -t 'sensors/lab/esp32-01/status' -v</code>. Đăng ký sau mà vẫn nhận ngay trạng thái cuối nhờ retained.</li>
+      <li><b>Kết quả mong đợi:</b> cứ 5 giây một dòng <code>sensors/lab/esp32-01/telemetry {"n":...}</code>; status chuyển <code>online</code> khi kết nối và <code>offline</code> sau khi rút cáp.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Cùng <code>client_id</code> cho nhiều thiết bị: broker đá kết nối cũ, hai thiết bị đá nhau mãi. Mỗi thiết bị một ID duy nhất.</li>
+      <li>Retained cho dữ liệu cảm biến: ai mới đăng ký cũng nhận số liệu cũ như thể còn mới. Chỉ dùng retained cho trạng thái.</li>
+      <li>Tắt kiểm tra chứng chỉ server cho "dễ chạy" rồi quên bật lại.</li>
+      <li>OTA không kiểm tra chữ ký, hoặc không có rollback: một bản lỗi hoặc một máy chủ bị xâm nhập có thể làm hỏng cả đội thiết bị.</li>
+      <li>Chứng chỉ thiết bị hết hạn đồng loạt vì cấp cùng ngày: cả đội mất kết nối cùng lúc.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>MQTT cho thiết bị chỉ gửi một lần mỗi vài giờ: giữ kết nối TCP và TLS đắt hơn cứ gửi một yêu cầu HTTPS rồi ngắt. Cân nhắc HTTP hoặc CoAP.</li>
+      <li>QoS 2 gần như luôn không đáng giá: dùng QoS 1 và làm backend idempotent.</li>
+      <li>Điều khiển thời gian thực cứng qua MQTT và internet: độ trễ và mất kết nối khó đoán; điều khiển vòng kín phải nằm trên thiết bị.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>MQTT: broker trung gian, topic phân cấp, QoS 0/1/2, retained cho trạng thái, last will cho phát hiện mất kết nối.</li>
+      <li>2.000 thiết bị mỗi 30 giây là 66,7 bản tin/giây; tiêu đề giao thức làm giảm lợi ích của định dạng nhị phân.</li>
+      <li>TLS kiểm tra chứng chỉ server và mỗi thiết bị có thông tin xác thực riêng, không dùng chung.</li>
+      <li>OTA an toàn cần hai phân vùng, chữ ký hợp lệ và rollback khi bản mới không tự xác nhận.</li>
+      <li>Triển khai theo đợt và luôn báo phiên bản trong telemetry.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>500 thiết bị, mỗi thiết bị một bản tin 100 byte mỗi 20 giây. Số bản tin mỗi giây và băng thông tải trọng?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>500 / 20 = 25 bản tin/giây; 25 × 100 = 2500 byte/s = 20 kbit/s.</p></details></li>
+      <li><p>Thiết bị đặt keep-alive 60 s. Sau khoảng bao lâu broker phát last will khi rút nguồn đột ngột?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Tối đa khoảng 1,5 × 60 = 90 giây kể từ gói cuối.</p></details></li>
+      <li><p>Vì sao OTA nên có hai phân vùng ứng dụng thay vì ghi đè lên bản đang chạy?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Mất điện hoặc mất mạng giữa lúc ghi sẽ để lại firmware dở dang, thiết bị không khởi động nữa. Với hai phân vùng, bản cũ còn nguyên cho tới khi bản mới được tải đủ, kiểm tra và xác nhận chạy được.</p></details></li>
+      <li><p>Phỏng vấn: khác biệt giữa QoS 1 và QoS 2 của MQTT, và vì sao thường chọn QoS 1?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>QoS 1 bảo đảm ít nhất một lần (có thể trùng) bằng một cặp PUBLISH và PUBACK; QoS 2 đúng một lần bằng bắt tay bốn gói, tốn băng thông, độ trễ và trạng thái ở cả hai đầu. Hầu hết hệ thống chọn QoS 1 và xử lý trùng ở backend bằng ID bản tin (idempotency), vì rẻ hơn và đơn giản hơn.</p></details></li>
+    </ol>
+  </details>
+</section>

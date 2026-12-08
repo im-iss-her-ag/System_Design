@@ -1,0 +1,237 @@
+<section class="topic" id="t-2-2">
+  <header class="t-head">
+    <p class="t-num">2.2</p>
+    <h3>Bộ nhớ và linker</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: biết biến và hàm của mình nằm ở đâu trong flash và RAM, hiểu startup code làm gì trước main, đọc map file và size để tìm chỗ tốn bộ nhớ, và phát hiện tràn stack.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Trên PC bạn ít khi nghĩ biến nằm ở đâu. Trên MCU chỉ có vài chục đến vài trăm KB RAM: một mảng quên đánh dấu <code>const</code> hay một stack quá nhỏ đủ làm thiết bị treo. Hiểu bản đồ bộ nhớ là kỹ năng chẩn đoán cơ bản.</p>
+
+  <h4>Hai loại bộ nhớ</h4>
+  <p>STM32F446RE có 512 KB flash bắt đầu tại 0x0800 0000 và 128 KB SRAM bắt đầu tại 0x2000 0000 (cách chia SRAM thành các khối con xem trong RM0390). Flash giữ nguyên khi mất điện, đọc nhanh nhưng ghi chậm và chỉ xóa theo sector. RAM mất khi mất điện, đọc ghi nhanh. Chương trình nằm ở flash và chạy trực tiếp từ đó; biến thay đổi được phải ở RAM.</p>
+
+  <h4>Các section của một chương trình C</h4>
+  <p>Trình biên dịch phân loại mọi thứ vào các section; linker đặt các section vào bộ nhớ.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Section</th><th>Chứa gì</th><th>Nằm ở</th><th>Ví dụ</th></tr></thead>
+    <tbody>
+      <tr><td>.isr_vector</td><td>Bảng vector ngắt; từ đầu tiên là giá trị khởi tạo của stack pointer, từ thứ hai là địa chỉ Reset_Handler</td><td>Flash, đầu vùng nhớ</td><td>Do file startup tạo</td></tr>
+      <tr><td>.text</td><td>Mã máy</td><td>Flash</td><td>Các hàm</td></tr>
+      <tr><td>.rodata</td><td>Dữ liệu chỉ đọc</td><td>Flash</td><td><code>const uint8_t font[] = {...}</code>, chuỗi hằng</td></tr>
+      <tr><td>.data</td><td>Biến toàn cục hoặc static có giá trị đầu khác 0</td><td>RAM khi chạy; giá trị đầu lưu ở flash</td><td><code>uint32_t gain = 5;</code></td></tr>
+      <tr><td>.bss</td><td>Biến toàn cục hoặc static không có giá trị đầu hoặc bằng 0</td><td>RAM (chỉ chiếm chỗ, không có bản trong flash)</td><td><code>uint8_t frame[4096];</code></td></tr>
+      <tr><td>heap</td><td>Vùng cho <code>malloc</code></td><td>RAM</td><td>Cấp phát động</td></tr>
+      <tr><td>stack</td><td>Biến cục bộ, địa chỉ trả về; mỗi lần gọi hàm dùng thêm một khung</td><td>RAM, đỉnh RAM, mọc xuống</td><td>Biến cục bộ trong hàm</td></tr>
+    </tbody>
+  </table></div>
+  <p>Có thể kiểm chứng phân loại trên máy tính: biên dịch một file có <code>const uint8_t a[64] = {1}</code>, <code>uint8_t b[64] = {1}</code>, <code>uint8_t c[256]</code> rồi chạy <code>nm</code>; <code>a</code> rơi vào .rodata (ký hiệu R), <code>b</code> vào .data (D) và <code>c</code> vào .bss (B). Lệnh <code>size</code> báo đúng 64 byte data và 256 byte bss cho các biến đó.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 390" role="img" aria-label="Bản đồ bộ nhớ STM32F446: flash chứa vector table, text, rodata và bản gốc của data; RAM chứa data, bss, heap và stack; lúc khởi động .data được copy từ flash sang RAM và .bss được xóa về 0">
+      <rect class="zone" x="10" y="10" width="320" height="290" rx="14"/>
+      <text class="zl" x="26" y="34">Flash 512 KB, từ 0x0800 0000</text>
+      <rect class="zone" x="420" y="10" width="290" height="290" rx="14"/>
+      <text class="zl" x="436" y="34">SRAM 128 KB, từ 0x2000 0000</text>
+
+      <g class="n" transform="translate(30,48)">
+        <rect width="280" height="44" rx="10"/>
+        <text x="140" y="27" text-anchor="middle">Vector table</text>
+      </g>
+      <g class="n" transform="translate(30,104)">
+        <rect width="280" height="44" rx="10"/>
+        <text x="140" y="27" text-anchor="middle">.text: mã chương trình</text>
+      </g>
+      <g class="n" transform="translate(30,160)">
+        <rect width="280" height="44" rx="10"/>
+        <text x="140" y="27" text-anchor="middle">.rodata: hằng số const</text>
+      </g>
+      <g class="n hl" transform="translate(30,216)">
+        <rect width="280" height="44" rx="10"/>
+        <text x="140" y="27" text-anchor="middle">.data: bản gốc giá trị đầu</text>
+      </g>
+
+      <g class="n hl" transform="translate(440,48)">
+        <rect width="250" height="44" rx="10"/>
+        <text x="125" y="27" text-anchor="middle">.data: biến có giá trị đầu</text>
+      </g>
+      <g class="n" transform="translate(440,104)">
+        <rect width="250" height="44" rx="10"/>
+        <text x="125" y="27" text-anchor="middle">.bss: biến bằng 0</text>
+      </g>
+      <g class="n alt" transform="translate(440,160)">
+        <rect width="250" height="44" rx="10"/>
+        <text x="125" y="27" text-anchor="middle">heap (mọc lên)</text>
+      </g>
+      <g class="n" transform="translate(440,216)">
+        <rect width="250" height="44" rx="10"/>
+        <text x="125" y="27" text-anchor="middle">stack (mọc xuống)</text>
+      </g>
+      <text class="tick" x="690" y="284" text-anchor="end">_estack = 0x2002 0000</text>
+
+      <path class="e hl" d="M310 238 H375 V70 H440" marker-end="url(#ah-hl)"/>
+      <g class="badge" transform="translate(375,154)"><circle r="11"/><text y="4">1</text></g>
+      <g class="badge" transform="translate(403,126)"><circle r="11"/><text y="4">2</text></g>
+
+      <text x="30" y="336">1: Reset_Handler copy .data từ flash sang RAM</text>
+      <text x="30" y="360">2: Reset_Handler xóa .bss về 0, rồi mới gọi main</text>
+    </svg>
+    </div>
+    <figcaption>Flash giữ mã và bản gốc của .data; RAM giữ dữ liệu sống. Trước main, startup code phải copy .data và xóa .bss.</figcaption>
+  </figure>
+
+  <h4>Startup code và linker script</h4>
+  <p>Khi reset, CPU Cortex-M nạp stack pointer từ từ đầu tiên của bảng vector và nhảy tới địa chỉ ở từ thứ hai: <code>Reset_Handler</code>. RAM lúc này chứa rác. Reset_Handler phải chuẩn bị môi trường C. Bản dưới là dạng C của việc mà file startup (<code>startup_stm32f446xx.s</code>, viết bằng assembly) làm:</p>
+<pre><code>extern uint32_t _sidata, _sdata, _edata, _sbss, _ebss;
+
+void Reset_Handler(void)
+{
+    const uint32_t *src = &amp;_sidata;
+    for (uint32_t *dst = &amp;_sdata; dst &lt; &amp;_edata; ) {
+        *dst++ = *src++;                    /* copy .data: flash -&gt; RAM */
+    }
+    for (uint32_t *p = &amp;_sbss; p &lt; &amp;_ebss; ) {
+        *p++ = 0u;                          /* xóa .bss */
+    }
+    SystemInit();
+    __libc_init_array();
+    (void)main();
+    for (;;) { }
+}</code></pre>
+  <p>Các ký hiệu <code>_sdata</code>, <code>_edata</code>, <code>_sidata</code>... không do bạn định nghĩa trong C mà do linker script sinh ra. Linker script (file <code>.ld</code>) mô tả vùng nhớ và cách xếp section. Phần cốt lõi, rút gọn:</p>
+<pre><code>MEMORY
+{
+  FLASH (rx)  : ORIGIN = 0x08000000, LENGTH = 512K
+  RAM   (xrw) : ORIGIN = 0x20000000, LENGTH = 128K
+}
+_estack = ORIGIN(RAM) + LENGTH(RAM);        /* 0x20020000 */
+
+SECTIONS
+{
+  .isr_vector : { KEEP(*(.isr_vector)) } &gt;FLASH
+  .text   : { *(.text*) *(.rodata*) . = ALIGN(4); } &gt;FLASH
+  _sidata = LOADADDR(.data);
+  .data   : { _sdata = .; *(.data*) . = ALIGN(4); _edata = .; } &gt;RAM AT&gt; FLASH
+  .bss    : { _sbss = .; *(.bss*) *(COMMON) . = ALIGN(4); _ebss = .; } &gt;RAM
+}</code></pre>
+  <p><code>&gt;RAM AT&gt; FLASH</code> nghĩa là section chạy ở địa chỉ RAM (VMA) nhưng nội dung được lưu ở flash (LMA); chính khoảng chênh này là lý do cần copy. Tổng kích thước flash thật bằng text + data (mã, hằng số, và bản gốc của .data); RAM tĩnh bằng data + bss.</p>
+
+  <h4>Đọc kích thước và map file</h4>
+  <ul>
+    <li><code>arm-none-eabi-size app.elf</code> in ba cột text, data, bss. Flash dùng = text + data; RAM tĩnh dùng = data + bss (chưa tính heap và stack mà linker script có thể dành riêng thêm).</li>
+    <li><code>-Wl,-Map=app.map</code> sinh map file: danh sách mọi section, hàm, biến kèm địa chỉ và kích thước, theo từng file object. Thêm <code>-Wl,--print-memory-usage</code> để linker in phần trăm sử dụng mỗi vùng.</li>
+    <li><code>arm-none-eabi-nm --size-sort -S --radix=d app.elf</code> liệt kê ký hiệu theo kích thước, cho biết cái nào lớn nhất.</li>
+    <li>Khi dữ liệu vượt dung lượng, linker báo kiểu <code>region 'RAM' overflowed by N bytes</code>.</li>
+  </ul>
+
+  <h4>Stack, heap và tràn stack</h4>
+  <p>Stack mọc xuống từ đỉnh RAM, heap mọc lên từ cuối .bss. Hai vùng chạy về phía nhau; nếu chạm nhau, stack đè lên dữ liệu heap hoặc .bss mà không có thông báo. Triệu chứng: biến tự đổi giá trị, HardFault ngẫu nhiên. Hai kỹ thuật phát hiện:</p>
+  <ul>
+    <li><b>Tô mẫu stack (stack painting):</b> lúc khởi động ghi một mẫu đặc biệt vào vùng stack, lúc chạy kiểm tra xem mẫu còn nguyên đến đâu. Đây là cách đo mức dùng stack lớn nhất (high-water mark) rẻ nhất. Mã sau chạy trên máy tính để bạn thử:
+<pre><code>#define STACK_FILL 0xA5A5A5A5u
+
+void stack_paint(uint32_t *low, const uint32_t *high)
+{
+    while (low &lt; high) { *low++ = STACK_FILL; }
+}
+
+size_t stack_untouched_words(const uint32_t *low, const uint32_t *high)
+{
+    const uint32_t *p = low;
+    while (p &lt; high &amp;&amp; *p == STACK_FILL) { p++; }
+    return (size_t)(p - low);
+}</code></pre></li>
+    <li><b>MPU (memory protection unit):</b> STM32F446 có MPU; cấu hình một vùng nhỏ không truy cập ở đáy stack, khi stack chạm vùng này sẽ sinh lỗi ngay chỗ tràn thay vì hỏng dữ liệu âm thầm. Chi tiết cấu hình xem tài liệu lập trình lõi Cortex-M4.</li>
+    <li>Phân tích tĩnh: <code>-fstack-usage</code> cho biết mỗi hàm dùng bao nhiêu byte stack, <code>-Wstack-usage=N</code> cảnh báo hàm vượt N byte (chưa tính chuỗi gọi lồng nhau).</li>
+  </ul>
+  <p>Về heap: tránh dùng trong thiết bị chạy lâu năm vì phân mảnh. Ví dụ cấp ba khối 100 byte A, B, C liền nhau, giải phóng A và C: còn 200 byte trống nhưng không liền kề, nên yêu cầu 150 byte thất bại dù tổng dung lượng đủ.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Firmware không link được vì hết 128 KB RAM. Map file cho thấy: buffer 64 KB, stack 8 KB, heap 16 KB (do <code>printf</code> và thư viện dùng <code>malloc</code>), bảng font 40 KB nằm trong .data, các biến khác 12 KB .bss và 4 KB .data. Tìm chỗ tiết kiệm và tính lại.</p>
+    <ol class="steps">
+      <li><b>Cộng lại:</b> 64 + 8 + 16 + 40 + 12 + 4 = 144 KB, vượt 128 KB đúng 16 KB (16.384 byte); linker báo <code>region 'RAM' overflowed by 16384 bytes</code>.</li>
+      <li><b>Bảng font:</b> không đổi nội dung, chỉ thêm <code>const</code> (<code>static const uint8_t font[]</code>). Bảng chuyển từ .data sang .rodata nằm ở flash: tiết kiệm 40 KB RAM mà flash không tốn thêm, vì trước đó flash đã giữ bản gốc của bảng này rồi.</li>
+      <li><b>Buffer 64 KB:</b> xem lại nhu cầu. Nếu dữ liệu xử lý được theo dải, dùng buffer 16 KB (ví dụ hai nửa 8 KB cho DMA double buffer, xem <a href="#t-3-5">3.5 DMA</a>): tiết kiệm 48 KB.</li>
+      <li><b>Heap 16 KB:</b> thay printf nặng bằng bản nhỏ (newlib-nano hoặc hàm in tự viết), bỏ <code>malloc</code> trong code ứng dụng, giảm heap xuống 4 KB: tiết kiệm 12 KB.</li>
+      <li><b>Stack 8 KB:</b> giữ nguyên cho tới khi đo bằng tô mẫu; không cắt theo cảm tính.</li>
+      <li><b>Tính lại:</b> 16 + 8 + 4 + 0 + 12 + 4 = 44 KB, chiếm 44 / 128 = khoảng 34% RAM.</li>
+    </ol>
+    <div class="scroll"><table>
+      <thead><tr><th>Mục</th><th>Trước (KB)</th><th>Sau (KB)</th><th>Cách</th></tr></thead>
+      <tbody>
+        <tr><td>Buffer</td><td>64</td><td>16</td><td>Xử lý theo dải, DMA double buffer</td></tr>
+        <tr><td>Stack</td><td>8</td><td>8</td><td>Giữ; đo bằng tô mẫu</td></tr>
+        <tr><td>Heap</td><td>16</td><td>4</td><td>Bỏ malloc, printf nhỏ</td></tr>
+        <tr><td>Font</td><td>40</td><td>0</td><td>Thêm const, chuyển sang flash</td></tr>
+        <tr><td>.bss khác + .data khác</td><td>16</td><td>16</td><td>Giữ</td></tr>
+        <tr><td><b>Tổng</b></td><td><b>144</b></td><td><b>44</b></td><td></td></tr>
+      </tbody>
+    </table></div>
+    <p class="result"><b>Kết luận:</b> chỉ hai thay đổi (const cho font, giảm buffer) đã đủ để link: 144 − 40 − 48 = 56 KB. Hai thay đổi còn lại để lấy biên an toàn.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-chip"/></svg>Thực hành</p>
+    <p>Cần: project blink của <a href="#t-1-1">1.1 Bản đồ embedded</a> trong STM32CubeIDE (đã kèm arm-none-eabi-gcc). Khoảng 40 phút. Lệnh dưới chạy trong terminal của CubeIDE hoặc bất kỳ terminal nào có arm-none-eabi trong PATH.</p>
+    <ol>
+      <li>Build project ở cấu hình Debug. Vào thư mục build (<code>Debug</code>) và xem:
+<pre><code>arm-none-eabi-size blink.elf
+arm-none-eabi-nm --size-sort -S --radix=d blink.elf | tail -n 10</code></pre></li>
+      <li>Mở <code>blink.map</code>; tìm các đoạn <code>.data</code>, <code>.bss</code> và ký hiệu <code>_estack</code>. Đối chiếu địa chỉ với bản đồ bộ nhớ ở trên.</li>
+      <li>Thêm vào <code>main.c</code> một mảng toàn cục lớn có truy cập (để linker không loại bỏ), build lại và so sánh <code>size</code>:
+<pre><code>volatile uint8_t big[20000];
+/* trong main(), trước vòng while: */
+big[0] = 1;</code></pre></li>
+      <li>Thêm một bảng const nhỏ và đọc một phần tử để không bị loại:
+<pre><code>static const uint8_t table[4096] = {1, 2, 3};
+/* trong main(): */
+volatile uint8_t sink = table[1];
+(void)sink;</code></pre>
+      Build lại, so sánh: <code>text</code> tăng, <code>data</code> và <code>bss</code> không đổi theo bảng này.</li>
+      <li>Đổi <code>big</code> thành 200000 phần tử và build: quan sát thông báo lỗi của linker về vùng RAM.</li>
+      <li><b>Kết quả mong đợi:</b> bss tăng khoảng 20.000 byte ở bước 3; text tăng khoảng 4.096 byte ở bước 4 (nhưng bss, data không tăng); bước 5 báo <code>region 'RAM' overflowed</code> và không tạo ra file elf nạp được. Xóa các dòng thử nghiệm sau khi xong.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Quên <code>const</code> cho bảng tra lớn: tốn RAM không cần thiết (đồng thời tốn thời gian copy lúc khởi động).</li>
+      <li>Khai báo mảng lớn trong hàm: nằm trên stack, dễ tràn.</li>
+      <li>Linker báo còn RAM nhưng chạy vẫn hỏng: <code>size</code> không tính stack và heap dùng khi chạy; cần đo stack thực tế.</li>
+      <li>Đệ quy sâu hoặc ISR lồng nhau làm stack cạn bất ngờ.</li>
+      <li>Biến toàn cục khởi tạo 0 tường minh (<code>= 0</code>) vẫn vào .bss; còn <code>= 5</code> thì vào .data và tốn cả flash lẫn RAM.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không dùng <code>malloc</code> và <code>free</code> trong thiết bị chạy liên tục nhiều tháng; nếu cần cấp phát động, dùng pool kích thước cố định.</li>
+      <li>Không cắt stack theo cảm tính để tiết kiệm RAM; đo trước bằng tô mẫu hoặc <code>-fstack-usage</code>.</li>
+      <li>Không tự viết lại linker script khi file mặc định của CubeIDE đã đủ; chỉ sửa khi cần vùng nhớ riêng (ví dụ bootloader, <a href="#t-5-4">5.4 Bootloader và cập nhật firmware</a>).</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Flash = mã + hằng số + bản gốc .data; RAM = .data + .bss + heap + stack.</li>
+      <li>Trước main, Reset_Handler copy .data và xóa .bss.</li>
+      <li>const đưa dữ liệu vào flash; biến toàn cục có giá trị đầu khác 0 tốn cả hai.</li>
+      <li>size cho flash = text + data, RAM tĩnh = data + bss; stack và heap phải đo riêng.</li>
+      <li>Phát hiện tràn stack bằng tô mẫu hoặc MPU; tránh heap trong thiết bị chạy lâu.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p><code>arm-none-eabi-size</code> báo text = 30.000, data = 1.200, bss = 9.000. Flash và RAM tĩnh đã dùng bao nhiêu?</p><details class="ans"><summary>Xem đáp án</summary><p>Flash = text + data = 31.200 byte. RAM tĩnh = data + bss = 10.200 byte (chưa tính heap và stack).</p></details></li>
+      <li><p>Hai biến toàn cục <code>int a = 0;</code> và <code>int b = 7;</code> nằm ở section nào?</p><details class="ans"><summary>Xem đáp án</summary><p><code>a</code> ở .bss (giá trị 0 nên không cần lưu bản gốc), <code>b</code> ở .data (bản gốc 7 lưu trong flash, được copy sang RAM lúc khởi động).</p></details></li>
+      <li><p>Vì sao bắt buộc phải copy .data và xóa .bss trước khi gọi main?</p><details class="ans"><summary>Xem đáp án</summary><p>Sau reset RAM chứa giá trị ngẫu nhiên. Chuẩn C bảo đảm biến toàn cục có giá trị đầu đã khai báo và biến không khởi tạo bằng 0. Startup code là nơi thực hiện bảo đảm đó.</p></details></li>
+      <li><p>Phỏng vấn: stack và heap khác nhau thế nào, và vì sao firmware chạy lâu năm thường tránh heap?</p><details class="ans"><summary>Xem đáp án</summary><p>Stack tự quản lý theo lời gọi hàm (cấp và thu hồi theo thứ tự LIFO, nhanh, kích thước tối đa biết khi thiết kế); heap cấp phát tự do, thời gian không xác định, và gây phân mảnh: sau nhiều lần cấp và giải phóng có thể thất bại dù tổng bộ nhớ trống đủ, và lỗi này chỉ lộ ra sau nhiều tuần chạy.</p></details></li>
+    </ol>
+  </details>
+</section>

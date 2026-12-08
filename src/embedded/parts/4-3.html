@@ -1,0 +1,194 @@
+<section class="topic" id="t-4-3">
+  <header class="t-head">
+    <p class="t-num">4.3</p>
+    <h3>CAN bus</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: hiểu vì sao xe hơi dùng CAN, phân tích phân xử theo ID từng bit, tính bit timing cho 500 kbit/s và tải bus, và chạy CAN ở loopback mode trên F446.</p>
+    <p class="t-meta"><span class="pill">65 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Một chiếc xe có hàng chục ECU (bộ điều khiển) cần trao đổi tín hiệu liên tục trong môi trường nhiễu điện từ nặng. CAN giải quyết bằng một bus hai dây chống nhiễu, không cần bên chủ trung tâm, và có phân xử ưu tiên nên tin nhắn quan trọng luôn đi trước. Nó cũng phổ biến trong công nghiệp và robot.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <dl class="terms">
+    <dt>Bus đa chủ (multi-master)</dt><dd>Mọi node đều có quyền phát khi bus rảnh. Không có master hay địa chỉ node; mỗi khung mang một <b>ID</b> mô tả nội dung và độ ưu tiên, không phải địa chỉ đích. Node nào quan tâm ID đó thì nhận (qua bộ lọc).</dd>
+    <dt>Truyền vi sai</dt><dd>Hai dây CAN_H và CAN_L; bên nhận chỉ xét hiệu điện áp, nên nhiễu tác động đồng thời lên cả hai dây bị triệt tiêu. Có hai trạng thái: <b>dominant</b> (logic 0, CAN_H cao hơn CAN_L) và <b>recessive</b> (logic 1, hiệu gần 0). Mức điện áp cụ thể phụ thuộc transceiver (xem datasheet SN65HVD230 chạy 3,3 V).</dd>
+    <dt>Điện trở kết cuối</dt><dd>Hai điện trở 120 Ω ở hai đầu bus để chống phản xạ sóng. Đo khi tắt nguồn giữa CAN_H và CAN_L ra khoảng 60 Ω (hai điện trở song song). Nút nằm giữa bus không cần thêm điện trở.</dd>
+    <dt>Transceiver</dt><dd>Chip chuyển tín hiệu số TX, RX của MCU thành mức vi sai trên bus (ví dụ SN65HVD230). MCU chỉ chứa bộ điều khiển CAN (bxCAN trên F446); không nối thẳng chân CAN của MCU ra dây bus.</dd>
+    <dt>Tốc độ và chiều dài</dt><dd>Classic CAN tối đa 1 Mbit/s. Quy tắc ngón tay cái: khoảng 40 m ở 1 Mbit/s, khoảng 100 m ở 500 kbit/s; bus càng dài thì phải chạy càng chậm.</dd>
+  </dl>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 260" role="img" aria-label="Bus CAN gồm hai dây CAN_H và CAN_L, ba ECU nối vào giữa bus, hai đầu bus có điện trở kết cuối 120 ôm">
+      <g class="n alt" transform="translate(20,118)"><rect width="110" height="84" rx="10"/><text x="55" y="38" text-anchor="middle">120 Ω</text><text class="sub" x="55" y="56" text-anchor="middle">kết cuối</text></g>
+      <g class="n alt" transform="translate(590,118)"><rect width="110" height="84" rx="10"/><text x="55" y="38" text-anchor="middle">120 Ω</text><text class="sub" x="55" y="56" text-anchor="middle">kết cuối</text></g>
+      <g class="n" transform="translate(160,20)"><rect width="120" height="52" rx="10"/><use href="#i-car" x="12" y="14" width="24" height="24"/><text x="44" y="31">ECU A</text></g>
+      <g class="n" transform="translate(300,20)"><rect width="120" height="52" rx="10"/><use href="#i-car" x="12" y="14" width="24" height="24"/><text x="44" y="31">ECU B</text></g>
+      <g class="n" transform="translate(440,20)"><rect width="120" height="52" rx="10"/><use href="#i-car" x="12" y="14" width="24" height="24"/><text x="44" y="31">ECU C</text></g>
+      <path class="e hl" d="M130 148 H590"/>
+      <path class="e" d="M130 172 H590"/>
+      <path class="e hl" d="M212 72 V148"/><path class="e" d="M228 72 V172"/>
+      <path class="e hl" d="M352 72 V148"/><path class="e" d="M368 72 V172"/>
+      <path class="e hl" d="M492 72 V148"/><path class="e" d="M508 72 V172"/>
+      <text class="el" x="140" y="140">CAN_H</text>
+      <text class="el" x="140" y="190">CAN_L</text>
+      <text x="360" y="236" text-anchor="middle">Bus thẳng, hai đầu có 120 Ω; tắt nguồn và đo giữa CAN_H và CAN_L thì ra khoảng 60 Ω</text>
+    </svg>
+    </div>
+    <figcaption>Bus CAN: đường thẳng, các node rẽ nhánh ngắn, mỗi đầu một điện trở 120 Ω.</figcaption>
+  </figure>
+
+  <h4>Khung dữ liệu</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Trường</th><th>Độ dài</th><th>Ý nghĩa</th></tr></thead>
+    <tbody>
+      <tr><td>SOF</td><td>1 bit</td><td>Bit dominant mở đầu</td></tr>
+      <tr><td>ID</td><td>11 bit (chuẩn) hoặc 29 bit (mở rộng)</td><td>Nhận dạng nội dung; ID nhỏ ưu tiên cao</td></tr>
+      <tr><td>RTR, IDE, r0</td><td>3 bit</td><td>Loại khung (dữ liệu hoặc yêu cầu), ID chuẩn hay mở rộng, bit dự trữ</td></tr>
+      <tr><td>DLC</td><td>4 bit</td><td>Số byte dữ liệu (0 đến 8)</td></tr>
+      <tr><td>Data</td><td>0 đến 64 bit</td><td>Nội dung</td></tr>
+      <tr><td>CRC</td><td>15 bit + 1 delimiter</td><td>Phát hiện lỗi</td></tr>
+      <tr><td>ACK</td><td>2 bit</td><td>Mọi node nhận đúng đều kéo bit này xuống dominant</td></tr>
+      <tr><td>EOF + IFS</td><td>7 + 3 bit</td><td>Kết thúc khung và khoảng cách giữa khung</td></tr>
+    </tbody>
+  </table></div>
+  <p>Tổng bit của khung chuẩn 8 byte: 1 + 11 + 3 + 4 + 64 + 16 + 2 + 7 + 3 = 111 bit. Thêm vào đó là <b>bit stuffing</b>: từ SOF đến hết CRC, sau mỗi 5 bit liên tiếp giống nhau, bên phát chèn thêm một bit đối lập (11111 thành 111110) để bảo đảm luôn có cạnh cho bên nhận đồng bộ clock; bên nhận bỏ bit chèn đi. Trường hợp xấu nhất chèn thêm ⌊(34 + 8n − 1) / 4⌋ bit; với n = 8 là ⌊97 / 4⌋ = 24 bit, nâng khung lên 135 bit.</p>
+
+  <h4>Phân xử theo ID</h4>
+  <p>Khi bus rảnh, nhiều node có thể bắt đầu phát cùng lúc. Mỗi node vừa phát vừa đọc lại trạng thái bus. Dominant (0) luôn thắng recessive (1), nên bus bằng phép AND của các node đang phát. Node nào phát bit 1 nhưng đọc thấy bus là 0 biết rằng có node ưu tiên cao hơn, tự bỏ cuộc và chuyển sang nhận, không mất khung nào của node thắng. ID nhỏ (nhiều bit 0 ở đầu) thắng. Đây là phân xử không phá hủy (non-destructive), khác với Ethernet đời cũ phải phát lại khi đụng độ.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 300" role="img" aria-label="Ba node phát ID 0x100, 0x0F0, 0x200 cùng lúc: node C thua ở bit ID9, node A thua ở bit ID8, node B với ID 0x0F0 thắng phân xử; bus là phép AND của ba tín hiệu">
+      <text x="20" y="66">Node A 0x100</text>
+      <polyline class="line" points="130,48 170,48 170,76 232,76 294,76 356,76 356,48 418,48 480,48 542,48 604,48 634,48"/>
+      <text x="20" y="122">Node B 0x0F0</text>
+      <polyline class="line" points="130,104 170,104 170,132 232,132 294,132 356,132 418,132 418,104 480,104 542,104 604,104 634,104"/>
+      <text x="20" y="178">Node C 0x200</text>
+      <polyline class="line" points="130,160 170,160 170,188 232,188 294,188 294,160 356,160 418,160 480,160 542,160 604,160 634,160"/>
+      <text x="20" y="246">Bus (AND)</text>
+      <polyline class="line hl" points="130,228 170,228 170,256 232,256 294,256 356,256 418,256 418,228 480,228 542,228 604,228 634,228"/>
+      <text class="tick" x="201" y="28" text-anchor="middle">SOF</text>
+      <text class="tick" x="263" y="28" text-anchor="middle">ID10</text>
+      <text class="tick" x="325" y="28" text-anchor="middle">ID9</text>
+      <text class="tick" x="387" y="28" text-anchor="middle">ID8</text>
+      <text class="tick" x="449" y="28" text-anchor="middle">ID7</text>
+      <text class="tick" x="511" y="28" text-anchor="middle">ID6</text>
+      <text class="tick" x="573" y="28" text-anchor="middle">ID5</text>
+      <rect class="zone" x="294" y="150" width="62" height="46" rx="4"/>
+      <text class="tick" x="325" y="212" text-anchor="middle">C thua</text>
+      <rect class="zone" x="356" y="38" width="62" height="46" rx="4"/>
+      <text class="tick" x="387" y="96" text-anchor="middle">A thua</text>
+      <line class="axis" x1="130" y1="282" x2="634" y2="282"/>
+      <text class="tick" x="640" y="286">t</text>
+    </svg>
+    </div>
+    <figcaption>Phân xử từng bit: C thua ở bit ID9 (phát 1, thấy 0), A thua ở bit ID8, B giữ bus và gửi tiếp.</figcaption>
+  </figure>
+
+  <h4>Bit timing</h4>
+  <p>Mỗi bit CAN được chia thành các time quantum (tq). Thời gian bit = 1 tq (Sync_Seg) + BS1 + BS2, trong đó điểm lấy mẫu nằm giữa BS1 và BS2. Tỷ lệ điểm lấy mẫu = (1 + BS1) / (1 + BS1 + BS2), thường chọn 75% đến 87,5%. Tốc độ: baud = PCLK1 / (BRP × (1 + BS1 + BS2)). SJW là độ nới tối đa khi đồng bộ lại. Với PCLK1 = 45 MHz và 500 kbit/s cần BRP × (1 + BS1 + BS2) = 90: chọn BRP = 6, 15 tq mỗi bit (tq = 133,3 ns), BS1 = 11, BS2 = 3 cho điểm lấy mẫu 12 / 15 = 80%. Mọi node trên bus phải có cùng baud và điểm lấy mẫu gần nhau.</p>
+
+  <h4>Lỗi và bộ lọc</h4>
+  <ul>
+    <li>Bộ điều khiển phát hiện lỗi bit, lỗi stuffing, lỗi CRC, lỗi form và lỗi ACK. Khi phát hiện, nó phát một <i>error frame</i> (6 bit dominant) để mọi node bỏ khung hỏng, và khung được gửi lại tự động.</li>
+    <li>Mỗi node có bộ đếm lỗi TEC (phát) và REC (nhận). <b>Error active</b> khi cả hai dưới 128: node tham gia bình thường. <b>Error passive</b> khi một trong hai vượt 127: node vẫn chạy nhưng phát error frame yếu hơn. <b>Bus-off</b> khi TEC vượt 255: node tự ngắt khỏi bus để không phá bus; chỉ trở lại sau một chuỗi điều kiện phục hồi (128 lần 11 bit recessive liên tiếp).</li>
+    <li>Bộ lọc ID của bxCAN (28 bank dùng chung hai controller) cho phần cứng lọc khung theo ID và mask, trước khi vào FIFO nhận; CPU không phải xử lý khung không liên quan.</li>
+    <li><b>CAN FD</b> cho tới 64 byte mỗi khung và tăng tốc phần dữ liệu. F446 chỉ có bxCAN (classic), không có CAN FD; dòng khác của ST (như G4, H7) có FDCAN.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Ba node gửi ID 0x100, 0x0F0, 0x200 cùng lúc: ai thắng? Tính tải bus 500 kbit/s với 20 loại message chu kỳ 10 ms, mỗi khung chuẩn 8 byte.</p>
+    <ol class="steps">
+      <li><b>Viết ID 11 bit:</b> 0x100 = 001 0000 0000; 0x0F0 = 000 1111 0000; 0x200 = 010 0000 0000.</li>
+      <li><b>Bit ID10 (đầu tiên):</b> cả ba cùng phát 0, không ai thua. <b>Bit ID9:</b> 0x200 phát 1 còn hai node kia phát 0, bus = 0; node 0x200 thua và dừng.</li>
+      <li><b>Bit ID8:</b> 0x100 phát 1, 0x0F0 phát 0, bus = 0; node 0x100 thua. Còn lại 0x0F0.</li>
+      <li><b>Kết quả:</b> 0x0F0 thắng, rồi tới 0x100, rồi 0x200 trong các lần phát kế tiếp, đúng thứ tự giá trị ID tăng dần. Không có khung nào bị hỏng, nhưng khung ưu tiên thấp bị trễ.</li>
+      <li><b>Tải bus:</b> 20 message mỗi 10 ms = 20 × 100 = 2000 khung/s. Mỗi khung 111 bit thì 2000 × 111 = 222.000 bit/s; chia 500.000 là 44,4%. Mỗi khung chiếm 111 × 2 µs = 222 µs.</li>
+      <li><b>Có bit stuffing:</b> trường hợp xấu nhất 135 bit: 2000 × 135 = 270.000 bit/s = 54%. Thực tế nằm giữa hai con số. Nhiều dự án đặt trần tải trung bình thấp hơn nhiều (khoảng 30 đến 50%, tùy chuẩn nội bộ) để còn chỗ cho khung bất thường và để độ trễ của ID thấp không quá lớn.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> 0x0F0 thắng, thứ tự 0x0F0, 0x100, 0x200; tải khoảng 44% đến 54% là hơi cao, nên giảm chu kỳ hoặc gộp tín hiệu vào ít message hơn.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-chip"/></svg>Thực hành</p>
+    <p>Cần: Nucleo-F446RE, STM32CubeIDE, UART in log (<a href="#t-4-1">4.1</a>); không cần transceiver cho bài này vì dùng loopback mode. Tùy chọn: logic analyzer. Khoảng 40 phút.</p>
+    <ol>
+      <li>Trong CubeMX bật CAN1; đặt Operating Mode là <b>Loopback</b>. Điền bit timing cho 500 kbit/s theo clock thực tế của bạn (CubeMX hiển thị baud tính ra; mục tiêu 500000 bit/s, điểm lấy mẫu khoảng 80 đến 87,5%).</li>
+      <li>Sinh code và thêm vào <code>main()</code>:
+<pre><code>/* CAN1 ở Loopback mode (CubeMX), 500 kbit/s. Với PCLK1 = 45 MHz: Prescaler 6, BS1 11 TQ, BS2 3 TQ, SJW 1 TQ.
+   Với HSI 16 MHz không PLL: Prescaler 2, BS1 13 TQ, BS2 2 TQ. */
+CAN_FilterTypeDef f = {0};
+f.FilterBank = 0;
+f.FilterMode = CAN_FILTERMODE_IDMASK;
+f.FilterScale = CAN_FILTERSCALE_32BIT;         /* ID = mask = 0: nhận mọi khung */
+f.FilterFIFOAssignment = CAN_RX_FIFO0;
+f.FilterActivation = ENABLE;
+f.SlaveStartFilterBank = 14;
+HAL_CAN_ConfigFilter(&amp;hcan1, &amp;f);
+HAL_CAN_Start(&amp;hcan1);
+
+CAN_TxHeaderTypeDef tx = { .StdId = 0x123, .IDE = CAN_ID_STD, .RTR = CAN_RTR_DATA, .DLC = 4 };
+uint8_t data[4] = { 1, 2, 3, 4 }, rd[8];
+uint32_t mailbox;
+HAL_CAN_AddTxMessage(&amp;hcan1, &amp;tx, data, &amp;mailbox);
+
+while (HAL_CAN_GetRxFifoFillLevel(&amp;hcan1, CAN_RX_FIFO0) == 0) { }
+CAN_RxHeaderTypeDef rx;
+HAL_CAN_GetRxMessage(&amp;hcan1, CAN_RX_FIFO0, &amp;rx, rd);
+printf("rx id=0x%03lX dlc=%lu data=%02X %02X %02X %02X\r\n",
+       (unsigned long)rx.StdId, (unsigned long)rx.DLC, rd[0], rd[1], rd[2], rd[3]);</code></pre></li>
+      <li>Chạy. Thử đổi <code>StdId</code> thành 0x7FF, DLC thành 8 và bộ lọc thành chỉ nhận ID 0x123 (FilterIdHigh = 0x123 &lt;&lt; 5, FilterMaskIdHigh = 0x7FF &lt;&lt; 5, các thanh ghi Low giữ 0) để thấy khung không khớp bị lọc.</li>
+      <li>Mở rộng khi có phần cứng: nối SN65HVD230 với PA12 (CAN1_TX) vào chân D, PA11 (CAN1_RX) vào chân R, 3V3 và GND (xem datasheet cho chân Rs), thêm điện trở 120 Ω hai đầu, đổi sang Normal mode và nối với bộ USB-CAN. Trên Linux:
+<pre><code>sudo ip link set can0 up type can bitrate 500000
+candump can0
+cansend can0 123#DEADBEEF</code></pre></li>
+      <li><b>Kết quả mong đợi:</b> terminal in <code>rx id=0x123 dlc=4 data=01 02 03 04</code>. Với phần cứng thật, <code>candump</code> hiện khung 0x123 do F446 gửi và <code>cansend</code> tạo khung F446 nhận được.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Thiếu hoặc thừa điện trở kết cuối (đo thấy 120 Ω hay 40 Ω thay vì 60 Ω): lỗi ngẫu nhiên, nhất là ở tốc độ cao.</li>
+      <li>Hai node khác baud hoặc điểm lấy mẫu: không giao tiếp được và còn đẩy bộ đếm lỗi lên bus-off.</li>
+      <li>Chỉ một node trên bus: không ai gửi ACK nên node phát liên tục gặp lỗi ACK, vào error passive. Phải có ít nhất hai node (hoặc dùng loopback để thử).</li>
+      <li>Nối thẳng chân CAN TX/RX của MCU vào dây bus mà không qua transceiver.</li>
+      <li>Dùng ID như địa chỉ node: mất ý nghĩa ưu tiên; thiết kế ID theo nội dung và độ ưu tiên (mạng điều khiển động cơ có ID thấp hơn mạng tiện ích).</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Truyền khối dữ liệu lớn (firmware, ảnh): classic CAN chỉ 8 byte mỗi khung, hiệu quả thấp; dùng CAN FD hoặc Ethernet.</li>
+      <li>Chỉ có hai thiết bị đặt gần nhau trên cùng board: SPI, I2C hay UART đơn giản hơn.</li>
+      <li>Yêu cầu bảo mật cao: CAN không có xác thực hay mã hóa, bất kỳ node nào nối vào cũng đọc và gửi được khung (xem <a href="#t-6-4">6.4 Bảo mật thiết bị nhúng</a>).</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>CAN là bus đa chủ, vi sai, hai điện trở 120 Ω ở hai đầu; dominant = 0 thắng recessive = 1.</li>
+      <li>ID là nội dung và độ ưu tiên; ID nhỏ thắng phân xử, không mất khung nào của bên thắng.</li>
+      <li>Khung chuẩn 8 byte = 111 bit, tối đa 135 bit với bit stuffing; ở 500 kbit/s mỗi bit 2 µs.</li>
+      <li>Bit timing: baud = PCLK1 / (BRP × (1 + BS1 + BS2)); 45 MHz, BRP 6, BS1 11, BS2 3 cho 500 kbit/s, mẫu 80%.</li>
+      <li>Lỗi dẫn tới error passive rồi bus-off để node hỏng không làm sập bus.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>PCLK1 = 36 MHz, muốn 1 Mbit/s với 12 tq mỗi bit. BRP bằng bao nhiêu?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>baud = 36.000.000 / (BRP × 12) = 1.000.000, suy ra BRP = 3.</p></details></li>
+      <li><p>Khung chuẩn 8 byte ở 500 kbit/s tốn bao lâu (chưa kể stuffing)?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>111 bit × 2 µs = 222 µs.</p></details></li>
+      <li><p>Hai node cùng gửi ID 0x2A0 và 0x2B0. Ai thắng?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>0x2A0 = 010 1010 0000, 0x2B0 = 010 1011 0000. Hai ID giống nhau từ bit ID10 đến bit ID5; tại bit ID4, 0x2A0 phát 0 và 0x2B0 phát 1 nên 0x2A0 thắng, vì nhỏ hơn.</p></details></li>
+      <li><p>Phỏng vấn: vì sao một node CAN lỗi liên tục sẽ tự vào bus-off, và vì sao đó là thiết kế tốt?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Mỗi lần phát lỗi, TEC tăng 8; khi TEC vượt 255 node bị ngắt khỏi bus. Nếu không có cơ chế này, một node hỏng sẽ liên tục phát error frame làm sập cả bus; bus-off cô lập nút hỏng để các node còn lại tiếp tục hoạt động.</p></details></li>
+    </ol>
+  </details>
+</section>

@@ -1,0 +1,275 @@
+<section class="topic" id="t-5-4">
+  <header class="t-head">
+    <p class="t-num">5.4</p>
+    <h3>Bootloader và cập nhật firmware</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: giải thích trình tự khởi động của STM32, chia flash F446 cho bootloader và ứng dụng, viết đoạn nhảy sang ứng dụng và thiết kế cập nhật an toàn có kiểm tra và hoàn tác.</p>
+    <p class="t-meta"><span class="pill">70 phút</span><span class="pill adv">Nâng cao</span></p>
+  </header>
+
+  <p class="why">Thiết bị đã bán ra sẽ cần sửa lỗi và vá bảo mật mà không thể mở hộp nối cáp nạp. Bootloader là mảnh code nhỏ nhất, được bảo vệ nhất, cho phép thay phần còn lại. Nó cũng là chỗ dễ biến một lần cập nhật hỏng thành hàng nghìn thiết bị không khởi động nổi.</p>
+
+  <h4>Trình tự khởi động</h4>
+  <p>Sau reset, lõi Cortex-M đọc hai từ 32 bit từ đầu vector table: từ thứ nhất là giá trị ban đầu của con trỏ stack chính (MSP), từ thứ hai là địa chỉ <code>Reset_Handler</code> (bit 0 bằng 1 để chỉ chế độ Thumb). Nơi vector table nằm do chân <b>BOOT0</b> (và cấu hình boot khác) quyết định: thông thường BOOT0 = 0 thì flash chính, bắt đầu ở <code>0x08000000</code>, được ánh xạ tới địa chỉ 0; BOOT0 = 1 thì khởi động từ <b>system memory</b>, nơi ST ghi sẵn một bootloader trong ROM. Bảng chế độ boot nằm trong RM0390; các giao diện mà bootloader ROM hỗ trợ (USART, USB DFU, CAN...) và cách dùng liệt kê trong tài liệu ST AN2606 cho từng dòng chip. Bootloader ROM tiện để nạp lần đầu hoặc cứu chip hỏng, nhưng không thể tùy biến (không kiểm tra chữ ký của bạn, không có logic hoàn tác).</p>
+  <p>Vì vậy sản phẩm thường tự có <b>bootloader riêng</b> nằm ở đầu flash, chạy trước, quyết định có chạy ứng dụng hay không, rồi chuyển quyền sang ứng dụng.</p>
+
+  <h4>Chia flash theo sector không đều</h4>
+  <p>Flash của F446 gồm 8 sector: bốn sector 16 KB, một sector 64 KB, ba sector 128 KB (tổng 4 × 16 + 64 + 3 × 128 = 512 KB). Xóa chỉ làm được theo cả sector. Địa chỉ đầu từng sector: <code>0x08000000</code>, <code>0x08004000</code>, <code>0x08008000</code>, <code>0x0800C000</code>, <code>0x08010000</code>, <code>0x08020000</code>, <code>0x08040000</code>, <code>0x08060000</code>; flash kết thúc ở <code>0x0807FFFF</code>.</p>
+  <figure class="dg">
+<div class="scroll">
+<svg viewBox="0 0 720 376" role="img" aria-label="Bản đồ flash 512 KB của STM32F446: sector 0 đến 3 mỗi sector 16 KB, sector 4 là 64 KB, sector 5 đến 7 mỗi sector 128 KB, chia thành bootloader, ứng dụng và vùng tải">
+<g class="n hl" transform="translate(20,20)">
+  <rect width="280" height="36" rx="6"/>
+  <text x="140" y="15" text-anchor="middle">Sector 0 · 16 KB</text>
+  <text class="sub" x="140" y="30" text-anchor="middle">0x08000000</text>
+</g>
+<g class="n hl" transform="translate(20,60)">
+  <rect width="280" height="36" rx="6"/>
+  <text x="140" y="15" text-anchor="middle">Sector 1 · 16 KB</text>
+  <text class="sub" x="140" y="30" text-anchor="middle">0x08004000</text>
+</g>
+<g class="n" transform="translate(20,100)">
+  <rect width="280" height="36" rx="6"/>
+  <text x="140" y="15" text-anchor="middle">Sector 2 · 16 KB</text>
+  <text class="sub" x="140" y="30" text-anchor="middle">0x08008000</text>
+</g>
+<g class="n" transform="translate(20,140)">
+  <rect width="280" height="36" rx="6"/>
+  <text x="140" y="15" text-anchor="middle">Sector 3 · 16 KB</text>
+  <text class="sub" x="140" y="30" text-anchor="middle">0x0800C000</text>
+</g>
+<g class="n" transform="translate(20,180)">
+  <rect width="280" height="36" rx="6"/>
+  <text x="140" y="15" text-anchor="middle">Sector 4 · 64 KB</text>
+  <text class="sub" x="140" y="30" text-anchor="middle">0x08010000</text>
+</g>
+<g class="n" transform="translate(20,220)">
+  <rect width="280" height="36" rx="6"/>
+  <text x="140" y="15" text-anchor="middle">Sector 5 · 128 KB</text>
+  <text class="sub" x="140" y="30" text-anchor="middle">0x08020000</text>
+</g>
+<g class="n alt" transform="translate(20,260)">
+  <rect width="280" height="36" rx="6"/>
+  <text x="140" y="15" text-anchor="middle">Sector 6 · 128 KB</text>
+  <text class="sub" x="140" y="30" text-anchor="middle">0x08040000</text>
+</g>
+<g class="n alt" transform="translate(20,300)">
+  <rect width="280" height="36" rx="6"/>
+  <text x="140" y="15" text-anchor="middle">Sector 7 · 128 KB</text>
+  <text class="sub" x="140" y="30" text-anchor="middle">0x08060000</text>
+</g>
+<rect class="zone" x="330" y="20" width="370" height="76" rx="14"/>
+<text class="zl" x="346" y="44">Bootloader · 32 KB</text>
+<text class="sub" x="346" y="66">Chạy đầu tiên sau reset; không bị ghi đè khi cập nhật</text>
+<rect class="zone" x="330" y="100" width="370" height="156" rx="14"/>
+<text class="zl" x="346" y="124">Ứng dụng · 224 KB, bắt đầu 0x08008000</text>
+<text class="sub" x="346" y="146">Sector 2, 3 (16 KB), sector 4 (64 KB), sector 5 (128 KB)</text>
+<text class="sub" x="346" y="168">Vector table của app đặt đúng đầu vùng này</text>
+<rect class="zone" x="330" y="260" width="370" height="76" rx="14"/>
+<text class="zl" x="346" y="284">Vùng tải · 256 KB (hoặc slot B)</text>
+<text class="sub" x="346" y="306">Ảnh mới được tải vào đây, kiểm tra xong mới chép sang app</text>
+<text class="sub" x="20" y="362">Không vẽ đúng tỉ lệ. Xóa flash theo sector: không thể xóa riêng một nửa sector 5.</text>
+</svg>
+</div>
+<figcaption>Bản đồ flash F446 và một cách chia: bootloader ở hai sector đầu, ứng dụng bắt đầu ở 0x08008000, hai sector 128 KB cuối làm vùng tải.</figcaption>
+</figure>
+  <p>Ứng dụng bắt đầu ở <code>0x08008000</code> nghĩa là bootloader được dùng hai sector đầu (32 KB). Ứng dụng phải được biên dịch cho địa chỉ này: trong linker script đặt <code>FLASH (rx) : ORIGIN = 0x08008000, LENGTH = 480K</code>, và trong <code>system_stm32f4xx.c</code> đặt <code>VECT_TAB_OFFSET</code> bằng <code>0x8000</code> để mã khởi tạo ghi đúng địa chỉ vào <code>SCB-&gt;VTOR</code> (thanh ghi nói lõi vector table nằm đâu).</p>
+
+  <h4>Nhảy sang ứng dụng</h4>
+  <p>Bootloader đọc hai từ đầu của ứng dụng rồi làm đúng việc mà phần cứng làm sau reset: kiểm tra MSP hợp lý (nằm trong SRAM 0x20000000 đến 0x20020000), tắt các nguồn ngắt đã bật, đặt VTOR, đặt MSP, gọi Reset_Handler:</p>
+  <pre><code>#define APP_BASE 0x08008000UL
+typedef void (*app_entry_t)(void);
+
+void jump_to_app(void)
+{
+    uint32_t msp   = *(volatile uint32_t *)APP_BASE;           /* word 0: MSP ban dau */
+    uint32_t reset = *(volatile uint32_t *)(APP_BASE + 4u);    /* word 1: Reset_Handler (bit 0 = 1) */
+
+    if (msp &lt; 0x20000000UL || msp &gt; 0x20020000UL) { return; }  /* khong co app hop le */
+
+    __disable_irq();
+    SysTick-&gt;CTRL = 0u; SysTick-&gt;LOAD = 0u; SysTick-&gt;VAL = 0u;
+    for (unsigned i = 0; i &lt; 8u; i++) { NVIC-&gt;ICER[i] = 0xFFFFFFFFu; NVIC-&gt;ICPR[i] = 0xFFFFFFFFu; }
+    HAL_DeInit();                       /* tra ngoai vi va clock ve mac dinh */
+    SCB-&gt;VTOR = APP_BASE;               /* app dung vector table cua no */
+    __set_MSP(msp);
+    ((app_entry_t)reset)();             /* khong bao gio tro ve */
+}</code></pre>
+  <p>Phần tắt SysTick và xóa ngắt rất quan trọng: nếu một ngắt của bootloader đang chờ khi ứng dụng bật ngắt toàn cục, CPU sẽ nhảy tới vector của ứng dụng cho một ngắt mà nó chưa hề cấu hình.</p>
+
+  <h4>Ghi flash an toàn</h4>
+  <p>Ghi flash qua HAL: <code>HAL_FLASH_Unlock()</code>, <code>HAL_FLASHEx_Erase()</code> với <code>FLASH_EraseInitTypeDef</code>, <code>HAL_FLASH_Program()</code>, rồi <code>HAL_FLASH_Lock()</code>. Cần nhớ ba điều: bit flash chỉ chuyển từ 1 xuống 0 khi ghi, muốn về 1 phải xóa cả sector; trong lúc xóa hoặc ghi, CPU đang thực thi từ cùng flash bị đứng chờ (xem thời gian xóa trong datasheet STM32F446xx); và cần cấp điện đủ ổn định, vì mất điện giữa chừng để lại sector dở dang.</p>
+  <pre><code>HAL_StatusTypeDef fw_erase_app(void)
+{
+    FLASH_EraseInitTypeDef e = {
+        .TypeErase    = FLASH_TYPEERASE_SECTORS,
+        .VoltageRange = FLASH_VOLTAGE_RANGE_3,   /* 2,7 - 3,6 V: ghi tung word 32 bit */
+        .Sector       = FLASH_SECTOR_2,
+        .NbSectors    = 4,                       /* sector 2, 3, 4, 5 */
+    };
+    uint32_t bad_sector;
+    HAL_FLASH_Unlock();
+    HAL_StatusTypeDef st = HAL_FLASHEx_Erase(&amp;e, &amp;bad_sector);
+    HAL_FLASH_Lock();
+    return st;
+}
+
+HAL_StatusTypeDef fw_write_word(uint32_t addr, uint32_t w)
+{
+    HAL_FLASH_Unlock();
+    HAL_StatusTypeDef st = HAL_FLASH_Program(FLASH_TYPEPROGRAM_WORD, addr, w);
+    HAL_FLASH_Lock();
+    return st;
+}</code></pre>
+
+  <h4>Cập nhật an toàn</h4>
+  <p>Nguyên tắc: <b>không bao giờ để thiết bị ở trạng thái không có ứng dụng hợp lệ lẫn đường quay lại</b>. Hai kiểu chia phổ biến:</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Phương án</th><th>Cách chạy</th><th>Ưu</th><th>Nhược</th></tr></thead>
+    <tbody>
+      <tr><td>Ứng dụng + vùng tải</td><td>Tải ảnh mới vào vùng tải, kiểm tra, rồi bootloader xóa và chép sang vùng ứng dụng</td><td>Ứng dụng luôn biên dịch cho một địa chỉ; bootloader đơn giản</td><td>Mất điện khi chép làm ứng dụng hỏng (ảnh trong vùng tải vẫn còn, chép lại được); tốn thời gian chép</td></tr>
+      <tr><td>Hai slot A/B</td><td>Chạy slot này, ghi ảnh mới vào slot kia, đánh dấu để lần sau boot từ slot mới, hoàn tác bằng cách quay lại slot cũ</td><td>Không chép; hoàn tác tức thì</td><td>Mỗi slot phải link cho địa chỉ riêng (hai bản build) hoặc dùng mã định vị tự do; cần bộ nhớ gấp đôi</td></tr>
+    </tbody>
+  </table></div>
+  <p>Cả hai đều cần: <b>tiêu đề ảnh</b> (hằng số nhận dạng, phiên bản, kích thước, CRC32 hoặc chữ ký), <b>kiểm tra trước khi chép</b>, và <b>xác nhận sau khi chạy</b>. Quy trình hoàn tác: ảnh mới được đánh dấu "thử"; ứng dụng mới phải tự xác nhận sau khi chạy ổn (ví dụ kết nối được máy chủ); nếu reset trước khi xác nhận, bootloader đếm số lần thử và quay lại ảnh cũ. Cờ trạng thái có thể là các từ trong flash đi từ <code>0xFFFFFFFF</code> xuống <code>0</code> mà không cần xóa (lưu ý bit chỉ đi một chiều; xem RM0390 về giới hạn ghi lại) hoặc thanh ghi backup trong vùng RTC.</p>
+  <figure class="dg">
+<div class="scroll">
+<svg viewBox="0 0 720 320" role="img" aria-label="Luồng của bootloader sau reset: có ảnh mới thì kiểm tra CRC và chữ ký, xóa và chép vào vùng ứng dụng, rồi kiểm tra ứng dụng và nhảy sang; hỏng thì ở lại bootloader">
+<g class="n" transform="translate(20,30)">
+  <rect width="110" height="52" rx="10"/>
+  <use href="#i-chip" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">Reset</text>
+</g>
+<g class="n" transform="translate(190,30)">
+  <rect width="140" height="52" rx="10"/>
+  <use href="#i-help" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">Có ảnh mới?</text>
+</g>
+<g class="n" transform="translate(370,30)">
+  <rect width="155" height="52" rx="10"/>
+  <use href="#i-shield" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">CRC và chữ ký</text>
+</g>
+<g class="n hl" transform="translate(565,30)">
+  <rect width="145" height="52" rx="10"/>
+  <use href="#i-memory" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">Xóa và chép</text>
+</g>
+<g class="n" transform="translate(190,150)">
+  <rect width="150" height="52" rx="10"/>
+  <use href="#i-check" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">Kiểm tra app</text>
+</g>
+<g class="n bad" transform="translate(440,150)">
+  <rect width="180" height="52" rx="10"/>
+  <use href="#i-x" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">Ở lại bootloader</text>
+</g>
+<g class="n hl" transform="translate(190,250)">
+  <rect width="160" height="52" rx="10"/>
+  <use href="#i-code" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">Nhảy sang app</text>
+</g>
+<path class="e" d="M130 56 H190" marker-end="url(#ah)"/>
+<path class="e" d="M330 56 H370" marker-end="url(#ah)"/>
+<text class="el" x="350" y="48" text-anchor="middle">có</text>
+<path class="e" d="M525 56 H565" marker-end="url(#ah)"/>
+<text class="el" x="545" y="48" text-anchor="middle">đúng</text>
+<path class="e" d="M215 82 V150" marker-end="url(#ah)"/>
+<text class="el" x="223" y="126">không</text>
+<path class="e bad" d="M447 82 V112 H290 V150" marker-end="url(#ah-bad)"/>
+<text class="el" x="375" y="106" text-anchor="middle">sai</text>
+<path class="e" d="M637 82 V132 H320 V150" marker-end="url(#ah)"/>
+<text class="el" x="480" y="126" text-anchor="middle">xong</text>
+<path class="e bad" d="M340 176 H440" marker-end="url(#ah-bad)"/>
+<text class="el" x="390" y="168" text-anchor="middle">hỏng</text>
+<path class="e hl" d="M265 202 V250" marker-end="url(#ah-hl)"/>
+<text class="el" x="275" y="232">hợp lệ</text>
+</svg>
+</div>
+<figcaption>Luồng bootloader: chỉ nhảy sang ứng dụng khi ứng dụng đã được kiểm tra; ảnh sai bị bỏ, không bao giờ chép.</figcaption>
+</figure>
+  <p>CRC32 phát hiện hỏng do truyền, không chống giả mạo: kẻ tấn công tự tính lại CRC. Chống giả mạo cần chữ ký số (xem <a href="#t-6-4">6.4 Bảo mật thiết bị nhúng</a>). Đường truyền ảnh (UART, CAN, OTA qua Wi-Fi) xem <a href="#t-4-5">4.5</a>. Bản thân bootloader thường không cập nhật được, hoặc chỉ cập nhật bằng quy trình đặc biệt, vì nó là điểm cứu duy nhất.</p>
+  <p>Hàm CRC32 (đa thức 0xEDB88320, dạng phản chiếu, giống zlib) có thể chạy từng đoạn khi dữ liệu đến, và chạy được trên máy tính để so với tập kiểm thử:</p>
+  <pre><code>uint32_t crc32_update(uint32_t crc, const uint8_t *p, size_t n)
+{
+    crc = ~crc;
+    while (n--) {
+        crc ^= *p++;
+        for (int k = 0; k &lt; 8; k++) {
+            crc = (crc &gt;&gt; 1) ^ (0xEDB88320u &amp; (0u - (crc &amp; 1u)));
+        }
+    }
+    return ~crc;
+}</code></pre>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Chia 512 KB flash F446 cho bootloader và ứng dụng theo hai phương án; ứng dụng bắt đầu ở 0x08008000. Ảnh ứng dụng hiện 180 KB, cập nhật qua UART 115.200 baud.</p>
+    <ol class="steps">
+      <li><b>Bootloader:</b> sector 0 và 1, 2 × 16 KB = 32 KB (0x08000000 đến 0x08007FFF). Nếu bootloader chỉ dùng thanh ghi và gọn dưới 16 KB, sector 1 có thể dành cho cấu hình và cờ trạng thái; ở đây giữ cờ trong tiêu đề ảnh để đơn giản.</li>
+      <li><b>Phương án 1 (ứng dụng + vùng tải):</b> ứng dụng ở sector 2 đến 5 = 16 + 16 + 64 + 128 = 224 KB (0x08008000 đến 0x0803FFFF); vùng tải ở sector 6 và 7 = 256 KB (0x08040000 đến 0x0807FFFF). Ảnh tối đa 224 KB để vừa vùng ứng dụng; vùng tải dư 32 KB (không dùng được).</li>
+      <li><b>Phương án 2 (A/B):</b> slot A = sector 2 đến 5 (224 KB), slot B = sector 6 và 7 (256 KB). Do sector không đều, hai slot không bằng nhau; ảnh tối đa vẫn là 224 KB và có 32 KB bỏ phí ở slot B. Cả hai slot có địa chỉ chạy khác nhau, nên cần hai bản build hoặc mã không phụ thuộc vị trí.</li>
+      <li><b>Thời gian tải:</b> UART 115.200 baud 8N1 là 10 bit mỗi byte, tức 11.520 byte/s. 180 KB = 184.320 byte cần 184.320 / 11.520 = 16 s (chưa kể giao thức ACK từng khối). Ở 921.600 baud là 2 s.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> với 180 KB, cả hai phương án vừa vặn, dư 44 KB trong vùng ứng dụng. Chọn phương án 1 khi muốn bootloader đơn giản và chấp nhận thời gian chép; chọn A/B khi hoàn tác tức thì quan trọng (thiết bị ở xa) và bạn kiểm soát được hai bản build. Đây là lý do thiết kế bố cục flash phải đi trước khi viết ứng dụng.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-chip"/></svg>Thực hành</p>
+    <p>Cần: Nucleo-F446RE, STM32CubeIDE, OpenOCD hoặc STM32CubeProgrammer. Khoảng 60 phút. Lưu ý: thao tác xóa flash chỉ làm trên board của bạn.</p>
+    <ol>
+      <li>Tạo project <b>app</b> (blink LD2 mỗi 200 ms). Sửa linker script thành <code>FLASH (rx) : ORIGIN = 0x08008000, LENGTH = 480K</code> và <code>VECT_TAB_OFFSET</code> thành <code>0x8000</code> trong <code>system_stm32f4xx.c</code>. Build và kiểm tra bằng <code>arm-none-eabi-objdump -h app.elf</code> thấy <code>.isr_vector</code> ở <code>0x08008000</code>.</li>
+      <li>Tạo project <b>boot</b> (linker script mặc định nhưng <code>LENGTH = 32K</code> để bootloader không tràn sang ứng dụng). Trong <code>main</code>: bật LD2 sáng liên tục khoảng 2 giây; nếu nút B1 (PC13) đang được nhấn thì ở lại bootloader (nháy LD2 nhanh); nếu không thì gọi <code>jump_to_app()</code> ở trên.</li>
+      <li>Nạp ứng dụng, giữ nguyên bootloader chưa nạp:
+<pre><code>openocd -f interface/stlink.cfg -f target/stm32f4x.cfg \
+  -c "program app.elf verify" -c "reset halt" -c exit</code></pre>
+      Dùng file ELF để OpenOCD tự lấy địa chỉ nạp từ header; nếu nạp file <code>.bin</code> thì thêm địa chỉ <code>program app.bin 0x08008000 verify</code>.</li>
+      <li>Nạp bootloader theo cách tương tự (<code>program boot.elf verify reset exit</code>). Không dùng mass erase giữa hai lần nạp, vì nó xóa luôn ứng dụng.</li>
+      <li>Kiểm tra bằng GDB: <code>x/2wx 0x08008000</code> phải cho MSP trong khoảng 0x2000xxxx và địa chỉ reset lẻ (bit 0 bằng 1).</li>
+      <li><b>Kết quả mong đợi:</b> sau reset LD2 sáng khoảng 2 s (bootloader), rồi nháy mỗi 200 ms (ứng dụng). Giữ B1 khi reset thì LD2 nháy nhanh và không nhảy. Thử xóa sector 2 (<code>STM32_Programmer_CLI</code> hoặc CubeProgrammer): bootloader phải từ chối nhảy vì MSP không hợp lệ (đọc ra 0xFFFFFFFF) và nháy nhanh thay vì treo.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Quên đặt <code>VECT_TAB_OFFSET</code> hoặc VTOR: ứng dụng chạy, nhưng ngắt vào vector table của bootloader và treo hoặc HardFault ngay ở ngắt đầu tiên.</li>
+      <li>Không tắt SysTick và ngắt trước khi nhảy: ngắt cũ nổ khi ứng dụng bật ngắt.</li>
+      <li>Địa chỉ đầu ứng dụng không căn đúng sector hoặc căn VTOR: xóa ứng dụng làm hỏng cả bootloader.</li>
+      <li>Cập nhật chép ngay lên ứng dụng khi chưa kiểm tra ảnh mới: mất điện lúc đó là mất cả ứng dụng cũ lẫn mới.</li>
+      <li>Bootloader dùng chung hàm HAL, thư viện với ứng dụng mà lại nằm ở vùng sẽ bị ghi đè khi cập nhật bootloader: bootloader cần tự đủ.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Bootloader tự viết khi bạn chỉ nạp qua ST-LINK trong phòng lab: tốn công, thêm rủi ro. Chỉ cần khi cập nhật tại hiện trường.</li>
+      <li>Tự chế bộ cập nhật OTA qua Internet nếu thiết bị có Linux hoặc có sẵn framework (MCUboot, bootloader của nhà sản xuất chip): hãy xem xét công cụ có sẵn trước. Xem <a href="#t-4-5">4.5</a>.</li>
+      <li>Bootloader ROM của ST là đủ cho nạp hàng loạt trong nhà máy qua UART hoặc USB DFU.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Sau reset lõi đọc MSP và Reset_Handler từ vector table; bootloader làm lại đúng việc đó cho ứng dụng (VTOR, MSP, nhảy).</li>
+      <li>F446 có sector 4 × 16 KB, 1 × 64 KB, 3 × 128 KB; ứng dụng ở 0x08008000 (sector 2) và xóa theo cả sector.</li>
+      <li>Kiểm tra ảnh trước khi chép, đánh dấu thử rồi xác nhận, và luôn giữ đường quay lại.</li>
+      <li>CRC chống hỏng, chữ ký mới chống giả mạo.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Ứng dụng ở 0x08008000 chiếm tối đa bao nhiêu nếu chỉ có sector 2 đến 7?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>0x0807FFFF − 0x08008000 + 1 = 480 KB (16 + 16 + 64 + 3 × 128 = 480).</p></details></li>
+      <li><p>Vì sao phải đặt <code>SCB-&gt;VTOR</code> trước khi nhảy?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Ngắt và ngoại lệ tra vector table theo VTOR. Nếu VTOR vẫn trỏ vào vector table của bootloader thì mọi ngắt chạy handler của bootloader.</p></details></li>
+      <li><p>Một ảnh 100 KB cập nhật qua UART 921.600 baud 8N1 mất bao lâu (chưa kể giao thức)?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>921.600 / 10 = 92.160 byte/s; 102.400 / 92.160 ≈ 1,1 s.</p></details></li>
+      <li><p>Phỏng vấn: "Thiết kế cập nhật firmware an toàn để mất điện giữa chừng không làm hỏng thiết bị".</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Tải ảnh vào vùng riêng, kiểm tra CRC hoặc chữ ký trước khi đụng tới ứng dụng đang chạy; chép bằng quy trình có thể làm lại (ảnh nguồn còn nguyên); đánh dấu ảnh mới là thử, yêu cầu xác nhận sau khi chạy, có bộ đếm lần thử để hoàn tác; bootloader tự đủ và không bị ghi đè.</p></details></li>
+    </ol>
+  </details>
+</section>

@@ -1,0 +1,176 @@
+<section class="topic" id="t-3-3">
+  <header class="t-head">
+    <p class="t-num">3.3</p>
+    <h3>Timer, PWM và input capture</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: tính PSC và ARR cho tần số mong muốn, tạo PWM cho LED, động cơ và servo, và đo tần số hoặc độ rộng xung bằng input capture.</p>
+    <p class="t-meta"><span class="pill">60 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Timer là ngoại vi dùng nhiều nhất sau GPIO: nó tạo nhịp chính xác không tốn CPU, phát PWM điều khiển động cơ và độ sáng, và đo thời gian của tín hiệu vào. Bạn không thể làm điều khiển động cơ hay đọc encoder mà thiếu nó.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <p>Timer về bản chất là một bộ đếm (CNT) tăng một đơn vị mỗi nhịp clock đã chia. Ba thanh ghi quyết định mọi thứ:</p>
+  <dl class="terms">
+    <dt>PSC (prescaler)</dt><dd>Bộ chia clock: tần số đếm = f<sub>timer</sub> / (PSC + 1). PSC = 0 nghĩa là chia 1.</dd>
+    <dt>ARR (auto-reload)</dt><dd>Giá trị đếm tối đa. Đếm tới ARR rồi quay về 0, phát sự kiện update (cờ UIF, có thể sinh ngắt). Chu kỳ bằng ARR + 1 tick.</dd>
+    <dt>CCRx (capture/compare)</dt><dd>Thanh ghi so sánh của kênh x: khi CNT chạm CCRx thì đổi mức chân ra (so sánh, PWM) hoặc nhận bản sao của CNT khi có cạnh ở chân vào (capture).</dd>
+  </dl>
+  <p>Công thức quan trọng nhất của mục này:</p>
+  <p><b>f<sub>update</sub> = f<sub>timer</sub> / ((PSC + 1) × (ARR + 1))</b></p>
+  <p>Trên F446, f<sub>timer</sub> là clock của timer, không phải PCLK. Khi bộ chia APB khác 1 nó bằng 2 × PCLK: với cấu hình 180 MHz ở <a href="#t-3-1">3.1 Bên trong vi điều khiển ARM Cortex-M</a>, TIM2 đến TIM7 và TIM12 đến TIM14 (APB1) nhận 90 MHz, TIM1 và TIM8 đến TIM11 (APB2) nhận 180 MHz. TIM2 và TIM5 có bộ đếm 32 bit; các timer còn lại 16 bit (PSC và ARR đều tối đa 65535).</p>
+
+  <h4>PWM</h4>
+  <p>PWM (pulse width modulation, điều chế độ rộng xung) là sóng vuông tần số cố định, tỉ lệ thời gian mức cao (duty cycle) thay đổi được. Mức trung bình điện áp tỉ lệ với duty, nên PWM điều chỉnh độ sáng LED, tốc độ động cơ DC, hay làm DAC thô sau một bộ lọc RC. Ở PWM mode 1, chân ra ở mức cao khi CNT &lt; CCR và mức thấp khi CNT ≥ CCR:</p>
+  <ul>
+    <li>duty = CCR / (ARR + 1). CCR = 0 cho 0%; CCR ≥ ARR + 1 cho 100% (luôn cao).</li>
+    <li>Số bước duty (độ phân giải) = ARR + 1. Muốn nhiều bước thì phải đặt PSC nhỏ và ARR lớn, với cùng một tần số.</li>
+    <li>Bật bit preload (ARPE cho ARR, OCxPE cho CCR) để giá trị mới chỉ có hiệu lực ở đầu chu kỳ, tránh một chu kỳ "giật" khi đổi duty giữa chừng.</li>
+  </ul>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 280" role="img" aria-label="Bộ đếm răng cưa của timer tăng từ 0 đến ARR rồi quay về, đường nét đứt là ngưỡng CCR, chân ra ở mức cao khi bộ đếm nhỏ hơn CCR">
+      <text x="20" y="108">CNT (TIM2)</text>
+      <polyline class="line" points="130,150 280,60 280,150 280,150 430,60 430,150 430,150 580,60 580,60 580,150"/>
+      <path class="e dash" d="M130 123 H580"/>
+      <text class="tick" x="588" y="154">0</text>
+      <text class="tick" x="588" y="64">ARR</text>
+      <text class="tick" x="588" y="127">CCR</text>
+      <text x="20" y="208">TIM2_CH1 (PA5)</text>
+      <polyline class="line hl" points="130,190 175,190 175,218 280,218 280,190 280,190 325,190 325,218 430,218 430,190 430,190 475,190 475,218 580,218"/>
+      <path class="e dash" d="M175 123 L175 190"/>
+      <path class="e dash" d="M325 123 L325 190"/>
+      <path class="e dash" d="M475 123 L475 190"/>
+      <line class="axis" x1="130" y1="246" x2="580" y2="246"/>
+      <line class="axis" x1="130" y1="246" x2="130" y2="251"/>
+      <line class="axis" x1="280" y1="246" x2="280" y2="251"/>
+      <line class="axis" x1="430" y1="246" x2="430" y2="251"/>
+      <line class="axis" x1="580" y1="246" x2="580" y2="251"/>
+      <text class="tick" x="205" y="265" text-anchor="middle">T = 1/f</text>
+      <text class="tick" x="588" y="188">cao khi</text>
+      <text class="tick" x="588" y="202">CNT &lt; CCR</text>
+    </svg>
+    </div>
+    <figcaption>PWM mode 1: bộ đếm răng cưa so với ngưỡng CCR. Hình vẽ duty 30%; đổi CCR là đổi duty mà không đổi tần số.</figcaption>
+  </figure>
+
+  <h4>Input capture, encoder và ngắt định kỳ</h4>
+  <p><b>Input capture</b> chép CNT vào CCRx khi chân vào có cạnh chọn trước. Hiệu hai lần chụp liên tiếp là chu kỳ tín hiệu tính bằng tick: f = f<sub>tick</sub> / Δ. Để đo độ rộng xung, chụp cả cạnh lên lẫn cạnh xuống (hoặc dùng PWM input mode với hai kênh). Sai số lượng tử hóa là ±1 tick, nên muốn đo tín hiệu 20 kHz thì tick càng nhanh càng tốt: ở tick 1 MHz, chu kỳ là 50 tick và sai số tới ±2%; ở tick 90 MHz (PSC = 0, dùng TIM2 32 bit), chu kỳ là 4500 tick và sai số cỡ ±0,02%. Với bộ đếm 16 bit, phép trừ <code>uint16_t</code> tự xử lý việc bộ đếm tràn một lần giữa hai lần chụp:</p>
+<pre><code>#include &lt;stdint.h&gt;
+
+/* Tần số từ hai lần chụp liên tiếp của timer 16 bit chạy tick_hz.
+   Phép trừ uint16_t tự xử lý tràn bộ đếm (nếu chu kỳ &lt; 65536 tick). */
+static uint32_t freq_from_capture(uint16_t t_prev, uint16_t t_now, uint32_t tick_hz)
+{
+    uint16_t dt = (uint16_t)(t_now - t_prev);
+    return dt ? tick_hz / dt : 0u;
+}</code></pre>
+  <p><b>Chế độ encoder:</b> đặt SMS = 3 trong <code>SMCR</code>, timer đếm lên hoặc xuống theo hai tín hiệu A, B của encoder quadrature, ở cả hai cạnh của cả hai kênh, nghĩa là 4 lần đếm cho mỗi chu kỳ A. Phần cứng làm hết, CPU chỉ cần đọc CNT định kỳ để tính tốc độ (dùng trong <a href="#t-7-2">7.2 Dự án: Điều khiển tốc độ động cơ DC</a>).</p>
+  <p><b>Ngắt timer định kỳ</b> thay cho vòng chờ: ví dụ TIM6 (timer cơ bản, không có kênh) với PSC = 89, ARR = 999 từ 90 MHz cho 90 MHz / (90 × 1000) = 1000 Hz, tức một ngắt update mỗi 1 ms, đều đặn bất kể code main làm gì.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Timer clock 90 MHz. (a) Tạo PWM 20 kHz cho động cơ với độ phân giải duty cao nhất. (b) Tạo xung điều khiển servo 50 Hz, độ rộng 1–2 ms.</p>
+    <ol class="steps">
+      <li><b>(a) Tích số:</b> (PSC + 1) × (ARR + 1) = 90.000.000 / 20.000 = 4500.</li>
+      <li><b>(a) Độ phân giải cao nhất</b> nghĩa là ARR lớn nhất, tức PSC = 0 và ARR = 4499. Số bước duty là 4500, mỗi bước 1 / 4500 = 0,022% (khoảng 12,1 bit). Duty 35% có CCR = 0,35 × 4500 = 1575. Chọn PSC = 1 thì còn 2250 bước, thua.</li>
+      <li><b>(a) Vì sao 20 kHz:</b> trên ngưỡng nghe của tai người nên động cơ không rít.</li>
+      <li><b>(b) Tích số:</b> 90.000.000 / 50 = 1.800.000; không thể nhét trong ARR 16 bit nếu PSC = 0, phải chia bớt: chọn PSC = 89 (tick = 90 MHz / 90 = 1 MHz = 1 µs), ARR = 20.000 − 1 = 19.999, chu kỳ đúng 20 ms.</li>
+      <li><b>(b) Độ rộng:</b> CCR = 1000 cho 1 ms, CCR = 1500 cho 1,5 ms (giữa), CCR = 2000 cho 2 ms; vậy 1000 bước, mỗi bước 1 µs. Nhiều servo chấp nhận cả khoảng rộng hơn (khoảng 0,5–2,5 ms); xem datasheet servo, đừng đặt vượt dải cơ khí.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> động cơ: PSC = 0, ARR = 4499, CCR = duty × 4500. Servo: PSC = 89, ARR = 19999, CCR = độ rộng tính bằng µs.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-chip"/></svg>Thực hành</p>
+    <p>Cần: Nucleo-F446RE, cáp USB, toolchain như bài 3.2. LED LD2 nằm ở PA5, đúng chân TIM2_CH1 (AF1) nên không cần mắc thêm gì. Khoảng 30 phút.</p>
+    <ol>
+      <li>Tạo project như ở mục 3.2 (chip chạy HSI 16 MHz, <code>TIM_CLK_HZ</code> = 16000000). Nếu bạn đã dùng cấu hình PLL của mục 3.1, đổi thành 90000000.</li>
+      <li>Chép code sau vào <code>main.c</code>, build và nạp:
+<pre><code>#include "stm32f4xx.h"
+#define TIM_CLK_HZ 16000000UL   /* đổi thành 90000000UL nếu đã cấu hình PLL như mục 3.1 */
+
+void pwm_init(void)
+{
+    RCC-&gt;AHB1ENR |= RCC_AHB1ENR_GPIOAEN;
+    RCC-&gt;APB1ENR |= RCC_APB1ENR_TIM2EN;
+    GPIOA-&gt;MODER  = (GPIOA-&gt;MODER &amp;  ~(3U &lt;&lt; 10)) | (2U &lt;&lt; 10);      /* PA5: AF  */
+    GPIOA-&gt;AFR[0] = (GPIOA-&gt;AFR[0] &amp; ~(0xFU &lt;&lt; 20)) | (1U &lt;&lt; 20);    /* AF1: TIM2_CH1 */
+
+    TIM2-&gt;PSC   = TIM_CLK_HZ / 1000000UL - 1U;  /* mỗi tick 1 us          */
+    TIM2-&gt;ARR   = 999U;                         /* 1000 tick = 1 kHz      */
+    TIM2-&gt;CCR1  = 0U;
+    TIM2-&gt;CCMR1 = (6U &lt;&lt; 4) | (1U &lt;&lt; 3);        /* OC1M = PWM mode 1, OC1PE */
+    TIM2-&gt;CCER  = 1U;                           /* CC1E: xuất ra chân     */
+    TIM2-&gt;CR1   = (1U &lt;&lt; 7);                    /* ARPE                   */
+    TIM2-&gt;EGR   = 1U;                           /* UG: nạp PSC và ARR     */
+    TIM2-&gt;CR1  |= 1U;                           /* CEN: bắt đầu đếm       */
+}
+
+static volatile uint32_t ms;
+void SysTick_Handler(void) { ms++; }
+
+int main(void)
+{
+    SysTick_Config(SystemCoreClock / 1000U);
+    pwm_init();
+    int d = 0, dir = 1;
+    uint32_t t = 0;
+    for (;;) {
+        if ((uint32_t)(ms - t) &gt;= 2U) {          /* mỗi 2 ms */
+            t = ms;
+            d += dir;
+            if (d &gt;= 1000 || d &lt;= 0) dir = -dir;
+            TIM2-&gt;CCR1 = (uint32_t)(d * d) / 1000U;   /* gamma xấp xỉ 2 */
+        }
+    }
+}</code></pre></li>
+      <li>Tính nhẩm: tick = 16 MHz / 16 = 1 MHz; ARR + 1 = 1000 tick nên PWM 1 kHz. Duty chạy từ 0 đến 1000 theo bình phương để bù độ nhạy phi tuyến của mắt.</li>
+      <li>Để thấy ảnh hưởng của độ phân giải, đổi <code>TIM2->ARR</code> thành 9 và chia cho <code>100000U</code> thay vì <code>1000U</code> ở dòng gán CCR1: chỉ còn 10 mức sáng, LED chuyển "nấc" rõ. Nếu có logic analyzer, nối vào PA5 (D13) và đo tần số, duty.</li>
+      <li><b>Kết quả mong đợi:</b> LD2 sáng dần rồi tối dần mượt, chu kỳ thở khoảng 4 s (2 s mỗi chiều); logic analyzer đo được 1 kHz với duty thay đổi.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Tính theo PCLK mà quên nhân đôi: tần số sai đúng gấp đôi.</li>
+      <li>Nhầm (PSC + 1) và (ARR + 1): đặt PSC = 90 thay vì 89 làm tần số lệch khoảng 1%. Chuyển "chia cho N" thành "ghi N − 1".</li>
+      <li>TIM1 và TIM8 (timer nâng cao) cần bật thêm bit MOE trong <code>BDTR</code> thì chân mới ra tín hiệu; quên là một lỗi kinh điển, PWM cấu hình đúng mà chân vẫn im.</li>
+      <li>Đổi PSC lúc timer đang chạy: giá trị mới chỉ có hiệu lực ở lần update kế tiếp (hoặc khi bạn ghi bit UG trong EGR).</li>
+      <li>Bộ đếm 16 bit tràn: với tick 1 MHz thì chỉ đo được chu kỳ tới 65,5 ms; tín hiệu chậm hơn cần giảm tick hoặc đếm số lần tràn.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Muốn nhấp nháy LED vài lần mỗi giây hoặc chờ không chính xác: dùng ngắt SysTick là đủ, đỡ chiếm timer.</li>
+      <li>Điều khiển cầu H hoặc inverter ba pha: không dùng PWM thường; dùng timer nâng cao có kênh bù (complementary) và dead-time để hai MOSFET cùng nhánh không dẫn đồng thời (xem tài liệu timer TIM1 trong RM0390).</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>f = f<sub>timer</sub> / ((PSC + 1) × (ARR + 1)); clock timer F446 = 2 × PCLK khi bộ chia APB khác 1.</li>
+      <li>Duty = CCR / (ARR + 1); muốn độ phân giải cao thì PSC nhỏ, ARR lớn.</li>
+      <li>PWM 20 kHz từ 90 MHz: PSC = 0, ARR = 4499; servo 50 Hz: PSC = 89, ARR = 19999.</li>
+      <li>Input capture đo chu kỳ bằng hiệu hai lần chụp; tick càng nhanh sai số càng nhỏ.</li>
+      <li>Encoder mode đếm quadrature bằng phần cứng, không tốn ngắt.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Timer clock 90 MHz, PSC = 8999, ARR = 9999. Tần số update là bao nhiêu?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>90.000.000 / (9000 × 10.000) = 1 Hz.</p></details></li>
+      <li><p>PWM 20 kHz, ARR = 4499. CCR bằng bao nhiêu để duty 25%?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>CCR = 0,25 × (4499 + 1) = 1125.</p></details></li>
+      <li><p>Input capture dùng timer 16 bit, tick 1 MHz, hai lần chụp liên tiếp là 60000 và 4464 (đã tràn một lần). Tần số tín hiệu?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Δ = (4464 − 60000) mod 65536 = 10000 tick = 10 ms, vậy f = 1.000.000 / 10.000 = 100 Hz.</p></details></li>
+      <li><p>Phỏng vấn: vì sao nên bật preload cho thanh ghi CCR và ARR?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Không có preload, giá trị mới ghi vào có hiệu lực ngay. Nếu ghi CCR nhỏ hơn CNT hiện tại giữa chu kỳ, chân có thể bỏ lỡ hoặc tạo một chu kỳ xung sai độ rộng. Có preload, phần cứng chỉ chép giá trị mới sang thanh ghi hoạt động ở sự kiện update, nên đổi duty đồng bộ với đầu chu kỳ.</p></details></li>
+    </ol>
+  </details>
+</section>

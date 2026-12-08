@@ -1,0 +1,223 @@
+<section class="topic" id="t-5-2">
+  <header class="t-head">
+    <p class="t-num">5.2</p>
+    <h3>RTOS và FreeRTOS</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: quyết định khi nào cần RTOS, tạo và gán ưu tiên cho task trong FreeRTOS, và kiểm tra tính khả thi của bộ task bằng cận Rate Monotonic và thời gian đáp ứng xấu nhất.</p>
+    <p class="t-meta"><span class="pill">65 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Khi firmware có nhiều việc chạy song song với hạn chót khác nhau, super loop buộc bạn tự làm công việc của scheduler bằng tay. RTOS (hệ điều hành thời gian thực) làm việc đó có hệ thống và cho phép chứng minh bằng tính toán rằng mọi việc kịp hạn chót.</p>
+
+  <h4>RTOS khác gì Linux hay super loop</h4>
+  <p>Điểm khác biệt của <b>RTOS</b> không phải "nhanh" mà là <b>dự đoán được</b>: thời gian xấu nhất để một việc ưu tiên cao được chạy có giới hạn trên đã biết. Kernel của FreeRTOS chỉ làm vài việc: lập lịch task, quản lý thời gian (tick), và cung cấp công cụ đồng bộ (queue, semaphore, mutex; xem <a href="#t-5-3">5.3</a>). Không có tiến trình, không có bộ nhớ ảo, nhân chỉ vài nghìn dòng C chạy được trong vài KB RAM. Khi cần hệ thống tệp, mạng đầy đủ, nhiều tiến trình độc lập thì bạn đã ở vùng <a href="#t-6-1">embedded Linux</a>.</p>
+  <p>Cần RTOS khi: có việc chạy lâu (tính toán, đợi mạng) không được chặn việc gấp; nhiều module độc lập do nhiều người viết; hoặc stack giao thức (TCP/IP, USB, BLE) vốn đòi hỏi RTOS. Chưa cần khi vài việc đơn giản giải được bằng <a href="#t-5-1">máy trạng thái</a>.</p>
+
+  <h4>Task, stack và trạng thái</h4>
+  <p>Một <b>task</b> là một hàm C chạy vòng lặp vô hạn, có <b>stack riêng</b> và một con số ưu tiên. FreeRTOS quy ước số lớn hơn là ưu tiên cao hơn. Mỗi task ở một trong bốn trạng thái:</p>
+  <figure class="dg">
+<div class="scroll">
+<svg viewBox="0 0 720 296" role="img" aria-label="Bốn trạng thái của task FreeRTOS: Ready, Running, Blocked, Suspended và các sự kiện chuyển giữa chúng">
+<g class="n" transform="translate(30,40)">
+  <rect width="120" height="52" rx="10"/>
+  <text x="60" y="31" text-anchor="middle">Ready</text>
+</g>
+<g class="n hl" transform="translate(300,40)">
+  <rect width="130" height="52" rx="10"/>
+  <text x="65" y="31" text-anchor="middle">Running</text>
+</g>
+<g class="n" transform="translate(300,200)">
+  <rect width="130" height="52" rx="10"/>
+  <text x="65" y="31" text-anchor="middle">Blocked</text>
+</g>
+<g class="n alt" transform="translate(560,200)">
+  <rect width="140" height="52" rx="10"/>
+  <text x="70" y="31" text-anchor="middle">Suspended</text>
+</g>
+<path class="e" d="M150 54 H300" marker-end="url(#ah)"/>
+<text class="el" x="225" y="48" text-anchor="middle">được chọn</text>
+<path class="e" d="M300 78 H150" marker-end="url(#ah)"/>
+<text class="el" x="225" y="96" text-anchor="middle">bị chiếm quyền</text>
+<path class="e" d="M340 92 V200" marker-end="url(#ah)"/>
+<text class="el" x="350" y="150">vTaskDelay, chờ queue</text>
+<path class="e" d="M300 226 H90 V92" marker-end="url(#ah)"/>
+<text class="el" x="100" y="218">hết hạn hoặc có dữ liệu</text>
+<path class="e" d="M430 66 H630 V200" marker-end="url(#ah)"/>
+<text class="el" x="470" y="58">vTaskSuspend</text>
+<path class="e" d="M630 252 V280 H60 V92" marker-end="url(#ah)"/>
+<text class="el" x="350" y="272" text-anchor="middle">vTaskResume</text>
+</svg>
+</div>
+<figcaption>Trạng thái task trong FreeRTOS. Chỉ một task Running tại một thời điểm trên lõi đơn; scheduler luôn chọn task Ready có ưu tiên cao nhất.</figcaption>
+</figure>
+  <dl class="terms">
+    <dt>Ready</dt><dd>Sẵn sàng chạy, đang chờ CPU.</dd>
+    <dt>Running</dt><dd>Đang chạy. Trên lõi đơn như Cortex-M4 chỉ có một task Running.</dd>
+    <dt>Blocked</dt><dd>Chờ một sự kiện: hết thời gian (<code>vTaskDelay</code>), có dữ liệu trong queue, nhả semaphore. Task Blocked không tốn CPU.</dd>
+    <dt>Suspended</dt><dd>Bị tạm dừng tường minh, không bao giờ được chọn cho tới khi <code>vTaskResume</code>.</dd>
+  </dl>
+  <p><b>Idle task</b> do kernel tự tạo ở ưu tiên 0, chạy khi không còn task nào Ready; nó cũng dọn bộ nhớ của task đã xóa và là chỗ tự nhiên để gọi <code>__WFI()</code> hoặc ngủ (tickless idle).</p>
+
+  <h4>Scheduler và tick</h4>
+  <p>FreeRTOS mặc định dùng <b>lập lịch ưu tiên có chiếm quyền</b> (<code>configUSE_PREEMPTION = 1</code>): task Ready có ưu tiên cao nhất luôn là task Running; khi một task ưu tiên cao hơn trở thành Ready (do ngắt hoặc hết thời gian chờ) nó chiếm CPU ngay. Các task <b>cùng ưu tiên</b> chia thời gian: mỗi tick đổi sang task kế (<code>configUSE_TIME_SLICING</code>).</p>
+  <p><b>Tick</b> là ngắt định kỳ (thường SysTick) với tần số <code>configTICK_RATE_HZ</code>, ví dụ 1000 Hz tức 1 ms mỗi tick. Mọi khoảng chờ tính theo tick; dùng <code>pdMS_TO_TICKS(ms)</code> để đổi từ mili giây. Độ phân giải thời gian của task là một tick: không nên tin vào độ chính xác dưới 1 tick.</p>
+  <p>Hai cách chờ khác nhau:</p>
+  <ul>
+    <li><code>vTaskDelay(n)</code> chờ <i>n tick kể từ lúc gọi</i>. Chu kỳ thực = thời gian chạy + n, nên bị trôi.</li>
+    <li><code>vTaskDelayUntil(&amp;lastWake, n)</code> chờ tới mốc <i>lastWake + n</i>, rồi cập nhật mốc. Chu kỳ đúng bằng n kể cả khi thời gian chạy thay đổi. Dùng cho vòng điều khiển và lấy mẫu.</li>
+  </ul>
+<pre><code>static void control_task(void *arg)
+{
+    (void)arg;
+    TickType_t last = xTaskGetTickCount();
+    for (;;) {
+        control_step();                          /* doc encoder, tinh PID, ghi PWM */
+        vTaskDelayUntil(&amp;last, pdMS_TO_TICKS(1)); /* chu ky 1 tick = 1 ms */
+    }
+}
+/* trong main: xTaskCreate(control_task, "ctl", 256, NULL, 4, NULL); */</code></pre>
+
+  <h4>Bộ nhớ: heap_4 và stack</h4>
+  <p>Task, queue, semaphore cấp phát từ heap của FreeRTOS (<code>configTOTAL_HEAP_SIZE</code>), chọn một trong các file <code>heap_1</code> đến <code>heap_5</code>. <code>heap_4</code> là lựa chọn thường dùng: cho phép giải phóng và gộp các khối kề nhau để giảm phân mảnh. <code>heap_1</code> không cho giải phóng, đơn giản và tất định, hợp hệ thống tạo hết task lúc khởi động. Hàm <code>xTaskCreate</code> nhận độ sâu stack tính bằng <b>từ</b> (<code>StackType_t</code>, 4 byte trên Cortex-M), không phải byte: 256 nghĩa là 1 KB. Ước lượng stack: biến cục bộ cộng độ sâu lời gọi lớn nhất cộng khung ngắt (8 từ, hoặc 26 từ khi có ngữ cảnh FPU), nhân hệ số an toàn rồi <b>đo thật</b> bằng <code>uxTaskGetStackHighWaterMark()</code> (số từ chưa dùng tối thiểu từng thấy). Bật <code>configCHECK_FOR_STACK_OVERFLOW</code> trong giai đoạn phát triển.</p>
+  <p>Các RTOS khác: <b>Zephyr</b> (RTOS đầy đủ hệ sinh thái, cấu hình bằng device tree và Kconfig, nhiều board), <b>Eclipse ThreadX</b> (trước đây Azure RTOS ThreadX, nay là dự án mã nguồn mở), và nhiều lựa chọn khác. Khái niệm task, ưu tiên, queue giống nhau.</p>
+
+  <h4>Kiểm tra khả thi: Rate Monotonic</h4>
+  <p>Với các task chu kỳ có hạn chót bằng chu kỳ, thuật toán <b>Rate Monotonic</b> (RM) gán ưu tiên theo chu kỳ: chu kỳ ngắn hơn thì ưu tiên cao hơn. Gọi C<sub>i</sub> là thời gian chạy xấu nhất (WCET) và T<sub>i</sub> là chu kỳ của task i. Hệ số sử dụng CPU:</p>
+  <p><code>U = Σ C<sub>i</sub> / T<sub>i</sub></code></p>
+  <p>Điều kiện <b>đủ</b> (Liu và Layland): nếu <code>U ≤ n(2<sup>1/n</sup> − 1)</code> thì mọi task kịp hạn chót. Giá trị cận giảm dần theo số task:</p>
+  <div class="scroll"><table>
+    <thead><tr><th>n</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>n lớn</th></tr></thead>
+    <tbody><tr><td>n(2<sup>1/n</sup> − 1)</td><td>1,000</td><td>0,828</td><td>0,780</td><td>0,757</td><td>0,743</td><td>ln 2 ≈ 0,693</td></tr></tbody>
+  </table></div>
+  <p>Đây là điều kiện đủ, không cần: bộ task vượt cận vẫn có thể khả thi. Khi đó dùng <b>phân tích thời gian đáp ứng</b>: thời gian đáp ứng xấu nhất R<sub>i</sub> (WCRT) của task i là nghiệm của phương trình lặp</p>
+  <p><code>R<sub>i</sub> = C<sub>i</sub> + Σ<sub>j có ưu tiên cao hơn</sub> ⌈R<sub>i</sub> / T<sub>j</sub>⌉ · C<sub>j</sub></code></p>
+  <p>Bắt đầu với R = C<sub>i</sub>, tính vế phải, thay lại cho tới khi hội tụ. Task khả thi nếu R<sub>i</sub> ≤ hạn chót. Cả hai phép tính trên bỏ qua thời gian chuyển ngữ cảnh, ngắt tick, ngắt phần cứng và thời gian bị chặn bởi tài nguyên dùng chung (<a href="#t-5-3">5.3</a>), nên cần để dư.</p>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Bốn task trên STM32F446 chạy FreeRTOS: vòng điều khiển 1 kHz, đọc cảm biến 100 Hz, giao tiếp UART/CAN, giao diện. Gán ưu tiên, ước stack, kiểm tra khả thi.</p>
+    <ol class="steps">
+      <li><b>Số liệu đo (WCET giả định cho ví dụ):</b> control C = 0,2 ms, T = 1 ms; sensor C = 1,0 ms, T = 10 ms (100 Hz); comm C = 2,0 ms, T = 20 ms; UI C = 10 ms, T = 50 ms.</li>
+      <li><b>Ưu tiên theo RM:</b> control 4, sensor 3, comm 2, UI 1 (idle 0). Stack ước lượng: control 256 từ (1 KB), sensor 256 từ (1 KB), comm 512 từ (2 KB, có định dạng chuỗi), UI 512 từ (2 KB). Tổng 6 KB trên 128 KB RAM, chưa kể TCB và đối tượng đồng bộ.</li>
+      <li><b>Hệ số sử dụng:</b> U = 0,2/1 + 1,0/10 + 2,0/20 + 10/50 = 0,2 + 0,1 + 0,1 + 0,2 = 0,6. Cận với n = 4: 4(2<sup>1/4</sup> − 1) = 4 × 0,1892 = 0,757. Vì 0,6 ≤ 0,757, bộ task khả thi (chưa tính overhead).</li>
+      <li><b>Thời gian đáp ứng xấu nhất:</b> control R = 0,2 ms. Sensor: R = 1,0 + ⌈R/1⌉ × 0,2 hội tụ ở 1,4 ms. Comm: R = 2,0 + ⌈R/10⌉ × 1,0 + ⌈R/1⌉ × 0,2 hội tụ ở 3,8 ms. UI: R = 10 + ⌈R/20⌉ × 2,0 + ⌈R/10⌉ × 1,0 + ⌈R/1⌉ × 0,2 hội tụ ở 17,6 ms. Đối chiếu hạn chót 1, 10, 20, 50 ms: tất cả đạt, UI còn dư 32 ms.</li>
+      <li><b>Overhead:</b> tick 1 kHz và chuyển ngữ cảnh mỗi lần tốn cỡ vài micro giây trên lõi 180 MHz (hãy đo bằng GPIO và logic analyzer). Với control chạy 1000 lần mỗi giây, mỗi 1 µs overhead lấy 0,1% CPU; dư địa từ 0,6 lên 0,757 vẫn rất rộng.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> bộ task khả thi với U = 60%. Độ chính xác của kết luận chỉ bằng độ chính xác của WCET: đo WCET trên board thật (đếm chu kỳ DWT hoặc bật GPIO quanh đoạn code) và dùng giá trị lớn nhất, không dùng trung bình.</p>
+  </div>
+
+  <figure class="dg">
+<div class="scroll">
+<svg viewBox="0 0 720 284" role="img" aria-label="Timeline 5 ms đầu của bốn task theo Rate Monotonic: task control chạy 0,2 ms mỗi ms và chiếm quyền các task còn lại">
+<text x="20" y="46">control</text>
+<line class="axis" x1="100" y1="54" x2="700" y2="54"/>
+<rect class="bar" x="100.0" y="30" width="24.0" height="22" rx="2"/>
+<rect class="bar" x="220.0" y="30" width="24.0" height="22" rx="2"/>
+<rect class="bar" x="340.0" y="30" width="24.0" height="22" rx="2"/>
+<rect class="bar" x="460.0" y="30" width="24.0" height="22" rx="2"/>
+<rect class="bar" x="580.0" y="30" width="24.0" height="22" rx="2"/>
+<text x="20" y="96">sensor</text>
+<line class="axis" x1="100" y1="104" x2="700" y2="104"/>
+<rect class="bar hl" x="124.0" y="80" width="96.0" height="22" rx="2"/>
+<rect class="bar hl" x="244.0" y="80" width="24.0" height="22" rx="2"/>
+<text x="20" y="146">comm</text>
+<line class="axis" x1="100" y1="154" x2="700" y2="154"/>
+<rect class="bar" x="268.0" y="130" width="72.0" height="22" rx="2"/>
+<rect class="bar" x="364.0" y="130" width="96.0" height="22" rx="2"/>
+<rect class="bar" x="484.0" y="130" width="72.0" height="22" rx="2"/>
+<text x="20" y="196">UI</text>
+<line class="axis" x1="100" y1="204" x2="700" y2="204"/>
+<rect class="bar" x="556.0" y="180" width="24.0" height="22" rx="2"/>
+<rect class="bar" x="604.0" y="180" width="96.0" height="22" rx="2"/>
+<line class="axis" x1="100" y1="222" x2="100" y2="228"/>
+<text class="tick" x="100" y="244" text-anchor="middle">0 ms</text>
+<line class="axis" x1="220" y1="222" x2="220" y2="228"/>
+<text class="tick" x="220" y="244" text-anchor="middle">1 ms</text>
+<line class="axis" x1="340" y1="222" x2="340" y2="228"/>
+<text class="tick" x="340" y="244" text-anchor="middle">2 ms</text>
+<line class="axis" x1="460" y1="222" x2="460" y2="228"/>
+<text class="tick" x="460" y="244" text-anchor="middle">3 ms</text>
+<line class="axis" x1="580" y1="222" x2="580" y2="228"/>
+<text class="tick" x="580" y="244" text-anchor="middle">4 ms</text>
+<line class="axis" x1="700" y1="222" x2="700" y2="228"/>
+<text class="tick" x="700" y="244" text-anchor="middle">5 ms</text>
+<line class="axis" x1="100" y1="222" x2="700" y2="222"/>
+<text x="100" y="270">Mỗi ms control chiếm quyền; sensor (vàng) bị cắt ở 1,0 ms, chạy tiếp 1,2 đến 1,4 ms.</text>
+</svg>
+</div>
+<figcaption>Mô phỏng 5 ms đầu khi cả bốn task cùng sẵn sàng tại t = 0. Sensor hoàn thành tại 1,4 ms, comm tại 3,8 ms; UI còn chạy tiếp sau 5 ms.</figcaption>
+</figure>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-chip"/></svg>Thực hành</p>
+    <p>Cần: Nucleo-F446RE, STM32CubeIDE, 1 LED ngoài với điện trở 330 Ω nối PB0 (chân A3 trên header Arduino, xem UM1724). Khoảng 45 phút.</p>
+    <ol>
+      <li>Tạo project trong CubeMX, đặt PA5 và PB0 là GPIO_Output, vào Middleware bật FREERTOS (giao diện CMSIS-RTOS v2) và đổi <b>Timebase Source</b> của HAL từ SysTick sang một timer (ví dụ TIM6), vì FreeRTOS chiếm SysTick.</li>
+      <li>Trong code sinh ra, tạo hai task cùng ưu tiên (có thể gọi trực tiếp FreeRTOS API ở <code>main</code> hoặc dùng hàm CMSIS-RTOS v2 của CubeMX; ví dụ dưới dùng API gốc):
+<pre><code>#include "FreeRTOS.h"
+#include "task.h"
+
+static void blink_task(void *arg)
+{
+    const uint32_t period_ms = (uint32_t)(uintptr_t)arg;
+    TickType_t last = xTaskGetTickCount();
+    for (;;) {
+        if (period_ms == 500u) { HAL_GPIO_TogglePin(GPIOA, GPIO_PIN_5); }
+        else                   { HAL_GPIO_TogglePin(GPIOB, GPIO_PIN_0); }
+        vTaskDelayUntil(&amp;last, pdMS_TO_TICKS(period_ms));
+    }
+}
+
+/* trong main, sau khi khoi tao HAL va GPIO: */
+xTaskCreate(blink_task, "ld2", 128, (void *)(uintptr_t)500u, 1, NULL);
+xTaskCreate(blink_task, "ext", 128, (void *)(uintptr_t)130u, 1, NULL);
+vTaskStartScheduler();   /* khong bao gio tro ve */</code></pre>
+      </li>
+      <li>Nạp và chạy. Nối hai kênh logic analyzer vào PA5 và PB0 để quan sát cả hai chu kỳ.</li>
+      <li>Thêm <code>uxTaskGetStackHighWaterMark(NULL)</code> trong mỗi task, in giá trị qua UART (xem <a href="#t-4-1">4.1</a>) và thu nhỏ stack tới khi sát giá trị đo được cộng dư khoảng 25%.</li>
+      <li><b>Kết quả mong đợi:</b> LD2 đổi mức mỗi 500 ms (chu kỳ 1 s), LED ngoài đổi mức mỗi 130 ms; logic analyzer cho thấy các cạnh đều đặn, không trôi dù có thêm lệnh tốn thời gian trong task, vì <code>vTaskDelayUntil</code> giữ mốc.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Task ưu tiên cao chạy vòng lặp bận không bao giờ Blocked làm đói mọi task ưu tiên thấp (kể cả idle). Mỗi task phải có điểm chờ.</li>
+      <li>Stack quá nhỏ: lỗi không báo ngay mà làm hỏng bộ nhớ lân cận, hiện ra thành HardFault ngẫu nhiên. Bật kiểm tra tràn stack và đo high water mark.</li>
+      <li>Gọi API thường (không phải <code>...FromISR</code>) trong ISR; chi tiết ở <a href="#t-5-3">5.3</a>.</li>
+      <li>Nhầm đơn vị: truyền mili giây vào hàm nhận tick; luôn bọc bằng <code>pdMS_TO_TICKS</code>.</li>
+      <li>In log bằng <code>printf</code> trong task ưu tiên cao: tốn stack và thời gian không tất định.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Thiết bị rất đơn giản (đọc cảm biến rồi ngủ): RTOS thêm RAM, flash và độ phức tạp mà không có lợi.</li>
+      <li>MCU nhỏ chỉ vài KB RAM: mỗi task tốn stack riêng, ngân sách không đủ.</li>
+      <li>Bạn chưa hiểu ngắt và đồng bộ: RTOS thêm lớp lỗi mới (race, đảo ưu tiên). Làm vững <a href="#t-5-1">5.1</a> trước.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>RTOS cho tính dự đoán được; số ưu tiên lớn hơn nghĩa là quan trọng hơn trong FreeRTOS.</li>
+      <li>Dùng <code>vTaskDelayUntil</code> cho việc có chu kỳ cố định, <code>vTaskDelay</code> cho chờ đơn giản.</li>
+      <li>Rate Monotonic: chu kỳ ngắn, ưu tiên cao; U ≤ n(2<sup>1/n</sup> − 1) là điều kiện đủ (0,757 với 4 task).</li>
+      <li>Vượt cận chưa chắc hỏng: tính thời gian đáp ứng R và so với hạn chót; luôn đo WCET thật.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Tính cận RM cho 3 task và cho hệ có U = 0,80 gồm 3 task.</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>3(2<sup>1/3</sup> − 1) = 3 × 0,2599 = 0,780. U = 0,80 vượt cận nên chưa đảm bảo bằng điều kiện đủ; cần tính thời gian đáp ứng từng task để kết luận.</p></details></li>
+      <li><p>Vì sao <code>vTaskDelayUntil</code> phù hợp hơn <code>vTaskDelay</code> cho vòng điều khiển?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p><code>vTaskDelay</code> chờ n tick sau lúc gọi nên chu kỳ = thời gian chạy + n và trôi theo thời gian chạy. <code>vTaskDelayUntil</code> chờ tới mốc tuyệt đối nên chu kỳ ổn định.</p></details></li>
+      <li><p><code>xTaskCreate(f, "t", 256, NULL, 2, NULL)</code> cấp bao nhiêu byte stack trên Cortex-M?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>256 từ × 4 byte = 1.024 byte (1 KB). Tham số là số từ, không phải byte.</p></details></li>
+      <li><p>Phỏng vấn: "RTOS khác super loop ở điểm nào, và preemption nghĩa là gì?"</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>RTOS có scheduler tách việc thành task có stack và ưu tiên riêng, bảo đảm task ưu tiên cao chạy trong thời gian giới hạn. Preemption: task ưu tiên cao hơn trở thành Ready thì chiếm CPU ngay, không chờ task đang chạy tự nhường.</p></details></li>
+    </ol>
+  </details>
+</section>

@@ -1,0 +1,192 @@
+<section class="topic" id="t-7-4">
+  <header class="t-head">
+    <p class="t-num">7.4</p>
+    <h3>Lộ trình nghề embedded ở Việt Nam</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: biết các nhánh nghề embedded và kỹ năng mỗi nhánh cần, chuẩn bị portfolio và câu hỏi phỏng vấn, có kế hoạch 6 tháng cho người đang đi làm, và cân nhắc thẳng thắn đánh đổi khi chuyển ngành.</p>
+    <p class="t-meta"><span class="pill">50 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Bạn đã có nền lập trình. Điều còn thiếu thường không phải là kiến thức, mà là bằng chứng rằng bạn làm được việc với phần cứng thật. Mục này giúp biến những gì đã học trong roadmap thành hồ sơ và kế hoạch cụ thể.</p>
+
+  <h4>Các nhánh nghề</h4>
+  <p>"Embedded" là một nhóm nghề, không phải một vị trí. Cùng nền C và đọc datasheet, nhưng mỗi nhánh nhấn vào phần khác nhau. Tên vị trí trên tin tuyển dụng không thống nhất, nên đọc kỹ phần yêu cầu thay vì chỉ nhìn chức danh.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 320" role="img" aria-label="Bốn nhánh nghề embedded: firmware MCU, embedded Linux, ô tô, test và HIL, kèm kỹ năng chính và mục roadmap tương ứng">
+      <g class="n hl" transform="translate(20,134)">
+        <rect width="170" height="52" rx="10"/>
+        <use href="#i-chip" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">Kỹ sư embedded</text>
+      </g>
+      <g class="n" transform="translate(300,20)">
+        <rect width="250" height="52" rx="10"/>
+        <use href="#i-code" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Firmware MCU</text>
+        <text class="sub" x="44" y="42">C, ngắt, ngoại vi, giao thức</text>
+      </g>
+      <g class="n" transform="translate(300,95)">
+        <rect width="250" height="52" rx="10"/>
+        <use href="#i-terminal" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Embedded Linux</text>
+        <text class="sub" x="44" y="42">kernel, driver, Yocto</text>
+      </g>
+      <g class="n" transform="translate(300,170)">
+        <rect width="250" height="52" rx="10"/>
+        <use href="#i-car" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Ô tô</text>
+        <text class="sub" x="44" y="42">CAN, AUTOSAR, ISO 26262</text>
+      </g>
+      <g class="n" transform="translate(300,245)">
+        <rect width="250" height="52" rx="10"/>
+        <use href="#i-test" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">Test và HIL</text>
+        <text class="sub" x="44" y="42">tự động hóa, kịch bản</text>
+      </g>
+
+      <path class="e" d="M190 160 H245 V46 H300" marker-end="url(#ah)"/>
+      <path class="e" d="M190 160 H245 V121 H300" marker-end="url(#ah)"/>
+      <path class="e" d="M190 160 H245 V196 H300" marker-end="url(#ah)"/>
+      <path class="e" d="M190 160 H245 V271 H300" marker-end="url(#ah)"/>
+
+      <text x="570" y="51">tầng 2, 3, 4, 5</text>
+      <text x="570" y="126">mục 6.1</text>
+      <text x="570" y="201">mục 4.3, 6.2</text>
+      <text x="570" y="276">mục 6.3</text>
+    </svg>
+    </div>
+    <figcaption>Cùng gốc kiến thức, bốn hướng đi: nhánh nào cũng cần C vững và đọc được tài liệu phần cứng.</figcaption>
+  </figure>
+
+  <div class="scroll"><table>
+    <thead><tr><th>Vị trí</th><th>Công việc điển hình</th><th>Nhà tuyển dụng hay kiểm tra</th></tr></thead>
+    <tbody>
+      <tr><td>Firmware</td><td>Viết driver, giao thức, ứng dụng trên MCU; bring-up board mới; tối ưu bộ nhớ và điện năng</td><td>C, con trỏ, ngắt, ngoại vi (UART, I2C, SPI, timer, ADC), RTOS, đọc datasheet</td></tr>
+      <tr><td>Embedded Linux</td><td>Tùy biến bootloader, device tree, driver kernel, hệ thống build (Buildroot, Yocto)</td><td>C và dùng Linux vững, hiểu kernel ở mức cơ bản, cross-compile, debug userspace và kernel</td></tr>
+      <tr><td>Ô tô</td><td>Phần mềm ECU, giao tiếp CAN, chẩn đoán, theo quy trình an toàn</td><td>C theo MISRA, CAN, hiểu AUTOSAR ở mức khái niệm, tư duy an toàn chức năng, quy trình tài liệu</td></tr>
+      <tr><td>Test và HIL</td><td>Viết kịch bản kiểm thử, dựng hệ thống hardware-in-the-loop, tự động hóa</td><td>Python hoặc C, đọc spec, điện cơ bản, kỹ năng debug có hệ thống</td></tr>
+    </tbody>
+  </table></div>
+  <p>Là web developer, bạn có lợi thế ở nhánh test và HIL (kỹ năng kiểm thử, tự động hóa, CI), và ở các sản phẩm IoT cần phần backend (xem <a href="../system-design/index.html#t-3-3">System Design 3.3 Message queue và event streaming</a> cho đường dữ liệu từ thiết bị).</p>
+
+  <h4>Kỹ năng được kiểm tra</h4>
+  <ul>
+    <li><b>C:</b> con trỏ, kiểu độ rộng cố định, phép bit, volatile, const, static (<a href="#t-2-1">2.1 C cho embedded</a>, <a href="#t-2-5">2.5 Viết C an toàn và đáng tin cậy</a>).</li>
+    <li><b>Ngắt và thời gian:</b> viết ISR, đồng bộ với chương trình chính, chống rung, timer (<a href="#t-3-2">3.2 GPIO và ngắt</a>).</li>
+    <li><b>Giao thức:</b> UART, I2C, SPI, CAN; vẽ và đọc được dạng sóng (<a href="#t-4-1">4.1 UART và debug qua cổng nối tiếp</a>, <a href="#t-4-2">4.2 I2C và SPI</a>).</li>
+    <li><b>Đọc datasheet và schematic:</b> thường là bài thi thực hành: cho một datasheet, yêu cầu viết đoạn code đọc cảm biến.</li>
+    <li><b>RTOS:</b> task, queue, mutex, đảo ưu tiên (<a href="#t-5-2">5.2 RTOS và FreeRTOS</a>).</li>
+    <li><b>Debug:</b> dùng debugger, logic analyzer, thanh ghi lỗi (<a href="#t-2-3">2.3 Toolchain, build và debug</a>).</li>
+  </ul>
+
+  <h4>Portfolio</h4>
+  <p>Ba dự án thực chiến trong roadmap (<a href="#t-7-1">7.1 Trạm đo nhiệt độ độ ẩm gửi MQTT</a>, <a href="#t-7-2">7.2 Điều khiển tốc độ động cơ DC</a>, <a href="#t-7-3">7.3 Mạng CAN hai node</a>) là chất liệu cho portfolio. Một dự án trên GitHub nên có:</p>
+  <ul>
+    <li>README: mục tiêu, linh kiện, sơ đồ nối dây (ảnh hoặc hình vẽ), cách build và nạp theo từng lệnh, kết quả đo.</li>
+    <li>Video ngắn khoảng 30 đến 90 giây quay thiết bị chạy thật; người xem hồ sơ thường xem video trước khi đọc code.</li>
+    <li>Cấu trúc code rõ: tách phần cứng và logic, có test chạy được trên PC (<a href="#t-6-3">6.3 Test và debug firmware</a>), commit nhỏ có mô tả.</li>
+    <li>Phần "đã gặp lỗi gì và sửa thế nào" (ví dụ một HardFault bạn truy ra nguyên nhân): cho thấy khả năng debug, thứ nhà tuyển dụng quan tâm hơn cả dự án đẹp.</li>
+    <li>Số liệu cụ thể: dùng bao nhiêu KB flash và RAM, dòng tiêu thụ trung bình, độ trễ đo được.</li>
+  </ul>
+
+  <h4>Câu hỏi phỏng vấn kinh điển</h4>
+  <dl class="terms">
+    <dt>volatile để làm gì?</dt><dd>Báo trình biên dịch không tối ưu bỏ hoặc gộp truy cập: dùng cho thanh ghi phần cứng, biến chia sẻ với ISR, vùng nhớ DMA. Không đảm bảo nguyên tử. Xem <a href="#t-2-1">2.1</a>.</dd>
+    <dt>ISR nên viết thế nào?</dt><dd>Ngắn, không chặn, không gọi hàm chậm hay <code>printf</code>, không cấp phát động; đặt cờ hoặc đẩy dữ liệu vào ring buffer rồi xử lý ở vòng chính. Biến chia sẻ phải volatile và truy cập nhiều byte phải bảo vệ.</dd>
+    <dt>Endianness là gì? Làm sao biết máy bạn là loại nào?</dt><dd>Thứ tự byte của số nhiều byte trong bộ nhớ. Kiểm tra bằng cách gán <code>uint16_t v = 1;</code> rồi đọc byte đầu qua con trỏ <code>uint8_t</code>: bằng 1 là little-endian. Cortex-M là little-endian. Xem <a href="#t-1-5">1.5</a>.</dd>
+    <dt>Stack và heap khác gì?</dt><dd>Stack cấp phát tự động theo lời gọi hàm, nhanh, kích thước giới hạn; heap cấp phát tự do bằng malloc, chậm hơn, dễ phân mảnh, nên bị hạn chế trong firmware. Xem <a href="#t-2-2">2.2</a>.</dd>
+    <dt>I2C khác SPI thế nào, khi nào dùng cái nào?</dt><dd>I2C: 2 dây, nhiều thiết bị bằng địa chỉ, chậm hơn, cần điện trở kéo lên. SPI: 4 dây, mỗi thiết bị một chân chọn chip, nhanh hơn, song công. Chọn I2C cho nhiều cảm biến tốc độ thấp, SPI cho bộ nhớ, màn hình, ADC tốc độ cao. Xem <a href="#t-4-2">4.2</a>.</dd>
+    <dt>Điều gì xảy ra từ lúc cấp nguồn đến khi vào main?</dt><dd>CPU nạp SP và địa chỉ reset từ bảng vector, chạy Reset_Handler: copy .data, xóa .bss, khởi tạo hệ thống, gọi main. Xem <a href="#t-2-2">2.2</a>.</dd>
+  </dl>
+
+  <h4>Đánh đổi khi chuyển ngành</h4>
+  <p>Nói thẳng để bạn quyết định có thông tin:</p>
+  <ul>
+    <li><b>Vòng phản hồi chậm hơn.</b> Web: sửa, lưu, thấy kết quả sau vài giây. Embedded: build, nạp, thử trên phần cứng; lỗi có thể do dây, nguồn, hàn, chứ không do code. Cần kiên nhẫn đo đạc.</li>
+    <li><b>Phải đầu tư thiết bị và học thêm điện tử.</b> Bạn cần board, đồ đo và thời gian học các khái niệm ngoài lập trình.</li>
+    <li><b>Công cụ kém "mượt" hơn.</b> Debug, quản lý phụ thuộc, hệ sinh thái test không đồng bộ như web; một số công cụ ngành là phần mềm có bản quyền riêng.</li>
+    <li><b>Lĩnh vực hẹp hơn, phụ thuộc vào ngành.</b> Việc làm tập trung ở một số loại công ty và địa điểm; hãy tự khảo sát thị trường hiện tại thay vì dựa vào số liệu cũ.</li>
+    <li><b>Được:</b> làm việc gần hơn với sản phẩm vật lý, kiến thức hệ thống sâu (bộ nhớ, thời gian, giao thức), kỹ năng khó thay thế bằng công cụ tự động hóa. Mức thu nhập khác nhau nhiều theo nhánh và công ty; hãy hỏi người trong ngành thay vì tin vào con số trên mạng.</li>
+  </ul>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Bạn đang làm web full-time, có thể dành khoảng 8 giờ mỗi tuần. Lập kế hoạch 6 tháng để có đủ kỹ năng và hồ sơ ứng tuyển vị trí fresher hoặc intern firmware.</p>
+    <ol class="steps">
+      <li><b>Quỹ thời gian:</b> 4 buổi tối trong tuần, mỗi buổi 1 giờ = 4 giờ; cuối tuần 2 ngày, mỗi ngày 2 giờ = 4 giờ; tổng 8 giờ mỗi tuần. 6 tháng khoảng 26 tuần, vậy 26 × 8 = 208 giờ. Phân bổ ưu tiên thực hành hơn đọc: ít nhất khoảng hai phần ba thời gian cầm board.</li>
+      <li><b>Chia tháng:</b> xem bảng dưới. Mỗi tháng có một sản phẩm đầu ra kiểm tra được, để biết mình có đang trượt kế hoạch không.</li>
+      <li><b>Đánh đổi:</b> nếu tuần nào bị kẹt việc ở công ty, giữ thói quen tối thiểu 3 giờ để không mất mạch; thà đi chậm còn hơn bỏ dở. Nếu muốn nhánh ô tô, đổi tháng 6 sang CAN; nếu muốn Linux, đổi sang mục 6.1.</li>
+    </ol>
+    <div class="scroll"><table>
+      <thead><tr><th>Tháng</th><th>Nội dung</th><th>Mục roadmap</th><th>Sản phẩm đầu ra</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>Điện cơ bản, C cho embedded, thanh ghi</td><td>1.2, 1.5, 2.1, 2.4</td><td>Blink bằng thanh ghi; thư viện bit và ring buffer có test</td></tr>
+        <tr><td>2</td><td>Bên trong MCU, GPIO, ngắt, timer, UART</td><td>3.1, 3.2, 3.3, 4.1</td><td>Nút nhấn có chống rung; giao thức lệnh qua UART</td></tr>
+        <tr><td>3</td><td>ADC, DMA, I2C, SPI</td><td>3.4, 3.5, 4.2</td><td>Đọc cảm biến I2C, xác minh bằng logic analyzer</td></tr>
+        <tr><td>4</td><td>Kiến trúc firmware và RTOS</td><td>5.1, 5.2, 5.3</td><td>Chương trình FreeRTOS nhiều task có queue và mutex</td></tr>
+        <tr><td>5</td><td>Dự án lớn đầu tiên</td><td>7.1 hoặc 7.2</td><td>Repo hoàn chỉnh, README, video</td></tr>
+        <tr><td>6</td><td>Dự án thứ hai hoặc CAN, ôn phỏng vấn, nộp hồ sơ</td><td>7.3, 4.3, 7.4</td><td>Hai dự án trên GitHub; bộ câu trả lời phỏng vấn đã luyện nói</td></tr>
+      </tbody>
+    </table></div>
+    <p class="result"><b>Kết luận:</b> 208 giờ đủ để đi từ blink đến hai dự án có tài liệu, nếu giữ nhịp đều và luôn kết thúc mỗi tháng bằng một sản phẩm chạy được.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-chip"/></svg>Thực hành</p>
+    <p>Cần: một dự án đã làm (ví dụ ring buffer hoặc blink bằng thanh ghi), tài khoản GitHub, điện thoại để quay video. Khoảng 60 phút.</p>
+    <ol>
+      <li>Tạo repo với cấu trúc rõ ràng:
+<pre><code>mkdir -p my-device/src my-device/docs my-device/test
+cd my-device
+git init</code></pre></li>
+      <li>Viết <code>README.md</code> theo khung: mục tiêu một câu; danh sách linh kiện; sơ đồ nối dây (ảnh chụp hoặc hình vẽ vào <code>docs/</code>); các lệnh build và nạp; kết quả đo (flash, RAM, dòng tiêu thụ nếu có); lỗi đã gặp; hướng mở rộng.</li>
+      <li>Quay video 30 đến 90 giây: thiết bị bật lên, thực hiện chức năng chính, và một màn hình log hoặc dạng sóng chứng minh nó hoạt động.</li>
+      <li>Kiểm tra bằng cách làm như người lạ: clone repo sang thư mục khác và chỉ làm theo README:
+<pre><code>git clone ./my-device /tmp/check-device
+cd /tmp/check-device
+# làm đúng theo các lệnh trong README</code></pre></li>
+      <li>Tự luyện phỏng vấn: nói to (và ghi âm) câu trả lời cho 6 câu hỏi kinh điển ở trên, mỗi câu không quá 2 phút.</li>
+      <li><b>Kết quả mong đợi:</b> bản clone mới build được chỉ bằng lệnh trong README, không cần hỏi ai; video và README đủ để người ngoài hiểu thiết bị làm gì trong dưới 3 phút; bạn trả lời trôi chảy ít nhất 4 trong 6 câu phỏng vấn.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Học toàn lý thuyết, không cầm board: phỏng vấn thực hành sẽ lộ ngay.</li>
+      <li>Portfolio chỉ gồm code sinh bởi CubeMX, không chỗ nào bạn tự viết hay giải thích: nhà tuyển dụng không biết bạn hiểu đến đâu.</li>
+      <li>Chọn quá nhiều hướng cùng lúc (RTOS, Linux, ô tô, FPGA) rồi không sâu cái nào.</li>
+      <li>Liệt kê công nghệ trong CV nhưng không giải thích được cách chúng hoạt động bên dưới.</li>
+      <li>Không khảo sát vị trí tuyển dụng thực tế trước khi chọn nhánh.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Nếu mục tiêu chính là thu nhập hoặc tốc độ thay đổi công việc trong vài tháng, hãy cân nhắc kỹ: chuyển sang embedded thường mất thời gian để có đủ hồ sơ.</li>
+      <li>Nếu bạn không thích làm việc với phần cứng, đo đạc và đọc tài liệu kỹ thuật dài, ngành này sẽ mệt mỏi dù lương bao nhiêu.</li>
+      <li>Không bỏ việc đang làm để học full-time khi chưa thử học song song vài tháng và xác nhận mình thích.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Embedded gồm nhiều nhánh: firmware, Linux, ô tô, test và HIL; chọn dựa trên sở thích và vị trí tuyển dụng thật.</li>
+      <li>Nhà tuyển dụng kiểm tra C, ngắt, giao thức, đọc datasheet và khả năng debug.</li>
+      <li>Portfolio tốt có README, sơ đồ, video, số đo và phần ghi lại lỗi đã sửa.</li>
+      <li>Kế hoạch 8 giờ mỗi tuần trong 6 tháng (khoảng 208 giờ) đủ cho hai dự án nếu ưu tiên thực hành.</li>
+      <li>Đánh đổi thật: vòng phản hồi chậm, cần thiết bị và kiến thức điện, thị trường hẹp hơn web.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Với 6 giờ mỗi tuần trong 6 tháng (26 tuần), bạn có tổng bao nhiêu giờ? Thấy đủ cho mục tiêu của kế hoạch trên không?</p><details class="ans"><summary>Xem đáp án</summary><p>26 × 6 = 156 giờ, bằng khoảng 75% của 208 giờ. Kế hoạch vẫn làm được nhưng nên giảm phạm vi (một dự án lớn thay vì hai) hoặc kéo dài thêm khoảng 2 tháng.</p></details></li>
+      <li><p>Vì sao nhà tuyển dụng thường coi trọng video và phần "lỗi đã gặp" hơn số lượng dự án?</p><details class="ans"><summary>Xem đáp án</summary><p>Video chứng minh thiết bị chạy thật; phần lỗi đã gặp chứng minh bạn hiểu nguyên nhân gốc và có kỹ năng debug, điều khó giả mạo và phản ánh công việc thật hằng ngày.</p></details></li>
+      <li><p>Nêu cách kiểm tra máy của bạn là little-endian hay big-endian bằng C.</p><details class="ans"><summary>Xem đáp án</summary><p><code>uint16_t v = 1; uint8_t first = *(uint8_t *)&amp;v;</code> Nếu <code>first</code> bằng 1 thì byte thấp nằm ở địa chỉ thấp: little-endian. (Truy cập qua con trỏ <code>uint8_t</code>/<code>char</code> là ngoại lệ được phép của quy tắc aliasing.)</p></details></li>
+      <li><p>Phỏng vấn: bạn chuyển từ web backend sang firmware. Điểm mạnh nào bạn mang theo và lỗ hổng nào cần lấp trước?</p><details class="ans"><summary>Xem đáp án</summary><p>Mạnh: lập trình, git, CI, kiểm thử, giao thức mạng, backend cho IoT. Lỗ hổng: C ở mức bit và con trỏ, điện cơ bản, đọc datasheet, ngắt và đồng bộ, debug phần cứng. Kế hoạch lấp: tầng 1 và 2 của roadmap trước, rồi làm một dự án có phần cứng thật và ghi lại quá trình.</p></details></li>
+    </ol>
+  </details>
+</section>

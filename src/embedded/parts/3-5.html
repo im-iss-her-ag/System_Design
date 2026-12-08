@@ -1,0 +1,248 @@
+<section class="topic" id="t-3-5">
+  <header class="t-head">
+    <p class="t-num">3.5</p>
+    <h3>DMA</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: hiểu DMA giải phóng CPU thế nào, tính được số ngắt và tải CPU tiết kiệm và thiết kế nhận UART liên tục bằng DMA circular với ngắt idle line.</p>
+    <p class="t-meta"><span class="pill">55 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">Khi dữ liệu chảy liên tục (UART tốc độ cao, ADC, âm thanh), ngắt từng mẫu ăn hết CPU và dễ làm mất dữ liệu. DMA chép dữ liệu giữa ngoại vi và bộ nhớ bằng phần cứng, CPU chỉ được báo khi có cả một khối.</p>
+
+  <h4>Khái niệm cốt lõi</h4>
+  <p>DMA (direct memory access, truy cập bộ nhớ trực tiếp) là một bộ điều khiển riêng biết đọc ở một địa chỉ và ghi ở địa chỉ khác trên bus mà không cần lệnh CPU. Ngoại vi (UART, ADC, SPI...) phát yêu cầu (request) mỗi khi có dữ liệu hoặc cần dữ liệu; DMA phục vụ rồi tăng địa chỉ bộ nhớ.</p>
+  <dl class="terms">
+    <dt>Controller, stream, channel</dt><dd>STM32F4 có hai bộ DMA (DMA1, DMA2), mỗi bộ có 8 stream (luồng truyền). Mỗi stream chọn một trong 8 channel, mỗi channel ứng với một nguồn request. Ví dụ USART2_RX nằm ở DMA1 Stream 5 Channel 4; ADC1 ở DMA2 Stream 0 Channel 0. Luôn tra bảng DMA request mapping trong RM0390 vì mỗi ngoại vi chỉ đi được một vài (stream, channel) cố định.</dd>
+    <dt>Hướng truyền</dt><dd>Ngoại vi sang bộ nhớ, bộ nhớ sang ngoại vi, hoặc bộ nhớ sang bộ nhớ (chỉ DMA2 hỗ trợ).</dd>
+    <dt>NDTR</dt><dd>Số phần tử còn phải truyền. Tăng địa chỉ bộ nhớ thì bật, địa chỉ thanh ghi dữ liệu ngoại vi thì giữ cố định. Độ rộng dữ liệu (byte, nửa từ, từ) phải khớp ngoại vi.</dd>
+    <dt>Circular mode</dt><dd>Hết NDTR, DMA tự nạp lại và quay về đầu bộ đệm; truyền không dừng.</dd>
+    <dt>Ngắt DMA</dt><dd>Half-transfer (HT, đã đi nửa bộ đệm) và transfer-complete (TC, đã đầy). Cùng một bộ đệm vòng nên bạn xử lý nửa này trong khi DMA ghi nửa kia.</dd>
+    <dt>Double buffer mode</dt><dd>DMA luân phiên giữa hai vùng nhớ M0AR và M1AR (bit DBM); cờ CT cho biết vùng đang ghi. Dùng khi cần hai bộ đệm rời nhau. Mỗi lần TC bạn đọc vùng vừa xong và có thể đổi địa chỉ vùng kia.</dd>
+  </dl>
+  <p>F446 (Cortex-M4) không có data cache, nên dữ liệu DMA ghi vào RAM là dữ liệu CPU đọc được ngay, không phải clean hay invalidate cache như trên dòng Cortex-M7 (F7, H7). CPU và DMA tranh bus nhưng bus matrix phân xử nên thường chỉ chậm CPU một chút.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 370" role="img" aria-label="So sánh đường dữ liệu: CPU chép từng byte qua ngắt, và DMA chép thẳng từ USART2 vào SRAM chỉ ngắt CPU khi bộ đệm đầy nửa hoặc đầy hết">
+      <rect class="zone" x="10" y="10" width="700" height="140" rx="14"/>
+      <text class="zl" x="26" y="34">CPU chép từng byte (ngắt mỗi byte)</text>
+      <rect class="zone" x="10" y="170" width="700" height="190" rx="14"/>
+      <text class="zl" x="26" y="194">DMA chép, CPU chỉ nhận vài ngắt mỗi vòng bộ đệm</text>
+
+      <g class="n" transform="translate(30,60)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-bus" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">USART2</text>
+      </g>
+      <g class="n bad" transform="translate(285,60)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-chip" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">CPU</text>
+        <text class="sub" x="44" y="42">ISR mỗi byte</text>
+      </g>
+      <g class="n" transform="translate(540,60)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-memory" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">SRAM</text>
+      </g>
+      <path class="e" d="M180 86 H285" marker-end="url(#ah)"/>
+      <text class="el" x="232" y="78" text-anchor="middle">92.160 ngắt/s</text>
+      <path class="e" d="M435 86 H540" marker-end="url(#ah)"/>
+      <text class="el" x="487" y="78" text-anchor="middle">ghi 1 byte</text>
+
+      <g class="n" transform="translate(30,215)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-bus" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">USART2</text>
+      </g>
+      <g class="n hl" transform="translate(285,215)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-worker" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">DMA1</text>
+        <text class="sub" x="44" y="42">Stream 5, kênh 4</text>
+      </g>
+      <g class="n" transform="translate(540,215)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-memory" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="27">SRAM</text>
+        <text class="sub" x="44" y="42">bộ đệm vòng</text>
+      </g>
+      <g class="n" transform="translate(285,297)">
+        <rect width="150" height="52" rx="10"/>
+        <use href="#i-chip" x="12" y="14" width="24" height="24"/>
+        <text x="44" y="31">CPU rảnh</text>
+      </g>
+      <path class="e hl" d="M180 241 H285" marker-end="url(#ah-hl)"/>
+      <text class="el" x="232" y="233" text-anchor="middle">request</text>
+      <path class="e hl" d="M435 241 H540" marker-end="url(#ah-hl)"/>
+      <text class="el" x="487" y="233" text-anchor="middle">ghi byte</text>
+      <path class="e dash" d="M360 267 V297" marker-end="url(#ah)"/>
+      <text class="el" x="370" y="287">HT, TC, idle</text>
+    </svg>
+    </div>
+    <figcaption>Nhận UART bằng CPU cần một ngắt cho mỗi byte; với DMA, CPU chỉ nhận vài ngắt khi bộ đệm đầy nửa, đầy hết hoặc đường truyền nghỉ.</figcaption>
+  </figure>
+
+  <h4>Nhận UART bằng DMA circular và idle line</h4>
+  <p>Bài toán nhận dữ liệu có độ dài không biết trước: gói tin đến bất kỳ lúc nào, DMA chỉ kết thúc khi đủ N byte. Giải pháp: DMA circular nhận vào một bộ đệm lớn, và ngắt <b>idle line</b> của UART (cờ IDLE được đặt khi đường RX nghỉ đúng một thời gian khung sau byte cuối) báo "gói vừa kết thúc". Trong ngắt, CPU đọc vị trí ghi hiện tại của DMA (kích thước bộ đệm − NDTR) và xử lý các byte từ vị trí đã xử lý lần trước tới đó, có tính trường hợp quay vòng. Thêm ngắt HT và TC để dòng dữ liệu liên tục (không có khoảng nghỉ) vẫn được lấy kịp. Hàm xử lý khoảng mới, đã biên dịch và chạy thử với các tình huống quay vòng:</p>
+<pre><code>#include &lt;stdint.h&gt;
+
+#define RX_SIZE 1024u
+
+/* Xử lý các byte DMA vừa ghi: từ *tail tới vị trí ghi hiện tại pos. */
+static void rx_consume(const uint8_t *buf, uint16_t *tail, uint16_t pos,
+                       void (*sink)(const uint8_t *p, uint16_t n))
+{
+    if (pos == *tail) return;
+    if (pos &gt; *tail) {
+        sink(&amp;buf[*tail], (uint16_t)(pos - *tail));
+    } else {                          /* DMA đã quay vòng */
+        sink(&amp;buf[*tail], (uint16_t)(RX_SIZE - *tail));
+        if (pos &gt; 0) sink(&amp;buf[0], pos);
+    }
+    *tail = pos;
+}</code></pre>
+  <p>Phần gắn với HAL, dùng <code>HAL_UARTEx_ReceiveToIdle_DMA</code> (có trong các bản STM32CubeF4 gần đây; với bản cũ hơn, dùng thanh ghi và ngắt IDLE tự viết). HAL gọi <code>HAL_UARTEx_RxEventCallback</code> ở nửa bộ đệm, đầy bộ đệm và khi idle; tham số <code>size</code> là số byte đã nhận tính từ đầu bộ đệm:</p>
+<pre><code>static uint8_t  rx_buf[RX_SIZE];     /* RX_SIZE = 1024, toàn cục, không phải biến cục bộ */
+static uint16_t rx_tail;
+
+static void sink(const uint8_t *p, uint16_t n)
+{
+    for (uint16_t i = 0; i &lt; n; i++) parser_feed(&amp;parser, p[i]);   /* xem mục 4.1 */
+}
+
+void uart_rx_start(void)
+{
+    /* DMA ở circular mode (đặt trong CubeMX); gọi lại callback ở nửa, đầy và idle */
+    HAL_UARTEx_ReceiveToIdle_DMA(&amp;huart2, rx_buf, RX_SIZE);
+}
+
+void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t size)
+{
+    if (huart == &amp;huart2)
+        rx_consume(rx_buf, &amp;rx_tail, (uint16_t)(size % RX_SIZE), sink);
+}</code></pre>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Bộ đệm vòng 1024 byte chia hai nửa; ngắt nửa, đầy và idle gọi CPU xử lý phần dữ liệu vừa xong trong khi DMA tiếp tục ghi phần kia">
+      <text x="40" y="36">Bộ đệm vòng 1024 byte; hết nửa sau DMA tự quay về đầu (circular)</text>
+      <g class="n" transform="translate(40,56)">
+        <rect width="318" height="52" rx="10"/>
+        <text x="159" y="31" text-anchor="middle">Nửa đầu: byte 0 đến 511</text>
+      </g>
+      <g class="n hl" transform="translate(362,56)">
+        <rect width="318" height="52" rx="10"/>
+        <text x="159" y="31" text-anchor="middle">Nửa sau: byte 512 đến 1023</text>
+      </g>
+      <g class="n" transform="translate(30,176)">
+        <rect width="200" height="52" rx="10"/>
+        <text x="100" y="27" text-anchor="middle">Idle: gói vừa hết</text>
+        <text class="sub" x="100" y="42" text-anchor="middle">đọc tới vị trí ghi</text>
+      </g>
+      <g class="n" transform="translate(260,176)">
+        <rect width="200" height="52" rx="10"/>
+        <text x="100" y="27" text-anchor="middle">HT: nửa đầu đầy</text>
+        <text class="sub" x="100" y="42" text-anchor="middle">đọc 0 đến 511</text>
+      </g>
+      <g class="n" transform="translate(500,176)">
+        <rect width="200" height="52" rx="10"/>
+        <text x="100" y="27" text-anchor="middle">TC: nửa sau đầy</text>
+        <text class="sub" x="100" y="42" text-anchor="middle">đọc 512 đến 1023</text>
+      </g>
+      <path class="e dash" d="M130 108 V176" marker-end="url(#ah)"/>
+      <path class="e hl" d="M360 108 V176" marker-end="url(#ah-hl)"/>
+      <path class="e hl" d="M600 108 V176" marker-end="url(#ah-hl)"/>
+    </svg>
+    </div>
+    <figcaption>Ba loại sự kiện đánh thức CPU; giữa các sự kiện DMA tự ghi, và hai nửa bộ đệm luân phiên nhau giữa "đang ghi" và "đang được đọc".</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Nhận UART 921.600 baud liên tục, khung 8N1. Tính số byte mỗi giây, số ngắt nếu ngắt từng byte, và thiết kế DMA circular kết hợp idle line.</p>
+    <ol class="steps">
+      <li><b>Số byte:</b> mỗi byte 8N1 chiếm 10 bit (1 start + 8 data + 1 stop) nên 921.600 / 10 = 92.160 byte/s, tức mỗi byte 10,85 µs.</li>
+      <li><b>Ngắt từng byte:</b> 92.160 ngắt/s. Giả sử mỗi ngắt tốn 100–150 chu kỳ (vào ra ISR, đọc DR, đẩy vào ring buffer): 92.160 × 100 / 180.000.000 = 5,1% đến 92.160 × 150 / 180.000.000 = 7,7% thời gian CPU ở 180 MHz. Rủi ro lớn hơn là USART F4 không có FIFO: nếu một ISR khác chặn quá 10,85 µs thì byte kế tới đè lên và mất dữ liệu (cờ overrun).</li>
+      <li><b>Thiết kế DMA:</b> bộ đệm vòng 1024 byte; đầy sau 1024 / 92.160 = 11,1 ms. HT và TC xảy ra mỗi 512 byte (5,56 ms), tức tối đa 180 ngắt/s, giảm 512 lần. Ngắt idle thêm vào ở mỗi khoảng nghỉ giữa các gói.</li>
+      <li><b>Hạn chót xử lý:</b> CPU phải đọc xong một nửa trước khi DMA quay lại ghi đè nó: có 5,56 ms; nếu phân tích gói tốn hơn thì tăng bộ đệm hoặc đẩy qua hàng đợi.</li>
+      <li><b>Tải CPU:</b> 180 ngắt/s × khoảng 200 chu kỳ = 36.000 chu kỳ/s, cỡ 0,02% (chưa tính thời gian phân tích gói, việc này vẫn phải làm).</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> DMA circular 1024 byte với HT, TC và idle thay 92.160 ngắt/s bằng khoảng 180 ngắt/s và bỏ nguy cơ overrun do độ trễ ngắt. Lưu ý ST-LINK nối với USART2 có thể không chạy ổn ở 921.600; nếu mất ký tự thì dùng 460.800 hoặc UART khác với bộ chuyển USB-UART rời.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-chip"/></svg>Thực hành</p>
+    <p>Cần: Nucleo-F446RE, biến trở 10 kΩ nối vào A0 (PA0) như bài <a href="#t-3-4">3.4 ADC, DAC và lọc tín hiệu</a>, STM32CubeIDE, terminal ở cổng COM ảo. Khoảng 40 phút.</p>
+    <ol>
+      <li>Trong CubeMX: ADC1 IN0, bật <b>Continuous Conversion Mode</b> và <b>DMA Continuous Requests</b>, Sampling Time 480 Cycles. Ở tab DMA Settings thêm ADC1 (DMA2 Stream 0), Mode <b>Circular</b>, độ rộng dữ liệu Half Word cho cả Peripheral và Memory, tăng địa chỉ Memory.</li>
+      <li>Sinh code và thêm vào <code>main.c</code>:
+<pre><code>#define N 256
+static uint16_t adc_buf[N];                 /* toàn cục: DMA ghi vào đây */
+static volatile uint8_t half_ready, full_ready;
+
+void HAL_ADC_ConvHalfCpltCallback(ADC_HandleTypeDef *h) { (void)h; half_ready = 1; }
+void HAL_ADC_ConvCpltCallback(ADC_HandleTypeDef *h)     { (void)h; full_ready = 1; }
+
+static uint32_t mean(const uint16_t *p, uint16_t n)
+{
+    uint32_t s = 0;
+    for (uint16_t i = 0; i &lt; n; i++) s += p[i];
+    return s / n;
+}
+
+/* trong main, sau khi khởi tạo: */
+HAL_ADC_Start_DMA(&amp;hadc1, (uint32_t *)adc_buf, N);
+for (;;) {
+    if (half_ready) { half_ready = 0; report(mean(&amp;adc_buf[0],     N / 2)); }
+    if (full_ready) { full_ready = 0; report(mean(&amp;adc_buf[N / 2], N / 2)); }
+}</code></pre></li>
+      <li>Cài <code>report()</code> để in giá trị qua UART nhưng chỉ mỗi 100 lần (để terminal không bị ngập).</li>
+      <li>Tính nhẩm: tốc độ lấy mẫu = f<sub>ADC</sub> / (480 + 12). Với PCLK2 = 90 MHz, f<sub>ADC</sub> = 22,5 MHz, ra 45,7 ksps; một nửa 128 mẫu nên HT xuất hiện mỗi 2,8 ms. Với clock khác thì tính lại.</li>
+      <li><b>Kết quả mong đợi:</b> giá trị trung bình in ra bám theo núm xoay; CPU hầu như rảnh (thử thêm một vòng đếm để thấy main vẫn chạy nhanh); trong debugger, <code>adc_buf</code> liên tục đổi dù không có code nào gọi ADC.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Bộ đệm DMA là biến cục bộ của hàm: hàm thoát, stack bị dùng lại, DMA ghi đè lên dữ liệu khác. Bộ đệm phải toàn cục hoặc static.</li>
+      <li>Độ rộng dữ liệu của DMA không khớp ngoại vi (bộ đệm uint8_t cho ADC 12 bit) hoặc căn lề sai: dữ liệu rác hoặc lỗi bus.</li>
+      <li>Quên bật clock DMA hoặc khởi tạo DMA sau ngoại vi (trong CubeMX, <code>MX_DMA_Init()</code> phải gọi trước <code>MX_ADC1_Init()</code> và <code>MX_USART2_UART_Init()</code>).</li>
+      <li>Xử lý chậm hơn tốc độ nhận: DMA quay vòng ghi đè dữ liệu chưa đọc. Đo thời gian xử lý nửa bộ đệm và giữ dư địa.</li>
+      <li>Lỗi UART (overrun, nhiễu, framing) có thể dừng nhận; đặt callback lỗi để khởi động lại nhận.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng DMA</p>
+    <ul>
+      <li>Dữ liệu ít và thưa (vài byte mỗi giây): ngắt từng byte đơn giản và đủ.</li>
+      <li>Truyền vài byte lẻ: chi phí cấu hình DMA lớn hơn chi phí chép tay.</li>
+      <li>Khi bạn chưa có ring buffer và parser đúng: thêm DMA chỉ làm lỗi khó tìm hơn; làm bản ngắt từng byte chạy đúng trước.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>DMA chép ngoại vi và bộ nhớ bằng phần cứng; cấu hình bằng stream, channel, hướng, độ rộng và NDTR.</li>
+      <li>Circular mode kèm ngắt HT và TC cho dòng dữ liệu liên tục không ngắt quãng.</li>
+      <li>Ngắt idle line báo hết gói khi không biết trước độ dài.</li>
+      <li>UART 921.600 baud 8N1 là 92.160 byte/s; DMA 1024 byte giảm số ngắt từ 92.160 xuống khoảng 180 mỗi giây.</li>
+      <li>F446 không có cache dữ liệu nên không lo cache coherency như Cortex-M7.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>UART 115.200 baud 8N1 nhận liên tục. Bao nhiêu byte mỗi giây?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>115.200 / 10 = 11.520 byte/s.</p></details></li>
+      <li><p>Bộ đệm DMA vòng 256 byte, nhận 11.520 byte/s. Sau bao lâu thì HT xuất hiện?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Nửa bộ đệm = 128 byte; 128 / 11.520 = 11,1 ms.</p></details></li>
+      <li><p>Vì sao cần ngắt idle ngoài HT và TC?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Gói tin thường không lấp đầy đúng một nửa bộ đệm. Không có idle, byte cuối của một gói có thể nằm trong bộ đệm rất lâu mà CPU không biết, vì HT và TC chỉ xảy ra khi đủ số byte.</p></details></li>
+      <li><p>Phỏng vấn: DMA khác ngắt ở điểm nào, và khi nào DMA lợi hơn?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Ngắt báo sự kiện và dùng CPU để chép dữ liệu; DMA tự chép dữ liệu và chỉ báo khi xong một khối. DMA lợi khi tốc độ dữ liệu cao hoặc liên tục (UART tốc độ cao, ADC, SPI màn hình), vì giảm số ngắt, giảm tải CPU và loại bỏ nguy cơ mất dữ liệu do trễ ngắt.</p></details></li>
+    </ol>
+  </details>
+</section>

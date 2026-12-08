@@ -1,0 +1,235 @@
+<section class="topic" id="t-6-3">
+  <header class="t-head">
+    <p class="t-num">6.3</p>
+    <h3>Test và debug firmware</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: tách logic khỏi phần cứng để viết unit test chạy trên máy tính, dựng pipeline CI cho firmware, và có bộ công cụ debug (HardFault handler, trace, logic analyzer, log vào flash) cho lỗi chỉ xảy ra ở hiện trường.</p>
+    <p class="t-meta"><span class="pill">65 phút</span><span class="pill adv">Nâng cao</span></p>
+  </header>
+
+  <p class="why">Quy trình "nạp, bấm thử, xem LED" không mở rộng được: mỗi vòng mất vài phút, không lặp lại được, và không bao giờ kiểm hết các tổ hợp. Dev backend quen với test tự động và CI; embedded làm được hầu hết điều đó nếu bạn tổ chức code đúng.</p>
+
+  <h4>Tách phần cứng bằng interface</h4>
+  <p>Phần lớn firmware là logic thuần: phân tích khung, máy trạng thái, PID, đệm. Logic thuần chạy được trên máy tính nếu nó không gọi trực tiếp <code>HAL_UART_Transmit</code> hay đọc thanh ghi. Cách làm: logic chỉ phụ thuộc vào một <b>interface</b> (tập hàm hoặc struct con trỏ hàm), nơi cài đặt thật gọi HAL còn cài đặt giả (<b>mock</b>) do test điều khiển.</p>
+  <figure class="dg">
+<div class="scroll">
+<svg viewBox="0 0 720 320" role="img" aria-label="Kiến trúc tách phần cứng để test: logic ứng dụng chỉ gọi giao diện hal_if; trên board giao diện nối tới driver HAL thật, trên máy tính nối tới mock do test điều khiển">
+<g class="n hl" transform="translate(260,20)">
+  <rect width="200" height="52" rx="10"/>
+  <use href="#i-code" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">Logic ứng dụng</text>
+</g>
+<g class="n" transform="translate(260,110)">
+  <rect width="200" height="52" rx="10"/>
+  <use href="#i-layers" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">Giao diện hal_if.h</text>
+</g>
+<path class="e" d="M360 72 V110" marker-end="url(#ah)"/>
+<rect class="zone" x="20" y="200" width="300" height="100" rx="14"/>
+<text class="zl" x="36" y="224">Trên board</text>
+<rect class="zone" x="400" y="200" width="300" height="100" rx="14"/>
+<text class="zl" x="416" y="224">Trên máy tính</text>
+<g class="n" transform="translate(40,230)">
+  <rect width="200" height="52" rx="10"/>
+  <use href="#i-chip" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">Driver HAL thật</text>
+</g>
+<g class="n" transform="translate(420,230)">
+  <rect width="200" height="52" rx="10"/>
+  <use href="#i-test" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">Mock và Unity</text>
+</g>
+<path class="e hl" d="M300 162 L180 230" marker-end="url(#ah-hl)"/>
+<path class="e" d="M420 162 L520 230" marker-end="url(#ah)"/>
+</svg>
+</div>
+<figcaption>Cùng một mã logic chạy trên board và trên máy tính; chỉ phần cài đặt giao diện thay đổi.</figcaption>
+</figure>
+<pre><code>typedef struct {
+    bool     (*read_byte)(uint8_t *b);          /* false neu khong co du lieu */
+    void     (*write)(const uint8_t *p, size_t n);
+    uint32_t (*now_ms)(void);
+} hal_if_t;</code></pre>
+  <p>Trên board, <code>read_byte</code> lấy từ ring buffer UART. Trên máy tính, test nạp sẵn một mảng byte. Quy ước thư mục thường là <code>src/</code> (logic, không include HAL), <code>drivers/</code> (cài đặt thật), <code>test/</code> (test và mock), và <code>Makefile</code> có hai mục tiêu: <code>make firmware</code> (arm-none-eabi-gcc) và <code>make test</code> (gcc của máy).</p>
+
+  <h4>Unit test với Unity và các công cụ khác</h4>
+  <p><b>Unity</b> là thư viện test C rất nhỏ (vài tệp, không cấp phát động), phổ biến cho embedded; <b>Ceedling</b> là công cụ dựng quanh nó, tự tìm test, sinh runner và mock (qua CMock). <b>CppUTest</b> là lựa chọn khác viết bằng C++ nhưng test được C. Mỗi test là một hàm, <code>setUp</code> và <code>tearDown</code> chạy quanh nó, và các macro <code>TEST_ASSERT_...</code> so sánh kết quả. Điểm mạnh: chạy trong vài mili giây, không cần board, gắn được vào CI.</p>
+  <p>Mock thanh ghi hoặc HAL: khi code không tránh được gọi HAL, tạo tệp giả cung cấp cùng tên hàm (<code>HAL_GPIO_WritePin</code>) ghi lại tham số để test kiểm tra. Cách đơn giản hơn là đảo phụ thuộc như interface ở trên.</p>
+
+  <h4>Test trên phần cứng và CI</h4>
+  <p>Có lỗi chỉ lộ trên phần cứng: thời gian, ngắt, ngoại vi. <b>Hardware-in-the-loop</b> (HIL) là bộ test chạy trên board thật: máy tính (hoặc một board khác) kích thích đầu vào, đọc đầu ra qua UART, CAN hoặc GPIO, so với kỳ vọng. Một bộ HIL đơn giản chỉ là board cần test, một ST-LINK, vài chân GPIO nối chéo, và script Python.</p>
+  <figure class="dg">
+<div class="scroll">
+<svg viewBox="0 0 720 160" role="img" aria-label="Pipeline CI cho firmware: build bằng arm-none-eabi-gcc với cảnh báo thành lỗi, phân tích tĩnh, test đơn vị trên máy tính, rồi test trên phần cứng thật HIL">
+<g class="n" transform="translate(20,40)">
+  <rect width="140" height="52" rx="10"/>
+  <use href="#i-package" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">Build ARM</text>
+</g>
+<g class="n" transform="translate(210,40)">
+  <rect width="130" height="52" rx="10"/>
+  <use href="#i-eye" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">cppcheck</text>
+</g>
+<g class="n hl" transform="translate(390,40)">
+  <rect width="160" height="52" rx="10"/>
+  <use href="#i-test" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">Test trên PC</text>
+</g>
+<g class="n" transform="translate(600,40)">
+  <rect width="100" height="52" rx="10"/>
+  <use href="#i-chip" x="12" y="14" width="24" height="24"/>
+  <text x="44" y="31">HIL</text>
+</g>
+<path class="e" d="M160 66 H210" marker-end="url(#ah)"/>
+<path class="e" d="M340 66 H390" marker-end="url(#ah)"/>
+<path class="e" d="M550 66 H600" marker-end="url(#ah)"/>
+<text class="sub" x="20" y="120">-Wall -Wextra -Werror</text>
+<text class="sub" x="210" y="120">cảnh báo tĩnh</text>
+<text class="sub" x="390" y="120">Unity, mock, dữ liệu ghi lại</text>
+<text class="sub" x="600" y="120">board thật,</text>
+<text class="sub" x="600" y="138">kích bằng script</text>
+</svg>
+</div>
+<figcaption>Pipeline CI: các bước rẻ chạy trước, phần cứng thật (chậm, ít) chạy sau.</figcaption>
+</figure>
+  <p>Pipeline CI cho firmware thường gồm: build bằng <code>-Wall -Wextra -Werror</code>; phân tích tĩnh (<a href="#t-2-5">2.5</a>); unit test trên runner thông thường; kiểm tra kích thước (<code>arm-none-eabi-size</code> không vượt ngân sách flash và RAM); và, nếu có, một runner riêng nối board để chạy HIL. Các bước rẻ chạy trước để lỗi hiện sớm.</p>
+
+  <h4>Debug lỗi khó</h4>
+  <dl class="terms">
+    <dt>HardFault handler</dt><dd>Khi CPU gặp lỗi (truy cập sai địa chỉ, lệnh không hợp lệ, chia 0 khi bật bẫy), nó vào HardFault. Handler hữu ích lấy con trỏ stack lúc lỗi (khung ngoại lệ: r0, r1, r2, r3, r12, lr, pc, xpsr) và đọc các thanh ghi trạng thái lỗi <code>SCB-&gt;CFSR</code>, <code>HFSR</code>, <code>MMFAR</code>, <code>BFAR</code> rồi in hoặc lưu chúng. Giá trị <code>pc</code> trong khung cho biết lệnh gây lỗi; tra bằng <code>arm-none-eabi-addr2line -e app.elf 0x...</code>.</dd>
+    <dt>Trace</dt><dd><b>SWO/ITM</b>: in log qua chân SWO của giao diện SWD, không chiếm UART (hàm CMSIS <code>ITM_SendChar</code>); cần board nối chân SWO tới ST-LINK, kiểm tra schematic trong UM1724. <b>SEGGER RTT</b>: log qua bộ nhớ RAM mà debug probe đọc, rất nhanh; cần probe hỗ trợ (J-Link, hoặc OpenOCD ở một số cấu hình).</dd>
+    <dt>Logic analyzer</dt><dd>Để thấy thời gian thật và tương tác giữa các tín hiệu (UART, CAN, GPIO bật khi vào ISR). Lệnh gọi đo bằng GPIO lên cao khi vào hàm, xuống thấp khi ra là cách đo thời gian thực thi không đụng đến code.</dd>
+    <dt>Log lỗi vào flash</dt><dd>Lỗi hiện trường không có máy tính nối. Khi bắt được lỗi (HardFault, watchdog sắp hết), ghi một bản ghi ngắn (mã lỗi, pc, lr, thời gian chạy, phiên bản) vào một vùng flash dành riêng hoặc vùng RAM không bị xóa khi reset (section <code>.noinit</code>), rồi báo lên ở lần khởi động sau. Flash chịu số lần xóa hữu hạn: xem bảng độ bền trong datasheet, ghi dạng vòng và ghi ít.</dd>
+  </dl>
+<pre><code>__attribute__((naked)) void HardFault_Handler(void)
+{
+    __asm volatile (
+        "tst lr, #4      \n"     /* bit 2 cua EXC_RETURN: stack nao dang dung */
+        "ite eq          \n"
+        "mrseq r0, msp   \n"
+        "mrsne r0, psp   \n"
+        "b hardfault_c   \n");
+}
+
+void hardfault_c(uint32_t *sp)
+{
+    volatile uint32_t lr = sp[5], pc = sp[6];          /* r0,r1,r2,r3,r12,lr,pc,xpsr */
+    volatile uint32_t cfsr = SCB-&gt;CFSR, hfsr = SCB-&gt;HFSR;
+    volatile uint32_t mmfar = SCB-&gt;MMFAR, bfar = SCB-&gt;BFAR;
+    (void)lr; (void)pc; (void)cfsr; (void)hfsr; (void)mmfar; (void)bfar;
+    for (;;) { }                                       /* dat breakpoint o day, xem bien */
+}</code></pre>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Hàm xử lý khung UART <code>[0xAA][len][cmd][data][CRC16]</code> thỉnh thoảng bỏ mất lệnh ở hiện trường. Không tái hiện được trên bàn. Tách logic và viết test tái hiện bằng dữ liệu đã ghi lại.</p>
+    <ol class="steps">
+      <li><b>Ghi lại dữ liệu:</b> thêm ring buffer ghi 256 byte UART gần nhất vào RAM không bị xóa; khi lỗi xảy ra, đổ ra hoặc gửi lên. Hoặc đặt logic analyzer ở hiện trường rồi xuất byte UART.</li>
+      <li><b>Tách parser:</b> chuyển bộ phân tích khung thành hàm <code>parser_feed(parser_t *, uint8_t, frame_t *)</code> không gọi HAL, để compile được trên máy tính (xem mục <a href="#t-5-1">5.1</a>).</li>
+      <li><b>Bản ghi hiện trường (rút gọn):</b> khung 1 bị mất một byte (0xF4) trên đường truyền, khung 2 nguyên vẹn:
+<pre><code>static const uint8_t LOG[] = {
+    0xAA, 0x03, 0x10, 0x01, /* mat 0xF4 */ 0x39, 0xD3,   /* khung 1: cmd 0x10, data 01 F4 */
+    0xAA, 0x02, 0x20, 0x07, 0x1E, 0x7C                   /* khung 2: cmd 0x20, data 07 */
+};
+/* ... parser_feed tung byte ... */
+assert(frames == 1 &amp;&amp; p.crc_errors == 1);</code></pre>
+      </li>
+      <li><b>Chạy trên máy tính:</b> bộ phân tích ban đầu (thấy <code>0xAA</code> thì đọc <code>len + 2</code> byte, sai CRC thì bỏ cả đoạn đó) báo <b>0 khung hợp lệ, 1 lỗi CRC</b>: nó nuốt luôn khung 2 vì đã bỏ cả khối byte, trong đó có <code>0xAA</code> thật của khung 2. Đó là nguyên nhân bỏ mất lệnh.</li>
+      <li><b>Sửa và khóa bằng test:</b> khi sai CRC, bỏ riêng byte <code>0xAA</code> đầu, đưa các byte còn lại đi quét lại. Chạy lại dữ liệu ghi: 1 khung hợp lệ (khung 2), 1 lỗi CRC (khung 1); test kiểm tra đúng hai con số này và nằm trong bộ test vĩnh viễn.</li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> lỗi đồng bộ lại sau mất byte khó thấy trên board nhưng tái hiện chắc chắn bằng dữ liệu đã ghi. Dữ liệu hiện trường chuyển thành test hồi quy: lỗi đó không bao giờ quay lại.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-chip"/></svg>Thực hành</p>
+    <p>Cần: máy tính có gcc, Git, thư viện Unity (tệp <code>unity.c</code>, <code>unity.h</code>, <code>unity_internals.h</code> tải từ kho ThrowTheSwitch/Unity về thư mục <code>unity/</code>). Không cần board. Khoảng 40 phút.</p>
+    <ol>
+      <li>Viết ring buffer (mục <a href="#t-2-1">2.1</a>) với kích thước lũy thừa của 2 và chỉ số tự do chạy 32 bit:
+<pre><code>bool ring_push(ring_t *r, uint8_t b)
+{
+    if (ring_count(r) == RB_SIZE) { return false; }
+    r-&gt;buf[r-&gt;head &amp; (RB_SIZE - 1u)] = b;
+    r-&gt;head++;
+    return true;
+}
+</code></pre>
+      </li>
+      <li>Viết test (<code>test_ring.c</code>) cho bốn tình huống: rỗng thì pop thất bại; thứ tự FIFO; đầy thì từ chối push; chỉ số đi qua giá trị tràn 32 bit:
+<pre><code>#include "unity.h"
+#include "ring.h"
+
+static ring_t r;
+void setUp(void)    { ring_init(&amp;r); }
+void tearDown(void) {}
+
+void test_empty_pop_fails(void)
+{
+    uint8_t b;
+    TEST_ASSERT_FALSE(ring_pop(&amp;r, &amp;b));
+}
+
+void test_wraps_past_32bit_counters(void)
+{
+    uint8_t b;
+    r.head = r.tail = 0xFFFFFFFEu;                 /* sap tran bo dem 32 bit */
+    for (uint8_t i = 0; i &lt; 5; i++) { TEST_ASSERT_TRUE(ring_push(&amp;r, i)); }
+    for (uint8_t i = 0; i &lt; 5; i++) { TEST_ASSERT_TRUE(ring_pop(&amp;r, &amp;b)); TEST_ASSERT_EQUAL_UINT8(i, b); }
+}
+
+int main(void)
+{
+    UNITY_BEGIN();
+    RUN_TEST(test_empty_pop_fails);
+    RUN_TEST(test_wraps_past_32bit_counters);   /* them hai test con lai tuong tu */
+    return UNITY_END();
+}</code></pre>
+      </li>
+      <li>Biên dịch và chạy trên máy tính: <code>gcc -std=c11 -Wall -Wextra -Iunity test_ring.c ring.c unity/unity.c -o test_ring &amp;&amp; ./test_ring</code>.</li>
+      <li>Cố ý phá: đổi <code>RB_SIZE</code> thành 6 (không phải lũy thừa của 2) hoặc bỏ điều kiện đầy trong <code>ring_push</code>; xem test nào bắt được.</li>
+      <li><b>Kết quả mong đợi:</b> Unity in 4 test, 0 lỗi (<code>4 Tests 0 Failures 0 Ignored</code>) khi đúng; khi phá, test cụ thể báo tên hàm test và dòng thất bại. Toàn bộ chạy dưới 1 giây.</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Test chỉ trên máy x86: kích thước <code>int</code>, thứ tự byte và căn hàng khác Cortex-M. Dùng kiểu <code>stdint.h</code> và test thêm cấu trúc đóng gói.</li>
+      <li>Mock bắt chước quá khớp với code hiện tại (kiểm từng lời gọi): test hỏng ngay khi refactor mà logic vẫn đúng.</li>
+      <li>HardFault handler không có tác dụng nếu chính nó dùng stack bị hỏng hoặc gọi hàm in bằng ngắt: giữ đơn giản, ghi thanh ghi ra RAM trước.</li>
+      <li>Bật debug (không tối ưu) rồi chỉ phát hành bản tối ưu: lỗi chỉ xuất hiện ở -O2. Chạy test ở cả hai mức.</li>
+      <li>Ghi flash trong lúc xử lý lỗi nghiêm trọng mà không kiểm tra nguồn: có thể làm hỏng thêm.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Unit test cho mã chỉ chứa thao tác thanh ghi: test không kiểm được gì thật, dùng HIL hoặc quan sát bằng logic analyzer.</li>
+      <li>Framework mock sinh tự động cho dự án rất nhỏ: một interface tay là đủ.</li>
+      <li>Phủ 100% code bằng mọi giá: tập trung vào logic có nhánh và các đường lỗi.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Logic phụ thuộc interface, không phụ thuộc HAL, nên chạy được trên máy tính.</li>
+      <li>Biến dữ liệu ghi lại ở hiện trường thành test hồi quy.</li>
+      <li>CI firmware: build với -Werror, phân tích tĩnh, test trên PC, kiểm kích thước, rồi HIL.</li>
+      <li>HardFault handler lấy khung stack và CFSR/HFSR/MMFAR/BFAR; log lỗi vào RAM giữ hoặc flash để biết sau.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p>Trong khung ngoại lệ trên stack, giá trị nào cho biết lệnh gây lỗi?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Thanh ghi pc đã lưu (phần tử thứ 7, chỉ số 6 trong mảng r0, r1, r2, r3, r12, lr, pc, xpsr). Dùng addr2line với file ELF để ra dòng code.</p></details></li>
+      <li><p>Vì sao <code>ring_count</code> dùng <code>head - tail</code> với số không dấu vẫn đúng khi chỉ số tràn?</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Phép trừ số không dấu cho hiệu theo modulo 2<sup>32</sup>, nên ra đúng số phần tử miễn số phần tử không vượt 2<sup>32</sup>. Kích thước là lũy thừa của 2 nên mặt nạ <code>idx &amp; (size - 1)</code> vẫn cho vị trí đúng sau khi tràn.</p></details></li>
+      <li><p>Hai lợi ích của việc tách logic khỏi HAL ngoài chuyện test.</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Dễ chuyển sang chip khác hoặc thay driver; dễ đọc và review vì logic không lẫn với thanh ghi; có thể chạy mô phỏng trên máy tính.</p></details></li>
+      <li><p>Phỏng vấn: "Bạn debug lỗi chỉ xảy ra ở hiện trường, mỗi tháng một lần, như thế nào?"</p>
+        <details class="ans"><summary>Xem đáp án</summary><p>Thêm khả năng quan sát trước: log lỗi vào flash hoặc RAM giữ qua reset, dữ liệu vào gần nhất, bộ đếm lỗi, phiên bản. Khi lỗi xảy ra, thu bản ghi, tái hiện bằng dữ liệu ghi trên máy tính, viết test hồi quy rồi sửa. Cần HardFault handler và watchdog để lỗi để lại dấu vết thay vì treo im.</p></details></li>
+    </ol>
+  </details>
+</section>

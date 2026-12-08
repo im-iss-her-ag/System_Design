@@ -1,0 +1,243 @@
+<section class="topic" id="t-2-1">
+  <header class="t-head">
+    <p class="t-num">2.1</p>
+    <h3>C cho embedded</h3>
+    <p class="t-goal">Sau mục này bạn sẽ: chọn đúng kiểu dữ liệu, hiểu integer promotion, dùng con trỏ tới thanh ghi, dùng volatile, const, static đúng chỗ và tự viết ring buffer test được trên máy tính.</p>
+    <p class="t-meta"><span class="pill">65 phút</span><span class="pill core">Cốt lõi</span></p>
+  </header>
+
+  <p class="why">C là ngôn ngữ chính của firmware vì nó ánh xạ gần như một-một lên phần cứng. Nhưng chính điều đó làm cho những chi tiết như kích thước kiểu, volatile hay integer promotion có thể biến thành lỗi chỉ xuất hiện khi bật tối ưu hóa hoặc khi có ngắt.</p>
+
+  <h4>Kiểu có độ rộng cố định</h4>
+  <p>Kích thước của <code>int</code> do nền tảng quyết định: 16 bit trên nhiều MCU 8/16 bit, 32 bit trên ARM Cortex-M. Firmware dùng <code>&lt;stdint.h&gt;</code> để nói rõ độ rộng: <code>uint8_t</code>, <code>int16_t</code>, <code>uint32_t</code>... Dùng <code>uint32_t</code> cho thanh ghi, <code>uint8_t</code> cho byte dữ liệu, <code>size_t</code> cho kích thước và chỉ số mảng. Kiểu <code>bool</code> nằm trong <code>&lt;stdbool.h&gt;</code>.</p>
+
+  <h4>Signed, unsigned và integer promotion</h4>
+  <p>Khi tính toán, C nâng các kiểu nhỏ hơn <code>int</code> lên <code>int</code> trước (integer promotion). Hệ quả thường gặp, kiểm chứng bằng gcc:</p>
+  <ul>
+    <li><code>uint8_t a = 200, b = 100;</code> thì <code>a + b</code> là <code>int</code> bằng 300, không phải 44. Chỉ khi ép <code>(uint8_t)(a + b)</code> mới thành 44.</li>
+    <li><code>uint8_t x = 0x80;</code> thì <code>~x</code> là <code>int</code> 0xFFFFFF7F. Câu <code>(~x) == 0x7F</code> là sai; phải so với <code>(uint8_t)~x</code>.</li>
+    <li>So sánh số có dấu với không dấu: <code>-1 &lt; 1u</code> là sai (0) vì <code>-1</code> bị đổi thành số không dấu rất lớn. Tránh trộn kiểu; bật <code>-Wsign-compare</code> (đã nằm trong <code>-Wextra</code>).</li>
+  </ul>
+
+  <h4>Con trỏ, mảng và con trỏ tới thanh ghi</h4>
+  <p>Ngoại vi nằm ở địa chỉ cố định trong bản đồ bộ nhớ. Truy cập một thanh ghi nghĩa là đọc hoặc ghi vào địa chỉ đó. Cách làm quen thuộc: gom các thanh ghi của một ngoại vi vào một struct có đúng layout rồi ép địa chỉ cơ sở thành con trỏ tới struct. Đây chính là cách file CMSIS của ST làm với <code>GPIOA</code>; ví dụ dưới là bản rút gọn, đã kiểm tra offset bằng <code>_Static_assert</code>:</p>
+<pre><code>#include &lt;stdint.h&gt;
+#include &lt;stddef.h&gt;
+
+typedef struct {
+    volatile uint32_t MODER;
+    volatile uint32_t OTYPER;
+    volatile uint32_t OSPEEDR;
+    volatile uint32_t PUPDR;
+    const volatile uint32_t IDR;    /* chỉ đọc */
+    volatile uint32_t ODR;
+    volatile uint32_t BSRR;
+    volatile uint32_t LCKR;
+    volatile uint32_t AFR[2];
+} GPIO_Regs;
+
+_Static_assert(offsetof(GPIO_Regs, ODR) == 0x14, "ODR offset");
+_Static_assert(offsetof(GPIO_Regs, BSRR) == 0x18, "BSRR offset");
+#define GPIOA_REGS ((GPIO_Regs *)0x40020000UL)</code></pre>
+  <p>Mảng suy biến thành con trỏ khi truyền vào hàm, mất thông tin độ dài: luôn truyền kèm kích thước. Struct có padding (byte đệm) để căn chỉnh: <code>struct { uint8_t a; uint32_t b; }</code> thường chiếm 8 byte chứ không phải 5. Khi định nghĩa khung dữ liệu giao thức, đừng đổ nguyên struct ra dây; tuần tự hóa từng trường bằng dịch bit (xem <a href="#t-1-5">1.5 Số học máy</a>).</p>
+
+  <h4>Union và bit-field</h4>
+  <p>Union cho phép xem cùng vùng nhớ dưới nhiều kiểu (ví dụ một <code>float</code> và 4 byte). Kết quả phụ thuộc endianness. Bit-field (<code>uint32_t en : 1;</code>) trông tiện cho thanh ghi nhưng không nên dùng để ánh xạ phần cứng: thứ tự bit trong word, việc có vắt qua ranh giới word hay không và độ rộng truy cập (byte, nửa word hay word) đều do trình biên dịch quyết định, còn thanh ghi ngoại vi thường đòi truy cập đúng 32 bit. Dùng mask và shift thay thế.</p>
+
+  <h4>volatile: nói với trình biên dịch "đừng tối ưu chỗ này"</h4>
+  <p>Trình biên dịch cho rằng chương trình là nơi duy nhất sửa biến. Nó được phép giữ biến trong thanh ghi CPU, gộp hoặc bỏ các lần đọc. Với thanh ghi phần cứng hoặc biến bị ngắt sửa, điều này sai. <code>volatile</code> buộc mỗi lần truy cập trong mã nguồn phải thành một lần đọc hoặc ghi thật. Dùng volatile cho: thanh ghi ngoại vi; biến toàn cục mà ISR và chương trình chính cùng dùng; vùng nhớ bị DMA sửa.</p>
+  <dl class="terms">
+    <dt>const</dt><dd>Hứa không sửa qua tên này. Mảng <code>const</code> khởi tạo sẵn (bảng font, bảng tra) nằm trong flash, không chiếm RAM, xem <a href="#t-2-2">2.2 Bộ nhớ và linker</a>. <code>const volatile</code> dùng cho thanh ghi chỉ đọc như IDR: chương trình không ghi nhưng phần cứng thay đổi.</dd>
+    <dt>static</dt><dd>Ở phạm vi file: biến hoặc hàm chỉ thấy trong file đó (tránh đụng tên). Trong hàm: biến giữ giá trị giữa các lần gọi và nằm ở vùng dữ liệu tĩnh, không nằm trên stack.</dd>
+    <dt>inline</dt><dd>Gợi ý nhúng thân hàm vào chỗ gọi. <code>static inline</code> trong header an toàn hơn macro dạng hàm vì có kiểm tra kiểu và không đánh giá đối số hai lần.</dd>
+    <dt>Macro</dt><dd><code>#define SQUARE(x) x*x</code> sai với <code>SQUARE(a+1)</code>; luôn bọc đối số và cả biểu thức trong ngoặc, hoặc dùng <code>static inline</code>.</dd>
+  </dl>
+
+  <h4>Hạn chế cấp phát động</h4>
+  <p>Trên MCU, <code>malloc</code> có ba vấn đề: thời gian chạy không dự đoán được, phân mảnh heap sau nhiều lần cấp phát và giải phóng khiến thiết bị chạy lâu năm có thể cạn bộ nhớ dù tổng dung lượng còn đủ, và phải xử lý trường hợp cấp phát thất bại. Quy tắc phổ biến: cấp phát tĩnh (mảng toàn cục, pool cố định) và quyết định kích thước lúc thiết kế. Phần heap, stack nằm ở <a href="#t-2-2">2.2 Bộ nhớ và linker</a>.</p>
+
+  <figure class="dg">
+    <div class="scroll">
+    <svg viewBox="0 0 720 270" role="img" aria-label="Khi thiếu volatile, trình biên dịch đọc biến ready từ RAM một lần vào thanh ghi r3 rồi vòng lặp chỉ kiểm tra r3; ngắt ghi 1 vào RAM nhưng vòng lặp không thấy">
+      <rect class="zone" x="10" y="10" width="320" height="250" rx="14"/>
+      <text class="zl" x="26" y="34">CPU (mã -O2)</text>
+      <rect class="zone" x="400" y="10" width="310" height="250" rx="14"/>
+      <text class="zl" x="416" y="34">RAM và ngắt</text>
+
+      <g class="n" transform="translate(40,60)">
+        <rect width="250" height="52" rx="10"/>
+        <text x="125" y="31" text-anchor="middle">r3 = bản sao của ready</text>
+      </g>
+      <g class="n bad" transform="translate(40,190)">
+        <rect width="250" height="52" rx="10"/>
+        <text x="125" y="31" text-anchor="middle">while (!r3) { }</text>
+      </g>
+      <g class="n hl" transform="translate(450,60)">
+        <rect width="220" height="52" rx="10"/>
+        <text x="110" y="27" text-anchor="middle">ready trong RAM</text>
+        <text class="sub" x="110" y="42" text-anchor="middle">đang là 0</text>
+      </g>
+      <g class="n" transform="translate(450,190)">
+        <rect width="220" height="52" rx="10"/>
+        <text x="110" y="31" text-anchor="middle">ISR: ready = 1</text>
+      </g>
+
+      <path class="e" d="M450 86 H290" marker-end="url(#ah)"/>
+      <text class="el" x="370" y="76" text-anchor="middle">1. đọc một lần</text>
+      <text class="el" x="370" y="104" text-anchor="middle">rồi không đọc nữa</text>
+      <path class="e" d="M165 112 V190" marker-start="url(#ah-s)" marker-end="url(#ah)"/>
+      <text class="el" x="177" y="156">2. lặp mãi</text>
+      <path class="e hl" d="M560 190 V112" marker-end="url(#ah-hl)"/>
+      <text class="el" x="572" y="156">3. ghi 1</text>
+    </svg>
+    </div>
+    <figcaption>Không có volatile, vòng lặp chỉ nhìn bản sao trong thanh ghi r3; giá trị mới mà ISR ghi vào RAM không bao giờ đến được vòng lặp.</figcaption>
+  </figure>
+
+  <div class="problem">
+    <h4><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>Bài toán ví dụ</h4>
+    <p class="ask">Một biến cờ <code>ready</code> được ISR của nút nhấn đặt thành true. Hàm main chờ bằng <code>while (!ready) { }</code>. Ở mức -O0 chạy đúng; bật -O2 thì main treo mãi dù ISR vẫn chạy. Giải thích, sửa, và nêu thêm vì sao volatile không đủ cho biến nhiều byte.</p>
+    <ol class="steps">
+      <li><b>Mã lỗi:</b>
+<pre><code>static bool ready = false;          /* thiếu volatile */
+void EXTI15_10_IRQHandler(void) { ready = true; }
+int wait_ready(void)
+{
+    while (!ready) { }
+    return 1;
+}</code></pre></li>
+      <li><b>Giải thích:</b> trong <code>wait_ready</code> không có đoạn nào ghi <code>ready</code>, nên trình biên dịch kết luận giá trị không đổi trong vòng lặp. Với gcc -O2 trên x86 (bạn thử được bằng <code>gcc -std=c11 -O2 -S</code>), mã sinh ra đọc <code>ready</code> đúng một lần, nếu bằng 0 thì nhảy vào một lệnh <code>jmp</code> về chính nó: vòng lặp vô hạn không bao giờ đọc lại RAM. Trình biên dịch không biết ISR tồn tại vì không có lời gọi nào tới nó.</li>
+      <li><b>Sửa:</b> <code>static volatile bool ready = false;</code>. Mã sinh ra giờ đọc lại <code>ready</code> từ bộ nhớ ở mỗi vòng lặp (kiểm chứng bằng cùng lệnh biên dịch).</li>
+      <li><b>Không đủ cho nhiều byte:</b> volatile chỉ đảm bảo có truy cập thật, không đảm bảo truy cập nguyên tử (atomic). Trên Cortex-M, đọc hoặc ghi một <code>uint32_t</code> đã căn chỉnh là một lệnh nên không bị ngắt giữa chừng. Nhưng <code>uint64_t</code> cần hai lệnh: ISR có thể chen vào giữa và main đọc được nửa giá trị cũ, nửa giá trị mới. Phép <code>counter++</code> là đọc, cộng, ghi: nếu cả ISR và main cùng sửa, một lần cập nhật có thể bị mất. Cách xử lý: tắt ngắt trong đoạn ngắn, hoặc dùng thao tác nguyên tử của <code>&lt;stdatomic.h&gt;</code>.
+<pre><code>uint64_t read_total(void)
+{
+    uint32_t primask = __get_PRIMASK();   /* CMSIS */
+    __disable_irq();
+    uint64_t copy = total;                /* total: volatile uint64_t */
+    __set_PRIMASK(primask);               /* khôi phục trạng thái cũ */
+    return copy;
+}</code></pre></li>
+    </ol>
+    <p class="result"><b>Kết luận:</b> volatile cho biến cờ một byte hoặc một word được ISR ghi và main đọc; với dữ liệu lớn hơn word hoặc cập nhật hai phía thì phải bảo vệ bằng đoạn găng (critical section) hoặc atomic.</p>
+  </div>
+
+  <div class="callout lab">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-chip"/></svg>Thực hành</p>
+    <p>Cần: máy tính có gcc (hoặc clang). Không cần board. Khoảng 30 phút. Viết ring buffer (bộ đệm vòng) kiểu producer-consumer: một bên (ISR) ghi, một bên (main) đọc.</p>
+    <ol>
+      <li>Tạo <code>ring.h</code>:
+<pre><code>#ifndef RING_H
+#define RING_H
+#include &lt;stdbool.h&gt;
+#include &lt;stdint.h&gt;
+
+#define RING_SIZE 16u                   /* phải là lũy thừa của 2 */
+
+typedef struct {
+    uint8_t buf[RING_SIZE];
+    volatile uint32_t head;             /* chỉ bên ghi (ISR) sửa */
+    volatile uint32_t tail;             /* chỉ bên đọc (main) sửa */
+} ring_t;
+
+void ring_init(ring_t *r);
+bool ring_put(ring_t *r, uint8_t b);    /* false nếu đầy */
+bool ring_get(ring_t *r, uint8_t *b);   /* false nếu rỗng */
+#endif</code></pre></li>
+      <li>Tạo <code>ring.c</code>. Chỉ số chạy tự do và chỉ được che bằng mask khi truy cập mảng; số phần tử là <code>head - tail</code>:
+<pre><code>#include "ring.h"
+
+void ring_init(ring_t *r) { r-&gt;head = 0u; r-&gt;tail = 0u; }
+
+bool ring_put(ring_t *r, uint8_t b)
+{
+    uint32_t head = r-&gt;head;
+    if ((head - r-&gt;tail) == RING_SIZE) {
+        return false;                   /* đầy */
+    }
+    r-&gt;buf[head &amp; (RING_SIZE - 1u)] = b;
+    r-&gt;head = head + 1u;                /* cập nhật SAU khi ghi dữ liệu */
+    return true;
+}
+
+bool ring_get(ring_t *r, uint8_t *b)
+{
+    uint32_t tail = r-&gt;tail;
+    if (r-&gt;head == tail) {
+        return false;                   /* rỗng */
+    }
+    *b = r-&gt;buf[tail &amp; (RING_SIZE - 1u)];
+    r-&gt;tail = tail + 1u;
+    return true;
+}</code></pre></li>
+      <li>Tạo <code>ring_test.c</code> kiểm tra rỗng, đầy, thứ tự FIFO và quay vòng chỉ số qua 2<sup>32</sup>:
+<pre><code>#include &lt;assert.h&gt;
+#include &lt;stdio.h&gt;
+#include "ring.h"
+
+int main(void)
+{
+    ring_t r;
+    uint8_t v;
+    ring_init(&amp;r);
+    assert(!ring_get(&amp;r, &amp;v));
+    for (uint8_t i = 0; i &lt; RING_SIZE; i++) { assert(ring_put(&amp;r, i)); }
+    assert(!ring_put(&amp;r, 99));                   /* đầy */
+    for (uint8_t i = 0; i &lt; RING_SIZE; i++) {
+        assert(ring_get(&amp;r, &amp;v) &amp;&amp; v == i);  /* đúng FIFO */
+    }
+    r.head = r.tail = 0xFFFFFFF8u;               /* gần điểm quay vòng */
+    for (uint32_t i = 0; i &lt; 100u; i++) {
+        assert(ring_put(&amp;r, (uint8_t)i));
+        assert(ring_get(&amp;r, &amp;v) &amp;&amp; v == (uint8_t)i);
+    }
+    puts("ring OK");
+    return 0;
+}</code></pre></li>
+      <li>Biên dịch với cảnh báo và sanitizer, rồi chạy:
+<pre><code>gcc -std=c11 -Wall -Wextra -fsanitize=undefined,address ring.c ring_test.c -o ring_test
+./ring_test</code></pre></li>
+      <li>Thử phá: đổi <code>RING_SIZE</code> thành 12 (không phải lũy thừa của 2) và chạy lại: bài test sẽ báo lỗi, vì phép che mask không còn đúng.</li>
+      <li><b>Kết quả mong đợi:</b> không cảnh báo, chương trình in <code>ring OK</code>. Sau khi đổi RING_SIZE thành 12, assertion thất bại. Bạn có thể dùng đúng mã này trên STM32 để chứa byte nhận từ UART trong ISR (<a href="#t-4-1">4.1 UART và debug qua cổng nối tiếp</a>).</li>
+    </ol>
+  </div>
+
+  <div class="callout warn">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Cạm bẫy thường gặp</p>
+    <ul>
+      <li>Quên volatile cho biến chia sẻ với ISR: chạy đúng ở -O0, hỏng ở -O2.</li>
+      <li>Nghĩ volatile là "thread-safe". Nó không làm phép đọc-sửa-ghi thành nguyên tử.</li>
+      <li>Khai báo mảng lớn là biến cục bộ: nằm trên stack, dễ tràn stack vài KB của MCU.</li>
+      <li>Ring buffer đúng nhưng chỉ cho một bên ghi và một bên đọc. Hai bên cùng ghi cần khóa. Trên Cortex-M một lõi cũng nên thêm compiler barrier giữa ghi dữ liệu và cập nhật chỉ số nếu bạn dùng trình biên dịch tối ưu mạnh.</li>
+      <li>Dùng <code>int</code> cho thứ cần độ rộng cố định (thanh ghi, gói dữ liệu).</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <p class="co-h"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg>Khi nào KHÔNG nên dùng</p>
+    <ul>
+      <li>Không dùng bit-field để ánh xạ thanh ghi phần cứng hay khung giao thức.</li>
+      <li>Không dùng <code>malloc</code> trong vòng lặp chính hoặc ISR của thiết bị chạy lâu năm.</li>
+      <li>Không gắn volatile lên mọi biến "cho chắc": mất tối ưu mà không giải quyết được lỗi đồng bộ.</li>
+    </ul>
+  </div>
+
+  <div class="keys">
+    <h4>Ghi nhớ</h4>
+    <ul>
+      <li>Dùng kiểu độ rộng cố định cho mọi thứ chạm tới phần cứng hoặc giao thức.</li>
+      <li>Kiểu nhỏ hơn <code>int</code> bị nâng lên <code>int</code> khi tính toán; cẩn thận với <code>~</code>, dịch bit và so sánh có dấu với không dấu.</li>
+      <li>volatile cho thanh ghi và biến chia sẻ với ISR; nó không thay thế cho đồng bộ hóa.</li>
+      <li>const đặt dữ liệu tĩnh vào flash; static giới hạn phạm vi và giữ giá trị.</li>
+      <li>Cấp phát tĩnh thay vì heap trong firmware chạy lâu.</li>
+    </ul>
+  </div>
+
+  <details class="quiz">
+    <summary>Tự kiểm tra · 4 câu</summary>
+    <ol>
+      <li><p><code>uint8_t a = 200, b = 100; uint8_t c = a + b;</code> thì c bằng bao nhiêu và vì sao?</p><details class="ans"><summary>Xem đáp án</summary><p>a + b được tính ở kiểu <code>int</code> bằng 300, rồi chuyển về <code>uint8_t</code> theo modulo 256: 300 − 256 = 44.</p></details></li>
+      <li><p>Vì sao nên đặt bảng font 40 KB là <code>static const</code>?</p><details class="ans"><summary>Xem đáp án</summary><p>Mảng <code>const</code> khởi tạo sẵn được linker đặt vào flash (.rodata) và truy cập trực tiếp từ đó; không có <code>const</code> thì nó nằm ở .data, vừa có bản trong flash vừa bị copy vào RAM lúc khởi động, tốn 40 KB RAM.</p></details></li>
+      <li><p>Vì sao <code>volatile uint64_t total;</code> vẫn cần tắt ngắt khi main đọc, trong khi ISR cộng dồn?</p><details class="ans"><summary>Xem đáp án</summary><p>Cortex-M 32 bit đọc 64 bit bằng hai lệnh. ISR có thể chen vào giữa hai lệnh làm main đọc nửa cũ nửa mới. volatile không làm truy cập thành nguyên tử.</p></details></li>
+      <li><p>Phỏng vấn: <code>volatile</code> để làm gì và hãy cho ba ví dụ sử dụng. Có thể một biến vừa <code>const</code> vừa <code>volatile</code> không?</p><details class="ans"><summary>Xem đáp án</summary><p>volatile ngăn trình biên dịch tối ưu bỏ hoặc gộp truy cập; dùng cho thanh ghi ngoại vi, biến chia sẻ với ISR, vùng bộ nhớ DMA ghi vào. Có: <code>const volatile</code> dùng cho thanh ghi chỉ đọc (như IDR của GPIO) hoặc cờ trạng thái do phần cứng cập nhật; chương trình không được ghi nhưng giá trị có thể đổi bất cứ lúc nào.</p></details></li>
+    </ol>
+  </details>
+</section>
